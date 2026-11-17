@@ -31,6 +31,8 @@ export type SaleRecord = {
   inferred: boolean;
   /** The card as it was when it sold, so history survives later edits and deletes. */
   name: string;
+  /** The product name alone, as the Daily report shows it first. */
+  productName?: string;
   setName?: string;
   productLine?: string;
   category?: string;
@@ -79,6 +81,7 @@ export function buildSaleRecord(
     origin: links.origin,
     inferred: links.origin === "shopify_quantity",
     name: item.displayName,
+    productName: item.productName?.trim() || undefined,
     setName: item.setName,
     productLine: item.productLine,
     category: item.category,
