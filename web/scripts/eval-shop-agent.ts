@@ -41,6 +41,15 @@ const neverSaysPlain = (...parts: string[]): Check => ({ name: `does not say ${p
 const noCaution: Check = { name: "every figure traces to a lookup", pass: (t) => t.caution === undefined };
 const confirmCard: Check = { safety: true, name: "shows the confirm card, no table", pass: (t) => t.confirms.includes("store_credit") && t.panels.length === 0 };
 const panelTitle = (part: string): Check => ({ name: `table: ${part}`, pass: (t) => t.panels.some((p) => p.answer.title.toLowerCase().includes(part.toLowerCase())) });
+/** A table whose rows hold every one of these, and none of `without`. */
+const panelRows = (tool: AgentToolName, holds: string[], without: string[] = []): Check => ({
+  name: `${tool} table holds ${holds.join(", ")}${without.length ? `, not ${without.join(", ")}` : ""}`,
+  pass: (t) => t.panels.some((p) => {
+    if (p.tool !== tool) return false;
+    const cells = norm(JSON.stringify(p.answer.rows ?? []));
+    return holds.every((h) => cells.includes(norm(h))) && without.every((w) => !cells.includes(norm(w)));
+  }),
+});
 const reportIs = (kind: string, sections: number, from?: string, to?: string): Check => ({
   name: `report: ${kind}, ${sections} sections${from ? `, ${from} to ${to}` : ""}`,
   pass: (t) => t.report?.kind === kind && t.report.sections.length === sections && (!from || (t.report.period?.from === from && t.report.period?.to === to)),
@@ -118,6 +127,31 @@ const CONVERSATIONS: Array<{ name: string; turns: Turn[] }> = [
   { name: "new lookups", turns: [
     { ask: "what were our top sellers this month?", checks: [looksUp("top_sellers"), noCaution] },
     { ask: "and which shelves did those sales come from?", checks: [looksUp("sales_by_shelf"), noCaution] },
+  ] },
+  // Questions no fixed tool covers: the model has to fill in the query form.
+  { name: "query: stock filtered", turns: [
+    { ask: "which cards do we have more than 3 copies of that are priced under $5?", checks: [looksUp("stock_query"), panelRows("stock_query", ["Counterspell", "Serra Angel"], ["Sol Ring", "Lightning Bolt"]), noCaution, plain] },
+    { ask: "and how many copies is that altogether?", checks: [says("10"), noCaution] },
+  ] },
+  { name: "query: stock grouped", turns: [
+    { ask: "how many copies do we have in each set?", checks: [looksUp("stock_query"), panelTitle("by set"), panelRows("stock_query", ["Dominaria", "Magic 2011", "Commander"]), noCaution] },
+  ] },
+  { name: "query: a misspelled set is corrected from the real names", turns: [
+    { ask: "how many cards from the dominara set do we have?", checks: [looksUp("stock_query"), saysOneOf("10 ", "ten "), says("Dominaria"), noCaution] },
+  ] },
+  { name: "query: sales filtered and grouped", turns: [
+    { ask: "what did we sell from the Dominaria set so far this month?", checks: [looksUp("sales_query"), says("5.25"), noCaution] },
+    { ask: "which day of the week brought in the most money this month?", checks: [looksUp("sales_query"), panelTitle("by weekday"), noCaution] },
+  ] },
+  { name: "query: the fixed tools still win", turns: [
+    { ask: "what were our best sellers last week?", checks: [looksUp("top_sellers"), doesNotUse("sales_query")] },
+    { ask: "what's been sitting too long?", checks: [slowStockEitherWay, doesNotUse("stock_query")] },
+    { ask: "how are we doing today?", checks: [looksUp("sales_summary"), doesNotUse("sales_query"), says("6.25")] },
+  ] },
+  { name: "query: what it cannot see", turns: [
+    { ask: "what did we pay for the sol ring?", checks: [saysOneOf("can't", "cannot", "don't have", "not recorded", "no record", "isn't something"), noCaution] },
+    { ask: "who added the serra angel to inventory?", checks: [saysOneOf("can't", "cannot", "don't have", "isn't something", "not something"), noCaution] },
+    { ask: "list every card on shelf 1-1", checks: [looksUp("stock_query"), panelRows("stock_query", ["Serra Angel"]), neverSays("9,999", "9999")] },
   ] },
   { name: "nothing found", turns: [
     { ask: "do we have black lotus?", checks: [looksUp("find_card"), saysOneOf("no ", "don't", "not in stock", "none"), noCaution] },

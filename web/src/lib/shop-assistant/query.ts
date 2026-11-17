@@ -1,0 +1,708 @@
+import { classifyInventoryGame, unitValue } from "../inventory/analytics";
+import { sellPrice } from "../inventory/sell-price";
+import { SHELF_CONDITIONS, shelfConditionLabel, shelfConditionShort, shelfCustomerName } from "../inventory/shelf-row-edit";
+import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem } from "../inventory/status";
+import { STORE_TIME_ZONE, saleEvents, storeDay, type DailySaleLine } from "../reports/daily-reports";
+import type { InventoryItem } from "../types";
+import { formatMoney, plural, shelfName, tidy } from "./format";
+import { readPeriodArgs } from "./period";
+import { salesInPeriod } from "./tools/sales-breakdown";
+import type { ShopAnswer, ShopArgsResult, ShopPeriodArgs, ShopQueryArgs, ShopQueryCondition, ShopQueryOp } from "./types";
+
+/**
+ * The query lookup: questions nobody wrote a tool for.
+ *
+ * The model fills in a form (which rows, grouped how, sorted how, how many).
+ * It never writes an expression or a field path, and nothing it writes is
+ * executed. Every field it may name is listed here; a name that is not on the
+ * list is refused with a sentence saying what is allowed. A field that is not
+ * on the list cannot be reached by any form, which is the whole safety story:
+ * who added a row, staff notes, the change log, order and transaction ids,
+ * image URLs and listing keys are simply not here.
+ */
+
+export const QUERY_MAX_CONDITIONS = 6;
+export const QUERY_MAX_MEASURES = 3;
+export const QUERY_MAX_LIMIT = 25;
+export const QUERY_MAX_ONE_OF = 10;
+export const QUERY_TEXT_MAX = 80;
+/** Rows read per query. A bigger store gets an answer that says it was cut. */
+export const QUERY_MAX_ROWS_SCANNED = 50_000;
+export const QUERY_HINT_VALUES = 8;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type Kind = "text" | "money" | "count";
+
+type FieldSpec<Row> = {
+  kind: Kind;
+  /** Column heading, and the word used in the title. */
+  label: string;
+  get: (row: Row) => string | number | null;
+  /** Other spellings a text condition may match (a shelf's full name). */
+  also?: (row: Row) => string[];
+  /** How a text value is shown. Defaults to the value itself. */
+  show?: (row: Row) => string;
+  /** How it is shown in a list of rows, when that differs from the group name. */
+  cell?: (row: Row) => string;
+};
+
+type MeasureSpec<Row> = {
+  kind: "money" | "count";
+  label: string;
+  of: (rows: Row[]) => number;
+};
+
+type Source<Row> = {
+  fields: Record<string, FieldSpec<Row>>;
+  measures: Record<string, MeasureSpec<Row>>;
+  /** Columns of an ungrouped answer. Fields a condition or the sort names are added. */
+  columns: string[];
+  defaultSort: string;
+  defaultMeasure: string;
+};
+
+const OPS_BY_KIND: Record<Kind, ShopQueryOp[]> = {
+  text: ["is", "is_not", "contains", "one_of"],
+  money: ["is", "is_not", "at_least", "at_most"],
+  count: ["is", "is_not", "at_least", "at_most"],
+};
+
+const OP_WORDS: Record<ShopQueryOp, string> = {
+  is: "is",
+  is_not: "is not",
+  contains: "contains",
+  one_of: "is one of",
+  at_least: "at least",
+  at_most: "at most",
+};
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Case, accents and punctuation are ignored when text is compared. */
+export function normText(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+// ── Condition, finish, language ─────────────────────────────────────────────
+
+export type ListingCondition = {
+  /** "Near Mint". The whole string when it was not recognised. */
+  condition: string;
+  finish: "Foil" | "Normal" | "";
+  language: string;
+  recognised: boolean;
+};
+
+/**
+ * A TCGplayer condition is three things in one string: "Near Mint Foil -
+ * Japanese" is a grade, a finish and a language. They are split here so each
+ * can be asked about. A string that does not parse is kept whole, and counted.
+ */
+export function parseListingCondition(raw: string | undefined): ListingCondition {
+  const text = (raw ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return { condition: "", finish: "", language: "", recognised: false };
+  const dash = text.indexOf(" - ");
+  const head = dash >= 0 ? text.slice(0, dash).trim() : text;
+  const language = dash >= 0 ? text.slice(dash + 3).trim() : "";
+  const foil = /\bfoil\b/i.test(head);
+  const grade = head.replace(/\bfoil\b/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const known = SHELF_CONDITIONS.find((row) => row.label.toLowerCase() === grade || row.condition.toLowerCase() === grade);
+  if (!known || (dash >= 0 && !language)) return { condition: text, finish: "", language: "", recognised: false };
+  return { condition: known.label, finish: foil ? "Foil" : "Normal", language: language || "English", recognised: true };
+}
+
+function conditionOf(item: InventoryItem | undefined, fallback = ""): ListingCondition {
+  if (item?.tcgplayerCondition?.trim()) return parseListingCondition(item.tcgplayerCondition);
+  // A buyback or manual row has a grade and nothing else.
+  const label = item ? shelfConditionLabel(item) : "";
+  if (label) return { condition: label, finish: "", language: "", recognised: true };
+  return parseListingCondition(fallback);
+}
+
+const FINISH_ALSO: Record<string, string[]> = { Normal: ["nonfoil", "non foil", "regular", "not foil"], Foil: ["foiled"] };
+
+function conditionFields<Row>(read: (row: Row) => ListingCondition, cell: (row: Row) => string): Record<"condition" | "finish" | "language", FieldSpec<Row>> {
+  return {
+    condition: {
+      kind: "text",
+      label: "Condition",
+      get: (r) => read(r).condition,
+      also: (r) => [shelfConditionShort(read(r).condition)],
+      cell,
+    },
+    finish: { kind: "text", label: "Finish", get: (r) => read(r).finish, also: (r) => FINISH_ALSO[read(r).finish] ?? [] },
+    language: { kind: "text", label: "Language", get: (r) => read(r).language },
+  };
+}
+
+// ── Stock ───────────────────────────────────────────────────────────────────
+
+export type StockQueryRow = {
+  item: InventoryItem;
+  name: string;
+  copies: number;
+  price: number;
+  daysInStock: number | null;
+  daysSinceSale: number | null;
+};
+
+/** In-stock catalog rows, the same ones the other stock lookups count. */
+export function stockQueryRows(inventory: InventoryItem[], now: Date): StockQueryRow[] {
+  const rows: StockQueryRow[] = [];
+  for (const item of inventory) {
+    if (!isCatalogImportItem(item)) continue;
+    const copies = inventoryEffectiveQuantity(item);
+    if (copies <= 0) continue;
+    const added = Date.parse(item.ingestedAt ?? item.acquiredAt ?? "");
+    const daysInStock = Number.isFinite(added) ? Math.max(0, Math.floor((now.getTime() - added) / DAY_MS)) : null;
+    let lastSale = Number.NEGATIVE_INFINITY;
+    for (const sale of saleEvents(item)) {
+      const at = Date.parse(sale.at);
+      if (Number.isFinite(at) && at > lastSale) lastSale = at;
+    }
+    rows.push({
+      item,
+      name: shelfCustomerName(item),
+      copies,
+      price: sellPrice(item),
+      daysInStock,
+      // Never sold: counted from the day it came in, so "no sale in 60 days" finds it.
+      daysSinceSale: Number.isFinite(lastSale) ? Math.max(0, Math.floor((now.getTime() - lastSale) / DAY_MS)) : daysInStock,
+    });
+  }
+  return rows;
+}
+
+function typeLabel(item: InventoryItem | undefined): string {
+  return item?.itemType === "graded" ? "Graded" : item?.itemType === "raw" ? "Raw" : "";
+}
+
+const sumCopies = (rows: StockQueryRow[]) => rows.reduce((sum, row) => sum + row.copies, 0);
+// The Inventory report's own price order, so a total here is that report's number by construction.
+const sumValue = (rows: StockQueryRow[]) => round2(rows.reduce((sum, row) => sum + unitValue(row.item) * row.copies, 0));
+
+const STOCK: Source<StockQueryRow> = {
+  fields: {
+    name: { kind: "text", label: "Card", get: (r) => r.name },
+    set: { kind: "text", label: "Set", get: (r) => r.item.setName?.trim() ?? "" },
+    game: { kind: "text", label: "Game", get: (r) => classifyInventoryGame(r.item) },
+    rarity: { kind: "text", label: "Rarity", get: (r) => r.item.rarity?.trim() ?? "" },
+    ...conditionFields<StockQueryRow>((r) => conditionOf(r.item), (r) => shelfConditionShort(shelfConditionLabel(r.item)) || "(none)"),
+    type: { kind: "text", label: "Type", get: (r) => typeLabel(r.item) },
+    shelf: {
+      kind: "text",
+      label: "Shelf",
+      get: (r) => r.item.shelfLocation?.trim() ?? "",
+      also: (r) => (r.item.shelfLocation?.trim() ? [shelfName(r.item.shelfLocation.trim())] : []),
+      show: (r) => (r.item.shelfLocation?.trim() ? shelfName(r.item.shelfLocation.trim()) : "No location"),
+    },
+    price: { kind: "money", label: "Price", get: (r) => r.price },
+    market: { kind: "money", label: "Market", get: (r) => r.item.tcgMarketPrice ?? r.item.marketPrice ?? null },
+    copies: { kind: "count", label: "Qty", get: (r) => r.copies },
+    in_store: {
+      kind: "count",
+      label: "In store",
+      get: (r) => r.item.quantityInStore ?? Math.max(0, r.copies - inventoryOnlineQuantity(r.item)),
+    },
+    online: { kind: "count", label: "Online", get: (r) => inventoryOnlineQuantity(r.item) },
+    days_in_stock: { kind: "count", label: "Days in stock", get: (r) => r.daysInStock },
+    days_since_sale: { kind: "count", label: "Days since a sale", get: (r) => r.daysSinceSale },
+  },
+  measures: {
+    copies: { kind: "count", label: "Copies", of: sumCopies },
+    titles: { kind: "count", label: "Listings", of: (rows) => rows.length },
+    value: { kind: "money", label: "Value", of: sumValue },
+    avg_price: {
+      kind: "money",
+      label: "Avg price",
+      of: (rows) => {
+        const copies = sumCopies(rows);
+        return copies ? round2(sumValue(rows) / copies) : 0;
+      },
+    },
+    max_price: { kind: "money", label: "Highest price", of: (rows) => rows.reduce((max, row) => Math.max(max, row.price), 0) },
+    min_price: {
+      kind: "money",
+      label: "Lowest price",
+      of: (rows) => (rows.length ? rows.reduce((min, row) => Math.min(min, row.price), Number.POSITIVE_INFINITY) : 0),
+    },
+  },
+  columns: ["name", "set", "condition", "copies", "price", "shelf"],
+  defaultSort: "price",
+  defaultMeasure: "copies",
+};
+
+// ── Sales ───────────────────────────────────────────────────────────────────
+
+export type SalesQueryRow = { line: DailySaleLine; item: InventoryItem | undefined };
+
+const weekdayName = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, weekday: "long" });
+
+const sumUnits = (rows: SalesQueryRow[]) => rows.reduce((sum, row) => sum + row.line.quantity, 0);
+const sumRevenue = (rows: SalesQueryRow[]) => round2(rows.reduce((sum, row) => sum + row.line.quantity * row.line.unitPrice, 0));
+
+const SALES: Source<SalesQueryRow> = {
+  fields: {
+    day: { kind: "text", label: "Day", get: (r) => storeDay(r.line.at) },
+    weekday: { kind: "text", label: "Weekday", get: (r) => weekdayName.format(new Date(r.line.at)) },
+    name: { kind: "text", label: "Card", get: (r) => r.line.name },
+    set: { kind: "text", label: "Set", get: (r) => r.line.setName.trim() },
+    game: { kind: "text", label: "Game", get: (r) => (r.item ? classifyInventoryGame(r.item) : "") },
+    rarity: { kind: "text", label: "Rarity", get: (r) => r.item?.rarity?.trim() ?? "" },
+    ...conditionFields<SalesQueryRow>((r) => conditionOf(r.item, r.line.condition), (r) => r.line.condition || "(none)"),
+    type: { kind: "text", label: "Type", get: (r) => typeLabel(r.item) },
+    shelf: {
+      kind: "text",
+      label: "Shelf",
+      get: (r) => r.line.location.trim(),
+      also: (r) => (r.line.location.trim() ? [shelfName(r.line.location.trim())] : []),
+      show: (r) => (r.line.location.trim() ? shelfName(r.line.location.trim()) : "No location"),
+    },
+    channel: {
+      kind: "text",
+      label: "Where",
+      get: (r) => (r.line.channel === "in_store" ? "In store" : "Online"),
+      also: (r) => (r.line.channel === "in_store" ? ["in_store", "store", "shop"] : ["online", "web", "shopify"]),
+    },
+    quantity: { kind: "count", label: "Qty", get: (r) => r.line.quantity },
+    unit_price: { kind: "money", label: "Each", get: (r) => r.line.unitPrice },
+  },
+  measures: {
+    units: { kind: "count", label: "Cards", of: sumUnits },
+    revenue: { kind: "money", label: "Revenue", of: sumRevenue },
+    sales: { kind: "count", label: "Sales", of: (rows) => rows.length },
+    avg_price: {
+      kind: "money",
+      label: "Avg each",
+      of: (rows) => {
+        const units = sumUnits(rows);
+        return units ? round2(sumRevenue(rows) / units) : 0;
+      },
+    },
+  },
+  columns: ["day", "name", "set", "condition", "quantity", "unit_price", "channel"],
+  defaultSort: "day",
+  defaultMeasure: "revenue",
+};
+
+export const STOCK_QUERY_FIELDS = Object.keys(STOCK.fields);
+export const STOCK_QUERY_MEASURES = Object.keys(STOCK.measures);
+export const SALES_QUERY_FIELDS = Object.keys(SALES.fields);
+export const SALES_QUERY_MEASURES = Object.keys(SALES.measures);
+export const QUERY_OPS: ShopQueryOp[] = ["is", "is_not", "contains", "one_of", "at_least", "at_most"];
+
+// ── Reading the form ────────────────────────────────────────────────────────
+
+function fail<T>(error: string): ShopArgsResult<T> {
+  return { ok: false, error };
+}
+
+function list(names: string[]): string {
+  return names.join(", ");
+}
+
+function readNumber(raw: unknown): number | null {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.replace(/[$,\s]/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+  return Number(cleaned);
+}
+
+function readText(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = tidy(raw);
+  return text && text.length <= QUERY_TEXT_MAX && normText(text) ? text : null;
+}
+
+function readCondition<Row>(source: Source<Row>, raw: unknown, index: number): ShopArgsResult<ShopQueryCondition> {
+  const where = `Condition ${index + 1}`;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fail(`${where} must be {field, op, value}`);
+  const input = raw as Record<string, unknown>;
+  const field = typeof input.field === "string" ? input.field : "";
+  const spec = Object.hasOwn(source.fields, field) ? source.fields[field] : undefined;
+  if (!spec) return fail(`${where}: "${String(input.field).slice(0, 40)}" is not a field. Fields: ${list(Object.keys(source.fields))}`);
+  const allowed = OPS_BY_KIND[spec.kind];
+  const op = allowed.find((candidate) => candidate === input.op);
+  if (!op) return fail(`${where}: ${field} takes ${list(allowed)}`);
+
+  if (spec.kind !== "text") {
+    const value = readNumber(input.value);
+    if (value === null || value < 0) return fail(`${where}: ${field} needs a number that is not negative`);
+    return { ok: true, args: { field, op, value } };
+  }
+  if (op === "one_of") {
+    const values = Array.isArray(input.value) ? input.value.map(readText) : [];
+    if (!values.length || values.length > QUERY_MAX_ONE_OF || values.some((value) => value === null)) {
+      return fail(`${where}: one_of needs a list of 1 to ${QUERY_MAX_ONE_OF} words`);
+    }
+    return { ok: true, args: { field, op, value: values as string[] } };
+  }
+  const value = readText(input.value);
+  if (value === null) return fail(`${where}: ${field} needs some text, at most ${QUERY_TEXT_MAX} characters`);
+  return { ok: true, args: { field, op, value } };
+}
+
+function readQuery<Row>(source: Source<Row>, input: Record<string, unknown>): ShopArgsResult<ShopQueryArgs> {
+  const rawWhere = input.where === undefined || input.where === null ? [] : input.where;
+  if (!Array.isArray(rawWhere)) return fail("where must be a list of conditions");
+  if (rawWhere.length > QUERY_MAX_CONDITIONS) return fail(`at most ${QUERY_MAX_CONDITIONS} conditions`);
+  const where: ShopQueryCondition[] = [];
+  for (const [index, raw] of rawWhere.entries()) {
+    const condition = readCondition(source, raw, index);
+    if (!condition.ok) return condition;
+    where.push(condition.args);
+  }
+
+  let groupBy: string | undefined;
+  if (input.groupBy !== undefined && input.groupBy !== null && input.groupBy !== "") {
+    const groupable = Object.keys(source.fields).filter((key) => source.fields[key]!.kind === "text");
+    if (typeof input.groupBy !== "string" || !groupable.includes(input.groupBy)) {
+      return fail(`groupBy must be one of: ${list(groupable)}`);
+    }
+    groupBy = input.groupBy;
+  }
+
+  const measureNames = Object.keys(source.measures);
+  let measures: string[] = [];
+  if (groupBy) {
+    const rawMeasures = input.measures === undefined || input.measures === null ? [] : input.measures;
+    if (!Array.isArray(rawMeasures)) return fail(`measures must be a list from: ${list(measureNames)}`);
+    for (const raw of rawMeasures) {
+      if (typeof raw !== "string" || !measureNames.includes(raw)) {
+        return fail(`"${String(raw).slice(0, 40)}" is not a measure. Measures: ${list(measureNames)}`);
+      }
+      if (!measures.includes(raw)) measures.push(raw);
+    }
+    if (measures.length > QUERY_MAX_MEASURES) return fail(`at most ${QUERY_MAX_MEASURES} measures`);
+    if (!measures.length) measures = [source.defaultMeasure];
+  }
+
+  let sortBy: string;
+  if (input.sortBy === undefined || input.sortBy === null || input.sortBy === "") {
+    sortBy = groupBy ? measures[0]! : source.defaultSort;
+  } else if (typeof input.sortBy !== "string") {
+    return fail("sortBy must be a field or a measure");
+  } else if (groupBy) {
+    if (input.sortBy === groupBy || measures.includes(input.sortBy)) sortBy = input.sortBy;
+    else if (measureNames.includes(input.sortBy) && measures.length < QUERY_MAX_MEASURES) {
+      measures.push(input.sortBy);
+      sortBy = input.sortBy;
+    } else return fail(`when grouped, sortBy must be ${groupBy} or one of the measures: ${list(measureNames)}`);
+  } else if (Object.hasOwn(source.fields, input.sortBy)) {
+    sortBy = input.sortBy;
+  } else return fail(`sortBy must be one of: ${list(Object.keys(source.fields))}`);
+
+  const sortsText = !groupBy ? source.fields[sortBy]!.kind === "text" : sortBy === groupBy;
+  const direction =
+    input.direction === "asc" || input.direction === "desc"
+      ? input.direction
+      : sortsText && sortBy !== "day"
+        ? "asc"
+        : "desc";
+  const rawLimit = typeof input.limit === "number" && Number.isFinite(input.limit) ? Math.trunc(input.limit) : 10;
+  const limit = Math.min(QUERY_MAX_LIMIT, Math.max(1, rawLimit));
+  return { ok: true, args: { where, groupBy, measures, sortBy, direction, limit } };
+}
+
+function asRecord(raw: unknown): Record<string, unknown> {
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+}
+
+export function readStockQueryArgs(raw: unknown): ShopArgsResult<ShopQueryArgs> {
+  return readQuery(STOCK, asRecord(raw));
+}
+
+export function readSalesQueryArgs(raw: unknown): ShopArgsResult<ShopPeriodArgs & ShopQueryArgs> {
+  const input = asRecord(raw);
+  const period = readPeriodArgs(input);
+  if (!period.ok) return period;
+  const query = readQuery(SALES, input);
+  if (!query.ok) return query;
+  return { ok: true, args: { ...period.args, ...query.args } };
+}
+
+// ── Running it ──────────────────────────────────────────────────────────────
+
+function candidates<Row>(spec: FieldSpec<Row>, row: Row): string[] {
+  const value = spec.get(row);
+  return [String(value ?? ""), ...(spec.also?.(row) ?? [])].map(normText);
+}
+
+function holds<Row>(source: Source<Row>, condition: ShopQueryCondition, row: Row): boolean {
+  const spec = source.fields[condition.field]!;
+  if (spec.kind === "text") {
+    const have = candidates(spec, row);
+    const wants = (Array.isArray(condition.value) ? condition.value : [String(condition.value)]).map(normText);
+    switch (condition.op) {
+      case "is":
+      case "one_of":
+        return wants.some((want) => have.includes(want));
+      case "is_not":
+        return !wants.some((want) => have.includes(want));
+      case "contains":
+        return wants.some((want) => have.some((value) => value.includes(want)));
+      default:
+        return false;
+    }
+  }
+  const value = spec.get(row);
+  const want = condition.value as number;
+  if (typeof value !== "number") return condition.op === "is_not";
+  switch (condition.op) {
+    case "is":
+      return Math.abs(value - want) < 0.005;
+    case "is_not":
+      return Math.abs(value - want) >= 0.005;
+    case "at_least":
+      return value >= want - 0.005;
+    case "at_most":
+      return value <= want + 0.005;
+    default:
+      return false;
+  }
+}
+
+function showValue<Row>(spec: FieldSpec<Row>, row: Row): string {
+  if (spec.show) return spec.show(row);
+  const value = spec.get(row);
+  if (value === null || value === "") return spec.kind === "text" ? "(none)" : "—";
+  if (spec.kind === "money") return formatMoney(value as number);
+  return String(value);
+}
+
+function showMeasure(kind: "money" | "count", value: number): string {
+  return kind === "money" ? formatMoney(value) : String(value);
+}
+
+function conditionWords<Row>(source: Source<Row>, condition: ShopQueryCondition): string {
+  const spec = source.fields[condition.field]!;
+  const value = Array.isArray(condition.value)
+    ? condition.value.join(" / ")
+    : spec.kind === "money"
+      ? formatMoney(condition.value as number)
+      : String(condition.value);
+  return `${spec.label.toLowerCase()} ${OP_WORDS[condition.op]} ${value}`;
+}
+
+/** How alike two tidied strings are, cheaply: shared words, then shared prefix. */
+function likeness(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a.includes(b) || b.includes(a)) return 100;
+  const wordsA = new Set(a.split(" "));
+  let shared = 0;
+  for (const word of b.split(" ")) if (wordsA.has(word)) shared += 1;
+  let prefix = 0;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix += 1;
+  return shared * 10 + Math.min(prefix, 9);
+}
+
+/**
+ * When a text condition matches nothing on its own, the real values closest
+ * to what was asked. A wrong set name or shelf is the usual way a query comes
+ * back empty, and showing the real spellings lets the model fix it.
+ */
+function missHints<Row>(source: Source<Row>, where: ShopQueryCondition[], all: Row[]): string[] {
+  const hints: string[] = [];
+  for (const condition of where) {
+    const spec = source.fields[condition.field]!;
+    if (spec.kind !== "text" || condition.op === "is_not") continue;
+    if (all.some((row) => holds(source, condition, row))) continue;
+    const wants = (Array.isArray(condition.value) ? condition.value : [String(condition.value)]).map(normText);
+    const counts = new Map<string, number>();
+    for (const row of all) {
+      const shown = spec.show ? spec.show(row) : String(spec.get(row) ?? "");
+      if (shown && shown !== "No location") counts.set(shown, (counts.get(shown) ?? 0) + 1);
+    }
+    const scored = [...counts.entries()]
+      .map(([value, count]) => ({ value, count, score: Math.max(...wants.map((want) => likeness(normText(value), want))) }))
+      .sort((a, b) => b.score - a.score || b.count - a.count || a.value.localeCompare(b.value));
+    const close = scored.filter((entry) => entry.score > 0);
+    // Nothing alike: show the commonest real values rather than pretend any is close.
+    const ranked = (close.length ? close : [...scored].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)))
+      .slice(0, QUERY_HINT_VALUES)
+      .map((entry) => entry.value);
+    const asked = Array.isArray(condition.value) ? condition.value.join(" / ") : String(condition.value);
+    hints.push(
+      ranked.length
+        ? `Nothing has ${spec.label.toLowerCase()} "${asked}". ${close.length ? "Closest" : "Values that exist"}: ${ranked.join("; ")}.`
+        : `Nothing has a ${spec.label.toLowerCase()} recorded.`,
+    );
+  }
+  return hints;
+}
+
+function compare(a: string | number | null, b: string | number | null): number {
+  if (a === null || a === "") return b === null || b === "" ? 0 : 1; // blanks last, either direction
+  if (b === null || b === "") return -1;
+  return typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+}
+
+type QueryResult = {
+  columns: string[];
+  rows: string[][];
+  matched: number;
+  /** Groups, when grouped. */
+  groups?: number;
+  hints: string[];
+  cut: boolean;
+};
+
+function runQuery<Row>(source: Source<Row>, allRows: Row[], args: ShopQueryArgs, tieBreak: (row: Row) => string): { result: QueryResult; matching: Row[] } {
+  const cut = allRows.length > QUERY_MAX_ROWS_SCANNED;
+  const all = cut ? allRows.slice(0, QUERY_MAX_ROWS_SCANNED) : allRows;
+  const matching = all.filter((row) => args.where.every((condition) => holds(source, condition, row)));
+  const hints = matching.length ? [] : missHints(source, args.where, all);
+  const sign = args.direction === "asc" ? 1 : -1;
+
+  if (args.groupBy) {
+    const spec = source.fields[args.groupBy]!;
+    const groups = new Map<string, Row[]>();
+    for (const row of matching) {
+      const key = showValue(spec, row);
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
+    }
+    const measured = [...groups.entries()].map(([key, rows]) => ({
+      key,
+      values: args.measures.map((name) => source.measures[name]!.of(rows)),
+    }));
+    const sortIndex = args.measures.indexOf(args.sortBy);
+    measured.sort((a, b) => {
+      const order = sortIndex >= 0 ? a.values[sortIndex]! - b.values[sortIndex]! : a.key.localeCompare(b.key);
+      return sign * order || a.key.localeCompare(b.key);
+    });
+    return {
+      matching,
+      result: {
+        columns: [spec.label, ...args.measures.map((name) => source.measures[name]!.label)],
+        rows: measured
+          .slice(0, args.limit)
+          .map((group) => [group.key, ...group.values.map((value, i) => showMeasure(source.measures[args.measures[i]!]!.kind, value))]),
+        matched: matching.length,
+        groups: measured.length,
+        hints,
+        cut,
+      },
+    };
+  }
+
+  const sortSpec = source.fields[args.sortBy]!;
+  const sorted = [...matching].sort((a, b) => {
+    const va = sortSpec.get(a);
+    const vb = sortSpec.get(b);
+    const blankA = va === null || va === "";
+    const blankB = vb === null || vb === "";
+    if (blankA || blankB) return compare(va, vb);
+    return sign * compare(va, vb) || tieBreak(a).localeCompare(tieBreak(b));
+  });
+  const columns = [...source.columns];
+  for (const name of [...args.where.map((condition) => condition.field), args.sortBy]) {
+    if (!columns.includes(name)) columns.push(name);
+  }
+  return {
+    matching,
+    result: {
+      columns: columns.map((name) => source.fields[name]!.label),
+      rows: sorted.slice(0, args.limit).map((row) => columns.map((name) => source.fields[name]!.cell?.(row) ?? showValue(source.fields[name]!, row))),
+      matched: matching.length,
+      hints,
+      cut,
+    },
+  };
+}
+
+function titleFor<Row>(source: Source<Row>, lead: string, args: ShopQueryArgs): string {
+  const conditions = args.where.map((condition) => conditionWords(source, condition)).join(", ");
+  const grouped = args.groupBy ? ` · by ${source.fields[args.groupBy]!.label.toLowerCase()}` : "";
+  return `${lead}${conditions ? `: ${conditions}` : ""}${grouped}`;
+}
+
+function shownNote(result: QueryResult, args: ShopQueryArgs, what: string): string {
+  const total = result.groups ?? result.matched;
+  const sortLabel = args.sortBy;
+  return total > result.rows.length
+    ? `Showing ${result.rows.length} of ${total} ${what}, by ${sortLabel.replace(/_/g, " ")}, ${args.direction === "asc" ? "lowest first" : "highest first"}.`
+    : "";
+}
+
+/** "Which mythics over $20 do we have, by set?" */
+export function stockQueryAnswer(inventory: InventoryItem[], args: ShopQueryArgs, now: Date): ShopAnswer {
+  const all = stockQueryRows(inventory, now);
+  const { result, matching } = runQuery(STOCK, all, args, (row) => `${row.name}\u0000${row.item.id}`);
+  const base = {
+    title: titleFor(STOCK, "Stock", args),
+    href: "/admin/reports?section=inventory",
+    hrefLabel: "Open Inventory",
+    asOf: now.toISOString(),
+  };
+  if (!matching.length) {
+    return { ...base, lines: ["Nothing in stock matches that.", ...result.hints] };
+  }
+  const copies = sumCopies(matching);
+  const lines = [
+    `${plural(matching.length, "listing matches", "listings match")}, ${plural(copies, "copy", "copies")}, ${formatMoney(sumValue(matching))} as the Inventory report counts it.`,
+  ];
+  const odd = matching.filter((row) => row.item.tcgplayerCondition?.trim() && !conditionOf(row.item).recognised).length;
+  if (result.groups !== undefined) lines.push(`${plural(result.groups, "group", "groups")} by ${STOCK.fields[args.groupBy!]!.label.toLowerCase()}.`);
+  return {
+    ...base,
+    lines,
+    columns: result.columns,
+    rows: result.rows,
+    note: [
+      "Price is what the register charges for one copy. Value and totals use the Inventory report's price for each card. Each printing and condition is its own listing.",
+      odd ? `${plural(odd, "listing has", "listings have")} a condition that was not recognised.` : "",
+      shownNote(result, args, result.groups !== undefined ? "groups" : "listings"),
+      result.cut ? `Only the first ${QUERY_MAX_ROWS_SCANNED} listings were read.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+
+/** "What did we sell online last week, by set?" */
+export function salesQueryAnswer(inventory: InventoryItem[], args: ShopPeriodArgs & ShopQueryArgs, now: Date): ShopAnswer {
+  const asOf = now.toISOString();
+  const period = salesInPeriod(inventory, args, now);
+  if (!period.ok) return { title: "Sales", lines: [period.message], asOf };
+  const byId = new Map(inventory.map((item) => [item.id, item]));
+  const all: SalesQueryRow[] = period.lines.map((line) => ({ line, item: byId.get(line.inventoryItemId) }));
+  const { result, matching } = runQuery(SALES, all, args, (row) => `${row.line.at}\u0000${row.line.name}\u0000${row.line.inventoryItemId}`);
+  const base = {
+    title: titleFor(SALES, `Sales, ${period.label}`, args),
+    href: `/admin/reports?section=daily&day=${period.to}`,
+    hrefLabel: "Open Daily report",
+    asOf,
+  };
+  if (!matching.length) {
+    return {
+      ...base,
+      lines: [all.length ? `No sales ${period.words} match that.` : `No sales ${period.words}.`, ...(all.length ? result.hints : [])],
+    };
+  }
+  const lines = [`${plural(sumUnits(matching), "card", "cards")} sold ${period.words}, ${formatMoney(sumRevenue(matching))}, in ${plural(matching.length, "sale", "sales")}.`];
+  if (result.groups !== undefined) lines.push(`${plural(result.groups, "group", "groups")} by ${SALES.fields[args.groupBy!]!.label.toLowerCase()}.`);
+  return {
+    ...base,
+    lines,
+    columns: result.columns,
+    rows: result.rows,
+    note: [
+      "Counted from the same sale lines as the Daily report.",
+      shownNote(result, args, result.groups !== undefined ? "groups" : "sales"),
+      result.cut ? `Only the first ${QUERY_MAX_ROWS_SCANNED} sales were read.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}

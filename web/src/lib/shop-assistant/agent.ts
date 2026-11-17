@@ -122,6 +122,8 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   store_credit: "Getting the store credit list ready…",
   slow_stock: "Looking for slow stock…",
   valuable_stock: "Finding the most valuable cards…",
+  stock_query: "Searching the stock…",
+  sales_query: "Searching the sales…",
   build_report: "Putting the report together…",
 };
 
@@ -148,6 +150,9 @@ export function buildAgentPrompt(now: Date): string {
     "- The person sees each tool's full table under your reply. Do not repeat the table. Say what matters in one to three sentences and point at the table.",
     "- Use build_report only when they ask for a report, a rundown, or something to print. They get a card to open the full page, so reply in a sentence or two with what stands out.",
     "- A report already in this conversation appears in your earlier reply as [Report shown: ...]. Answer questions about it from that text, or with an ordinary lookup if you need a figure it does not hold. Do not build it again unless they ask for a new one.",
+    "- stock_query and sales_query answer questions the other tools do not cover: they filter, group and sort the stock or a period's sales. Prefer a named tool when one fits (slow stock, cards to move, top sellers, the sales summary); they carry the store's own rules.",
+    "- If a query is refused, read the reason, fix the form and try once more. If it finds nothing and suggests closest values, use one of those only when it is plainly what the person meant; otherwise tell them what you found instead.",
+    "- A query cannot see what a card cost, who added it, who sold it to the store, or anything about a customer. Say so if asked.",
     "- If a tool finds nothing, say that plainly. Do not guess.",
     "- Dates: work out the calendar day from today's date and pass it as YYYY-MM-DD.",
     "- Name days as the tables write them (Sun, Nov 15). Do not call days a weekend or a weekday unless you have checked each date.",

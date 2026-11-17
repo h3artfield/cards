@@ -95,7 +95,8 @@ export function priceTierColor(label: string): string {
   return PRICE_TIER_COLORS[label] ?? "#94a3b8";
 }
 
-function unitValue(item: InventoryItem): number {
+/** What one copy counts for in the Inventory report's totals. The assistant's stock totals use this too, so the two always agree. */
+export function unitValue(item: InventoryItem): number {
   return item.listPrice ?? item.marketPrice ?? item.tcgMarketPrice ?? 0;
 }
 

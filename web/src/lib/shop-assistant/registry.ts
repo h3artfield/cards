@@ -3,6 +3,16 @@ import { buyEstimateAnswer } from "./tools/buy-estimate";
 import { cardsToMoveAnswer } from "./tools/cards-to-move";
 import { findCardAnswer } from "./tools/find-card";
 import { readPeriodArgs } from "./period";
+import {
+  SALES_QUERY_FIELDS,
+  SALES_QUERY_MEASURES,
+  STOCK_QUERY_FIELDS,
+  STOCK_QUERY_MEASURES,
+  readSalesQueryArgs,
+  readStockQueryArgs,
+  salesQueryAnswer,
+  stockQueryAnswer,
+} from "./query";
 import { salesByShelfAnswer, topSellersAnswer } from "./tools/sales-breakdown";
 import { salesSummaryAnswer } from "./tools/sales-summary";
 import { slowStockAnswer } from "./tools/slow-stock";
@@ -254,6 +264,41 @@ const valuableStockTool: ShopTool<"valuable_stock"> = {
   run: (args, data, ctx) => valuableStockAnswer(data.inventory, args, ctx.now),
 };
 
+const QUERY_FORM_HELP =
+  "Args: where, a list of up to 6 conditions {field, op, value} that must all hold " +
+  '(text fields take "is", "is_not", "contains", "one_of"; number fields take "is", "is_not", "at_least", "at_most"); ' +
+  "optional groupBy (one text field) with measures; optional sortBy, direction and limit 1 to 25. ";
+
+const stockQueryTool: ShopTool<"stock_query"> = {
+  id: "stock_query",
+  describe:
+    "Any other question about what is in stock now: filter, group and sort the stock by the fields below. " +
+    "Use it only when no other stock tool fits. " +
+    QUERY_FORM_HELP +
+    `Fields: ${STOCK_QUERY_FIELDS.join(", ")}. Measures: ${STOCK_QUERY_MEASURES.join(", ")}.`,
+  sensitive: false,
+  chatOnly: true,
+  needs: ["inventory"],
+  validateArgs: readStockQueryArgs,
+  run: (args, data, ctx) => stockQueryAnswer(data.inventory, args, ctx.now),
+};
+
+const salesQueryTool: ShopTool<"sales_query"> = {
+  id: "sales_query",
+  describe:
+    "Any other question about what sold: filter, group and sort a period's sales by the fields below. " +
+    "Use it only when no other sales tool fits. " +
+    PERIOD_ARGS_HELP +
+    " " +
+    QUERY_FORM_HELP +
+    `Fields: ${SALES_QUERY_FIELDS.join(", ")}. Measures: ${SALES_QUERY_MEASURES.join(", ")}.`,
+  sensitive: false,
+  chatOnly: true,
+  needs: ["inventory"],
+  validateArgs: readSalesQueryArgs,
+  run: (args, data, ctx) => salesQueryAnswer(data.inventory, args, ctx.now),
+};
+
 /** One member per tool id, each keeping its own argument type. */
 export type AnyShopTool = { [Id in ShopToolId]: ShopTool<Id> }[ShopToolId];
 
@@ -269,10 +314,17 @@ const SHOP_TOOLS: ReadonlyArray<AnyShopTool> = [
   salesByShelfTool,
   slowStockTool,
   valuableStockTool,
+  stockQueryTool,
+  salesQueryTool,
 ];
 
 export function listShopTools(): ReadonlyArray<AnyShopTool> {
   return SHOP_TOOLS;
+}
+
+/** The tools the search box's chooser may pick: every tool that is not conversation-only. */
+export function listChooserTools(): ReadonlyArray<AnyShopTool> {
+  return SHOP_TOOLS.filter((tool) => !tool.chatOnly);
 }
 
 export function getShopTool(id: unknown): AnyShopTool | undefined {
