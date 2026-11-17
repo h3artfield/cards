@@ -245,6 +245,7 @@ export async function handleShopAgent(
     const metered = meter(deps.model, gate.price);
     let turn: AgentTurnResult | undefined;
     let stopped = false;
+    const ranSoFar: AgentToolName[] = [];
     events.start?.();
     try {
       turn = await runAgentTurn(
@@ -256,6 +257,7 @@ export async function handleShopAgent(
           signal: events.signal,
           onStatus: events.status,
           onText: events.text,
+          onTool: (tool) => ranSoFar.push(tool),
         },
       );
     } catch (err) {
@@ -268,7 +270,12 @@ export async function handleShopAgent(
         .addSpend({ storeId: input.storeId, month, micro: costMicro, calls: metered.calls() })
         .catch(() => undefined);
     }
-    if (stopped || !turn) return done("stopped", { status: 500, body: { error: "Stopped." } });
+    if (stopped || !turn) {
+      // The line still says what was done and paid for before the stop.
+      tools = ranSoFar;
+      modelCalls = metered.calls();
+      return done("stopped", { status: 500, body: { error: "Stopped." } });
+    }
     tools = turn.tools;
     modelCalls = turn.modelCalls;
     flagged = Boolean(turn.caution);

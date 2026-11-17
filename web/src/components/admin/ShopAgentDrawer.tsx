@@ -112,7 +112,6 @@ export function ShopAgentDrawer({
 
   const pending = chat.items.find((item) => item.kind === "assistant" && item.pending);
   const pendingStatus = pending?.kind === "assistant" ? pending.status : undefined;
-  const pendingWriting = pending?.kind === "assistant" && Boolean(pending.text);
 
   function submit(text: string) {
     if (!text.trim() || chat.busy) return;
@@ -209,10 +208,10 @@ export function ShopAgentDrawer({
             <p key={item.id} className="mt-3 text-sm text-slate-600">
               {item.text}
             </p>
-          ) : item.pending && !item.text ? null : (
+          ) : item.pending ? null : (
             <div key={item.id} className="mt-3">
               {/* Names are put back here, from the admin's own list. The model wrote only tokens. */}
-              <p className={`whitespace-pre-wrap text-sm ${item.pending ? "text-slate-600" : "text-slate-800"}`}>
+              <p className="whitespace-pre-wrap text-sm text-slate-800">
                 {showCustomerNames(item.text, chat.refs, nameOf, typedBefore(item.id))}
               </p>
               {item.caution ? (
@@ -272,7 +271,7 @@ export function ShopAgentDrawer({
         )}
         {chat.busy ? (
           <p className="mt-3 text-xs text-slate-500" role="status" aria-live="polite">
-            {pendingStatus ?? (pendingWriting ? "Checking the figures…" : "Looking that up…")}
+            {pendingStatus ?? "Looking that up…"}
           </p>
         ) : null}
         <div ref={endRef} />

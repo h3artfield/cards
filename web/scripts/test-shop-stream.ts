@@ -5,7 +5,7 @@
  *   npx tsx scripts/test-shop-stream.ts
  */
 import { handleShopAgent, type ShopAgentAudit, type ShopAgentDeps, type ShopAgentEvents } from "../src/lib/shop-assistant/agent-handle";
-import { STREAM_HEADERS, sseEvent, streamAgentTurn } from "../src/lib/shop-assistant/agent-stream";
+import { CHECKING_STATUS, STREAM_HEADERS, sseEvent, streamAgentTurn } from "../src/lib/shop-assistant/agent-stream";
 import { createSseParser, historyFor, type ChatItem, type StreamEvent } from "../src/lib/shop-assistant/chat-client";
 import { readChatStream, type AgentModel } from "../src/lib/shop-assistant/openai-tools";
 import { clearUsageMemory, createUsageStore } from "../src/lib/shop-assistant/usage-store";
@@ -104,7 +104,7 @@ async function main() {
       call += 1;
       if (call === 1) return { text: null, toolCalls: [{ id: "a", name: "cards_to_move", arguments: "{}" }], usage: { inputTokens: 1000, outputTokens: 0 } };
       request.onText?.("Here is ");
-      request.onText?.("what to move.");
+      request.onText?.("what to move: 37 cards, $999.99.");
       return { text: "Here is what to move.", toolCalls: [], usage: { inputTokens: 1000, outputTokens: 0 } };
     };
   };
@@ -119,9 +119,10 @@ async function main() {
     if (turn.kind === "stream") {
       const events = await readAll(turn.body, 7);
       await turn.finished;
-      same(events.map((e) => e.event), ["status", "text", "text", "done"], "what it is doing, then the words, then the finished reply");
+      same(events.map((e) => e.event), ["status", "status", "done"], "what it is doing, then the finished reply: no text events at all");
+      same((events[1]!.data as { text: string }).text, CHECKING_STATUS, "while the model writes, the person is told the figures are being checked, once");
+      assert(!JSON.stringify(events.slice(0, -1)).includes("999.99") && !JSON.stringify(events.slice(0, -1)).includes("Here is"), "none of the model's words or figures are sent before the figure check has passed");
       same((events[0]!.data as { text: string }).text, "Checking what needs to move…", "the status says what it is looking up, in plain words");
-      same(events.filter((e) => e.event === "text").map((e) => (e.data as { delta: string }).delta).join(""), "Here is what to move.", "the streamed words");
       same(events[events.length - 1]!.data, plain.body, "the finished reply is exactly what the non-streamed route returns");
       assert(plain.status === 200 && !JSON.stringify(events.slice(0, -1)).includes("st1") && !JSON.stringify(events.slice(0, 1)).includes("cards_to_move"), "status lines carry no tool ids and no staff id");
     }
@@ -161,7 +162,20 @@ async function main() {
     const result = await handleShopAgent(input(), depsWith(model, { loader: countingLoader, redaction: countingRedaction }), events);
     assert(calls === 1 && !reads.some((read) => read.startsWith("inventory")), "after Stop, no tool is run and the model is not called again");
     assert(audits.length === before + 1 && audits[audits.length - 1]!.outcome === "stopped" && audits[audits.length - 1]!.costMicro === 1000, "the audit line says stopped, with what was spent before the stop");
+    same([audits[audits.length - 1]!.modelCalls, audits[audits.length - 1]!.tools], [1, []], "and it counts the model call that was made and paid for");
+
     assert((await store.monthSpentMicro(STORE, "2026-11")) === 1000 && result.status !== 200, "and that spend is still added to the month");
+    clearUsageMemory();
+    const late = new AbortController();
+    let n = 0;
+    const twoStep: AgentModel = async () => {
+      n += 1;
+      if (n === 1) return { text: null, toolCalls: [{ id: "a", name: "cards_to_move", arguments: "{}" }], usage: { inputTokens: 1000, outputTokens: 0 } };
+      late.abort();
+      return { text: null, toolCalls: [{ id: "b", name: "sales_summary", arguments: '{"period":"today"}' }], usage: { inputTokens: 1000, outputTokens: 0 } };
+    };
+    await handleShopAgent(input(), depsWith(twoStep), { signal: late.signal });
+    same([audits[audits.length - 1]!.outcome, audits[audits.length - 1]!.modelCalls, audits[audits.length - 1]!.tools, audits[audits.length - 1]!.costMicro], ["stopped", 2, ["cards_to_move"], 2000], "stopped later: two model calls and the one lookup that ran are on the line");
 
     const gone = new AbortController();
     gone.abort();
