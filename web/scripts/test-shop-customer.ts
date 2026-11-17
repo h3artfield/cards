@@ -110,10 +110,10 @@ async function main() {
       same([r.answer.title, r.answer.lines.slice(0, 2)], ["Store credit", ["Balance: $15.75.", "4 entries on file."]], "the balance is the ledger's own, and another customer's or store's entries are not counted");
       same(r.answer.columns, ["Date", "Entry", "Amount", "For", "Note"], "the person's table has the note");
       same(r.answer.rows, [
-        ["Mon, Nov 9, 2026", "Issued", "$40.00", "Order B-1001", "—"],
-        ["Sun, Nov 8, 2026", "Reversed", "-$40.00", "Order B-1001", "Order reopened by Jordan Avery"],
-        ["Thu, Nov 5, 2026", "Spent", "-$24.25", "A ticket", "Spent in store"],
-        ["Sun, Nov 1, 2026", "Issued", "$40.00", "Order B-1001", "Trade-in"],
+        ["Nov 9, 2026", "Issued", "$40.00", "Order B-1001", "—"],
+        ["Nov 8, 2026", "Reversed", "-$40.00", "Order B-1001", "Order reopened by Jordan Avery"],
+        ["Nov 5, 2026", "Spent", "-$24.25", "A ticket", "Spent in store"],
+        ["Nov 1, 2026", "Issued", "$40.00", "Order B-1001", "Trade-in"],
       ], "latest first; the note as the Customer report shows it; a ticket is not named by its id");
       same([r.forModel.columns, r.forModel.rows!.map((row) => row.length)], [["Date", "Entry", "Amount", "For"], [4, 4, 4, 4]], "the model's copy has no note column");
       assert(!PRIVATE.test(JSON.stringify(r.forModel)), "the model's copy holds no name, id, staff member or ticket id");
@@ -135,14 +135,14 @@ async function main() {
     assert(r.ok, "read");
     if (r.ok) {
       same([r.answer.title, r.answer.lines], ["Bought from the store", ["3 cards on 2 days, $12.00 in total."]], "only this customer's sales at this store are counted; a broken record is skipped");
-      same(r.answer.rows, [["Thu, Nov 5, 2026", "Lightning Bolt", "Magic 2011", "Near Mint", "2", "$2.50"], ["Fri, Oct 2, 2026", "Sol Ring", "Commander", "—", "1", "$7.00"]], "latest first, card, set, condition, quantity and price each");
-      assert(Boolean(r.answer.note?.includes("Online orders are not linked to a customer")), "it says what it cannot see");
+      same(r.answer.rows, [["Nov 5, 2026", "Lightning Bolt", "Magic 2011", "Near Mint", "2", "$2.50"], ["Oct 2, 2026", "Sol Ring", "Commander", "—", "1", "$7.00"]], "latest first, card, set, condition, quantity and price each");
+      assert(Boolean(r.answer.note?.includes("Only sales rung up with the customer attached to the ticket are here. Online orders are not linked to a customer.")), "it says what it cannot see");
       assert(r.answer === r.forModel && !PRIVATE.test(JSON.stringify(r.answer)), "no id of any kind, no staff member, no ticket");
     }
     const since = await runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1", args: { fromDay: "2026-11-01" } }, sources, NOW);
-    assert(since.ok && since.answer.title === "Bought from the store since Sun, Nov 1, 2026" && since.answer.rows!.length === 1, "fromDay cuts it to that day onward and the title says so");
+    assert(since.ok && since.answer.title === "Bought from the store since Nov 1, 2026" && since.answer.rows!.length === 1, "fromDay cuts it to that day onward and the title says so");
     const empty = await runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1", args: { fromDay: "2026-12-01" } }, sources, NOW);
-    assert(empty.ok && empty.answer.lines[0] === "No purchases on file for this customer since Tue, Dec 1, 2026." && empty.answer.rows === undefined, "nothing in the period says so");
+    assert(empty.ok && empty.answer.lines[0] === "No purchases on file for this customer since Dec 1, 2026." && empty.answer.rows === undefined, "nothing in the period says so");
     const notYet = await runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1" }, fakeSources({ salesForCustomer: async () => null }).sources, NOW);
     assert(!notYet.ok && notYet.reason === "unavailable", "a sale-record store that cannot answer by customer yet: said so, never an empty table");
     same([readCustomerLookupArgs({ fromDay: "2026-11-01", storeId: "x", customerId: "y" }), readCustomerLookupArgs({ fromDay: "last week" }), readCustomerLookupArgs(null), readCustomerLookupArgs({ fromDay: 5 })], [{ fromDay: "2026-11-01" }, {}, {}, {}], "arguments: a real day or nothing; anything else in the form is ignored");
@@ -156,7 +156,7 @@ async function main() {
     assert(r.ok, "read");
     if (r.ok) {
       same(r.answer.lines, ["2 completed buybacks: $12.50 in cash and $40.00 in store credit."], "only paid orders of this customer at this store; open, cancelled, another store's and one with no completion date are left out");
-      same(r.answer.rows, [["Mon, Nov 9, 2026", "B-1001", "Store credit", "$40.00", "12"], ["Mon, Oct 12, 2026", "B-1002", "Cash", "$12.50", "3"]], "date, order number, cash or credit, amount and card count");
+      same(r.answer.rows, [["Nov 9, 2026", "B-1001", "Store credit", "$40.00", "12"], ["Oct 12, 2026", "B-1002", "Cash", "$12.50", "3"]], "date, order number, cash or credit, amount and card count");
       assert(!PRIVATE.test(JSON.stringify(r.answer)), "no name, email, phone, staff member, admin note or the customer's own note");
     }
     const none = await runCustomerLookup("customer_sales_to_us", { storeId: STORE, customerId: "c2" }, fakeSources({ ordersForCustomer: async () => [] }).sources, NOW);

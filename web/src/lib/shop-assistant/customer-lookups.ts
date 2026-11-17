@@ -1,7 +1,7 @@
 import { storeDay } from "../reports/daily-reports";
 import type { BuybackOrder, TradeCreditEntry } from "../types";
 import { formatMoney, plural } from "./format";
-import { dayLabel, isCalendarDay } from "./period";
+import { isCalendarDay } from "./period";
 import type { ShopAnswer } from "./types";
 
 /**
@@ -109,14 +109,16 @@ function signed(amount: number): string {
   return amount < 0 ? `-${formatMoney(-amount)}` : formatMoney(amount);
 }
 
-function day(iso: string | undefined): string {
-  if (!iso || !Number.isFinite(Date.parse(iso))) return "—";
-  return dayLabel(storeDay(iso));
+const shortDayFormat = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+
+/** "Nov 9, 2026": with the year, since a customer's history can run over several, and short, since the table is narrow. */
+function longDay(shopDay: string): string {
+  return shortDayFormat.format(new Date(`${shopDay}T12:00:00Z`));
 }
 
-/** A day with its year, since a customer's history can run over several. */
-function longDay(shopDay: string): string {
-  return `${dayLabel(shopDay)}, ${shopDay.slice(0, 4)}`;
+function day(iso: string | undefined): string {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return "—";
+  return longDay(storeDay(iso));
 }
 
 function creditAnswer(ledger: { balance: { balance: number }; entries: TradeCreditEntry[] }, now: Date): { answer: ShopAnswer; forModel: ShopAnswer } {
@@ -131,7 +133,7 @@ function creditAnswer(ledger: { balance: { balance: number }; entries: TradeCred
   if (ledger.balance.balance < 0) lines.push("A balance below zero means the customer owes the store.");
   const note = entries.length > shown.length ? `Showing the latest ${shown.length} of ${entries.length}.` : undefined;
   const row = (entry: TradeCreditEntry) => [
-    `${day(entry.createdAt)}, ${storeDay(entry.createdAt).slice(0, 4)}`,
+    day(entry.createdAt),
     ENTRY_WORDS[entry.type] ?? "Other",
     signed(entry.amount),
     entry.orderNumber ? `Order ${entry.orderNumber}` : entry.ticketId ? "A ticket" : "—",
@@ -146,7 +148,7 @@ function creditAnswer(ledger: { balance: { balance: number }; entries: TradeCred
 function purchasesAnswer(sales: CustomerSale[], args: CustomerLookupArgs, now: Date): ShopAnswer {
   const since = args.fromDay ? ` since ${longDay(args.fromDay)}` : "";
   const base = { title: `Bought from the store${since}`, asOf: now.toISOString() };
-  const scope = "Sales rung up on a ticket with the customer attached. Online orders are not linked to a customer.";
+  const scope = "Only sales rung up with the customer attached to the ticket are here. Online orders are not linked to a customer.";
   const rows = sales.filter((sale) => !args.fromDay || sale.shopDay >= args.fromDay).sort((a, b) => (a.shopDay < b.shopDay ? 1 : a.shopDay > b.shopDay ? -1 : 0));
   if (!rows.length) return { ...base, lines: [`No purchases on file for this customer${since}.`], note: scope };
   const cards = rows.reduce((sum, sale) => sum + sale.quantity, 0);
@@ -174,7 +176,7 @@ function buybacksAnswer(orders: PaidBuyback[], more: number, now: Date): ShopAns
     ...base,
     lines: [`${plural(orders.length, "completed buyback", "completed buybacks")}: ${formatMoney(cash)} in cash and ${formatMoney(trade)} in store credit.`],
     columns: ["Date", "Order", "Paid with", "Amount", "Cards"],
-    rows: orders.map((o) => [`${day(o.completedAt)}, ${storeDay(o.completedAt).slice(0, 4)}`, o.orderNumber, o.offerType === "cash" ? "Cash" : "Store credit", formatMoney(o.amount), String(o.cards)]),
+    rows: orders.map((o) => [day(o.completedAt), o.orderNumber, o.offerType === "cash" ? "Cash" : "Store credit", formatMoney(o.amount), String(o.cards)]),
     note: [more > 0 ? `Showing the latest ${orders.length}; ${more} older ${more === 1 ? "one is" : "ones are"} not shown or counted.` : "", "Only buybacks the store completed and paid. Open, cancelled and reopened orders are left out."].filter(Boolean).join(" "),
   };
 }
