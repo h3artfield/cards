@@ -66,6 +66,7 @@
     "test:shop-stream": "npx --yes tsx scripts/test-shop-stream.ts",
     "eval:shop-agent": "npx --yes tsx scripts/eval-shop-agent.ts",
     "test:staff-logins": "npx --yes tsx scripts/test-staff-logins.ts",
+    "test:staff-pin": "npx --yes tsx scripts/test-staff-pin.ts",
     "test:inventory-search": "npx --yes tsx scripts/test-inventory-search.ts",
     "test:deck-builder": "npx --yes tsx scripts/test-deck-builder.ts",
     "test:professor-v4-15-1-stabilization": "npx --yes tsx src/lib/deck-synthesis/professor-v4-15-1-stabilization.selftest.ts",
