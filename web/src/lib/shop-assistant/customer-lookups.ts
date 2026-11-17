@@ -26,10 +26,11 @@ import type { ShopAnswer } from "./types";
  * was shown. `true`: the rows go to the model, without the ledger's free-text
  * note. Names and contact details never go either way.
  *
- * This is the owner's decision about what leaves the store. It stays `false`
- * until he has confirmed it.
+ * This is the owner's decision about what leaves the store. He confirmed it on
+ * Nov 17, 2026: a picked customer's figures may go to the model. Setting this
+ * back to `false` returns to cards only, with no other change needed.
  */
-export const CUSTOMER_FIGURES_TO_MODEL: boolean = false;
+export const CUSTOMER_FIGURES_TO_MODEL: boolean = true;
 
 export const CUSTOMER_TOOL_IDS = ["customer_credit", "customer_purchases", "customer_sales_to_us"] as const;
 export type CustomerToolId = (typeof CUSTOMER_TOOL_IDS)[number];

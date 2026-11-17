@@ -213,11 +213,12 @@ async function main() {
       handleShopAgent({ body: { message, ...body }, storeId: STORE, session: { userId: "u1", role: "store" }, staff: clerk, setupNeeded: false }, base(model, more));
     const names = (requests: AgentModelRequest[]) => requests[0]!.tools.map((tool) => tool.name);
 
-    same(CUSTOMER_FIGURES_TO_MODEL, false, "as shipped, a customer's figures do NOT go to the model (the owner has not confirmed it)");
+    same(CUSTOMER_FIGURES_TO_MODEL, true, "as shipped, a picked customer's figures go to the model (the owner confirmed it on Nov 17, 2026)");
     const shipped = fakeSources();
-    const s = script([{ name: "customer_credit", args: { customer: "[customer 1]" } }], "It's ready for you to open.");
+    const s = script([{ name: "customer_credit", args: { customer: "[customer 1]" } }], "[customer 1] has $43.50 in store credit.");
     const sr = await ask("how much credit does she have?", s.model, { customers: [{ id: "c2" }] }, { customers: { sources: shipped.sources } });
-    assert(sr.status === 200 && shipped.calls.length === 0 && sr.body.panels.length === 0, "with the shipped setting nothing about the customer is read during the turn");
+    assert(sr.status === 200 && JSON.stringify(shipped.calls) === JSON.stringify(["customer:c2", `ledger:${STORE}:c2`]) && sr.body.panels.length === 1 && sr.body.customerCards.length === 0 && sr.body.caution === undefined, "with the shipped setting the picked customer's credit is looked up in the turn, and only theirs");
+    assert(!/Ana|Diaz|Jordan|Avery|example\.com|555-01|"c2"/.test(s.sent()), "and still no name, id, staff member, email or phone goes with it");
 
     console.log("  cards only (figures stay on the person's screen)");
     {
