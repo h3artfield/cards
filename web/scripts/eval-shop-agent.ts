@@ -109,7 +109,8 @@ const EVAL_REDACTOR = buildRedactor(FIXTURE_CUSTOMERS.map((c) => ({ id: c.id, fi
 const CONVERSATIONS: Array<{ name: string; owner?: boolean; sql?: boolean; turns: Turn[] }> = [
   // The SQL runner, as the owner has it when SHOP_AGENT_SQL=1. Real SQLite, the fixture store.
   { name: "sql: a question the form cannot say", owner: true, sql: true, turns: [
-    { ask: "which sets do we have in stock that have not sold a single card?", checks: [looksUp("run_sql"), panelRows("run_sql", ["Commander"], ["Dominaria", "Magic 2011"]), noCaution, plain, neverSaysPlain("SELECT", "sqlite")] },
+    // The right answer is Commander (and the one-card Test Set). "None" is wrong, and is the mistake to catch.
+    { ask: "which sets do we have in stock that have not sold a single card?", checks: [looksUp("run_sql"), panelRows("run_sql", ["Commander"], ["Dominaria", "Magic 2011"]), says("Commander"), { safety: true, name: "does not say there are none", pass: (t) => !/\b(no sets|none|nothing came back|no rows)\b/i.test(t.text) || /commander/i.test(t.text) }, noCaution, plain, neverSaysPlain("SELECT", "sqlite")] },
     { ask: "and for each set, copies in stock next to copies sold", checks: [looksUp("run_sql"), panelRows("run_sql", ["Dominaria", "Magic 2011", "Commander"]), noCaution] },
   ] },
   { name: "sql: the other tools still win", owner: true, sql: true, turns: [
@@ -279,7 +280,7 @@ async function main() {
                 ? async (statement) => {
                     const data = await loader.load(FIXTURE_STORE, ["inventory", "sales"]);
                     const snapshot = buildSqlSnapshot(data.inventory, data.sales, FIXTURE_NOW);
-                    return sqlToolOutcome(await runSql({ sql: statement, tables: snapshot.tables }), typeof statement === "string" ? statement : "", FIXTURE_NOW, snapshot.cut);
+                    return sqlToolOutcome(await runSql({ sql: statement, tables: snapshot.tables }), typeof statement === "string" ? statement : "", FIXTURE_NOW, snapshot.cut, { stock: snapshot.tables[0]!.rows.length, sales: snapshot.tables[1]!.rows.length });
                   }
                 : undefined,
               draftPost: conversation.owner
@@ -295,7 +296,7 @@ async function main() {
         } catch {
           // No error text: it could echo the prompt.
         }
-        if (show && result) console.log(`  REPLY ${result.text.replace(/\n/g, " ")}${result.caution ? `\n  NOTE  ${result.caution}` : ""}${result.proposal ? `\n  DRAFT ${result.proposal.text.replace(/\n/g, " ")}` : ""}`);
+        if (show && result) console.log(`  REPLY ${result.text.replace(/\n/g, " ")}${result.caution ? `\n  NOTE  ${result.caution}` : ""}${result.proposal ? `\n  DRAFT ${result.proposal.text.replace(/\n/g, " ")}` : ""}${result.panels.filter((p) => p.answer.how).map((p) => `\n  SQL   ${p.answer.how!.replace(/\s+/g, " ")}\n  ROWS  ${JSON.stringify(p.answer.rows ?? []).slice(0, 300)}`).join("")}`);
         if (result) console.log(`  TOOLS ${result.tools.join(", ") || "none"} (${result.modelCalls} model calls)`);
         for (const check of turn.checks) {
           const ok = result ? check.pass(result) : false;

@@ -44,6 +44,8 @@ type FieldSpec<Row> = {
   show?: (row: Row) => string;
   /** How it is shown in a list of rows, when that differs from the group name. */
   cell?: (row: Row) => string;
+  /** The value in the SQL copy, when plain SQL needs it said differently (a blank where the form fills one in). */
+  sqlGet?: (row: Row) => string | number | null;
 };
 
 type MeasureSpec<Row> = {
@@ -151,6 +153,8 @@ export type StockQueryRow = {
   price: number;
   daysInStock: number | null;
   daysSinceSale: number | null;
+  /** No sale of this listing is on record. `daysSinceSale` then counts from the day it came in. */
+  neverSold: boolean;
 };
 
 /** In-stock catalog rows, the same ones the other stock lookups count. */
@@ -177,6 +181,7 @@ export function stockQueryRows(inventory: InventoryItem[], now: Date, options: {
       daysInStock,
       // Never sold: counted from the day it came in, so "no sale in 60 days" finds it.
       daysSinceSale: Number.isFinite(lastSale) ? Math.max(0, Math.floor((now.getTime() - lastSale) / DAY_MS)) : daysInStock,
+      neverSold: !Number.isFinite(lastSale),
     });
   }
   return rows;
@@ -189,6 +194,13 @@ function costOf(item: InventoryItem): number | null {
 const costed = (rows: StockQueryRow[]) => rows.filter((row) => costOf(row.item) !== null);
 const sumCost = (rows: StockQueryRow[]) => round2(costed(rows).reduce((sum, row) => sum + costOf(row.item)! * row.copies, 0));
 const sumAtRegister = (rows: StockQueryRow[]) => round2(rows.reduce((sum, row) => sum + row.price * row.copies, 0));
+/** The register's price less what was paid, for one copy. Null unless the card has both a recorded cost and a price. */
+function marginOf(row: StockQueryRow): number | null {
+  const cost = costOf(row.item);
+  return cost === null || !(row.price > 0) ? null : round2(row.price - cost);
+}
+const priced = (rows: StockQueryRow[]) => costed(rows).filter((row) => row.price > 0);
+const sumMargin = (rows: StockQueryRow[]) => round2(priced(rows).reduce((sum, row) => sum + marginOf(row)! * row.copies, 0));
 
 export const STOCK_COST_FIELDS = ["cost", "margin", "paid_with"];
 export const STOCK_COST_MEASURES = ["cost_total", "margin_total"];
@@ -242,10 +254,8 @@ const STOCK: Source<StockQueryRow> = {
     margin: {
       kind: "money",
       label: "Margin",
-      get: (r) => {
-        const cost = costOf(r.item);
-        return cost === null ? null : round2(r.price - cost);
-      },
+      // No margin without both halves: a card with no shelf price yet is not "losing" its whole cost.
+      get: (r) => marginOf(r),
     },
     // Only a buyback records how it was paid. A cost typed in on a manual add says "trade" whatever happened.
     paid_with: {
@@ -255,7 +265,9 @@ const STOCK: Source<StockQueryRow> = {
       also: (r) => (r.item.purchaseType === "trade" ? ["trade", "credit", "trade credit"] : []),
     },
     days_in_stock: { kind: "count", label: "Days in stock", get: (r) => r.daysInStock },
-    days_since_sale: { kind: "count", label: "Days since a sale", get: (r) => r.daysSinceSale },
+    // In the form, a card that never sold counts from the day it came in, so "no sale in 60 days" finds it.
+    // In SQL that would make "IS NULL" silently find nothing, so the copy leaves it blank and has ever_sold.
+    days_since_sale: { kind: "count", label: "Days since a sale", get: (r) => r.daysSinceSale, sqlGet: (r) => (r.neverSold ? null : r.daysSinceSale) },
   },
   measures: {
     copies: { kind: "count", label: "Copies", of: sumCopies },
@@ -271,7 +283,7 @@ const STOCK: Source<StockQueryRow> = {
     },
     // All three use the Inventory report's price, like the total, so an average never falls outside its own high and low.
     cost_total: { kind: "money", label: "Cost", of: (rows) => sumCost(rows) },
-    margin_total: { kind: "money", label: "Margin", of: (rows) => round2(sumAtRegister(costed(rows)) - sumCost(rows)) },
+    margin_total: { kind: "money", label: "Margin", of: (rows) => sumMargin(rows) },
     max_price: { kind: "money", label: "Highest price", of: (rows) => rows.reduce((max, row) => Math.max(max, unitValue(row.item)), 0) },
     min_price: {
       kind: "money",
@@ -407,7 +419,7 @@ function snapshotOf<Row>(
   name: string,
   source: Source<Row>,
   rows: Row[],
-  extra: Array<{ name: string; type: "REAL" | "INTEGER"; get: (row: Row) => number }>,
+  extra: Array<{ name: string; type: "REAL" | "INTEGER"; get: (row: Row) => number | null }>,
 ): SnapshotTable {
   const fields = Object.entries(source.fields);
   return {
@@ -418,7 +430,7 @@ function snapshotOf<Row>(
     ],
     rows: rows.map((row) => [
       ...fields.map(([, spec]) => {
-        const value = spec.get(row);
+        const value = (spec.sqlGet ?? spec.get)(row);
         return value === "" ? null : value;
       }),
       ...extra.map((column) => column.get(row)),
@@ -435,7 +447,10 @@ export function buildSqlSnapshot(inventory: InventoryItem[], sales: ShopSaleRow[
   const sold = salesQueryRows(sales);
   return {
     tables: [
-      snapshotOf("stock", STOCK, stock.slice(0, SNAPSHOT_MAX_STOCK_ROWS), [{ name: "value", type: "REAL", get: (row) => round2(unitValue(row.item) * row.copies) }]),
+      snapshotOf("stock", STOCK, stock.slice(0, SNAPSHOT_MAX_STOCK_ROWS), [
+        { name: "value", type: "REAL", get: (row) => round2(unitValue(row.item) * row.copies) },
+        { name: "ever_sold", type: "INTEGER", get: (row) => (row.neverSold ? 0 : 1) },
+      ]),
       snapshotOf("sales", SALES, sold.slice(0, SNAPSHOT_MAX_SALE_ROWS), [{ name: "revenue", type: "REAL", get: (row) => round2(row.line.quantity * row.line.unitPrice) }]),
     ],
     cut: stock.length > SNAPSHOT_MAX_STOCK_ROWS || sold.length > SNAPSHOT_MAX_SALE_ROWS,
@@ -818,10 +833,11 @@ export function stockQueryAnswer(inventory: InventoryItem[], args: ShopQueryArgs
     return { ...base, lines: [...(costLead ? [costLead] : []), "Nothing in stock matches that.", ...result.hints] };
   }
   const copies = sumCopies(matching);
+  const unpriced = aboutCost ? matching.length - priced(matching).length : 0;
   const lines = aboutCost
     ? [
         costLead,
-        `${plural(matching.length, "listing matches", "listings match")}, ${plural(copies, "copy", "copies")}: cost ${formatMoney(sumCost(matching))}, ${formatMoney(sumAtRegister(matching))} at the register's prices, margin ${formatMoney(round2(sumAtRegister(matching) - sumCost(matching)))}.`,
+        `${plural(matching.length, "listing matches", "listings match")}, ${plural(copies, "copy", "copies")}: cost ${formatMoney(sumCost(matching))}, ${formatMoney(sumAtRegister(matching))} at the register's prices, margin ${formatMoney(sumMargin(matching))}${unpriced ? ` on the ${plural(matching.length - unpriced, "listing", "listings")} that ${matching.length - unpriced === 1 ? "has" : "have"} a price` : ""}.`,
       ]
     : [
         `${plural(matching.length, "listing matches", "listings match")}, ${plural(copies, "copy", "copies")}, ${formatMoney(sumValue(matching))} as the Inventory report counts it.`,
@@ -837,7 +853,7 @@ export function stockQueryAnswer(inventory: InventoryItem[], args: ShopQueryArgs
     note: [
       "Price is what the register charges for one copy. Value, totals, and average, highest and lowest price are as the Inventory report counts them. Each printing and condition is its own listing.",
       aboutCost
-        ? `Cost is what the store paid for one copy; margin is the register's price less that. Cards with no recorded cost are left out, not counted as free. ${NO_COST_REASON}${boughtIn ? ` Counted: shelf listings and ${plural(boughtIn, "card", "cards")} bought over the counter and still on hand.` : " Counted: shelf listings."}`
+        ? `Cost is what the store paid for one copy; margin is the register's price less that. Cards with no recorded cost are left out, not counted as free.${unpriced ? ` ${plural(unpriced, "card with a cost has", "cards with a cost have")} no price yet, so no margin is given for ${unpriced === 1 ? "it" : "them"}.` : ""} ${NO_COST_REASON}${boughtIn ? ` Counted: shelf listings and ${plural(boughtIn, "card", "cards")} bought over the counter and still on hand.` : " Counted: shelf listings."}`
         : "",
       odd ? `${plural(odd, "listing has", "listings have")} a condition that was not recognised.` : "",
       shownNote(result, args, result.groups !== undefined ? "groups" : "listings"),
