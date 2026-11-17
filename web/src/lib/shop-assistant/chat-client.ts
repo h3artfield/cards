@@ -206,7 +206,19 @@ export type ChatItem =
       /** Names that fit several customers, waiting for the person to choose. */
       ambiguous: ChatAmbiguousName[];
     }
-  | { id: number; kind: "assistant"; text: string; caution?: string; panels: ChatPanel[]; confirms: ChatConfirm[]; report?: ShopReportView }
+  | {
+      id: number;
+      kind: "assistant";
+      text: string;
+      caution?: string;
+      panels: ChatPanel[];
+      confirms: ChatConfirm[];
+      report?: ShopReportView;
+      /** The reply is still arriving. `text` is a preview until the finished reply replaces it. */
+      pending?: boolean;
+      /** What it is doing right now ("Looking up sales…"), while pending. */
+      status?: string;
+    }
   | { id: number; kind: "error"; text: string };
 
 /**
@@ -220,7 +232,7 @@ export function historyFor(items: ChatItem[]): Array<{ role: "user" | "assistant
     // The cleaned text when the server has returned it. The server cleans
     // history again in any case, so a turn without it is still safe.
     if (item.kind === "user") turns.push({ role: "user", text: item.sent ?? item.text });
-    else if (item.kind === "assistant") turns.push({ role: "assistant", text: assistantHistoryText(item.text, item.report) });
+    else if (item.kind === "assistant" && !item.pending) turns.push({ role: "assistant", text: assistantHistoryText(item.text, item.report) });
   }
   return turns.slice(-CHAT_HISTORY_TURNS);
 }
@@ -232,6 +244,39 @@ export function relockItems(items: ChatItem[]): ChatItem[] {
       ? { ...item, confirms: item.confirms.map((c): ChatConfirm => ({ tool: c.tool, state: "locked" })) }
       : item,
   );
+}
+
+export type StreamEvent = { event: string; data: unknown };
+
+/**
+ * Splits server-sent events out of text as it arrives. Feed it each piece;
+ * it returns the complete events so far and keeps any unfinished one.
+ */
+export function createSseParser(): (piece: string) => StreamEvent[] {
+  let rest = "";
+  return (piece) => {
+    rest += piece;
+    const events: StreamEvent[] = [];
+    for (;;) {
+      const end = rest.search(/\r?\n\r?\n/);
+      if (end < 0) break;
+      const block = rest.slice(0, end);
+      rest = rest.slice(end).replace(/^\r?\n\r?\n/, "");
+      let event = "message";
+      const data: string[] = [];
+      for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+      }
+      if (!data.length) continue;
+      try {
+        events.push({ event, data: JSON.parse(data.join("\n")) as unknown });
+      } catch {
+        // A block that is not JSON is skipped.
+      }
+    }
+    return events;
+  };
 }
 
 /** What a confirm card is called, by tool. */

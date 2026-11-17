@@ -96,8 +96,35 @@ export type AgentTurnDeps = {
   model: AgentModel;
   loader: ShopDataLoader;
   now: Date;
+  /** Stops the turn between model calls, for when the person closes the conversation. */
   signal?: AbortSignal;
+  /** A short line while a lookup runs ("Looking up sales…"). */
+  onStatus?: (text: string) => void;
+  /** The reply's words as the model writes them. The finished text is what counts. */
+  onText?: (delta: string) => void;
 };
+
+/** What the person is shown while each kind of lookup runs. */
+const STATUS_WORDS: Record<AgentToolName, string> = {
+  sales_summary: "Looking up sales…",
+  top_sellers: "Looking up top sellers…",
+  sales_by_shelf: "Looking up sales by shelf…",
+  cards_to_move: "Checking what needs to move…",
+  shelf_performance: "Checking the shelves…",
+  find_card: "Checking stock…",
+  buy_estimate: "Working out a buy estimate…",
+  store_credit: "Getting the store credit list ready…",
+  slow_stock: "Looking for slow stock…",
+  valuable_stock: "Finding the most valuable cards…",
+  build_report: "Putting the report together…",
+};
+
+export class TurnStopped extends Error {
+  constructor() {
+    super("turn stopped");
+    this.name = "TurnStopped";
+  }
+}
 
 const weekday = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, weekday: "long" });
 
@@ -268,11 +295,13 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     // Once the lookups are used up the model is told to answer in words. The
     // tools stay defined, because the conversation already holds tool calls.
     const mustAnswer = toolCalls >= AGENT_MAX_TOOL_CALLS;
+    if (deps.signal?.aborted) throw new TurnStopped();
     const reply = await deps.model({
       system,
       messages,
       tools,
       toolChoice: mustAnswer ? "none" : "auto",
+      onText: deps.onText,
       signal: deps.signal,
     });
     modelCalls += 1;
@@ -284,6 +313,8 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     messages.push({ role: "assistant", content: reply.text, toolCalls: calls });
     for (const call of calls) {
       toolCalls += 1;
+      if (deps.signal?.aborted) throw new TurnStopped();
+      deps.onStatus?.(STATUS_WORDS[call.name as AgentToolName] ?? "Looking that up…");
       messages.push({ role: "tool", toolCallId: call.id, content: await runCall(call) });
     }
   }

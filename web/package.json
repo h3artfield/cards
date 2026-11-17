@@ -63,6 +63,7 @@
     "test:shop-reports": "npx --yes tsx scripts/test-shop-reports.ts",
     "test:shop-redaction": "npx --yes tsx scripts/test-shop-redaction.ts",
     "test:shop-usage": "npx --yes tsx scripts/test-shop-usage.ts",
+    "test:shop-stream": "npx --yes tsx scripts/test-shop-stream.ts",
     "eval:shop-agent": "npx --yes tsx scripts/eval-shop-agent.ts",
     "test:staff-logins": "npx --yes tsx scripts/test-staff-logins.ts",
     "test:inventory-search": "npx --yes tsx scripts/test-inventory-search.ts",

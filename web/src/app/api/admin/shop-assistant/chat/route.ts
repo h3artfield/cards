@@ -8,9 +8,11 @@ import {
   SHOP_AGENT_RATE_WINDOW_MS,
   agentAvailableTo,
   handleShopAgent,
+  type ShopAgentDeps,
   staffAgentDailyTurns,
   staffAgentModel,
 } from "@/lib/shop-assistant/agent-handle";
+import { STREAM_HEADERS, streamAgentTurn } from "@/lib/shop-assistant/agent-stream";
 import { createShopDataLoader } from "@/lib/shop-assistant/load";
 import { createOpenAiAgentModel } from "@/lib/shop-assistant/openai-tools";
 import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
@@ -69,9 +71,8 @@ export async function POST(req: NextRequest) {
     const body: unknown = await req.json().catch(() => null);
     const modelName = staffAgentModel();
 
-    const result = await handleShopAgent(
-      { body, storeId: scope.storeId, session: auth, staff, setupNeeded },
-      {
+    const input = { body, storeId: scope.storeId, session: auth, staff, setupNeeded };
+    const deps: ShopAgentDeps = {
         model: modelName ? createOpenAiAgentModel({ model: modelName }) : null,
         modelName,
         usage,
@@ -82,8 +83,17 @@ export async function POST(req: NextRequest) {
         today: storeDay,
         allow: (key) => checkRateLimit(key, SHOP_AGENT_RATE_LIMIT, SHOP_AGENT_RATE_WINDOW_MS),
         audit: (line) => console.info(JSON.stringify(line)),
-      },
-    );
+      };
+
+    // A browser that asks for a stream gets one; anything else gets JSON as before.
+    if ((req.headers.get("accept") ?? "").includes("text/event-stream")) {
+      const turn = await streamAgentTurn((events) => handleShopAgent(input, deps, events), req.signal);
+      if (turn.kind === "stream") return new Response(turn.body, { status: 200, headers: STREAM_HEADERS });
+      return turn.result.status === 200
+        ? jsonOk(turn.result.body)
+        : jsonError(turn.result.body.error, turn.result.status);
+    }
+    const result = await handleShopAgent(input, deps, { signal: req.signal });
     return result.status === 200 ? jsonOk(result.body) : jsonError(result.body.error, result.status);
   } catch {
     console.warn("[shop-agent] request failed before it could be answered");

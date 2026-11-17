@@ -45,6 +45,8 @@ export type ShopAssistantAudit = {
   via: "model" | "fallback" | "confirm" | null;
   outcome: ShopAssistantOutcome;
   ms: number;
+  /** What the chooser's model call cost, in millionths of a dollar. 0 when no model was called. */
+  costMicro: number;
   ok: boolean;
 };
 
@@ -74,7 +76,8 @@ export type ShopAssistantDeps = {
    */
   spend?: {
     allow: (storeId: string) => Promise<boolean>;
-    record: (storeId: string, usage: { inputTokens: number; outputTokens: number }) => Promise<void>;
+    /** Returns what the call cost, in millionths of a dollar. */
+    record: (storeId: string, usage: { inputTokens: number; outputTokens: number }) => Promise<number>;
   };
   choose?: (question: string, now: Date, options?: ChooseOptions) => Promise<ShopChoiceResult>;
 };
@@ -91,6 +94,7 @@ export async function handleShopAssistant(
   let tool: ShopToolId | null = null;
   let via: ShopAssistantAudit["via"] = null;
 
+  let costMicro = 0;
   const done = (outcome: ShopAssistantOutcome, result: ShopAssistantResult): ShopAssistantResult => {
     const ok = outcome !== "error";
     deps.audit({
@@ -103,6 +107,7 @@ export async function handleShopAssistant(
       via,
       outcome,
       ms: Date.now() - started,
+      costMicro,
       ok,
     });
     return result;
@@ -146,7 +151,7 @@ export async function handleShopAssistant(
           used = usage;
         },
       });
-      if (used && deps.spend) await deps.spend.record(input.storeId, used);
+      if (used && deps.spend) costMicro = await deps.spend.record(input.storeId, used);
       via = choice.via;
       if (!choice.tool) return done("none", { status: 200, body: { matched: false, via: choice.via } });
       tool = choice.tool;

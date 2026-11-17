@@ -117,11 +117,12 @@ async function main() {
   {
     const { loader } = fixtureLoader();
     const recorded: unknown[] = [];
+    const boxAudits: number[] = [];
     const seen: Array<boolean | undefined> = [];
     let allowed = true;
     const deps: ShopAssistantDeps = {
-      loader, now: () => NOW, allow: () => true, audit: () => {},
-      spend: { allow: async () => allowed, record: async (_storeId, usage) => { recorded.push(usage); } },
+      loader, now: () => NOW, allow: () => true, audit: (line) => boxAudits.push(line.costMicro),
+      spend: { allow: async () => allowed, record: async (_storeId, usage) => { recorded.push(usage); return 390; } },
       choose: async (question, now, options) => { seen.push(options?.skipModel); options?.onUsage?.({ inputTokens: 300, outputTokens: 20 }); return { tool: "cards_to_move", args: {}, via: "model" }; },
     };
     const ask = () => handleShopAssistant({ body: { query: "what needs to move" }, storeId: STORE, session: { userId: "u1", role: "store" }, staff: { staffId: "st1" }, setupNeeded: false }, deps);
@@ -129,6 +130,7 @@ async function main() {
     allowed = false;
     await ask();
     assert(seen[1] === true, "with no price or at the cap, the chooser is told not to call the model");
+    same(boxAudits.slice(0, 1), [390], "the search box's audit line carries what its model call cost");
     let modelCalled = false;
     const free = await chooseShopTool("what needs to move", NOW, { skipModel: true, callModel: async () => { modelCalled = true; return { tool: "none" }; } });
     same([free, modelCalled], [{ tool: "cards_to_move", args: {}, via: "fallback" }, false], "and the keyword matcher answers at no cost");

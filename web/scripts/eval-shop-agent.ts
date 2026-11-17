@@ -137,7 +137,10 @@ async function main() {
 
   const runsFlag = process.argv.indexOf("--runs");
   const runs = Math.max(1, Math.min(10, Number.parseInt(runsFlag >= 0 ? (process.argv[runsFlag + 1] ?? "") : "1", 10) || 1));
-  const model = createOpenAiAgentModel({ model: modelName });
+  // --stream runs every model call the way the chat panel does (streamed), so
+  // the stream reader is exercised against the real provider.
+  const direct = createOpenAiAgentModel({ model: modelName });
+  const model: typeof direct = process.argv.includes("--stream") ? (request) => direct({ ...request, onText: () => {} }) : direct;
   // key → how many runs passed, in first-seen order
   const tally = new Map<string, { label: string; safety: boolean; passes: number }>();
 

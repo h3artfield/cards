@@ -681,7 +681,7 @@ async function routeTests() {
   assert(found.status === 200 && found.body.matched === true && found.body.tool === "find_card" && found.body.via === "model" && found.body.answer!.lines[0] === "4 copies in stock across 2 listings.", "a question is chosen, loaded and answered");
   same(chosen, ["do we have lightning bolt"], "the chooser gets the tidied question");
   same(calls, [`inventory:${STORE}`], "a storeId in the request body is ignored: the session's store is read");
-  same(audits[0], { severity: "INFO", event: "shop_assistant", userId: "u1", staffId: "st1", storeId: STORE, tool: "find_card", via: "model", outcome: "answered", ms: audits[0]!.ms, ok: true }, "the audit line has who, which store, which tool and how long");
+  same(audits[0], { severity: "INFO", event: "shop_assistant", userId: "u1", staffId: "st1", storeId: STORE, tool: "find_card", via: "model", outcome: "answered", ms: audits[0]!.ms, costMicro: 0, ok: true }, "the audit line has who, which store, which tool and how long");
   assert(!JSON.stringify(audits).toLowerCase().includes("lightning") && !JSON.stringify(audits).includes("copies"), "the audit line holds neither the question nor the answer");
   same(keys, ["shop-assistant:st1"], "rate limit is per staff member");
   keys.length = 0;

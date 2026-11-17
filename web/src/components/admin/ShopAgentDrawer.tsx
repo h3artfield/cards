@@ -110,6 +110,10 @@ export function ShopAgentDrawer({
 
   if (!open) return null;
 
+  const pending = chat.items.find((item) => item.kind === "assistant" && item.pending);
+  const pendingStatus = pending?.kind === "assistant" ? pending.status : undefined;
+  const pendingWriting = pending?.kind === "assistant" && Boolean(pending.text);
+
   function submit(text: string) {
     if (!text.trim() || chat.busy) return;
     chat.send(text, picked);
@@ -205,10 +209,10 @@ export function ShopAgentDrawer({
             <p key={item.id} className="mt-3 text-sm text-slate-600">
               {item.text}
             </p>
-          ) : (
+          ) : item.pending && !item.text ? null : (
             <div key={item.id} className="mt-3">
               {/* Names are put back here, from the admin's own list. The model wrote only tokens. */}
-              <p className="whitespace-pre-wrap text-sm text-slate-800">
+              <p className={`whitespace-pre-wrap text-sm ${item.pending ? "text-slate-600" : "text-slate-800"}`}>
                 {showCustomerNames(item.text, chat.refs, nameOf, typedBefore(item.id))}
               </p>
               {item.caution ? (
@@ -266,7 +270,11 @@ export function ShopAgentDrawer({
             </div>
           ),
         )}
-        {chat.busy ? <p className="mt-3 text-xs text-slate-500">Looking that up…</p> : null}
+        {chat.busy ? (
+          <p className="mt-3 text-xs text-slate-500" role="status" aria-live="polite">
+            {pendingStatus ?? (pendingWriting ? "Checking the figures…" : "Looking that up…")}
+          </p>
+        ) : null}
         <div ref={endRef} />
       </div>
 
@@ -350,13 +358,23 @@ export function ShopAgentDrawer({
               }
             }}
           />
-          <button
-            type="submit"
-            disabled={chat.busy || !draft.trim()}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
-          >
-            Send
-          </button>
+          {chat.busy ? (
+            <button
+              type="button"
+              onClick={chat.stop}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Stop
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!draft.trim()}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              Send
+            </button>
+          )}
         </div>
       </form>
     </aside>
