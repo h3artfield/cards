@@ -5,7 +5,8 @@
  *
  *   npx tsx scripts/test-shop-customer.ts
  */
-import { CUSTOMER_TOOLS, buildAgentPrompt } from "../src/lib/shop-assistant/agent";
+import { CUSTOMER_TOOLS, PICK_CUSTOMER_FIRST, buildAgentPrompt } from "../src/lib/shop-assistant/agent";
+import { clearProposalMemory, createProposalStore } from "../src/lib/shop-assistant/proposals";
 import { handleShopAgent, type ShopAgentDeps } from "../src/lib/shop-assistant/agent-handle";
 import { confirmLabel, confirmsFor, readAgentReply, readCustomerCardReply, relockItems, type ChatItem } from "../src/lib/shop-assistant/chat-client";
 import { handleCustomerLookup, type CustomerLookupAudit } from "../src/lib/shop-assistant/customer-handle";
@@ -139,13 +140,30 @@ async function main() {
       assert(Boolean(r.answer.note?.includes("Only sales rung up with the customer attached to the ticket are here. Online orders are not linked to a customer.")), "it says what it cannot see");
       assert(r.answer === r.forModel && !PRIVATE.test(JSON.stringify(r.answer)), "no id of any kind, no staff member, no ticket");
     }
-    const since = await runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1", args: { fromDay: "2026-11-01" } }, sources, NOW);
-    assert(since.ok && since.answer.title === "Bought from the store since Nov 1, 2026" && since.answer.rows!.length === 1, "fromDay cuts it to that day onward and the title says so");
-    const empty = await runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1", args: { fromDay: "2026-12-01" } }, sources, NOW);
-    assert(empty.ok && empty.answer.lines[0] === "No purchases on file for this customer since Dec 1, 2026." && empty.answer.rows === undefined, "nothing in the period says so");
+    // A period has a first day and a last day. "Last month" on Nov 16 is October and nothing after it.
+    const buy = (period: Record<string, string>) => runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1", args: { period: period as never } }, sources, NOW);
+    const october = await buy({ period: "last_month" });
+    assert(october.ok && october.answer.title === "Bought from the store: last month (Oct 1, 2026 to Oct 31, 2026)", "last month: the title says the words asked for and the days they came to");
+    same(october.ok && [october.answer.lines, october.answer.rows], [["1 card on 1 day, $7.00 in total."], [["Oct 2, 2026", "Sol Ring", "Commander", "—", "1", "$7.00"]]], "and it holds October only: the November purchase is not in it or in its total");
+    const month = await buy({ period: "month_to_date" });
+    same(month.ok && [month.answer.title, month.answer.rows?.map((row) => row[1])], ["Bought from the store: this month (Nov 1, 2026 to Nov 16, 2026)", ["Lightning Bolt"]], "this month: November only");
+    const range = await buy({ period: "range", from: "2026-10-01", to: "2026-10-31" });
+    same(range.ok && [range.answer.title, range.answer.rows?.length], ["Bought from the store: Oct 1, 2026 to Oct 31, 2026", 1], "a range of days: both ends included, nothing after the last day");
+    const oneDay = await buy({ period: "date", date: "2026-11-05" });
+    same(oneDay.ok && [oneDay.answer.title, oneDay.answer.rows?.length], ["Bought from the store: Nov 5, 2026", 1], "one day");
+    const old = await buy({ period: "range", from: "2025-01-01", to: "2025-12-31" });
+    assert(old.ok && old.answer.lines[0] === "No purchases on file for this customer in that time: Jan 1, 2025 to Dec 31, 2025." && old.answer.rows === undefined, "a period long ago is allowed (sale records are kept for good) and, with nothing in it, says so");
+    const future = await buy({ period: "date", date: "2026-12-01" });
+    assert(!future.ok && future.reason === "bad_period" && future.message.includes("hasn't happened yet"), "a day that has not happened is refused with the reason, never answered as empty");
+    const backwards = await buy({ period: "range", from: "2026-11-10", to: "2026-11-01" });
+    assert(!backwards.ok && backwards.reason === "bad_period", "days the wrong way round are refused");
+    const everything = await runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1" }, sources, NOW);
+    assert(everything.ok && everything.answer.title === "Bought from the store" && everything.answer.rows!.length === 2, "no period is everything on file");
     const notYet = await runCustomerLookup("customer_purchases", { storeId: STORE, customerId: "c1" }, fakeSources({ salesForCustomer: async () => null }).sources, NOW);
     assert(!notYet.ok && notYet.reason === "unavailable", "a sale-record store that cannot answer by customer yet: said so, never an empty table");
-    same([readCustomerLookupArgs({ fromDay: "2026-11-01", storeId: "x", customerId: "y" }), readCustomerLookupArgs({ fromDay: "last week" }), readCustomerLookupArgs(null), readCustomerLookupArgs({ fromDay: 5 })], [{ fromDay: "2026-11-01" }, {}, {}, {}], "arguments: a real day or nothing; anything else in the form is ignored");
+    same([readCustomerLookupArgs({ period: "last_month", storeId: "x", customerId: "y" }), readCustomerLookupArgs({ period: "date", date: "2026-11-05" }), readCustomerLookupArgs({ period: "range", from: "2026-10-01", to: "2026-10-31" }), readCustomerLookupArgs(null), readCustomerLookupArgs({ fromDay: "2026-11-01" })],
+      [{ ok: true, args: { period: { period: "last_month" } } }, { ok: true, args: { period: { period: "date", date: "2026-11-05" } } }, { ok: true, args: { period: { period: "range", from: "2026-10-01", to: "2026-10-31" } } }, { ok: true, args: {} }, { ok: true, args: {} }], "arguments: the sales lookups' period form, or nothing; anything else in the form is ignored");
+    same([readCustomerLookupArgs({ period: "october" }).ok, readCustomerLookupArgs({ period: "date" }).ok, readCustomerLookupArgs({ period: "date", date: "2026-02-30" }).ok, readCustomerLookupArgs({ period: "range", from: "2026-10-01" }).ok, readCustomerLookupArgs({ period: 5 }).ok], [false, false, false, false, false], "a period that does not read is an error, never quietly everything");
     same(Object.keys(customerSale({ shopDay: "2026-11-05", quantity: 1, unitPrice: 2, name: "X", customerId: "c1", ticketId: "t", staffId: "s", storeId: STORE })!).sort(), ["condition", "name", "quantity", "setName", "shopDay", "unitPrice"], "a sale is copied field by field; who bought it, the ticket and the clerk are not copied");
   }
 
@@ -174,7 +192,9 @@ async function main() {
       handleCustomerLookup({ body, storeId: more.storeId ?? STORE, session: { userId: "u1", role: "store" }, staff: more.staff === undefined ? { staffId: "clerk1", role: "clerk" } : more.staff, signedIn: more.signedIn ?? true }, { sources, now: () => NOW, allow: () => allow, audit: (line) => audits.push(line) });
     const shown = await act({ tool: "customer_credit", customerId: "c1", storeId: OTHER });
     assert(shown.status === 200 && shown.body.tool === "customer_credit" && shown.body.answer.lines[0] === "Balance: $15.75.", "a clerk opens a picked customer's store credit; a storeId in the body is ignored");
-    same((await act({ tool: "customer_purchases", customerId: "c1", fromDay: "2026-11-01" })).status, 200, "purchases, with a day");
+    const lastMonth = await act({ tool: "customer_purchases", customerId: "c1", period: "last_month" });
+    assert(lastMonth.status === 200 && lastMonth.body.answer.rows?.length === 1 && lastMonth.body.answer.title.includes("last month"), "purchases, for a period");
+    same([(await act({ tool: "customer_purchases", customerId: "c1", period: "someday" })).status, (await act({ tool: "customer_purchases", customerId: "c1", period: "date", date: "2026-12-01" })).status], [400, 400], "a period that does not read, or has not happened: 400, never everything");
     same((await act({ tool: "customer_sales_to_us", customerId: "c1" })).status, 200, "buybacks");
     calls.length = 0;
     const off = await act({ tool: "customer_credit", customerId: "c1" }, { signedIn: false, staff: null });
@@ -195,6 +215,7 @@ async function main() {
   console.log("\nin the conversation");
   {
     clearUsageMemory();
+    clearProposalMemory();
     const { loader, redaction } = fixtureLoader();
     type Call = { name: string; args: unknown };
     const script = (calls: Call[], say: string) => {
@@ -267,6 +288,48 @@ async function main() {
       assert(ur.status === 200 && ur.body.panels.length === 0 && JSON.stringify(unavailable.requests[1]!.messages.slice(-1)).includes("cannot be looked up yet"), "purchases before the sale-record store can answer by customer: said so, no empty table");
     }
 
+    console.log("  periods, tokens and posts");
+    {
+      const src = fakeSources();
+      const on = { customers: { sources: src.sources, figuresToModel: true } };
+      const oct = script([{ name: "customer_purchases", args: { customer: "[customer 1]", period: "last_month" } }], "[customer 1] bought one card last month, a Sol Ring for $7.00.");
+      const or = await ask("what did he buy last month?", oct.model, { customers: [{ id: "c1" }] }, on);
+      assert(or.status === 200 && or.body.caution === undefined && or.body.panels[0]?.answer.title.includes("last month (Oct 1, 2026 to Oct 31, 2026)") === true && or.body.panels[0]!.answer.rows!.length === 1 && !JSON.stringify(oct.requests[1]!.messages.slice(-1)).includes("Lightning Bolt"), "\"last month\" in the conversation: the model is given October only");
+      assert(JSON.stringify(oct.requests[0]!.tools.find((tool) => tool.name === "customer_purchases")?.parameters).includes("last_month"), "the tool's form offers the sales lookups' periods");
+      const bad = script([{ name: "customer_purchases", args: { customer: "[customer 1]", period: "october" } }, { name: "customer_purchases", args: { customer: "[customer 1]", period: "date", date: "2027-01-01" } }], "I couldn't look that up.");
+      src.calls.length = 0;
+      const br = await ask("what did he buy in october?", bad.model, { customers: [{ id: "c1" }] }, on);
+      assert(br.status === 200 && br.body.panels.length === 0 && !src.calls.some((call) => call.startsWith("sales:")), "a period that does not read, or a day that has not happened: no table, and the model is told why");
+      assert(JSON.stringify(bad.requests[1]!.messages.slice(-1)).includes("period is not one of the listed periods") && JSON.stringify(bad.requests[2]!.messages.slice(-1)).includes("hasn't happened yet"), "each refusal carries its reason back to the model");
+      const cardsPeriod = script([{ name: "customer_purchases", args: { customer: "[customer 1]", period: "last_month" } }, { name: "customer_purchases", args: { customer: "[customer 1]" } }], "They're ready for you to open.");
+      const cr = await ask("what did he buy last month, and ever?", cardsPeriod.model, { customers: [{ id: "c1" }] }, { customers: { sources: src.sources, figuresToModel: false } });
+      same(cr.status === 200 && cr.body.customerCards, [{ tool: "customer_purchases", customer: 1, period: { period: "last_month" } }, { tool: "customer_purchases", customer: 1 }], "cards mode: the card carries the period asked for, so the table that opens is for those days");
+
+      const stray = script([], "Pick the customer first, or give me a customer token like [customer 7]. [customer 1] is the one you picked.");
+      const sr2 = await ask("who are our best customers?", stray.model, { customers: [{ id: "c1" }] }, on);
+      same(sr2.status === 200 && sr2.body.text, "Pick the customer first, or give me a customer token like that customer. [customer 1] is the one you picked.", "a token for nobody in the conversation never reaches the person as bare brackets; a real one is kept for the name to be put back");
+      const prompt = buildAgentPrompt(NOW, { customers: "figures" });
+      assert(prompt.includes(PICK_CUSTOMER_FIRST) && prompt.includes('never say "token"') && prompt.includes("only when the person asks about that customer's store credit") && prompt.includes("Never say you opened it") && prompt.includes("never offer it as an answer to who spends most"), "the model is told: one wording for picking, never mention tokens, look up only when asked, never say a card is opened, the credit list is not a spending ranking");
+      const unpicked = script([{ name: "customer_credit", args: { customer: "[customer 3]" } }], "x");
+      await ask("her credit?", unpicked.model, { customers: [{ id: "c1" }] }, on);
+      assert(JSON.stringify(unpicked.requests[1]!.messages.slice(-1)).includes("About a customer…") && JSON.stringify(unpicked.requests[1]!.messages.slice(-1)).includes("do not show them a token"), "the tool's own refusal gives the same wording");
+
+      // A public post is never about a customer.
+      const owner = { staffId: "owner1", role: "owner" };
+      const drafts: string[] = [];
+      const postDeps = (model: AgentModel): ShopAgentDeps => ({ ...base(model, on), posts: { store: createProposalStore(() => NOW), connected: () => true, allowedHosts: () => [] } });
+      const post = async (calls: Call[], message: string) => {
+        const m = script(calls, "I can't put a customer's details in a public post.");
+        const wrapped: AgentModel = async (request) => { if (request.tools.length === 0) drafts.push(JSON.stringify(request.messages)); return m.model(request); };
+        const r = await handleShopAgent({ body: { message, customers: [{ id: "c1" }], turnId: `turn-customer-post-${drafts.length}-${Math.random().toString(16).slice(2, 10)}` }, storeId: STORE, session: { userId: "u1", role: "store" }, staff: owner, setupNeeded: false }, postDeps(wrapped));
+        return { r, m };
+      };
+      const tokenPost = await post([{ name: "draft_discord_post", args: { brief: "Congratulate [customer 1] on their trade-in." } }], "post a thank you to him on discord");
+      assert(tokenPost.r.status === 200 && tokenPost.r.body.proposal === undefined && drafts.length === 0 && tokenPost.m.sent().includes("can't be about a customer"), "a brief that names a customer by token: no draft, and the Writer is never called");
+      const figurePost = await post([{ name: "customer_credit", args: { customer: "[customer 1]" } }, { name: "draft_discord_post", args: { brief: "One of our regulars has $15.75 in store credit waiting." } }], "post his balance on discord");
+      assert(figurePost.r.status === 200 && figurePost.r.body.proposal === undefined && drafts.length === 0 && figurePost.m.sent().includes("can't carry figures from a customer"), "a brief carrying a figure from a customer's records looked up this turn: no draft");
+    }
+
     console.log("  switched off, and who may ask");
     {
       const src = fakeSources();
@@ -283,7 +346,7 @@ async function main() {
       const figures = buildAgentPrompt(NOW, { customers: "figures" });
       const off = buildAgentPrompt(NOW, {});
       assert(cards.includes("You never see its contents") && !cards.includes("You may state the figures"), "cards: it never sees the contents and cannot answer follow-ups from them");
-      assert(figures.includes("You may state the figures") && figures.includes("never state or guess one") && figures.includes("Never compare customers"), "figures: it may state them, never a name or contact detail, and never compares customers");
+      assert(figures.includes("You may state the figures") && figures.includes("never state or guess one") && figures.includes("You cannot rank or compare customers") && figures.includes("Never bring one customer's figures into an answer about another"), "figures: it may state them, never a name or contact detail, and never compares customers");
       assert(off.includes("You cannot look up one customer's details") && !off.includes("customer_credit"), "off: it says it cannot, and the tools are not named");
     }
   }

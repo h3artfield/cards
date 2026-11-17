@@ -111,16 +111,27 @@ export type SaleRecordStore = {
   /** Writes only when no record with this id exists. `false` when one did. */
   putIfMissing: (record: SaleRecord) => Promise<boolean>;
   list: (storeId: string) => Promise<SaleRecord[]>;
-  /** One customer's sales at one store, newest first. `fromDay` is a store day, YYYY-MM-DD. */
-  listForCustomer: (storeId: string, customerId: string, opts?: { fromDay?: string; limit?: number }) => Promise<SaleRecord[]>;
+  /**
+   * One customer's sales at one store, newest first. `fromDay` and `toDay` are store days,
+   * YYYY-MM-DD, both included; the limit applies after them, so later sales can't crowd out a past period.
+   */
+  listForCustomer: (storeId: string, customerId: string, opts?: CustomerSalesOptions) => Promise<SaleRecord[]>;
 };
+
+export type CustomerSalesOptions = { fromDay?: string; toDay?: string; limit?: number };
 
 const CUSTOMER_SALES_MAX = 500;
 
-function forCustomer(records: SaleRecord[], storeId: string, customerId: string, opts?: { fromDay?: string; limit?: number }): SaleRecord[] {
+function forCustomer(records: SaleRecord[], storeId: string, customerId: string, opts?: CustomerSalesOptions): SaleRecord[] {
   const limit = Math.min(Math.max(1, Math.trunc(opts?.limit ?? CUSTOMER_SALES_MAX)), CUSTOMER_SALES_MAX);
   return records
-    .filter((r) => r.storeId === storeId && r.customerId === customerId && (!opts?.fromDay || r.shopDay >= opts.fromDay))
+    .filter(
+      (r) =>
+        r.storeId === storeId &&
+        r.customerId === customerId &&
+        (!opts?.fromDay || r.shopDay >= opts.fromDay) &&
+        (!opts?.toDay || r.shopDay <= opts.toDay),
+    )
     .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
     .slice(0, limit);
 }

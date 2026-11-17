@@ -1,8 +1,8 @@
 import { storeDay } from "../reports/daily-reports";
 import type { BuybackOrder, TradeCreditEntry } from "../types";
 import { formatMoney, plural } from "./format";
-import { isCalendarDay } from "./period";
-import type { ShopAnswer } from "./types";
+import { isCalendarDay, periodWords, readPeriodArgs, resolvePeriod } from "./period";
+import type { ShopAnswer, ShopPeriodArgs } from "./types";
 
 /**
  * Questions about one customer: their store credit, what they bought, what
@@ -75,18 +75,25 @@ export type CustomerSources = {
   /** The same ledger the Customer report reads, so the balance matches it to the cent. */
   getLedger: (storeId: string, customerId: string) => Promise<{ balance: { balance: number }; entries: TradeCreditEntry[] }>;
   /** Sale records for this customer. Null when the store of sale records cannot answer by customer yet. */
-  salesForCustomer: (storeId: string, customerId: string, opts?: { fromDay?: string; limit?: number }) => Promise<Array<Record<string, unknown>> | null>;
+  salesForCustomer: (storeId: string, customerId: string, opts?: { fromDay?: string; toDay?: string; limit?: number }) => Promise<Array<Record<string, unknown>> | null>;
   ordersForCustomer: (customerId: string) => Promise<BuybackOrder[]>;
   /** How many cards were on a buyback order. */
   cardCountForOrder: (orderId: string) => Promise<number>;
 };
 
-export type CustomerLookupArgs = { fromDay?: string };
+/** `period` is for purchases only, and is the same form the sales lookups take. Left out, it is everything on file. */
+export type CustomerLookupArgs = { period?: ShopPeriodArgs };
 
-/** Reads `{ fromDay? }` from untrusted input. A bad day is dropped, not guessed at. */
-export function readCustomerLookupArgs(raw: unknown): CustomerLookupArgs {
+/**
+ * Reads `{ period?, date?, from?, to? }` from untrusted input. A period that
+ * does not read is an error, never quietly "everything": the person asked
+ * about some days, and an answer for all of them would be a wrong answer.
+ */
+export function readCustomerLookupArgs(raw: unknown): { ok: true; args: CustomerLookupArgs } | { ok: false; error: string } {
   const input = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  return typeof input.fromDay === "string" && isCalendarDay(input.fromDay) ? { fromDay: input.fromDay } : {};
+  if (input.period === undefined || input.period === null || input.period === "") return { ok: true, args: {} };
+  const period = readPeriodArgs(input);
+  return period.ok ? { ok: true, args: { period: period.args } } : { ok: false, error: period.error };
 }
 
 export type CustomerLookupResult =
@@ -97,7 +104,9 @@ export type CustomerLookupResult =
       /** For the model, when the owner allows figures to go to it: the same rows without free text. */
       forModel: ShopAnswer;
     }
-  | { ok: false; reason: "not_this_store" | "unavailable" };
+  | { ok: false; reason: "not_this_store" | "unavailable" }
+  /** The days asked for cannot be used (not yet happened, or the wrong way round). `message` says why. */
+  | { ok: false; reason: "bad_period"; message: string };
 
 const ENTRY_WORDS: Record<TradeCreditEntry["type"], string> = {
   issued: "Issued",
@@ -146,12 +155,17 @@ function creditAnswer(ledger: { balance: { balance: number }; entries: TradeCred
   };
 }
 
-function purchasesAnswer(sales: CustomerSale[], args: CustomerLookupArgs, now: Date): ShopAnswer {
-  const since = args.fromDay ? ` since ${longDay(args.fromDay)}` : "";
-  const base = { title: `Bought from the store${since}`, asOf: now.toISOString() };
+/** The days a purchases answer covers, both ends included, and how to say them. Null is everything on file. */
+type PurchaseWindow = { from: string; to: string; words: string } | null;
+
+function purchasesAnswer(sales: CustomerSale[], window: PurchaseWindow, now: Date): ShopAnswer {
+  const days_ = window ? (window.from === window.to ? longDay(window.from) : `${longDay(window.from)} to ${longDay(window.to)}`) : "";
+  // "last month (Oct 1, 2026 to Oct 31, 2026)": the words asked for, and the days they came to.
+  const when = window ? (window.words.includes(",") ? days_ : `${window.words} (${days_})`) : "";
+  const base = { title: window ? `Bought from the store: ${when}` : "Bought from the store", asOf: now.toISOString() };
   const scope = "Only sales rung up with the customer attached to the ticket are here. Online orders are not linked to a customer.";
-  const rows = sales.filter((sale) => !args.fromDay || sale.shopDay >= args.fromDay).sort((a, b) => (a.shopDay < b.shopDay ? 1 : a.shopDay > b.shopDay ? -1 : 0));
-  if (!rows.length) return { ...base, lines: [`No purchases on file for this customer${since}.`], note: scope };
+  const rows = sales.filter((sale) => !window || (sale.shopDay >= window.from && sale.shopDay <= window.to)).sort((a, b) => (a.shopDay < b.shopDay ? 1 : a.shopDay > b.shopDay ? -1 : 0));
+  if (!rows.length) return { ...base, lines: [window ? `No purchases on file for this customer in that time: ${when}.` : "No purchases on file for this customer."], note: scope };
   const cards = rows.reduce((sum, sale) => sum + sale.quantity, 0);
   const total = Math.round(rows.reduce((sum, sale) => sum + sale.quantity * sale.unitPrice, 0) * 100) / 100;
   const days = new Set(rows.map((sale) => sale.shopDay)).size;
@@ -206,13 +220,21 @@ export async function runCustomerLookup(
   }
 
   if (tool === "customer_purchases") {
-    const records = await sources.salesForCustomer(storeId, customerId, { fromDay: input.args?.fromDay });
+    let window: PurchaseWindow = null;
+    const period = input.args?.period;
+    if (period) {
+      // Sale records are kept for good, so a period may reach back as far as it likes.
+      const resolved = resolvePeriod(period, storeDay(now), { anyAge: true });
+      if (!resolved.ok) return { ok: false, reason: "bad_period", message: resolved.message };
+      window = { from: resolved.from, to: resolved.to, words: periodWords(period, resolved) };
+    }
+    const records = await sources.salesForCustomer(storeId, customerId, { fromDay: window?.from, toDay: window?.to });
     if (!records) return { ok: false, reason: "unavailable" };
     const sales = records
       .filter((record) => record.storeId === storeId && record.customerId === customerId)
       .map(customerSale)
       .filter((sale): sale is CustomerSale => sale !== null);
-    const answer = purchasesAnswer(sales, input.args ?? {}, now);
+    const answer = purchasesAnswer(sales, window, now);
     return { ok: true, answer, forModel: answer };
   }
 

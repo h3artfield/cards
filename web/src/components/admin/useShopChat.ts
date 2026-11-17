@@ -30,7 +30,7 @@ export type ShopChat = {
   /** Which token is which customer in this conversation. */
   refs: ChatCustomerRef[];
   /** Opens a customer list the assistant offered, after the person asks for it. */
-  confirm: (itemId: number, tool: string, customer?: number) => void;
+  confirm: (itemId: number, tool: string, customer?: number, period?: Record<string, string>) => void;
   /** Stops a reply that is still arriving. */
   stop: () => void;
   editProposal: (itemId: number, text: string, topic?: string) => void;
@@ -208,7 +208,7 @@ export function useShopChat(): ShopChat {
       update((current) =>
         current.map((item) =>
           item.id === itemId && item.kind === "assistant"
-            ? { ...item, confirms: item.confirms.map((c) => (c.tool === tool && c.customer === next.customer ? next : c)) }
+            ? { ...item, confirms: item.confirms.map((c) => (c.tool === tool && c.customer === next.customer && JSON.stringify(c.period ?? null) === JSON.stringify(next.period ?? null) ? next : c)) }
             : item,
         ),
       );
@@ -217,17 +217,17 @@ export function useShopChat(): ShopChat {
   );
 
   const confirm = useCallback(
-    (itemId: number, tool: string, customer?: number) => {
+    (itemId: number, tool: string, customer?: number, period?: Record<string, string>) => {
       if (customer !== undefined) {
         // One customer's card. The id comes from this conversation's own list; the route checks it against the store.
-        const failed = (message = "Couldn't open that just now."): ChatConfirm => ({ tool, customer, state: "failed", message });
+        const failed = (message = "Couldn't open that just now."): ChatConfirm => ({ tool, customer, period, state: "failed", message });
         const ref = refsRef.current.find((r) => r.n === customer);
         if (!ref) return setConfirm(itemId, tool, failed("Pick the customer again."));
-        setConfirm(itemId, tool, { tool, customer, state: "loading" });
-        adminFetch("/api/admin/shop-assistant/customer", { method: "POST", body: JSON.stringify({ tool, customerId: ref.id }) })
+        setConfirm(itemId, tool, { tool, customer, period, state: "loading" });
+        adminFetch("/api/admin/shop-assistant/customer", { method: "POST", body: JSON.stringify({ ...(period ?? {}), tool, customerId: ref.id }) })
           .then(async (res) => {
             const reply = readCustomerCardReply(res.ok, await res.json().catch(() => null), tool);
-            setConfirm(itemId, tool, reply.kind === "answer" ? { tool, customer, state: "shown", answer: reply.answer } : failed(reply.message));
+            setConfirm(itemId, tool, reply.kind === "answer" ? { tool, customer, period, state: "shown", answer: reply.answer } : failed(reply.message));
           })
           .catch(() => setConfirm(itemId, tool, failed()));
         return;
