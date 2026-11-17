@@ -105,6 +105,7 @@ async function main() {
   same(withoutLabels("Magic 2011 and MAGIC 2011 (2011)", ["Magic 2011"]).replace(/\s+/g, " ").trim(), "and (2011)", "a name is taken out whole and only whole");
   same(answerLabels({ title: "T", lines: [], columns: ["Card", "Printing", "Qty", "Shelf", "Price"], rows: [["Sol Ring", "Commander 2011 · #263", "2", "1-2", "$7.00"]], asOf: "x" }), ["Sol Ring", "Commander 2011 · #263", "Commander 2011", "#263"], "an answer's names are the cells under its name headings, whole and in their parts, and never a count, a shelf or a price");
   same(answerLabels({ title: "T", lines: ["1 row."], asOf: "x" }), [], "an answer with no table has none");
+  assert(buildAgentPrompt(NOW).includes('Call one "the table below", never "the table above"'), "the model is told its tables sit below its words (on staging it said \"the table above\")");
 
   console.log("\ntool menu and prompt");
   same(agentToolDefinitions().map((t) => t.name), listShopTools().map((t) => t.id), "the conversation model is offered exactly the registry's tools");

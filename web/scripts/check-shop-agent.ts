@@ -14,7 +14,7 @@ import path from "node:path";
 /** Suite, arguments, and the fewest checks it may report. Raise a floor when a suite grows. */
 const SUITES: Array<[file: string, args: string[], floor: number]> = [
   ["test-shop-assistant.ts", [], 244],
-  ["test-shop-agent.ts", [], 109],
+  ["test-shop-agent.ts", [], 110],
   ["test-shop-reports.ts", [], 116],
   ["test-shop-redaction.ts", [], 49],
   ["test-shop-usage.ts", [], 34],
