@@ -68,6 +68,8 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
   { question: "list trade credit balances", tool: "store_credit", fallback: "same" },
   { question: "how much store credit is outstanding", tool: "store_credit", fallback: "same" },
 
+  // History, not an offer: buy_estimate must not answer it.
+  { question: "what did we pay for the sol ring we have", tool: "none", fallback: "none" },
   { question: "how do I print QR labels", tool: "none", fallback: "none" },
   { question: "how do I ring up a sale", tool: "none", fallback: "none" },
   { question: "how do I add store credit to a customer", tool: "none", fallback: "none" },

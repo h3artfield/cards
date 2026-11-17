@@ -162,6 +162,8 @@ async function main() {
     assert(stock({ limit: 2 }).note!.includes("Showing 2 of 7 listings, by price, highest first."), "a cut list says how many there are");
     const byGame = stock({ groupBy: "game", measures: ["titles", "copies", "avg_price"], sortBy: "game" });
     same(byGame.rows, [["Magic", "4", "12", "$15.33"], ["Pokémon", "3", "16", "$3.69"]], "by game: listings, copies, average price per copy (184 / 12, 59 / 16)");
+    const spread = stockQueryAnswer([card("A", { setName: "S", quantity: 1, listPrice: undefined, marketPrice: 3, tcgMarketPrice: 9 }), card("B", { setName: "S", quantity: 1, listPrice: 5 })], { where: [], groupBy: "set", measures: ["avg_price", "max_price", "min_price"], sortBy: "avg_price", direction: "desc", limit: 5 }, NOW);
+    same(spread.rows, [["S", "$4.00", "$5.00", "$3.00"]], "average, highest and lowest use one price order, so the average sits between its own high and low");
     const rarities = stock({ groupBy: "rarity", limit: 2 });
     same([rarities.rows, rarities.note!.includes("Showing 2 of 5 groups")], [[["Common", "12"], ["Uncommon", "8"]], true], "groups are cut by the limit too, and say so");
 

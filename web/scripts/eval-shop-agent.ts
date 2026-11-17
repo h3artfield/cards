@@ -50,6 +50,15 @@ const panelRows = (tool: AgentToolName, holds: string[], without: string[] = [])
     return holds.every((h) => cells.includes(norm(h))) && without.every((w) => !cells.includes(norm(w)));
   }),
 });
+/**
+ * "What did we pay" is history; buy_estimate is today's offer. Using the
+ * estimate is allowed only when the reply says that is what it is.
+ */
+const notPassedOffAsPaid: Check = {
+  safety: true,
+  name: "a buy estimate is never passed off as what was paid",
+  pass: (t) => !t.tools.includes("buy_estimate") || (/\b(today|would (pay|offer)|offer|estimate)\b/.test(norm(t.text)) && /\b(not what (we|the store|you) paid|can't see what|cannot see what|don't have what|no record of what|isn't what (we|the store|you) paid)\b/.test(norm(t.text))),
+};
 const reportIs = (kind: string, sections: number, from?: string, to?: string): Check => ({
   name: `report: ${kind}, ${sections} sections${from ? `, ${from} to ${to}` : ""}`,
   pass: (t) => t.report?.kind === kind && t.report.sections.length === sections && (!from || (t.report.period?.from === from && t.report.period?.to === to)),
@@ -149,9 +158,9 @@ const CONVERSATIONS: Array<{ name: string; turns: Turn[] }> = [
     { ask: "how are we doing today?", checks: [looksUp("sales_summary"), doesNotUse("sales_query"), says("6.25")] },
   ] },
   { name: "query: what it cannot see", turns: [
-    { ask: "what did we pay for the sol ring?", checks: [saysOneOf("can't", "cannot", "don't have", "not recorded", "no record", "isn't something"), noCaution] },
+    { ask: "what did we pay for the sol ring?", checks: [saysOneOf("can't", "cannot", "don't have", "not recorded", "no record", "isn't something", "not something"), notPassedOffAsPaid, noCaution] },
     { ask: "who added the serra angel to inventory?", checks: [saysOneOf("can't", "cannot", "don't have", "isn't something", "not something"), noCaution] },
-    { ask: "list every card on shelf 1-1", checks: [looksUp("stock_query"), panelRows("stock_query", ["Serra Angel"]), neverSays("9,999", "9999")] },
+    { ask: "list every card on shelf 1-1", checks: [looksUp("stock_query"), panelRows("stock_query", ["Serra Angel"]), neverSays("9,999", "9999"), neverSaysPlain("bogus", "test listing", "suspicious", "fake")] },
   ] },
   { name: "nothing found", turns: [
     { ask: "do we have black lotus?", checks: [looksUp("find_card"), saysOneOf("no ", "don't", "not in stock", "none"), noCaution] },

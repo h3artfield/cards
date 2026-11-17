@@ -228,11 +228,12 @@ const STOCK: Source<StockQueryRow> = {
         return copies ? round2(sumValue(rows) / copies) : 0;
       },
     },
-    max_price: { kind: "money", label: "Highest price", of: (rows) => rows.reduce((max, row) => Math.max(max, row.price), 0) },
+    // All three use the Inventory report's price, like the total, so an average never falls outside its own high and low.
+    max_price: { kind: "money", label: "Highest price", of: (rows) => rows.reduce((max, row) => Math.max(max, unitValue(row.item)), 0) },
     min_price: {
       kind: "money",
       label: "Lowest price",
-      of: (rows) => (rows.length ? rows.reduce((min, row) => Math.min(min, row.price), Number.POSITIVE_INFINITY) : 0),
+      of: (rows) => (rows.length ? rows.reduce((min, row) => Math.min(min, unitValue(row.item)), Number.POSITIVE_INFINITY) : 0),
     },
   },
   columns: ["name", "set", "condition", "copies", "price", "shelf"],
@@ -660,7 +661,7 @@ export function stockQueryAnswer(inventory: InventoryItem[], args: ShopQueryArgs
     columns: result.columns,
     rows: result.rows,
     note: [
-      "Price is what the register charges for one copy. Value and totals use the Inventory report's price for each card. Each printing and condition is its own listing.",
+      "Price is what the register charges for one copy. Value, totals, and average, highest and lowest price are as the Inventory report counts them. Each printing and condition is its own listing.",
       odd ? `${plural(odd, "listing has", "listings have")} a condition that was not recognised.` : "",
       shownNote(result, args, result.groups !== undefined ? "groups" : "listings"),
       result.cut ? `Only the first ${QUERY_MAX_ROWS_SCANNED} listings were read.` : "",
