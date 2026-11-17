@@ -45,7 +45,8 @@ async function main() {
     const [stock, sales] = snapshot.tables;
     same(stock!.columns.map((c) => c.name), [...STOCK_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "value"], "stock: one column per stock field, plus value");
     same(sales!.columns.map((c) => c.name), [...SALES_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "revenue"], "sales: one column per sales field, plus revenue");
-    assert(!/Jordan|secret note|ORD-777|TXN-999|img\.example|5\.55|SECRETKEY|CHANGE-SECRET|CUSTOMER-SECRET|TICKET-SECRET|ORDER-SECRET/.test(JSON.stringify(snapshot)), "no planted secret from an inventory row or a sale record is anywhere in the copy");
+    assert(!/Jordan|secret note|ORD-777|TXN-999|img\.example|SECRETKEY|CHANGE-SECRET|CUSTOMER-SECRET|TICKET-SECRET|ORDER-SECRET/.test(JSON.stringify(snapshot)), "no planted secret from an inventory row or a sale record is anywhere in the copy");
+    same(ok(await run("SELECT COUNT(*), COUNT(cost), ROUND(SUM(margin * copies), 2) FROM stock")), [[6, 6, -54.6]], "cost and margin are columns (the owner opened them to all staff); every fixture row here was given a cost of 5.55, more than most of these cards sell for");
     same([stock!.rows.length, sales!.rows.length, snapshot.cut], [6, 4, false], "six listings, four sales");
     const everything = await run("SELECT group_concat(sql, ' ') FROM sqlite_master");
     assert(everything.kind === "ok" && !/addedBy|staffNote|customer|purchase|order|ticket/i.test(JSON.stringify(everything.rows)), "the database's own schema shows only those two tables and columns");
@@ -215,7 +216,7 @@ async function main() {
     const big = sqlToolOutcome({ kind: "ok", columns: ["n"], rows: Array.from({ length: 500 }, (_, i) => [i]), more: true, ms: 5 }, "SELECT 1", NOW, true);
     assert(big.ok && big.answer.rows!.length === 25 && big.answer.note!.includes("Showing the first 25 of 500 or more.") && big.answer.note!.includes("Only the first 500 rows were read.") && big.answer.note!.includes("not all of them"), "a long result shows 25 rows and says plainly what was left out");
     same(["timeout", "busy", "failed"].map((kind) => sqlToolOutcome({ kind, ms: 1 } as SqlRunResult, "", NOW, false).ok), [false, false, false], "a timeout, a busy runner and a failure each go back as a sentence, never as an empty table");
-    assert(RUN_SQL_TOOL.description.includes("set_name") && !/purchase|customer_id|added_by|staff_note|order_id/i.test(RUN_SQL_TOOL.description) && RUN_SQL_TOOL.description.includes("nothing about customers, staff, cost or orders"), "the tool's description names only the copy's columns");
+    assert(RUN_SQL_TOOL.description.includes("set_name") && !/purchase|customer_id|added_by|staff_note|order_id/i.test(RUN_SQL_TOOL.description) && RUN_SQL_TOOL.description.includes("nothing about customers, staff or orders") && RUN_SQL_TOOL.description.includes("never treat NULL as zero"), "the tool's description names only the copy's columns");
   }
 
   console.log(`\n${passed} passed, ${failed} failed\n`);

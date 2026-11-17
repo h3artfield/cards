@@ -19,9 +19,9 @@ export const RUN_SQL_TOOL: AgentToolDefinition = {
   description:
     "Runs one read-only SQLite SELECT over a copy of the store's stock and sale records, for questions stock_query and sales_query cannot express: joins between stock and sales, either/or conditions, calculated columns, comparing two periods. " +
     "Use the other tools whenever one of them can answer; they carry the store's own rules and wording. " +
-    `Table stock (what is in stock now, one row per listing): ${columnsOf(STOCK_QUERY_FIELDS, "value")}. price is the register's price for one copy; value is copies times the Inventory report's price. ` +
+    `Table stock (what is in stock now, one row per listing): ${columnsOf(STOCK_QUERY_FIELDS, "value")}. price is the register's price for one copy; value is copies times the Inventory report's price; cost and margin are per copy and NULL where no cost was recorded (never treat NULL as zero, and say how many rows had a cost). ` +
     `Table sales (every recorded sale, one row per sale): ${columnsOf(SALES_QUERY_FIELDS, "revenue")}. day is YYYY-MM-DD, month YYYY-MM, year YYYY, all in shop time; revenue is quantity times unit_price; recorded is 'Sale' or 'Worked out from stock' (a guessed price). ` +
-    "Text columns hold names as the store writes them ('Near Mint', 'Foil', 'In store', 'Shopify'); compare with LIKE or lower() when unsure. There are no other tables: nothing about customers, staff, cost or orders. " +
+    "Text columns hold names as the store writes them ('Near Mint', 'Foil', 'In store', 'Shopify'); compare with LIKE or lower() when unsure. There are no other tables: nothing about customers, staff or orders. " +
     `One SELECT (or WITH … SELECT), at most ${SQL_MAX_CHARS} characters. At most ${SQL_MAX_ROWS} rows come back, so aggregate or LIMIT. Round money with ROUND(x, 2).`,
   parameters: {
     type: "object",
