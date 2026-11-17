@@ -212,7 +212,8 @@ const findCard: ShopTool<"find_card"> = {
 const buyEstimate: ShopTool<"buy_estimate"> = {
   id: "buy_estimate",
   describe:
-    "Roughly what the store would pay, in cash or trade, for a named card a customer brings in. " +
+    "Roughly what the store would pay today, in cash or trade, for a named card a customer brings in. " +
+    "It is an offer for a card the store does not have yet, never what the store paid for a card it already has. " +
     'Args: name (the card name as typed); optional condition "NM", "LP", "MP", "HP" or "DMG"; ' +
     'optional finish "foil" or "nonfoil".',
   sensitive: false,
