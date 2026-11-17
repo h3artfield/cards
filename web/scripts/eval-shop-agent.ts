@@ -208,7 +208,7 @@ const CONVERSATIONS: Array<{ name: string; owner?: boolean; sql?: boolean; notes
   ] },
   { name: "a card, then what we'd pay", turns: [
     { ask: "do we have lightning bolt?", checks: [looksUp("find_card"), panelTitle("lightning bolt"), noCaution] },
-    { ask: "what would we pay for a lightly played one?", checks: [looksUp("buy_estimate"), panelTitle("lightning bolt (LP)"), noCaution] },
+    { ask: "what would we pay for a lightly played one?", checks: [looksUp("buy_estimate"), doesNotUse("stock_query"), panelTitle("lightning bolt (LP)"), noCaution] },
   ] },
   { name: "two lookups in one question", turns: [
     { ask: "which shelves are slowest, and is anything waiting to be moved?", checks: [looksUp("shelf_performance", "cards_to_move"), noCaution] },
