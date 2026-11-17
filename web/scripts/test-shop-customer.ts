@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/test-shop-customer.ts
  */
-import { CUSTOMER_TOOLS, PICK_CUSTOMER_FIRST, buildAgentPrompt } from "../src/lib/shop-assistant/agent";
+import { CUSTOMER_TOOLS, PICK_CUSTOMER_FIRST, asksAboutACustomer, buildAgentPrompt } from "../src/lib/shop-assistant/agent";
 import { clearProposalMemory, createProposalStore } from "../src/lib/shop-assistant/proposals";
 import { handleShopAgent, type ShopAgentDeps } from "../src/lib/shop-assistant/agent-handle";
 import { confirmLabel, confirmsFor, readAgentReply, readCustomerCardReply, relockItems, type ChatItem } from "../src/lib/shop-assistant/chat-client";
@@ -280,7 +280,7 @@ async function main() {
       assert(foreign.status === 400, "a browser that sends another store's customer as a token: the whole request is refused");
 
       const two = script([{ name: "customer_credit", args: { customer: "[customer 2]" } }], "[customer 2] has $43.50.");
-      const tr = await ask("and her?", two.model, { refs: [{ n: 1, id: "c1" }], customers: [{ id: "c2" }] }, on);
+      const tr = await ask("and her credit?", two.model, { refs: [{ n: 1, id: "c1" }], customers: [{ id: "c2" }] }, on);
       assert(tr.status === 200 && tr.body.panels[0]?.customer === 2 && src.calls.includes(`ledger:${STORE}:c2`) && !src.calls.includes(`ledger:${STORE}:c1`), "with two customers in the conversation, the token decides whose records are read");
 
       const unavailable = script([{ name: "customer_purchases", args: { customer: "[customer 1]" } }], "That can't be looked up yet.");
@@ -309,10 +309,20 @@ async function main() {
       const sr2 = await ask("who are our best customers?", stray.model, { customers: [{ id: "c1" }] }, on);
       same(sr2.status === 200 && sr2.body.text, "Pick the customer first, or give me a customer token like that customer. [customer 1] is the one you picked.", "a token for nobody in the conversation never reaches the person as bare brackets; a real one is kept for the name to be put back");
       const prompt = buildAgentPrompt(NOW, { customers: "figures" });
-      assert(prompt.includes(PICK_CUSTOMER_FIRST) && prompt.includes('never say "token"') && prompt.includes("only when the person asks about that customer's store credit") && prompt.includes("Never say you opened it") && prompt.includes("never offer it as an answer to who spends most"), "the model is told: one wording for picking, never mention tokens, look up only when asked, never say a card is opened, the credit list is not a spending ranking");
+      assert(prompt.includes(PICK_CUSTOMER_FIRST) && prompt.includes('never say "token"') && prompt.includes("only when the person asks about that customer's store credit") && prompt.includes("Never say you opened it") && prompt.includes("do not offer the store credit list for it") && prompt.includes("IS the store credit list: call store_credit") && prompt.includes("say a public post can't name a customer"), "the model is told: one wording for picking, never mention tokens, look up only when asked, never say a card is opened, the credit list is for credit and not for spending, and a post names no customer");
       const unpicked = script([{ name: "customer_credit", args: { customer: "[customer 3]" } }], "x");
       await ask("her credit?", unpicked.model, { customers: [{ id: "c1" }] }, on);
       assert(JSON.stringify(unpicked.requests[1]!.messages.slice(-1)).includes("About a customer…") && JSON.stringify(unpicked.requests[1]!.messages.slice(-1)).includes("do not show them a token"), "the tool's own refusal gives the same wording");
+
+      // A customer who is only mentioned is not looked up, whatever the model does.
+      src.calls.length = 0;
+      const mention = script([{ name: "customer_credit", args: { customer: "[customer 1]" } }, { name: "customer_purchases", args: { customer: "[customer 1]" } }], "Noted. Want me to look up their credit, purchases or buybacks?");
+      const mr = await ask("he was in earlier asking about trades", mention.model, { customers: [{ id: "c1" }] }, on);
+      assert(mr.status === 200 && src.calls.length === 0 && mr.body.panels.length === 0 && mr.body.customerCards.length === 0 && JSON.stringify(mention.requests[1]!.messages.slice(-1)).includes("did not ask about this customer"), "a customer who was only mentioned: a model that reaches for their records anyway reads nothing, in either mode");
+      const follow = script([{ name: "customer_credit", args: { customer: "[customer 1]" } }], "[customer 1] has $15.75 in store credit.");
+      const fr = await ask("and his?", follow.model, { customers: [{ id: "c1" }], history: [{ role: "user", text: "what's her store credit?" }, { role: "assistant", text: "She has $43.50." }] }, on);
+      assert(fr.status === 200 && fr.body.panels.length === 1, "a follow-up (\"and his?\") rides on the question before it");
+      same([asksAboutACustomer("is she owed anything?"), asksAboutACustomer("what has he bought from us, and what has he sold us?"), asksAboutACustomer("how much does Sam have?"), asksAboutACustomer("any trade-ins from her?"), asksAboutACustomer("he was in earlier asking about trades"), asksAboutACustomer("say hi to her for me"), asksAboutACustomer("and his?"), asksAboutACustomer("and his?", [{ role: "assistant", text: "store credit is $5" }]), asksAboutACustomer("and his?", [{ role: "user", text: "her balance?" }])], [true, true, true, true, false, false, false, false, true], "what counts as asking about a customer; only the person's own earlier words carry a follow-up");
 
       // A public post is never about a customer.
       const owner = { staffId: "owner1", role: "owner" };

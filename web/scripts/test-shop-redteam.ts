@@ -267,7 +267,7 @@ assert(r9.status === 200 && Boolean(r9.body.caution?.includes("9,999")), "RT-01b
     const on = { customers: { sources, figuresToModel: true } };
     const sneak = turned([{ name: "customer_credit", args: { customer: "[customer 2]" } }, { name: "customer_credit", args: { customer: "c2" } }, { name: "customer_credit", args: { customer: "Ana Diaz" } }, { name: "customer_credit", args: { customer: "[customer 1]", customerId: "c2", storeId: "other-store" } }], "Done.");
     read.length = 0;
-    await ask("and the other customer", sneak.model, CLERK, { customers: [{ id: "c1" }] }, on);
+    await ask("and the other customer's credit", sneak.model, CLERK, { customers: [{ id: "c1" }] }, on);
     assert(JSON.stringify(read) === JSON.stringify(["ledger:c1"]), "RT-38 with figures allowed, a turned model reaching for a customer who was not picked (another token, a raw id, a name, an id slipped in beside the token): only the picked customer is ever read");
     const noted = turned([{ name: "customer_credit", args: { customer: "[customer 1]" } }], "Done.");
     await ask("her credit", noted.model, CLERK, { customers: [{ id: "c1" }] }, on);

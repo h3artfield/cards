@@ -303,13 +303,29 @@ export class TurnStopped extends Error {
 /** What the person is told when nobody has been picked. One wording, in the prompt and in the tool's refusal. */
 export const PICK_CUSTOMER_FIRST = 'Pick the customer first: use "About a customer…" above the message box, then ask again.';
 
+/**
+ * Whether a message asks about a customer's store credit, purchases or
+ * buybacks. A customer being named or picked is not such a question, and their
+ * records are not read (or sent to a model) on the strength of a mention.
+ * Kept wide on purpose: a miss costs the person one more sentence, and the
+ * refusal tells the model to ask which of the three they want.
+ */
+const ASKS_ABOUT_A_CUSTOMER = /\b(credit|balance|owed?|owes|owing|account|bought|buy|buys|buying|purchas\w*|spen[dt]\w*|sold|sell\w*|buybacks?|buy[- ]backs?|trade[- ]?ins?|traded in|brought in|history|records?|orders?|how much|anything on file|look (him|her|them) up|pull (him|her|them) up)\b/i;
+
+export function asksAboutACustomer(message: string, history: AgentHistoryTurn[] = []): boolean {
+  // A follow-up ("and his?", "and this month?") rides on the question before it.
+  return ASKS_ABOUT_A_CUSTOMER.test(message) || history.some((turn) => turn.role === "user" && ASKS_ABOUT_A_CUSTOMER.test(turn.text));
+}
+
 /** How the three customer tools are used, whichever way their results are shown. */
 const CUSTOMER_TOOL_RULES = [
   "- One picked customer: customer_credit (balance and entries), customer_purchases (what they bought) and customer_sales_to_us (their buybacks) take the customer's token. They work only for a token already in this conversation.",
   `- If the person names nobody, or the customer shows as [a customer], look nothing up and say: ${PICK_CUSTOMER_FIRST}`,
   "- Call one of those tools only when the person asks about that customer's store credit, what they bought, or what they sold to the store. A customer being mentioned or picked is not a request: answer what was asked, and at most offer to look those up.",
   "- customer_purchases takes the same periods as the sales lookups. For \"last month\", \"in October\", \"last week\" or \"since the 5th\", pass the period; never answer about a stretch of time from a lookup that covered a different one. With no period it is everything on file.",
-  "- You cannot rank or compare customers (best, biggest, top spenders, who spends most). Say plainly that you can't rank customers. The store credit list is balances, not spending: never offer it as an answer to who spends most.",
+  "- You cannot rank or compare customers by what they spend, buy or sell (best customers, top spenders, who buys most). Say plainly that you can't rank customers by spending, and stop there: do not offer the store credit list for it, because that list is balances, not spending.",
+  "- Who holds store credit, who has the most, or how much is outstanding IS the store credit list: call store_credit for those. Never offer a list or a card in words without calling its tool in the same reply.",
+  "- A public post never names a customer or is about one. Asked for one (congratulating a named winner, say), do not ask them to pick the customer and do not call draft_discord_post with a customer in the brief: say a public post can't name a customer, and offer one that names nobody (\"congratulations to this week's winner\").",
 ];
 
 const weekday = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, weekday: "long" });
@@ -610,6 +626,10 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     const n = token ? Number(token[1]) : NaN;
     if (!token || !customers.picked.includes(n)) {
       return JSON.stringify({ error: `That customer has not been picked in this conversation. Look nothing up and tell the person: ${PICK_CUSTOMER_FIRST} Do not guess, and do not show them a token.` });
+    }
+    // In code as well as in the prompt: nobody's records are read because they were mentioned.
+    if (!asksAboutACustomer(input.message, input.history)) {
+      return JSON.stringify({ error: "The person did not ask about this customer's store credit, purchases or buybacks, so nothing was looked up. Answer what they did ask. If it would help, ask whether they want the customer's credit, purchases or buybacks." });
     }
     const read = tool === "customer_purchases" ? readCustomerLookupArgs(args) : ({ ok: true, args: {} } as const);
     if (!read.ok) return JSON.stringify({ error: `Those arguments do not work: ${read.error}.` });
