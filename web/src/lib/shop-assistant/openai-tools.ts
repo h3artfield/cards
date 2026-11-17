@@ -117,6 +117,39 @@ async function* decodeLines(body: ReadableStream<Uint8Array>): AsyncGenerator<st
  * `data: [DONE]`. Tool calls arrive in fragments keyed by `index` and are put
  * back together here. Lines that are not valid chunks are skipped.
  */
+/** A model call the provider refused. `code` is the provider's own short code ("insufficient_quota"), or "". */
+export class ModelCallError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`OpenAI request failed with status ${status}`);
+    this.name = "ModelCallError";
+  }
+}
+
+/** The account behind the model has no credit left. Trying again will not help; only the owner can fix it. */
+export function isOutOfCredit(error: unknown): boolean {
+  return error instanceof ModelCallError && /^(insufficient_quota|credit_balance_exhausted|billing_hard_limit_reached)$/.test(error.code);
+}
+
+/**
+ * Only `error.code` and `error.type` from an error body, and only when they
+ * look like a code (lower-case words joined by underscores). Anything else is "".
+ */
+export async function readErrorCode(response: { json(): Promise<unknown> }): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: { code?: unknown; type?: unknown } } | null;
+    const looksLikeCode = (value: unknown): value is string => typeof value === "string" && /^[a-z][a-z0-9_]{1,48}$/.test(value);
+    const { code, type } = body?.error ?? {};
+    // Either field can say it: OpenAI has used code "credit_balance_exhausted" with type "insufficient_quota".
+    if (looksLikeCode(type) && type === "insufficient_quota") return type;
+    return looksLikeCode(code) ? code : looksLikeCode(type) ? type : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function readChatStream(
   lines: AsyncIterable<string>,
   onText: (delta: string) => void,
@@ -207,8 +240,8 @@ export function createOpenAiAgentModel(options: {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     if (!response.ok) {
-      // The status only. The body can echo the prompt back.
-      throw new Error(`OpenAI request failed with status ${response.status}`);
+      // The status, and the provider's own short error code. Never the message: it can echo the prompt back.
+      throw new ModelCallError(response.status, await readErrorCode(response));
     }
     if (onText && response.body) {
       const streamed = await readChatStream(decodeLines(response.body), onText);

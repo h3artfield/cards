@@ -52,7 +52,7 @@ const DRAFT_POST_TOOL: AgentToolDefinition = {
   name: "draft_discord_post",
   description:
     "Drafts an announcement for the store's public Discord channel and shows it to the owner as a card to review, edit and approve. It does not post anything: only the owner can, with their PIN. " +
-    "Use it only when they ask for a Discord post or announcement. Look up any figures the post should mention first. One draft per reply.",
+    "Use it only when they ask for a Discord post or announcement. Look up any figures the post should mention first: in an announcement, a card's price means the store's shelf price from find_card, never buy_estimate (that is what the store pays, and may not be posted). After the lookup, draft in the same reply. One draft per reply.",
   parameters: {
     type: "object",
     properties: {

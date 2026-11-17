@@ -26,6 +26,11 @@ export function isDiscordWebhookUrl(url: string): boolean {
       parsed.protocol === "https:" &&
       (parsed.hostname === "discord.com" || parsed.hostname === "discordapp.com") &&
       /^\/api\/webhooks\/\d+\/[\w-]+$/.test(parsed.pathname) &&
+      // The address as Discord hands it out: nothing after the token.
+      !parsed.search &&
+      !parsed.hash &&
+      !url.includes("?") &&
+      !url.includes("#") &&
       !parsed.username &&
       !parsed.password
     );
@@ -115,7 +120,9 @@ export function createDiscordSender(webhookUrl: string, fetcher: typeof fetch = 
     if (!isDiscordWebhookUrl(webhookUrl)) return { outcome: "failed", code: "not_connected" };
     let response: Response;
     try {
-      response = await fetcher(`${webhookUrl}?wait=true`, {
+      const target = new URL(webhookUrl);
+      target.searchParams.set("wait", "true");
+      response = await fetcher(target.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }),
