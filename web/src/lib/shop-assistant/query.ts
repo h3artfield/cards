@@ -113,8 +113,10 @@ export function parseListingCondition(raw: string | undefined): ListingCondition
   const dash = text.indexOf(" - ");
   const head = dash >= 0 ? text.slice(0, dash).trim() : text;
   const language = dash >= 0 ? text.slice(dash + 3).trim() : "";
-  const foil = /\bfoil\b/i.test(head);
-  const grade = head.replace(/\bfoil\b/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+  // Etched, rainbow, surge and the other foil treatments are all "Foil" here; holofoil and reverse holo are Pokémon's.
+  const FOILS = /\b(?:(?:etched|surge|galaxy|textured|rainbow|cold|gold)[\s-]+foil|foil[\s-]+etched|reverse\s+holo(?:foil)?|holofoil|foil)\b/i;
+  const foil = FOILS.test(head);
+  const grade = head.replace(FOILS, "").replace(/\s+/g, " ").trim().toLowerCase();
   const known = SHELF_CONDITIONS.find((row) => row.label.toLowerCase() === grade || row.condition.toLowerCase() === grade);
   if (!known || (dash >= 0 && !language)) return { condition: text, finish: "", language: "", recognised: false };
   return { condition: known.label, finish: foil ? "Foil" : "Normal", language: language || "English", recognised: true };
