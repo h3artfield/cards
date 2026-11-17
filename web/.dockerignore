@@ -5,6 +5,8 @@ node_modules
 .env
 .env.local
 .env*.local
+# Local dev store (test logins, test customers). Production reads Firestore.
+.data/dev-store.json
 .tunnel-url
 npm-debug.log*
 README.md
