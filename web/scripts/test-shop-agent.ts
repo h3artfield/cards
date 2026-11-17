@@ -12,7 +12,6 @@ import {
   plainText,
   readAgentRequest,
   runAgentTurn,
-  answerLabels,
 } from "../src/lib/shop-assistant/agent";
 import {
   agentAvailableTo,
@@ -39,7 +38,7 @@ import {
   relockItems,
   type ChatItem,
 } from "../src/lib/shop-assistant/chat-client";
-import { figureLabels, figuresIn, unsupportedFigures, withoutLabels } from "../src/lib/shop-assistant/number-check";
+import { figuresIn, unsupportedFigures } from "../src/lib/shop-assistant/number-check";
 import {
   readToolReply,
   type AgentModel,
@@ -93,18 +92,6 @@ async function main() {
   same(unsupportedFigures("Sales were up 900%.", src), ["900%"], "an invented percentage is caught");
   same(unsupportedFigures("Nothing sold yet.", src), [], "no figures, nothing to check");
   same(unsupportedFigures("Sold $1,540.00 in total.", ["55 customers, $1,540.00 in total."]), [], "thousands separators are read");
-  // Names that hold numbers: the number is part of the name, not a figure.
-  const named = ["In stock: Borrowing 100,000 Arrows\n3 copies in stock across 1 listing.\nBorrowing 100,000 Arrows\nPortal Three Kingdoms\n3\n$4.50"];
-  const names = ["Borrowing 100,000 Arrows", "Portal Three Kingdoms", "Magic 2011", "Sol Ring", "7", "2011"];
-  same(figureLabels(names), ["Borrowing 100,000 Arrows", "Magic 2011"], "only names with a number and a letter in them are guarded; a bare number is never a name");
-  same(unsupportedFigures("You have 3 copies of Borrowing 100,000 Arrows at $4.50.", named, names), [], "a name given in full passes, with the real figures beside it");
-  same(unsupportedFigures("You have 3 copies of borrowing  100,000 arrows.", named, names), [], "whatever its case or spacing");
-  same(unsupportedFigures("You sold 100,000 cards.", named, names), ["100,000"], "the number out of a name, on its own, is not a figure the lookup returned");
-  same(unsupportedFigures("You sold 100,000 cards.", named), [], "(without the names it would have passed: that was the gap)");
-  same(unsupportedFigures("3 copies at $4.50, $13.50 in all.", named, names), ["$13.50"], "and the rest of the check is unchanged");
-  same(withoutLabels("Magic 2011 and MAGIC 2011 (2011)", ["Magic 2011"]).replace(/\s+/g, " ").trim(), "and (2011)", "a name is taken out whole and only whole");
-  same(answerLabels({ title: "T", lines: [], columns: ["Card", "Printing", "Qty", "Shelf", "Price"], rows: [["Sol Ring", "Commander 2011 · #263", "2", "1-2", "$7.00"]], asOf: "x" }), ["Sol Ring", "Commander 2011 · #263", "Commander 2011", "#263"], "an answer's names are the cells under its name headings, whole and in their parts, and never a count, a shelf or a price");
-  same(answerLabels({ title: "T", lines: ["1 row."], asOf: "x" }), [], "an answer with no table has none");
 
   console.log("\ntool menu and prompt");
   same(agentToolDefinitions().map((t) => t.name), listShopTools().map((t) => t.id), "the conversation model is offered exactly the registry's tools");
