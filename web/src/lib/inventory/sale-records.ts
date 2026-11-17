@@ -1,0 +1,169 @@
+import { getAdminFirestore } from "../firebase/admin";
+import { storeDay } from "../reports/daily-reports";
+import type { InventoryItem, InventorySaleLogEntry, InventorySalesChannel } from "../types";
+import { shelfConditionLabel } from "./shelf-row-edit";
+
+/**
+ * Every sale as its own permanent record, alongside the inventory row's
+ * `saleLog` (which keeps only the last 50 per card and goes when the row is
+ * deleted). Nothing reads these yet; readers move over one at a time.
+ *
+ * The id is the store, the inventory row and the moment of the sale, which is
+ * the same moment its `saleLog` entry carries. So a sale written live and the
+ * same sale copied later from `saleLog` are one record, never two.
+ */
+export const SALES_COLLECTION = "sales";
+
+export type SaleRecordOrigin = "ticket" | "shopify_order" | "shopify_quantity" | "sale_log";
+
+export type SaleRecord = {
+  id: string;
+  storeId: string;
+  inventoryItemId: string;
+  at: string;
+  /** The day in the store's time zone, YYYY-MM-DD. */
+  shopDay: string;
+  quantity: number;
+  unitPrice: number;
+  channel: InventorySalesChannel;
+  origin: SaleRecordOrigin;
+  /** True when the sale was worked out from a quantity drop, with no order behind it. */
+  inferred: boolean;
+  /** The card as it was when it sold, so history survives later edits and deletes. */
+  name: string;
+  setName?: string;
+  productLine?: string;
+  category?: string;
+  rarity?: string;
+  condition?: string;
+  itemType?: string;
+  shelfLocation?: string;
+  ticketId?: string;
+  /** Who bought it, when a ticket had a customer. Never a field any assistant lookup can name. */
+  customerId?: string;
+  shopifyOrderId?: string;
+  shopifyLineItemId?: string;
+  recordedAt: string;
+};
+
+export type SaleLinks = {
+  origin: SaleRecordOrigin;
+  ticketId?: string;
+  customerId?: string;
+  shopifyOrderId?: string;
+  shopifyLineItemId?: string;
+};
+
+export function saleRecordId(storeId: string, inventoryItemId: string, at: string): string {
+  return `${storeId}__${inventoryItemId}__${at}`;
+}
+
+/** `item` is the row as it was before the sale, as for `withSaleLog`. `null` when nothing sold. */
+export function buildSaleRecord(
+  item: InventoryItem,
+  sale: Pick<InventorySaleLogEntry, "at" | "quantity" | "unitPrice" | "channel" | "location">,
+  links: SaleLinks,
+  recordedAt = new Date().toISOString(),
+): SaleRecord | null {
+  const quantity = Math.trunc(sale.quantity);
+  if (!(quantity > 0) || !Number.isFinite(Date.parse(sale.at))) return null;
+  const record: SaleRecord = {
+    id: saleRecordId(item.storeId, item.id, sale.at),
+    storeId: item.storeId,
+    inventoryItemId: item.id,
+    at: sale.at,
+    shopDay: storeDay(sale.at),
+    quantity,
+    unitPrice: Number.isFinite(sale.unitPrice) ? sale.unitPrice : 0,
+    channel: sale.channel,
+    origin: links.origin,
+    inferred: links.origin === "shopify_quantity",
+    name: item.displayName,
+    setName: item.setName,
+    productLine: item.productLine,
+    category: item.category,
+    rarity: item.rarity,
+    condition: shelfConditionLabel(item) || undefined,
+    itemType: item.itemType,
+    shelfLocation: (sale.location ?? item.shelfLocation)?.trim() || undefined,
+    ticketId: links.ticketId,
+    customerId: links.customerId,
+    shopifyOrderId: links.shopifyOrderId,
+    shopifyLineItemId: links.shopifyLineItemId,
+    recordedAt,
+  };
+  // Firestore refuses undefined values.
+  for (const key of Object.keys(record) as Array<keyof SaleRecord>) {
+    if (record[key] === undefined) delete record[key];
+  }
+  return record;
+}
+
+const memoryHolder = globalThis as typeof globalThis & { __saleRecordsMemory?: Map<string, SaleRecord> };
+const memory = (memoryHolder.__saleRecordsMemory ??= new Map<string, SaleRecord>());
+
+export type SaleRecordStore = {
+  /** Writes the record. A live sale always wins over a copy from `saleLog`. */
+  put: (record: SaleRecord) => Promise<void>;
+  /** Writes only when no record with this id exists. `false` when one did. */
+  putIfMissing: (record: SaleRecord) => Promise<boolean>;
+  list: (storeId: string) => Promise<SaleRecord[]>;
+};
+
+export function createMemorySaleRecordStore(map: Map<string, SaleRecord> = new Map()): SaleRecordStore {
+  return {
+    put: async (record) => {
+      map.set(record.id, record);
+    },
+    putIfMissing: async (record) => {
+      if (map.has(record.id)) return false;
+      map.set(record.id, record);
+      return true;
+    },
+    list: async (storeId) => [...map.values()].filter((r) => r.storeId === storeId),
+  };
+}
+
+export function createSaleRecordStore(): SaleRecordStore {
+  const db = getAdminFirestore();
+  if (!db) return createMemorySaleRecordStore(memory);
+  const col = db.collection(SALES_COLLECTION);
+  return {
+    put: async (record) => {
+      await col.doc(record.id).set(record);
+    },
+    putIfMissing: async (record) => {
+      try {
+        await col.doc(record.id).create(record);
+        return true;
+      } catch (err) {
+        // gRPC ALREADY_EXISTS
+        if ((err as { code?: number }).code === 6) return false;
+        throw err;
+      }
+    },
+    list: async (storeId) => (await col.where("storeId", "==", storeId).get()).docs.map((d) => d.data() as SaleRecord),
+  };
+}
+
+/**
+ * Records one sale. Never throws: the sale itself has already happened and
+ * must not be undone by this. A failure is logged with the ids needed to copy
+ * it again from `saleLog` (`scripts/backfill-sale-records.ts`).
+ */
+export async function recordSale(
+  item: InventoryItem,
+  sale: Pick<InventorySaleLogEntry, "at" | "quantity" | "unitPrice" | "channel" | "location">,
+  links: SaleLinks,
+  store: SaleRecordStore = createSaleRecordStore(),
+): Promise<void> {
+  const record = buildSaleRecord(item, sale, links);
+  if (!record) return;
+  try {
+    await store.put(record);
+  } catch {
+    console.warn(
+      JSON.stringify({ severity: "WARNING", event: "sale_record_failed", storeId: item.storeId, inventoryItemId: item.id, at: sale.at }),
+    );
+  }
+}

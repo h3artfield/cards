@@ -1,5 +1,6 @@
 import { inventoryEffectiveQuantity, isInventorySold } from "../inventory/status";
 import { withSaleLog } from "../inventory/sale-log";
+import { recordSale } from "../inventory/sale-records";
 import { applySaleToQuantities } from "../shopify/sold-detection";
 import { sendShopTicketReceipt } from "../receipts/send-receipts";
 import { pushShopifyLevelsAfterImport } from "../shopify/sync-inventory-levels";
@@ -177,12 +178,13 @@ export async function completeShopTicket(args: {
       line.quantity,
     );
 
-    const saleLog = withSaleLog(item, {
+    const sale = {
       at: now,
       quantity: inventoryEffectiveQuantity(item) - remaining,
       unitPrice: line.unitPrice,
-      channel: "in_store",
-    });
+      channel: "in_store" as const,
+    };
+    const saleLog = withSaleLog(item, sale);
 
     // syncedQuantity is left alone on purpose: the Shopify push below diffs
     // against it, so writing it here would silently skip the update.
@@ -205,6 +207,7 @@ export async function completeShopTicket(args: {
           };
 
     await dataStore.saveInventoryItem(updated);
+    await recordSale(item, sale, { origin: "ticket", ticketId: ticket.id, customerId: ticket.customerId });
     soldItemIds.push(item.id);
     touched.push(updated);
   }
