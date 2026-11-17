@@ -115,7 +115,8 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
   const done = (outcome: ProposalActionOutcome, result: ProposalActionResult): ProposalActionResult => {
     const ok = outcome !== "error";
     deps.audit({
-      severity: ok && outcome !== "unknown" && outcome !== "pin_refused" ? "INFO" : "WARNING",
+      // An approved post that did not go out, or may not have, is something the owner needs to see.
+      severity: ok && outcome !== "unknown" && outcome !== "failed" && outcome !== "pin_refused" ? "INFO" : "WARNING",
       event: "shop_agent_proposal",
       userId: input.session.userId,
       staffId: input.staff?.staffId ?? null,

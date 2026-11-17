@@ -1,6 +1,7 @@
 import type { AdminSession } from "../types";
 import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type AgentToolName, type AgentTurnResult, type PostDrafter } from "./agent";
 import { draftPost as writePostDraft } from "./post-draft";
+import { isOutOfCredit } from "./openai-tools";
 import type { ProposalStore } from "./proposals";
 import { readCustomerRefs } from "./redact";
 import type { ShopDataLoader } from "./load";
@@ -51,6 +52,7 @@ export type ShopAgentOutcome =
   | "no_price"
   | "cap_reached"
   | "stopped"
+  | "no_credit"
   | "error";
 
 /** One line per turn. It never holds what was said, by either side. */
@@ -158,7 +160,8 @@ export async function handleShopAgent(
     const ok = outcome !== "error";
     // (A turn the person stopped is not an error.)
     deps.audit({
-      severity: ok ? "INFO" : "WARNING",
+      // Out of credit is not a fault in the turn, but someone has to act on it.
+      severity: ok && outcome !== "no_credit" ? "INFO" : "WARNING",
       event: "shop_agent",
       userId: input.session.userId,
       staffId: input.staff?.staffId ?? null,
@@ -331,7 +334,14 @@ export async function handleShopAgent(
         ambiguous,
       },
     });
-  } catch {
+  } catch (err) {
+    // Saying "try again" would be untrue here: it will fail until the account is topped up.
+    if (isOutOfCredit(err)) {
+      return done("no_credit", {
+        status: 503,
+        body: { error: "The assistant's OpenAI account is out of credit, so it can't answer right now. Ask the owner. The search box still works." },
+      });
+    }
     return done("error", {
       status: 500,
       body: { error: "Couldn't work that out just now. Try again in a moment." },

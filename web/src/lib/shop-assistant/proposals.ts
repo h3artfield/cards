@@ -64,7 +64,15 @@ export type ProposalStore = {
   postsToday(storeId: string, day: string): Promise<number>;
 };
 
-type PostDayDoc = { storeId: string; day: string; count: number };
+/** `expiresAt` is for Firestore's TTL: a day's count is of no use a week later. Proposals themselves are kept. */
+type PostDayDoc = { storeId: string; day: string; count: number; expiresAt?: Date };
+export const POST_DAY_KEEP_DAYS = 7;
+
+/** A week after the day itself (noon UTC of that day, so the shop's time zone cannot make it early). */
+export function dayExpiry(day: string): Date {
+  const start = Date.parse(`${day}T12:00:00Z`);
+  return new Date((Number.isFinite(start) ? start : Date.now()) + POST_DAY_KEEP_DAYS * 24 * 60 * 60 * 1000);
+}
 
 const holder = globalThis as typeof globalThis & {
   __shopAgentProposalMemory?: { proposals: Map<string, Proposal>; days: Map<string, PostDayDoc> };
@@ -197,7 +205,7 @@ export function createProposalStore(now: () => Date = () => new Date()): Proposa
         const result = decide(own(memory.proposals.get(id), storeId), count);
         if (result.ok) {
           memory.proposals.set(id, result.proposal);
-          memory.days.set(dayId(storeId, day), { storeId, day, count: count + 1 });
+          memory.days.set(dayId(storeId, day), { storeId, day, count: count + 1, expiresAt: dayExpiry(day) });
         }
         return result;
       }
@@ -209,7 +217,7 @@ export function createProposalStore(now: () => Date = () => new Date()): Proposa
         const result = decide(own(snap.data() as Proposal | undefined, storeId), count);
         if (result.ok) {
           tx.set(ref, clean(result.proposal));
-          tx.set(dayRef, { storeId, day, count: count + 1 });
+          tx.set(dayRef, { storeId, day, count: count + 1, expiresAt: dayExpiry(day) });
         }
         return result;
       });
@@ -239,7 +247,7 @@ export function createProposalStore(now: () => Date = () => new Date()): Proposa
         tx.update(ref, change);
         if (status === "failed") {
           const count = (daySnap.data() as PostDayDoc | undefined)?.count ?? 0;
-          tx.set(dayRef, { storeId, day, count: Math.max(0, count - 1) });
+          tx.set(dayRef, { storeId, day, count: Math.max(0, count - 1), expiresAt: dayExpiry(day) });
         }
         return { ...current, ...change };
       });
