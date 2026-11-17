@@ -6,10 +6,12 @@ import {
   CHAT_MESSAGE_MAX_CHARS,
   CONFIRM_QUERY,
   applyProposalReply,
+  confirmsFor,
   createSseParser,
   type ChatProposal,
   historyFor,
   readAgentReply,
+  readCustomerCardReply,
   relockItems,
   type ChatConfirm,
   type ChatCustomerRef,
@@ -28,7 +30,7 @@ export type ShopChat = {
   /** Which token is which customer in this conversation. */
   refs: ChatCustomerRef[];
   /** Opens a customer list the assistant offered, after the person asks for it. */
-  confirm: (itemId: number, tool: string) => void;
+  confirm: (itemId: number, tool: string, customer?: number) => void;
   /** Stops a reply that is still arriving. */
   stop: () => void;
   editProposal: (itemId: number, text: string, topic?: string) => void;
@@ -165,7 +167,7 @@ export function useShopChat(): ShopChat {
                   text: reply.text,
                   caution: reply.caution,
                   panels: reply.panels,
-                  confirms: reply.confirms.map((tool): ChatConfirm => ({ tool, state: "locked" })),
+                  confirms: confirmsFor(reply),
                   report: reply.report,
                   proposal: reply.proposal,
                 }
@@ -206,7 +208,7 @@ export function useShopChat(): ShopChat {
       update((current) =>
         current.map((item) =>
           item.id === itemId && item.kind === "assistant"
-            ? { ...item, confirms: item.confirms.map((c) => (c.tool === tool ? next : c)) }
+            ? { ...item, confirms: item.confirms.map((c) => (c.tool === tool && c.customer === next.customer ? next : c)) }
             : item,
         ),
       );
@@ -215,7 +217,21 @@ export function useShopChat(): ShopChat {
   );
 
   const confirm = useCallback(
-    (itemId: number, tool: string) => {
+    (itemId: number, tool: string, customer?: number) => {
+      if (customer !== undefined) {
+        // One customer's card. The id comes from this conversation's own list; the route checks it against the store.
+        const failed = (message = "Couldn't open that just now."): ChatConfirm => ({ tool, customer, state: "failed", message });
+        const ref = refsRef.current.find((r) => r.n === customer);
+        if (!ref) return setConfirm(itemId, tool, failed("Pick the customer again."));
+        setConfirm(itemId, tool, { tool, customer, state: "loading" });
+        adminFetch("/api/admin/shop-assistant/customer", { method: "POST", body: JSON.stringify({ tool, customerId: ref.id }) })
+          .then(async (res) => {
+            const reply = readCustomerCardReply(res.ok, await res.json().catch(() => null), tool);
+            setConfirm(itemId, tool, reply.kind === "answer" ? { tool, customer, state: "shown", answer: reply.answer } : failed(reply.message));
+          })
+          .catch(() => setConfirm(itemId, tool, failed()));
+        return;
+      }
       setConfirm(itemId, tool, { tool, state: "loading" });
       // The same route, and the same checks, as the search box's confirm step.
       adminFetch("/api/admin/shop-assistant", {

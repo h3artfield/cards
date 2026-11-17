@@ -2,6 +2,7 @@ import { STORE_TIME_ZONE, storeDay } from "../reports/daily-reports";
 import type { AdminSession } from "../types";
 import { canUseShopTool } from "./access";
 import { agentToolDefinitions } from "./agent-tools";
+import { isCustomerToolId, readCustomerLookupArgs, type CustomerLookupArgs, type CustomerLookupResult, type CustomerToolId } from "./customer-lookups";
 import { NOTE_MAX_CHARS, NOTE_TOPICS, isNoteTopic, type NoteTopic, type TurnNotes } from "./notes";
 import { asksAboutCost } from "./query";
 import { RUN_SQL_TOOL, type SqlToolOutcome } from "./sql/tool";
@@ -45,10 +46,49 @@ export const AGENT_ROWS_FOR_MODEL = 12;
 
 export type AgentHistoryTurn = { role: "user" | "assistant"; text: string };
 
-export type AgentPanel = { tool: ShopToolId | "run_sql"; answer: ShopAnswer };
+export type AgentPanel = {
+  tool: ShopToolId | "run_sql" | CustomerToolId;
+  answer: ShopAnswer;
+  /** For a lookup about one customer: which token it is about. The browser puts the name on the card. */
+  customer?: number;
+};
+
+/** A card about one picked customer, waiting for the person to open it. The model has not seen what it holds. */
+export type AgentCustomerCard = { tool: CustomerToolId; customer: number };
+
+/**
+ * Lookups about one picked customer. `picked` is this conversation's tokens;
+ * `lookup` maps a token to its customer on the server and reads their records.
+ * The model never holds an id.
+ */
+export type CustomerLookups = {
+  picked: number[];
+  lookup: (tool: CustomerToolId, customer: number, args: CustomerLookupArgs) => Promise<CustomerLookupResult>;
+  /** Whether the rows go back to the model or only to the person's screen. The owner's decision. */
+  figuresToModel: boolean;
+};
+
+const CUSTOMER_TOKEN = { type: "string", description: 'The customer\'s token exactly as written in the conversation, such as "[customer 1]".' };
+export const CUSTOMER_TOOLS: AgentToolDefinition[] = [
+  {
+    name: "customer_credit",
+    description: "One picked customer's store credit: their balance and the entries behind it. Needs a customer token from this conversation.",
+    parameters: { type: "object", properties: { customer: CUSTOMER_TOKEN }, required: ["customer"] },
+  },
+  {
+    name: "customer_purchases",
+    description: "What one picked customer has bought from the store (ticket sales with the customer attached). Needs a customer token. fromDay limits it to that day onward.",
+    parameters: { type: "object", properties: { customer: CUSTOMER_TOKEN, fromDay: { type: "string", description: "YYYY-MM-DD. Optional." } }, required: ["customer"] },
+  },
+  {
+    name: "customer_sales_to_us",
+    description: "What one picked customer has sold to the store: their completed buybacks, with cash or store credit and the amount. Needs a customer token.",
+    parameters: { type: "object", properties: { customer: CUSTOMER_TOKEN }, required: ["customer"] },
+  },
+];
 
 /** A lookup, or the one extra thing the conversation can do: put a report together. */
-export type AgentToolName = ShopToolId | "build_report" | "draft_discord_post" | "run_sql" | "store_notes" | "suggest_store_note";
+export type AgentToolName = ShopToolId | "build_report" | "draft_discord_post" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
 
 /** Runs one SQL question. Given only when the SQL runner is switched on for this person. */
 export type SqlRunner = (sql: unknown) => Promise<SqlToolOutcome>;
@@ -167,6 +207,8 @@ export type AgentTurnResult = {
   panels: AgentPanel[];
   /** Lookups that show customer data and wait for the person to confirm. */
   confirms: ShopToolId[];
+  /** Cards about one picked customer, waiting for the person to open them. */
+  customerCards: AgentCustomerCard[];
   /** Set when the reply states a figure the lookups did not return. */
   caution?: string;
   /** A report put together this turn, for the person to open. */
@@ -213,6 +255,8 @@ export type AgentTurnDeps = {
   notes?: TurnNotes;
   /** Records a suggested note as a proposal. Given only when the person talking is the owner. */
   suggestNote?: NoteSuggester;
+  /** Lookups about one picked customer. Left out, the three tools are not offered. */
+  customers?: CustomerLookups;
 };
 
 /** What the person is shown while each kind of lookup runs. */
@@ -234,6 +278,9 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   run_sql: "Working it out…",
   store_notes: "Checking the store's notes…",
   suggest_store_note: "Writing that down for you to check…",
+  customer_credit: "Looking up their store credit…",
+  customer_purchases: "Looking up what they bought…",
+  customer_sales_to_us: "Looking up what they sold us…",
 };
 
 export class TurnStopped extends Error {
@@ -252,7 +299,7 @@ export const STORE_NOTES_FRAMING =
 
 export function buildAgentPrompt(
   now: Date,
-  options: { canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean } = {},
+  options: { canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean; customers?: "cards" | "figures" } = {},
 ): string {
   const noteTopics = Object.keys(options.notes?.byTopic ?? {}) as NoteTopic[];
   return [
@@ -289,7 +336,18 @@ export function buildAgentPrompt(
     "Customer information:",
     "- A token such as [customer 1] stands for one customer whose name you are not shown. [a customer] is a customer who has not been picked yet; [staff member], [email] and [phone] are details that were removed. Use a token exactly as written and never guess who it is. The person sees the real name on their own screen.",
     "- When a message starts with [This message is about [customer N], picked by the person.], that customer is who he, she, they, them and \"this customer\" mean in that message, whoever was mentioned earlier.",
-    "- You cannot look up one customer's details yet. If asked about a specific customer, say so and offer the store credit list.",
+    ...(options.customers === "figures"
+      ? [
+          "- One picked customer: customer_credit (balance and entries), customer_purchases (what they bought) and customer_sales_to_us (their buybacks) take the customer's token. They work only for a token already in this conversation. If the person names nobody, or the customer shows as [a customer], ask them to pick the customer with \"About a customer…\" first.",
+          "- You may state the figures those three tools return, and answer follow-ups from them. Refer to the customer by their token. You are never shown a name, an email, a phone number or an address, so never state or guess one.",
+          "- Never compare customers, rank them, or bring one customer's figures into an answer about another.",
+        ]
+      : options.customers === "cards"
+        ? [
+            "- One picked customer: customer_credit (balance and entries), customer_purchases (what they bought) and customer_sales_to_us (their buybacks) take the customer's token. They work only for a token already in this conversation. If the person names nobody, or the customer shows as [a customer], ask them to pick the customer with \"About a customer…\" first.",
+            "- Those three tools show the person a card to open. You never see its contents: say it is ready for them to open, and never state or guess a balance, an amount, a date or a card from it. You cannot answer follow-up questions about what the card holds; say they can read it on the card.",
+          ]
+        : ["- You cannot look up one customer's details in this conversation. If asked about a specific customer, say so and offer the store credit list."]),
     "- Say a list or card is \"ready for you to open\" only in a reply where you called its tool. If it was shown earlier, call it \"the list above\".",
     "- The store_credit tool shows the person a card to confirm. You never see its contents. Say the list is ready for them to open, and never state or guess names or balances.",
     "",
@@ -371,7 +429,7 @@ export function plainText(text: string): string {
 }
 
 export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): Promise<AgentTurnResult> {
-  const system = buildAgentPrompt(deps.now, { canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote) });
+  const system = buildAgentPrompt(deps.now, { canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote), customers: deps.customers ? (deps.customers.figuresToModel ? "figures" : "cards") : undefined });
   const noteTopics = Object.keys(deps.notes?.byTopic ?? {}) as NoteTopic[];
   const tools = [
     ...agentToolDefinitions(),
@@ -380,6 +438,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     ...(deps.runSql ? [RUN_SQL_TOOL] : []),
     ...(noteTopics.length ? [STORE_NOTES_TOOL] : []),
     ...(deps.suggestNote ? [SUGGEST_NOTE_TOOL] : []),
+    ...(deps.customers ? CUSTOMER_TOOLS : []),
   ];
   // Which topics' notes the model has asked for this turn, through store_notes. A topic's notes never ride
   // along with a lookup: a note beside a stock result could steer what the model does next.
@@ -392,6 +451,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
 
   const panels: AgentPanel[] = [];
   const confirms: ShopToolId[] = [];
+  const customerCards: AgentCustomerCard[] = [];
   const used: AgentToolName[] = [];
   const noteUsed = (tool: AgentToolName) => {
     if (used.includes(tool)) return;
@@ -427,6 +487,8 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     });
   };
   const seen = new Set<string>();
+  // What the model was shown of a customer's records, for the figure check.
+  const customerModelText: string[] = [];
   let toolCalls = 0;
   let modelCalls = 0;
   let text: string | null = null;
@@ -505,12 +567,46 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     });
   };
 
+  const runCustomerCall = async (tool: CustomerToolId, rawArgs: unknown): Promise<string> => {
+    const customers = deps.customers;
+    // Not offered, so only a model that was told to by injected text gets here.
+    if (!customers) return JSON.stringify({ error: "There is no such tool." });
+    const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? (rawArgs as Record<string, unknown>) : {};
+    // The token and nothing else: an id, a name or a number on its own is not a customer.
+    const token = typeof args.customer === "string" ? /^\[customer (\d{1,3})\]$/.exec(args.customer.trim()) : null;
+    const n = token ? Number(token[1]) : NaN;
+    if (!token || !customers.picked.includes(n)) {
+      return JSON.stringify({ error: 'That customer has not been picked in this conversation. Ask the person to pick the customer with "About a customer…" and ask again. Do not guess.' });
+    }
+    noteUsed(tool);
+    if (!customers.figuresToModel) {
+      if (!customerCards.some((card) => card.tool === tool && card.customer === n)) customerCards.push({ tool, customer: n });
+      return JSON.stringify({
+        shownToStaff: true,
+        note: 'A card was shown to the person you are talking to, so they can open this themselves ("it is ready for you to open"). You have not seen its contents and must not state or guess them.',
+      });
+    }
+    const result = await customers.lookup(tool, n, readCustomerLookupArgs(args));
+    if (!result.ok) {
+      return JSON.stringify({ error: result.reason === "unavailable" ? "That cannot be looked up yet." : "That customer is not on file for this store. Ask the person to pick them again." });
+    }
+    const key = `${tool}:${n}:${JSON.stringify(readCustomerLookupArgs(args))}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      // The person's table keeps the ledger's notes; the model's copy does not have them.
+      panels.push({ tool, answer: result.answer, customer: n });
+      customerModelText.push(forModelFull(result.forModel));
+    }
+    return JSON.stringify({ customer: `[customer ${n}]`, ...(JSON.parse(forModel(result.forModel)) as Record<string, unknown>) });
+  };
+
   const runCall = async (call: AgentToolCall): Promise<string> => {
     if (call.name === BUILD_REPORT_TOOL.name) return runReport(parseArgs(call.arguments));
     if (call.name === DRAFT_POST_TOOL.name) return runDraftPost(parseArgs(call.arguments));
     if (call.name === RUN_SQL_TOOL.name) return runSqlCall(parseArgs(call.arguments));
     if (call.name === STORE_NOTES_TOOL.name) return runStoreNotes(parseArgs(call.arguments));
     if (call.name === SUGGEST_NOTE_TOOL.name) return runSuggestNote(parseArgs(call.arguments));
+    if (isCustomerToolId(call.name)) return runCustomerCall(call.name, parseArgs(call.arguments));
     const tool = getShopTool(call.name);
     if (!tool) return JSON.stringify({ error: "There is no such tool." });
     if (!canUseShopTool(input.session, tool.id)) {
@@ -579,7 +675,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
       ? "The draft is ready for you to review. Nothing has been posted."
       : report
       ? "The report is ready to open."
-      : panels.length || confirms.length
+      : panels.length || confirms.length || customerCards.length
         ? "Here's what I found."
       : "I couldn't work that out. Try asking another way.");
 
@@ -587,7 +683,8 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
   // an earlier turn. This is a safety net for honest mistakes by the model, not
   // a security control: the earlier turns come from the browser.
   const sources = [
-    ...panels.map((panel) => forModelFull(panel.answer)),
+    ...panels.filter((panel) => panel.customer === undefined).map((panel) => forModelFull(panel.answer)),
+    ...customerModelText,
     ...(report ? [report.summary, ...report.sections.map((section) => forModelFull(section.answer))] : []),
     ...(proposal ? [proposal.text] : []),
     // A note's figures may be quoted back, but only on a turn where the model was shown that note.
@@ -602,6 +699,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     text: reply,
     panels,
     confirms,
+    customerCards,
     caution: stray.length
       ? `Check this against the table: ${stray.join(", ")} ${stray.length === 1 ? "is" : "are"} not in the figures I looked up.`
       : undefined,

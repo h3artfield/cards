@@ -70,6 +70,7 @@
     "test:shop-notes": "npx --yes tsx scripts/test-shop-notes.ts",
     "test:shop-roles": "npx --yes tsx scripts/test-shop-roles.ts",
     "test:shop-redteam": "npx --yes tsx scripts/test-shop-redteam.ts",
+    "test:shop-customer": "npx --yes tsx scripts/test-shop-customer.ts",
     "check:shop-agent": "npx --yes tsx scripts/check-shop-agent.ts",
     "eval:shop-agent": "npx --yes tsx scripts/eval-shop-agent.ts",
     "test:staff-logins": "npx --yes tsx scripts/test-staff-logins.ts",

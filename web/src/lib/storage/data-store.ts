@@ -867,6 +867,19 @@ export const dataStore = {
       );
   },
 
+  /** Every transaction written for one order, newest first. A reopened and re-completed order has more than one. */
+  async getTransactionsByOrder(orderId: string): Promise<BuybackTransaction[]> {
+    const db = dbOrMemory();
+    const rows = db
+      ? (await db.collection(COLLECTIONS.transactions).where("orderId", "==", orderId).get()).docs.map(
+          (d) => d.data() as BuybackTransaction,
+        )
+      : ((await readDevMemoryState()).transactions ?? []).filter((tx) => tx.orderId === orderId);
+    return rows.sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+  },
+
   async saveTransaction(tx: BuybackTransaction): Promise<void> {
     const db = dbOrMemory();
     if (db) {
