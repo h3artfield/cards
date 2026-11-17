@@ -1,4 +1,4 @@
-import { callOpenAiJson } from "../card-flow-v2/openai-json";
+import { callOpenAiJsonWithUsage } from "../card-flow-v2/openai-json";
 import { STORE_TIME_ZONE, storeDay } from "../reports/daily-reports";
 import type { ConditionEstimate } from "../types";
 import { tidy } from "./format";
@@ -62,12 +62,24 @@ export function buildChooserPrompt(now: Date): string {
 
 type ModelCaller = (system: string, question: string) => Promise<unknown>;
 
-const callChooserModel: ModelCaller = (system, question) =>
-  callOpenAiJson<unknown>(
-    system,
-    [{ type: "text", text: JSON.stringify({ question }) }],
-    { model: staffAssistantModel(), maxTokens: 200, temperature: 0 },
-  );
+/** The real call. It reports the tokens it used, so the call can be counted against the cap. */
+function chooserModel(onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void): ModelCaller {
+  return async (system, question) => {
+    const { parsed, usage } = await callOpenAiJsonWithUsage<unknown>(
+      system,
+      [{ type: "text", text: JSON.stringify({ question }) }],
+      { model: staffAssistantModel(), maxTokens: 200, temperature: 0 },
+    );
+    // If the provider reports nothing, estimate high rather than count the call as free.
+    onUsage?.(
+      usage
+        ? // completion tokens already include reasoning tokens
+          { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }
+        : { inputTokens: Math.ceil((system.length + question.length) / 3), outputTokens: 200 },
+    );
+    return parsed;
+  };
+}
 
 function validated(tool: unknown, args: unknown): ShopChoice | null {
   const found = getShopTool(tool);
@@ -277,6 +289,10 @@ export type ChooseOptions = {
   timeoutMs?: number;
   /** Skip the keyword matcher, so an eval measures the model alone. */
   modelOnly?: boolean;
+  /** Do not call the model at all: the keyword matcher answers. Used when the store may not spend. */
+  skipModel?: boolean;
+  /** Told the tokens the real model call used. */
+  onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
 };
 
 /**
@@ -292,8 +308,9 @@ export async function chooseShopTool(
   if (!asked) return { tool: null, via: "fallback" };
 
   try {
+    if (options.skipModel) throw new Error("model skipped");
     const reply = await withTimeout(
-      (options.callModel ?? callChooserModel)(buildChooserPrompt(now), asked),
+      (options.callModel ?? chooserModel(options.onUsage))(buildChooserPrompt(now), asked),
       options.timeoutMs ?? CHOOSER_TIMEOUT_MS,
     );
     const choice = parseModelChoice(reply);

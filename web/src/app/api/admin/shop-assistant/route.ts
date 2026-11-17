@@ -9,6 +9,11 @@ import {
 } from "@/lib/shop-assistant/handle";
 import { createShopDataLoader } from "@/lib/shop-assistant/load";
 import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
+import { storeDay } from "@/lib/reports/daily-reports";
+import { staffAssistantModel } from "@/lib/shop-assistant/choose";
+import { costMicroDollars, priceFor } from "@/lib/shop-assistant/model-prices";
+import { checkSpend } from "@/lib/shop-assistant/spend";
+import { createUsageStore } from "@/lib/shop-assistant/usage-store";
 import { getStaffContext } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
@@ -22,6 +27,8 @@ const loader = createShopDataLoader({
   getSettings: (storeId) => dataStore.getSettings(storeId),
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),
 });
+
+const usage = createUsageStore();
 
 // Names are taken out of typed text before any model sees it.
 const redaction = createShopRedaction(loader, async (storeId) =>
@@ -52,6 +59,17 @@ export async function POST(req: NextRequest) {
         allow: (key) => checkRateLimit(key, SHOP_ASSISTANT_RATE_LIMIT, SHOP_ASSISTANT_RATE_WINDOW_MS),
         audit: (line) => console.info(JSON.stringify(line)),
         redact: async (storeId, text) => (await redaction.forStore(storeId)).redact(text, []).text,
+        // The chooser's model call is counted against the store's month. With no
+        // price on file, or at the cap, the keyword matcher answers at no cost.
+        spend: {
+          allow: async (storeId) =>
+            (await checkSpend({ store: usage, storeId, month: storeDay(new Date()).slice(0, 7), model: staffAssistantModel() })).ok,
+          record: async (storeId, used) => {
+            const price = priceFor(staffAssistantModel());
+            if (!price) return;
+            await usage.addSpend({ storeId, month: storeDay(new Date()).slice(0, 7), micro: costMicroDollars(price, used), calls: 1 });
+          },
+        },
       },
     );
     return result.status === 200

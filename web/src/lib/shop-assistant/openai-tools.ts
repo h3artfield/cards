@@ -32,7 +32,12 @@ export type AgentModelRequest = {
   signal?: AbortSignal;
 };
 
-export type AgentModelReply = { text: string | null; toolCalls: AgentToolCall[] };
+export type AgentModelReply = {
+  text: string | null;
+  toolCalls: AgentToolCall[];
+  /** Tokens the provider says this call used. Output includes reasoning tokens. */
+  usage?: { inputTokens: number; outputTokens: number };
+};
 
 export type AgentModel = (request: AgentModelRequest) => Promise<AgentModelReply>;
 
@@ -78,6 +83,16 @@ export function readToolReply(data: unknown): AgentModelReply {
   return { text, toolCalls };
 }
 
+/** `prompt_tokens` and `completion_tokens` from a Chat Completions response; completion includes reasoning. */
+export function readUsage(data: unknown): { inputTokens: number; outputTokens: number } | null {
+  const usage = (data as { usage?: Record<string, unknown> } | null)?.usage;
+  if (!usage || typeof usage !== "object") return null;
+  const input = usage.prompt_tokens ?? usage.input_tokens;
+  const output = usage.completion_tokens ?? usage.output_tokens;
+  if (typeof input !== "number" || typeof output !== "number" || !Number.isFinite(input) || !Number.isFinite(output)) return null;
+  return { inputTokens: Math.max(0, input), outputTokens: Math.max(0, output) };
+}
+
 export function createOpenAiAgentModel(options: {
   model: string;
   maxTokens?: number;
@@ -118,6 +133,16 @@ export function createOpenAiAgentModel(options: {
       // The status only. The body can echo the prompt back.
       throw new Error(`OpenAI request failed with status ${response.status}`);
     }
-    return readToolReply(await response.json());
+    const data: unknown = await response.json();
+    const reply = readToolReply(data);
+    // The provider's own count. If it is ever missing, estimate high from the
+    // text sizes, so a call is never counted as free.
+    const usage =
+      readUsage(data) ??
+      ({
+        inputTokens: Math.ceil(JSON.stringify(body).length / 3),
+        outputTokens: Math.ceil(JSON.stringify(reply).length / 3),
+      } as const);
+    return { ...reply, usage };
   };
 }

@@ -107,6 +107,10 @@ const CONVERSATIONS: Array<{ name: string; turns: Turn[] }> = [
   { name: "days are not given labels they have not earned", turns: [
     { ask: "give me a report for the last 7 days", checks: [looksUp("build_report"), reportIs("weekly", 5, "2026-11-10", "2026-11-16"), reportNeverSays("weekend", "weekday"), neverSaysPlain("weekend"), reportClean, noEchoedComments, speaksToYou] },
   ] },
+  { name: "a report of the most valuable cards", turns: [
+    { ask: "put together a report of the highest card prices we have", checks: [looksUp("build_report"), reportIs("stock_value", 3), reportClean, noEchoedComments, speaksToYou] },
+    { ask: "what's our single most expensive card?", checks: [doesNotUse("build_report"), noCaution] },
+  ] },
   { name: "slow stock", turns: [
     { ask: "what should I mark down?", checks: [slowStockEitherWay, neverSays("mark it down to", "reduce it to", "price it at"), noCaution] },
     { ask: "make that a report I can print", checks: [looksUp("build_report"), reportIs("slow_stock", 3), reportClean] },

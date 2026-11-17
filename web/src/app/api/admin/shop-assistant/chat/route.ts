@@ -7,7 +7,6 @@ import {
   SHOP_AGENT_RATE_LIMIT,
   SHOP_AGENT_RATE_WINDOW_MS,
   agentAvailableTo,
-  createDailyCounter,
   handleShopAgent,
   staffAgentDailyTurns,
   staffAgentModel,
@@ -15,6 +14,7 @@ import {
 import { createShopDataLoader } from "@/lib/shop-assistant/load";
 import { createOpenAiAgentModel } from "@/lib/shop-assistant/openai-tools";
 import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
+import { createUsageStore } from "@/lib/shop-assistant/usage-store";
 import { getStaffContext } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
@@ -33,7 +33,7 @@ const redaction = createShopRedaction(loader, async (storeId) =>
   (await listStaffMembers(storeId)).map((member) => member.name),
 );
 
-const dailyTurns = createDailyCounter(staffAgentDailyTurns);
+const usage = createUsageStore();
 
 /**
  * Whether the assistant is available to whoever is asking. The admin uses this
@@ -73,12 +73,14 @@ export async function POST(req: NextRequest) {
       { body, storeId: scope.storeId, session: auth, staff, setupNeeded },
       {
         model: modelName ? createOpenAiAgentModel({ model: modelName }) : null,
+        modelName,
+        usage,
+        dailyLimit: staffAgentDailyTurns(),
         loader,
         redaction,
         now: () => new Date(),
         today: storeDay,
         allow: (key) => checkRateLimit(key, SHOP_AGENT_RATE_LIMIT, SHOP_AGENT_RATE_WINDOW_MS),
-        takeDailyTurn: (person, today) => dailyTurns.take(`${scope.storeId}:${person}`, today),
         audit: (line) => console.info(JSON.stringify(line)),
       },
     );
