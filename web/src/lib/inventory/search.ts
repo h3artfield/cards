@@ -2,6 +2,7 @@ import {
   isFirebaseStorageUrl,
   isTcgplayerCdnUrl,
 } from "./image-url";
+import { sellPrice } from "./sell-price";
 import { inventoryEffectiveQuantity, isInventoryListed } from "./status";
 import type { InventoryItem } from "../types";
 import {
@@ -22,9 +23,30 @@ export interface InventoryBrowseQuery {
   page?: number;
   limit?: number;
   /** Name order for the inventory sheet. The default keeps the older quantity order. */
-  sort?: "name" | "qty";
+  sort?: InventorySort;
+  /** Which way to sort. Left out, each sort has its natural way: names and locations A to Z; quantity, price and newest highest first. */
+  dir?: "asc" | "desc";
   /** Raise cap for store browse (default 100 for admin UI). */
   maxLimit?: number;
+}
+
+export const INVENTORY_SORTS = ["name", "qty", "price", "location", "newest"] as const;
+export type InventorySort = (typeof INVENTORY_SORTS)[number];
+
+export function parseInventorySort(raw: string | null | undefined): InventorySort | null {
+  return INVENTORY_SORTS.find((sort) => sort === raw) ?? null;
+}
+
+/**
+ * The key a card's QR label carries, read from what a barcode scanner types:
+ * the label's whole address ("https://…/s/the-store/c/593337-nm-f") or the key
+ * alone. Null when the text is neither.
+ */
+export function cardLinkKeyFromScan(text: string): string | null {
+  const raw = text.trim().toLowerCase();
+  const fromUrl = /\/c\/([a-z0-9-]+)\/?(?:[?#].*)?$/.exec(raw)?.[1];
+  const key = fromUrl ?? raw;
+  return /^(\d+|m-[a-f0-9]{10})-(nm|lp|mp|hp|dmg|sealed)(-[a-z]{2})?(-f)?$/.test(key) ? key : null;
 }
 
 export interface InventoryBrowseResult {
@@ -59,8 +81,10 @@ export function inventoryItemMatchesSearch(
   return haystack.includes(needle);
 }
 
-/** Staff sheet search: also matches where the card is and staff notes. */
+/** Staff sheet search: also matches where the card is and staff notes. A scanned label matches its one card and nothing else. */
 function matchesSearch(item: InventoryItem, q: string): boolean {
+  const scanned = cardLinkKeyFromScan(q);
+  if (scanned) return item.cardLinkKey === scanned;
   if (inventoryItemMatchesSearch(item, q)) return true;
   const needle = q.trim().toLowerCase();
   return [item.shelfLocation, item.staffNote].some((v) => v?.toLowerCase().includes(needle));
@@ -96,8 +120,30 @@ export function browseInventoryItems(
     .filter((item) => matchesSearch(item, query.q ?? ""))
     .filter((item) => inventoryItemMatchesFinishFilter(item, finish));
 
+  const byName = (a: InventoryItem, b: InventoryItem) => a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id);
   if (query.sort === "name") {
-    filtered.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id));
+    filtered.sort(byName);
+    if (query.dir === "desc") filtered.reverse();
+  } else if (query.sort === "price" || query.sort === "location" || query.sort === "newest") {
+    // Ties always fall back to name, so a page never reshuffles between requests.
+    const down = (query.dir ?? (query.sort === "location" ? "asc" : "desc")) === "desc";
+    const flip = down ? -1 : 1;
+    if (query.sort === "price") {
+      filtered.sort((a, b) => flip * (sellPrice(a) - sellPrice(b)) || byName(a, b));
+    } else if (query.sort === "newest") {
+      const at = (item: InventoryItem) => Date.parse(item.lastImportBatchAt ?? item.acquiredAt ?? "") || 0;
+      filtered.sort((a, b) => flip * (at(a) - at(b)) || byName(a, b));
+    } else {
+      // "1-2" before "1-10" before "Binder U"; cards with no location last either way.
+      const where = (item: InventoryItem) => item.shelfLocation?.trim() ?? "";
+      filtered.sort((a, b) => {
+        const [x, y] = [where(a), where(b)];
+        if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1) || byName(a, b);
+        return flip * x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" }) || byName(a, b);
+      });
+    }
+  } else if (query.sort === "qty" && query.dir === "asc") {
+    filtered.sort((a, b) => inventoryEffectiveQuantity(a) - inventoryEffectiveQuantity(b) || byName(a, b));
   } else {
     filtered.sort((a, b) => {
       const qtyDiff = inventoryEffectiveQuantity(b) - inventoryEffectiveQuantity(a);
