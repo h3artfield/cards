@@ -60,6 +60,13 @@ export function ShopAnswerPanel({
         </div>
       ) : null}
       {answer.note ? <p className="mt-2 text-xs text-slate-500">{answer.note}</p> : null}
+      {answer.how ? (
+        <details className="mt-2 text-xs text-slate-500">
+          <summary className="cursor-pointer font-medium text-slate-600">How this was worked out</summary>
+          {/* Shown as text. It is the query the assistant wrote, never markup. */}
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-100 p-2 text-[11px] text-slate-700">{answer.how}</pre>
+        </details>
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
         {answer.href ? (
           <Link

@@ -1,5 +1,8 @@
 import type { AdminSession } from "../types";
-import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type AgentToolName, type AgentTurnResult, type PostDrafter } from "./agent";
+import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type AgentToolName, type AgentTurnResult, type PostDrafter, type SqlRunner } from "./agent";
+import { buildSqlSnapshot, type SnapshotTable } from "./query";
+import type { SqlRunResult } from "./sql/run";
+import { sqlToolOutcome } from "./sql/tool";
 import { draftPost as writePostDraft } from "./post-draft";
 import { isOutOfCredit } from "./openai-tools";
 import type { ProposalStore } from "./proposals";
@@ -95,6 +98,25 @@ export type ShopAgentPosts = {
   allowedHosts: () => string[];
 };
 
+/** One line per SQL statement. Never the statement itself: it can hold a card name the person typed. */
+export type ShopAgentSqlAudit = {
+  severity: "INFO" | "WARNING";
+  event: "shop_agent_sql";
+  storeId: string;
+  staffId: string;
+  outcome: SqlRunResult["kind"];
+  rows: number;
+  ms: number;
+};
+
+/** The SQL runner. Left out, or switched off, nobody is offered `run_sql`. */
+export type ShopAgentSql = {
+  /** `SHOP_AGENT_SQL=1`. */
+  enabled: () => boolean;
+  run: (input: { sql: unknown; tables: SnapshotTable[] }, options: { signal?: AbortSignal }) => Promise<SqlRunResult>;
+  audit: (line: ShopAgentSqlAudit) => void;
+};
+
 export type ShopAgentDeps = {
   /** Null when `STAFF_AGENT_MODEL` is not set. */
   model: AgentModel | null;
@@ -115,6 +137,7 @@ export type ShopAgentDeps = {
   allow: (key: string) => boolean;
   audit: (line: ShopAgentAudit) => void;
   posts?: ShopAgentPosts;
+  sql?: ShopAgentSql;
 };
 
 export type ShopAgentResponse = Pick<AgentTurnResult, "text" | "panels" | "confirms" | "caution" | "report"> & {
@@ -283,6 +306,28 @@ export async function handleShopAgent(
           }
         : undefined;
 
+    // SQL questions: switched on by a setting, and for the owner only while it is new.
+    const sql = deps.sql;
+    const runSql: SqlRunner | undefined =
+      sql && owner && sql.enabled()
+        ? async (statement) => {
+            // The copy is built from the same loader as every other lookup, cut to the query form's own fields.
+            const data = await deps.loader.load(input.storeId, ["inventory", "sales"]);
+            const snapshot = buildSqlSnapshot(data.inventory, data.sales, now);
+            const result = await sql.run({ sql: statement, tables: snapshot.tables }, { signal: events.signal });
+            sql.audit({
+              severity: result.kind === "ok" || result.kind === "sql_error" ? "INFO" : "WARNING",
+              event: "shop_agent_sql",
+              storeId: input.storeId,
+              staffId: owner.staffId,
+              outcome: result.kind,
+              rows: result.kind === "ok" ? result.rows.length : 0,
+              ms: result.ms,
+            });
+            return sqlToolOutcome(result, typeof statement === "string" ? statement.trim().slice(0, 4000) : "", now, snapshot.cut);
+          }
+        : undefined;
+
     let turn: AgentTurnResult | undefined;
     let stopped = false;
     const ranSoFar: AgentToolName[] = [];
@@ -299,6 +344,7 @@ export async function handleShopAgent(
           onText: events.text,
           onTool: (tool) => ranSoFar.push(tool),
           draftPost,
+          runSql,
         },
       );
     } catch (err) {

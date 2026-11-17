@@ -17,6 +17,7 @@ import { allowedPostHosts, discordAnnounceWebhook } from "@/lib/shop-assistant/d
 import { createSaleRecordStore } from "@/lib/inventory/sale-records";
 import { createShopDataLoader, type StoredSale } from "@/lib/shop-assistant/load";
 import { createProposalStore } from "@/lib/shop-assistant/proposals";
+import { runSql } from "@/lib/shop-assistant/sql/run";
 import { createOpenAiAgentModel } from "@/lib/shop-assistant/openai-tools";
 import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
 import { createUsageStore } from "@/lib/shop-assistant/usage-store";
@@ -93,6 +94,8 @@ export async function POST(req: NextRequest) {
         audit: (line) => console.info(JSON.stringify(line)),
         // Drafting a public post. Only the owner is ever offered it (decided in the handler from `staff.role`).
         posts: { store: proposals, connected: () => Boolean(discordAnnounceWebhook()), allowedHosts: allowedPostHosts },
+        // SQL questions: off unless SHOP_AGENT_SQL=1, and then for the owner only (decided in the handler).
+        sql: { enabled: () => process.env.SHOP_AGENT_SQL === "1", run: runSql, audit: (line) => console.info(JSON.stringify(line)) },
       };
 
     // A browser that asks for a stream gets one; anything else gets JSON as before.

@@ -30,6 +30,8 @@ export type ShopAnswerView = {
   columns?: string[];
   rows?: string[][];
   note?: string;
+  /** The query behind a worked-out answer. Shown as text, folded away. */
+  how?: string;
   href?: string;
   hrefLabel?: string;
   asOf: string;
@@ -63,6 +65,7 @@ export function readShopAnswer(raw: unknown): ShopAnswerView | null {
     columns: rows ? columns : undefined,
     rows,
     note: isText(a.note) ? a.note : undefined,
+    how: isText(a.how) && a.how.trim() ? a.how.slice(0, 4000) : undefined,
     href,
     hrefLabel: href && isText(a.hrefLabel) ? a.hrefLabel : undefined,
     asOf: a.asOf,

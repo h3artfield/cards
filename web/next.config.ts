@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["sharp", "onnxruntime-node"],
+  serverExternalPackages: ["sharp", "onnxruntime-node", "sql.js"],
   webpack: (config, { isServer }) => {
     config.module.rules.push({
       test: /\.md$/,
@@ -26,6 +26,11 @@ const nextConfig: NextConfig = {
       "./data/milestones/mechanical-space/spellbook-win-architecture-space-v1/normalized-combo-dictionary.jsonl",
       "./data/milestones/catalog-shadow/catalog-semantic-visualization-v1-points.json.gz",
       "./data/milestones/catalog-shadow/catalog-shadow-parse-rc8-firestore-v2.jsonl.gz",
+    ],
+    // The shop assistant's SQL runner reads these two files and hands them to its worker.
+    "/api/admin/shop-assistant/chat": [
+      "./node_modules/sql.js/dist/sql-wasm.js",
+      "./node_modules/sql.js/dist/sql-wasm.wasm",
     ],
     "/api/store/[slug]/professor/sol-directed-build": [
       "./data/milestones/deck-synthesis/phase6a1-professor-plan-model-pin-v2.json",
