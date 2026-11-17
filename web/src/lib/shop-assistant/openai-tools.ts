@@ -29,6 +29,8 @@ export type AgentModelRequest = {
   toolChoice?: "auto" | "none";
   /** Ask for a JSON object as the reply. Only for calls made with no tools. */
   json?: boolean;
+  /** When given, the reply is streamed and each piece of text is passed here as it arrives. */
+  onText?: (delta: string) => void;
   signal?: AbortSignal;
 };
 
@@ -93,12 +95,83 @@ export function readUsage(data: unknown): { inputTokens: number; outputTokens: n
   return { inputTokens: Math.max(0, input), outputTokens: Math.max(0, output) };
 }
 
+/** A response body as lines of text. */
+async function* decodeLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    rest += decoder.decode(value, { stream: true });
+    const lines = rest.split(/\r?\n/);
+    rest = lines.pop() ?? "";
+    for (const line of lines) yield line;
+  }
+  if (rest) yield rest;
+}
+
+/**
+ * Reads a streamed Chat Completions reply: `data: {…}` lines, each carrying a
+ * piece of text or a piece of a tool call, then a usage chunk, then
+ * `data: [DONE]`. Tool calls arrive in fragments keyed by `index` and are put
+ * back together here. Lines that are not valid chunks are skipped.
+ */
+export async function readChatStream(
+  lines: AsyncIterable<string>,
+  onText: (delta: string) => void,
+): Promise<AgentModelReply> {
+  let text = "";
+  const calls = new Map<number, AgentToolCall>();
+  let usage: AgentModelReply["usage"];
+  let complete = false;
+  for await (const line of lines) {
+    if (!line.startsWith("data:")) continue;
+    const payload = line.slice(5).trim();
+    if (!payload) continue;
+    if (payload === "[DONE]") {
+      complete = true;
+      break;
+    }
+    let chunk: unknown;
+    try {
+      chunk = JSON.parse(payload);
+    } catch {
+      continue;
+    }
+    usage = readUsage(chunk) ?? usage;
+    const delta = (chunk as { choices?: Array<{ delta?: Record<string, unknown> }> }).choices?.[0]?.delta;
+    if (!delta) continue;
+    if (typeof delta.content === "string" && delta.content) {
+      text += delta.content;
+      onText(delta.content);
+    }
+    for (const raw of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+      const part = raw as { index?: unknown; id?: unknown; function?: { name?: unknown; arguments?: unknown } };
+      const index = typeof part.index === "number" ? part.index : 0;
+      const call = calls.get(index) ?? { id: "", name: "", arguments: "" };
+      if (typeof part.id === "string") call.id = part.id;
+      if (typeof part.function?.name === "string") call.name += part.function.name;
+      if (typeof part.function?.arguments === "string") call.arguments += part.function.arguments;
+      calls.set(index, call);
+    }
+  }
+  // A connection cut part way must not pass for a finished reply: half a
+  // sentence, or half a tool call's arguments, would be acted on as if whole.
+  if (!complete) throw new Error("model stream ended early");
+  const toolCalls = [...calls.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, call]) => ({ ...call, arguments: call.arguments || "{}" }))
+    .filter((call) => call.id && call.name);
+  return { text: text.trim() ? text : null, toolCalls, usage };
+}
+
 export function createOpenAiAgentModel(options: {
   model: string;
   maxTokens?: number;
   timeoutMs?: number;
 }): AgentModel {
-  return async ({ system, messages, tools, toolChoice, json, signal }) => {
+  return async ({ system, messages, tools, toolChoice, json, onText, signal }) => {
     const apiKey = requireOpenAiApiKey();
     trackApiCall("openai");
 
@@ -122,6 +195,10 @@ export function createOpenAiAgentModel(options: {
       body.temperature = 0.2;
     }
 
+    if (onText) {
+      body.stream = true;
+      body.stream_options = { include_usage: true };
+    }
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 20_000);
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -132,6 +209,17 @@ export function createOpenAiAgentModel(options: {
     if (!response.ok) {
       // The status only. The body can echo the prompt back.
       throw new Error(`OpenAI request failed with status ${response.status}`);
+    }
+    if (onText && response.body) {
+      const streamed = await readChatStream(decodeLines(response.body), onText);
+      return {
+        text: streamed.text,
+        toolCalls: streamed.toolCalls,
+        usage: streamed.usage ?? {
+          inputTokens: Math.ceil(JSON.stringify(body).length / 3),
+          outputTokens: Math.ceil(JSON.stringify(streamed).length / 3),
+        },
+      };
     }
     const data: unknown = await response.json();
     const reply = readToolReply(data);

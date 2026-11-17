@@ -5,6 +5,7 @@ import { adminFetch } from "@/lib/api-client";
 import {
   CHAT_MESSAGE_MAX_CHARS,
   CONFIRM_QUERY,
+  createSseParser,
   historyFor,
   readAgentReply,
   relockItems,
@@ -26,6 +27,8 @@ export type ShopChat = {
   refs: ChatCustomerRef[];
   /** Opens a customer list the assistant offered, after the person asks for it. */
   confirm: (itemId: number, tool: string) => void;
+  /** Stops a reply that is still arriving. */
+  stop: () => void;
   /** Hides every opened customer list again. */
   relock: () => void;
   reset: () => void;
@@ -63,6 +66,40 @@ export function useShopChat(): ShopChat {
     };
   }, []);
 
+  /**
+   * Reads a streamed reply: shows what the assistant is doing and its words as
+   * they arrive, and returns the `done` event's data (the finished reply).
+   */
+  const readStream = useCallback(
+    async (body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<unknown> => {
+      const parse = createSseParser();
+      const reader = body.getReader();
+      const decoder = new TextDecoder();
+      const previewId = nextId.current++;
+      const preview = (change: (item: Extract<ChatItem, { kind: "assistant" }>) => Extract<ChatItem, { kind: "assistant" }>) =>
+        update((current) => {
+          const blank: Extract<ChatItem, { kind: "assistant" }> = { id: previewId, kind: "assistant", text: "", panels: [], confirms: [], pending: true };
+          const has = current.some((item) => item.id === previewId);
+          const withPreview = has ? current : [...current, blank];
+          return withPreview.map((item) => (item.id === previewId && item.kind === "assistant" ? change(item) : item));
+        });
+      let final: unknown = null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done || signal.aborted) break;
+        for (const { event, data } of parse(decoder.decode(value, { stream: true }))) {
+          const d = (data ?? {}) as Record<string, unknown>;
+          if (event === "status" && typeof d.text === "string") preview((item) => ({ ...item, status: d.text as string }));
+          else if (event === "text" && typeof d.delta === "string") preview((item) => ({ ...item, status: undefined, text: item.text + (d.delta as string) }));
+          else if (event === "done") final = data;
+          else if (event === "error") final = { streamError: d.error };
+        }
+      }
+      return final;
+    },
+    [update],
+  );
+
   const send = useCallback(
     (raw: string, customers: string[] = []) => {
       const text = raw.replace(/\s+/g, " ").trim().slice(0, CHAT_MESSAGE_MAX_CHARS);
@@ -81,22 +118,31 @@ export function useShopChat(): ShopChat {
           refs: refsRef.current,
           customers: customers.map((id) => ({ id })),
         }),
+        headers: { Accept: "text/event-stream, application/json" },
         signal: controller.signal,
       })
         .then(async (res) => {
-          const data: unknown = await res.json().catch(() => null);
+          const streamed = (res.headers.get("content-type") ?? "").includes("text/event-stream") && res.body;
+          const data: unknown = streamed
+            ? await readStream(res.body!, controller.signal)
+            : await res.json().catch(() => null);
           if (controller.signal.aborted) return;
-          const reply = readAgentReply(res.ok, data);
+          // A stream that ended in an error event is an error reply.
+          const failed = streamed && data !== null && typeof data === "object" && "streamError" in data;
+          const reply = readAgentReply(res.ok && !failed, failed ? { error: (data as { streamError: unknown }).streamError } : data);
           if (reply.kind === "reply") {
             refsRef.current = reply.refs;
             setRefs(reply.refs);
           }
           update((current) => [
-            ...current.map((item) =>
-              item.id === userId && item.kind === "user" && reply.kind === "reply"
-                ? { ...item, sent: reply.sent, ambiguous: reply.ambiguous }
-                : item,
-            ),
+            // The preview shown while the reply streamed is replaced by the finished reply.
+            ...current
+              .filter((item) => !(item.kind === "assistant" && item.pending))
+              .map((item) =>
+                item.id === userId && item.kind === "user" && reply.kind === "reply"
+                  ? { ...item, sent: reply.sent, ambiguous: reply.ambiguous }
+                  : item,
+              ),
             reply.kind === "reply"
               ? {
                   id: nextId.current++,
@@ -113,7 +159,7 @@ export function useShopChat(): ShopChat {
         .catch(() => {
           if (controller.signal.aborted) return;
           update((current) => [
-            ...current,
+            ...current.filter((item) => !(item.kind === "assistant" && item.pending)),
             { id: nextId.current++, kind: "error", text: "Couldn't reach the assistant. Try again in a moment." },
           ]);
         })
@@ -124,8 +170,20 @@ export function useShopChat(): ShopChat {
           }
         });
     },
-    [update],
+    [update, readStream],
   );
+
+  /** Stops a reply that is still arriving. The server is told through the closed connection. */
+  const stop = useCallback(() => {
+    if (!request.current) return;
+    request.current.abort();
+    request.current = null;
+    setBusy(false);
+    update((current) => [
+      ...current.filter((item) => !(item.kind === "assistant" && item.pending)),
+      { id: nextId.current++, kind: "error", text: "Stopped." },
+    ]);
+  }, [update]);
 
   const setConfirm = useCallback(
     (itemId: number, tool: string, next: ChatConfirm) => {
@@ -180,5 +238,5 @@ export function useShopChat(): ShopChat {
     update(() => []);
   }, [update]);
 
-  return { enabled, items, busy, send, refs, confirm, relock, reset };
+  return { enabled, items, busy, send, stop, refs, confirm, relock, reset };
 }

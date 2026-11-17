@@ -66,8 +66,10 @@ export async function POST(req: NextRequest) {
             (await checkSpend({ store: usage, storeId, month: storeDay(new Date()).slice(0, 7), model: staffAssistantModel() })).ok,
           record: async (storeId, used) => {
             const price = priceFor(staffAssistantModel());
-            if (!price) return;
-            await usage.addSpend({ storeId, month: storeDay(new Date()).slice(0, 7), micro: costMicroDollars(price, used), calls: 1 });
+            if (!price) return 0;
+            const micro = costMicroDollars(price, used);
+            await usage.addSpend({ storeId, month: storeDay(new Date()).slice(0, 7), micro, calls: 1 });
+            return micro;
           },
         },
       },

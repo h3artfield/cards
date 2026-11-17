@@ -1,5 +1,5 @@
 import type { AdminSession } from "../types";
-import { readAgentRequest, runAgentTurn, type AgentToolName, type AgentTurnResult } from "./agent";
+import { TurnStopped, readAgentRequest, runAgentTurn, type AgentToolName, type AgentTurnResult } from "./agent";
 import { readCustomerRefs } from "./redact";
 import type { ShopDataLoader } from "./load";
 import type { AgentModel } from "./openai-tools";
@@ -48,6 +48,7 @@ export type ShopAgentOutcome =
   | "daily_limit"
   | "no_price"
   | "cap_reached"
+  | "stopped"
   | "error";
 
 /** One line per turn. It never holds what was said, by either side. */
@@ -114,7 +115,21 @@ export type ShopAgentResult =
   | { status: 200; body: ShopAgentResponse }
   | { status: 400 | 402 | 403 | 429 | 500 | 503; body: { error: string } };
 
-export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps): Promise<ShopAgentResult> {
+/** What a streamed turn reports while it runs. */
+export type ShopAgentEvents = {
+  /** Every check has passed and the turn is about to run. Nothing is streamed before this. */
+  start?: () => void;
+  status?: (text: string) => void;
+  text?: (delta: string) => void;
+  /** Stops the turn between model calls. */
+  signal?: AbortSignal;
+};
+
+export async function handleShopAgent(
+  input: ShopAgentInput,
+  deps: ShopAgentDeps,
+  events: ShopAgentEvents = {},
+): Promise<ShopAgentResult> {
   const started = Date.now();
   let tools: AgentToolName[] = [];
   let modelCalls = 0;
@@ -126,6 +141,7 @@ export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps
 
   const done = (outcome: ShopAgentOutcome, result: ShopAgentResult): ShopAgentResult => {
     const ok = outcome !== "error";
+    // (A turn the person stopped is not an error.)
     deps.audit({
       severity: ok ? "INFO" : "WARNING",
       event: "shop_agent",
@@ -227,18 +243,32 @@ export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps
     // Every model call in the turn is priced as it returns, and the total is
     // added to the store's month whether the turn finishes or fails.
     const metered = meter(deps.model, gate.price);
-    let turn: AgentTurnResult;
+    let turn: AgentTurnResult | undefined;
+    let stopped = false;
+    events.start?.();
     try {
       turn = await runAgentTurn(
         { message: attached.text, history, storeId: input.storeId, session: input.session },
-        { model: metered.model, loader: deps.loader, now },
+        {
+          model: metered.model,
+          loader: deps.loader,
+          now,
+          signal: events.signal,
+          onStatus: events.status,
+          onText: events.text,
+        },
       );
+    } catch (err) {
+      // The person pressed Stop or left. What was spent so far is still counted below.
+      if (err instanceof TurnStopped || events.signal?.aborted) stopped = true;
+      else throw err;
     } finally {
       costMicro = metered.totalMicro();
       await deps.usage
         .addSpend({ storeId: input.storeId, month, micro: costMicro, calls: metered.calls() })
         .catch(() => undefined);
     }
+    if (stopped || !turn) return done("stopped", { status: 500, body: { error: "Stopped." } });
     tools = turn.tools;
     modelCalls = turn.modelCalls;
     flagged = Boolean(turn.caution);
