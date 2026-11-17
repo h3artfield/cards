@@ -6,6 +6,7 @@ import { storeDay } from "@/lib/reports/daily-reports";
 import { allowedPostHosts, createDiscordSender, discordAnnounceWebhook } from "@/lib/shop-assistant/discord-post";
 import { createShopDataLoader } from "@/lib/shop-assistant/load";
 import { PROPOSAL_RATE_LIMIT, PROPOSAL_RATE_WINDOW_MS, handleProposalAction } from "@/lib/shop-assistant/proposal-handle";
+import { createNoteStore } from "@/lib/shop-assistant/notes";
 import { createProposalStore } from "@/lib/shop-assistant/proposals";
 import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
 import { getStaffContext } from "@/lib/staff/owner-access";
@@ -27,6 +28,7 @@ const redaction = createShopRedaction(loader, async (storeId) =>
   (await listStaffMembers(storeId)).map((member) => member.name),
 );
 const proposals = createProposalStore();
+const notes = createNoteStore();
 
 /**
  * What the owner does with a drafted post: check its text, decline it, or
@@ -51,6 +53,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       { proposalId: id, body, storeId: scope.storeId, session: auth, staff },
       {
         store: proposals,
+        notes,
         // The PIN of the person signed in on this request, and they must be the owner.
         verifyPin: async ({ storeId, proposalId, pin }) => {
           const checked = await verifyStaffPinForApproval(req, { storeId, proposalId, pin, requireOwner: true });

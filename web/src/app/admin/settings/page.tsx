@@ -7,6 +7,7 @@ import { AdminAccountForms } from "@/components/admin/AdminAccountForms";
 import { StoreOwnerPasswordForm } from "@/components/admin/StoreOwnerPasswordForm";
 import { StaffManagementPanel } from "@/components/admin/StaffManagementPanel";
 import { ShopAgentUsageLine } from "@/components/admin/ShopAgentUsageLine";
+import { ShopAgentNotes } from "@/components/admin/ShopAgentNotes";
 import { Button } from "@/components/Button";
 import { StoreQrCode } from "@/components/StoreQrCode";
 import { StoreCalendarEmbedPanel } from "@/components/StoreCalendarEmbedPanel";
@@ -107,6 +108,10 @@ export default function AdminSettingsPage() {
       </div>
 
       <StaffManagementPanel />
+
+      <div className="mt-4 max-w-lg">
+        <ShopAgentNotes />
+      </div>
 
       <div className="mt-4 max-w-lg">
         <StoreCalendarEmbedPanel
