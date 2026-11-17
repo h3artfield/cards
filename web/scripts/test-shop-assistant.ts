@@ -29,7 +29,7 @@ import {
   type ShopAssistantDeps,
 } from "../src/lib/shop-assistant/handle";
 import { createShopDataLoader, type ShopDataSources } from "../src/lib/shop-assistant/load";
-import { getShopTool, listShopTools, runShopTool } from "../src/lib/shop-assistant/registry";
+import { getShopTool, listChooserTools, listShopTools, runShopTool } from "../src/lib/shop-assistant/registry";
 import {
   buyEstimateAnswer,
   estimateBuy,
@@ -490,7 +490,8 @@ assert(cappedBuy.rows!.length === 5 && cappedBuy.rows![0]![2] === "$8.00" && cap
 
 /* ---------------------------------------------------------------- registry */
 console.log("\nregistry");
-same(listShopTools().map((t) => t.id), ["sales_summary", "cards_to_move", "shelf_performance", "find_card", "buy_estimate", "store_credit", "top_sellers", "sales_by_shelf", "slow_stock", "valuable_stock"], "all ten tools are registered");
+same(listShopTools().map((t) => t.id), ["sales_summary", "cards_to_move", "shelf_performance", "find_card", "buy_estimate", "store_credit", "top_sellers", "sales_by_shelf", "slow_stock", "valuable_stock", "stock_query", "sales_query"], "all twelve tools are registered");
+same(listChooserTools().map((t) => t.id), ["sales_summary", "cards_to_move", "shelf_performance", "find_card", "buy_estimate", "store_credit", "top_sellers", "sales_by_shelf", "slow_stock", "valuable_stock"], "the search box chooses among the ten fixed tools; the two query tools are conversation only");
 same(listShopTools().filter((t) => t.sensitive).map((t) => t.id), ["store_credit"], "only the customer list is sensitive");
 assert(listShopTools().every((t) => t.describe.length > 20 && !/\d{4,}|\$\d/.test(t.describe)), "every tool has a prompt line with no data in it");
 assert(getShopTool("drop_tables") === undefined && getShopTool(7) === undefined && getShopTool("__proto__") === undefined, "unknown tools are not offered");
@@ -540,7 +541,7 @@ async function chooserTests() {
   console.log("\nchooser: prompt");
   const prompt = buildChooserPrompt(NOW);
   assert(prompt.includes("Today is Monday, 2026-11-16."), "the prompt carries today's date in shop time");
-  assert(listShopTools().every((t) => prompt.includes(`- ${t.id}: ${t.describe}`)), "and one line per tool");
+  assert(listChooserTools().every((t) => prompt.includes(`- ${t.id}: ${t.describe}`)), "and one line per tool");
   assert(buildChooserPrompt.length === 1, "the prompt is built from the date alone: no store data can reach it");
   assert(!/\$\d|@|Sam Carter|Lightning Bolt/.test(prompt), "no prices, emails, customer or card names in the prompt");
   assert(buildChooserPrompt(new Date("2026-11-17T04:30:00Z")).includes("Today is Monday, 2026-11-16."), "late evening in the shop is still today, not UTC's tomorrow");

@@ -2,7 +2,7 @@ import { callOpenAiJsonWithUsage } from "../card-flow-v2/openai-json";
 import { STORE_TIME_ZONE, storeDay } from "../reports/daily-reports";
 import type { ConditionEstimate } from "../types";
 import { tidy } from "./format";
-import { getShopTool, listShopTools } from "./registry";
+import { getShopTool, listChooserTools } from "./registry";
 import { addDays, isCalendarDay } from "./period";
 import type { ShopToolArgs, ShopToolId } from "./types";
 
@@ -37,7 +37,7 @@ const weekday = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, we
 
 /** The system prompt: rules, today's date and the tool menu. No store data. */
 export function buildChooserPrompt(now: Date): string {
-  const menu = listShopTools()
+  const menu = listChooserTools()
     .map((tool) => `- ${tool.id}: ${tool.describe}`)
     .join("\n");
   return [

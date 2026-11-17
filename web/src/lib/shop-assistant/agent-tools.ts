@@ -1,4 +1,5 @@
 import { SHOP_PERIODS } from "./period";
+import { QUERY_MAX_LIMIT, QUERY_OPS, SALES_QUERY_FIELDS, SALES_QUERY_MEASURES, STOCK_QUERY_FIELDS, STOCK_QUERY_MEASURES } from "./query";
 import { listShopTools } from "./registry";
 import type { AgentToolDefinition } from "./openai-tools";
 import type { ShopToolId } from "./types";
@@ -19,7 +20,36 @@ const PERIOD = {
   to: { type: "string", description: 'YYYY-MM-DD, last day. Required when period is "range".' },
 };
 
+function queryForm(fields: string[], measures: string[]): Record<string, unknown> {
+  return {
+    where: {
+      type: "array",
+      description: "Conditions that must all hold. Leave out for everything.",
+      items: {
+        type: "object",
+        properties: {
+          field: { type: "string", enum: fields },
+          op: { type: "string", enum: QUERY_OPS },
+          value: { description: "Text, a number, or for one_of a list of text." },
+        },
+        required: ["field", "op", "value"],
+      },
+    },
+    groupBy: { type: "string", enum: fields, description: "A text field. Leave out to list the rows themselves." },
+    measures: { type: "array", items: { type: "string", enum: measures }, description: "Only with groupBy." },
+    sortBy: { type: "string", description: "A field, or when grouped a measure." },
+    direction: { type: "string", enum: ["desc", "asc"] },
+    limit: { type: "integer", minimum: 1, maximum: QUERY_MAX_LIMIT },
+  };
+}
+
 const PARAMETERS: Record<ShopToolId, Record<string, unknown>> = {
+  stock_query: { type: "object", properties: queryForm(STOCK_QUERY_FIELDS, STOCK_QUERY_MEASURES) },
+  sales_query: {
+    type: "object",
+    properties: { ...PERIOD, ...queryForm(SALES_QUERY_FIELDS, SALES_QUERY_MEASURES) },
+    required: ["period"],
+  },
   sales_summary: { type: "object", properties: PERIOD, required: ["period"] },
   top_sellers: {
     type: "object",

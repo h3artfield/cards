@@ -25,6 +25,8 @@ export const SHOP_TOOL_IDS = [
   "sales_by_shelf",
   "slow_stock",
   "valuable_stock",
+  "stock_query",
+  "sales_query",
 ] as const;
 
 export type ShopToolId = (typeof SHOP_TOOL_IDS)[number];
@@ -49,6 +51,22 @@ export type ShopPeriodArgs = {
   to?: string;
 };
 
+export type ShopQueryOp = "is" | "is_not" | "contains" | "one_of" | "at_least" | "at_most";
+
+/** One condition of a query. `field` is always a name from the query's own list. */
+export type ShopQueryCondition = { field: string; op: ShopQueryOp; value: string | number | string[] };
+
+/** A checked query form: which rows, grouped how, sorted how, how many. */
+export type ShopQueryArgs = {
+  where: ShopQueryCondition[];
+  groupBy?: string;
+  /** Only when grouped. */
+  measures: string[];
+  sortBy: string;
+  direction: "asc" | "desc";
+  limit: number;
+};
+
 export type ShopToolArgs = {
   sales_summary: ShopPeriodArgs;
   cards_to_move: Record<string, never>;
@@ -68,6 +86,8 @@ export type ShopToolArgs = {
   sales_by_shelf: ShopPeriodArgs & { kind: "case" | "binder" | "any" };
   slow_stock: { minPrice: number; olderThanDays: number; limit: number };
   valuable_stock: { by: "price" | "value"; kind: "case" | "binder" | "any"; limit: number };
+  stock_query: ShopQueryArgs;
+  sales_query: ShopPeriodArgs & ShopQueryArgs;
 };
 
 /**
@@ -127,6 +147,12 @@ export type ShopTool<Id extends ShopToolId = ShopToolId> = {
    * shows one, so it cannot appear on a counter screen unasked.
    */
   sensitive: boolean;
+  /**
+   * Offered in the conversation only. The search box's chooser is not shown
+   * it: its form is too much for a one-line pick, and the box has no way to
+   * let the model correct a form that was refused.
+   */
+  chatOnly?: boolean;
   needs: ReadonlyArray<ShopToolNeed>;
   validateArgs(raw: unknown): ShopArgsResult<ShopToolArgs[Id]>;
   run(
