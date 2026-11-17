@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { requireStoreOwner } from "@/lib/staff/owner-access";
+import { createPinAttemptStore } from "@/lib/staff/pin-attempts";
 import {
   activeOwnerCount,
   getStaffMember,
@@ -57,6 +58,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ staffId: 
 
     next.updatedAt = new Date().toISOString();
     await saveStaffMember(next);
+    if (body.pin != null) await createPinAttemptStore().clear(scope.storeId, next.id);
     await dataStore.logAdminAction({
       action: "staff_updated",
       storeId: scope.storeId,

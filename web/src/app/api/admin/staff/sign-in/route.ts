@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
-import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { createStaffSessionToken, staffSessionCookieHeader } from "@/lib/auth/staff-session";
+import { checkPinWithLockout, createPinAttemptStore, validStaffId } from "@/lib/staff/pin-attempts";
 import { getStaffMember, saveStaffMember, toPublicStaff, verifyStaffPin } from "@/lib/staff/staff-members";
 
 /** `{ staffId, pin }` → sets the staff cookie for this device. */
@@ -17,12 +17,18 @@ export async function POST(req: NextRequest) {
     const pin = String(body.pin ?? "");
     if (!staffId || !pin) return jsonError("Pick your name and enter your PIN");
 
-    if (!checkRateLimit(`staff-pin:${scope.storeId}:${staffId}`, 5, 5 * 60_000)) {
-      return jsonError("Too many wrong PINs. Wait 5 minutes or ask the owner to reset it.", 429);
-    }
+    if (!validStaffId(staffId)) return jsonError("Wrong PIN", 401);
     const member = await getStaffMember(scope.storeId, staffId);
-    if (!member?.active || !(await verifyStaffPin(pin, member))) {
-      return jsonError("Wrong PIN", 401);
+    if (!member?.active) return jsonError("Wrong PIN", 401);
+    const check = await checkPinWithLockout(
+      createPinAttemptStore(),
+      { storeId: scope.storeId, staffId: member.id },
+      () => verifyStaffPin(pin, member),
+    );
+    if (!check.ok) {
+      return check.code === "LOCKED"
+        ? jsonError("Too many wrong PINs. Wait 15 minutes or ask the owner to reset it.", 429)
+        : jsonError("Wrong PIN", 401);
     }
 
     member.lastSignedInAt = new Date().toISOString();
