@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import path from "node:path";
 import { Worker } from "node:worker_threads";
 import type { SnapshotTable } from "../query";
 import { checkSqlText } from "./guard";
@@ -41,13 +41,20 @@ export type SqlEngineFiles = { library: string; wasm: Uint8Array };
 
 let cachedFiles: SqlEngineFiles | null = null;
 
-/** The two files of the pinned `sql.js` package, read once by the parent. The worker never reads a file. */
+/**
+ * The two files of the pinned `sql.js` package, read once by the parent. The worker never reads a file.
+ *
+ * The path is built from the working directory, not resolved through `require`: webpack follows a
+ * literal `require.resolve` and tries to bundle the `.wasm`, which fails the build. The server always
+ * starts in `web/` (dev) or the standalone folder (built), and both have `node_modules/sql.js/dist`
+ * (the built one through `outputFileTracingIncludes` in `next.config.ts`).
+ */
 export function loadSqlEngineFiles(): SqlEngineFiles {
   if (cachedFiles) return cachedFiles;
-  const requireFrom = createRequire(import.meta.url);
+  const dist = path.join(process.cwd(), "node_modules", "sql.js", "dist");
   cachedFiles = {
-    library: readFileSync(requireFrom.resolve("sql.js/dist/sql-wasm.js"), "utf8"),
-    wasm: new Uint8Array(readFileSync(requireFrom.resolve("sql.js/dist/sql-wasm.wasm"))),
+    library: readFileSync(path.join(dist, "sql-wasm.js"), "utf8"),
+    wasm: new Uint8Array(readFileSync(path.join(dist, "sql-wasm.wasm"))),
   };
   return cachedFiles;
 }
