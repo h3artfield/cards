@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { LiveCardScanner, type LiveScanMatchPayload } from "@/components/LiveCardScanner";
 import { adminFetch } from "@/lib/api-client";
+import type { CardLabelV1 } from "@/lib/inventory/card-label";
+import { MANUAL_FINISHES, MANUAL_FINISH_LABELS, type ManualFinish } from "@/lib/inventory/manual-add";
 import type { ConditionEstimate } from "@/lib/types";
 
 type PrintingHit = {
@@ -15,14 +17,27 @@ type PrintingHit = {
   rarity?: string;
   imageNormal?: string;
   typeLine?: string;
+  /** The finishes this printing comes in. Missing (a camera scan) means any. */
+  finishes?: ManualFinish[];
 };
 
 type AddedRow = {
+  /** One line per add, so adding the same card twice gives two lines. */
+  key: string;
+  /** The inventory row the copies went to. */
   id: string;
   label: string;
   quantity: number;
   warning?: string;
+  /** Said when the copies joined a listing that was already there. */
+  notice?: string;
 };
+
+/** The finishes to offer for a printing, and which one to start on. */
+function finishChoices(hit: PrintingHit | null): ManualFinish[] {
+  const offered = MANUAL_FINISHES.filter((finish) => hit?.finishes?.includes(finish));
+  return offered.length ? offered : [...MANUAL_FINISHES];
+}
 
 const CONDITIONS: { value: ConditionEstimate; label: string }[] = [
   { value: "NM", label: "Near Mint" },
@@ -60,6 +75,13 @@ export function AddCardsPanel({
   const [selected, setSelected] = useState<PrintingHit | null>(null);
 
   const [condition, setCondition] = useState<ConditionEstimate>("NM");
+  const [finish, setFinish] = useState<ManualFinish>("nonfoil");
+  const finishes = finishChoices(selected);
+  /** Picks the card and puts the finish on one this printing comes in (non-foil when it does). */
+  function choose(hit: PrintingHit) {
+    setSelected(hit);
+    setFinish(finishChoices(hit)[0]!);
+  }
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
   const [unitCost, setUnitCost] = useState("");
@@ -67,6 +89,51 @@ export function AddCardsPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<AddedRow[]>([]);
+  const [printing, setPrinting] = useState<string | null>(null);
+  const [printNote, setPrintNote] = useState<string | null>(null);
+  const addCount = useRef(0);
+
+  /**
+   * QR stickers for cards added in this sitting: one per copy added, not one
+   * per copy on the shelf (a card that joined an existing listing gets
+   * stickers only for the new copies).
+   */
+  async function printLabels(rows: AddedRow[], which: string) {
+    if (!rows.length) return;
+    setPrinting(which);
+    setPrintNote(null);
+    try {
+      const copies = new Map<string, number>();
+      for (const row of rows) copies.set(row.id, (copies.get(row.id) ?? 0) + row.quantity);
+      const res = await adminFetch("/api/admin/inventory/labels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [...copies.keys()] }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not load labels");
+      const labels = ((data.labels ?? []) as CardLabelV1[])
+        .filter((label) => copies.has(label.inventoryItemId))
+        .map((label) => ({ ...label, copies: copies.get(label.inventoryItemId)! }));
+      if (!labels.length) {
+        setPrintNote("No label could be made. The card may have sold or been removed since it was added.");
+        return;
+      }
+      const { buildCardLabelPdfV1 } = await import("@/lib/inventory/card-label-pdf");
+      const blob = await buildCardLabelPdfV1(labels, { perCopy: true });
+      window.open(URL.createObjectURL(blob), "_blank", "noopener");
+      const stickers = labels.reduce((n, label) => n + label.copies, 0);
+      const missing = copies.size - labels.length;
+      setPrintNote(
+        `${stickers} ${stickers === 1 ? "sticker" : "stickers"} ready. Print at 100% (actual size) to the LabelWriter.` +
+          (missing ? ` ${missing} ${missing === 1 ? "card" : "cards"} had no label (sold or removed).` : ""),
+      );
+    } catch (err) {
+      setPrintNote(err instanceof Error ? err.message : "Could not make the labels");
+    } finally {
+      setPrinting(null);
+    }
+  }
 
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -113,6 +180,7 @@ export function AddCardsPanel({
           cardNumber: selected.collectorNumber,
           category: "magic",
           condition,
+          finish,
           quantity: Number(quantity),
           price: Number(price),
           unitCost: unitCost.trim() ? Number(unitCost) : undefined,
@@ -125,10 +193,12 @@ export function AddCardsPanel({
 
       setAdded((prev) => [
         {
+          key: `add-${(addCount.current += 1)}`,
           id: data.item?.id ?? selected.scryfallId,
-          label: printingLabel(selected),
+          label: `${printingLabel(selected)}${finish === "nonfoil" ? "" : ` (${MANUAL_FINISH_LABELS[finish]})`}`,
           quantity: Number(quantity),
           warning: data.catalogWarning,
+          notice: data.notice,
         },
         ...prev.slice(0, 9),
       ]);
@@ -159,7 +229,7 @@ export function AddCardsPanel({
 
   function handleCameraScan(payload: LiveScanMatchPayload) {
     if (!payload.card) return;
-    setSelected({
+    choose({
       scryfallId: payload.card.catalogId,
       name: payload.card.name,
       setName: payload.card.setName,
@@ -230,7 +300,7 @@ export function AddCardsPanel({
               <button
                 type="button"
                 onClick={() => {
-                  setSelected(hit);
+                  choose(hit);
                   setHits([]);
                   setError(null);
                 }}
@@ -289,7 +359,7 @@ export function AddCardsPanel({
             </button>
           </div>
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+          <div className="mt-3 grid gap-3 sm:grid-cols-5">
             <label className="text-xs font-medium text-slate-700">
               Condition
               <select
@@ -302,6 +372,21 @@ export function AddCardsPanel({
                 {CONDITIONS.map((c) => (
                   <option key={c.value} value={c.value}>
                     {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs font-medium text-slate-700">
+              Finish
+              <select
+                value={finish}
+                onChange={(e) => setFinish(e.target.value as ManualFinish)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"
+              >
+                {finishes.map((f) => (
+                  <option key={f} value={f}>
+                    {MANUAL_FINISH_LABELS[f]}
                   </option>
                 ))}
               </select>
@@ -358,19 +443,48 @@ export function AddCardsPanel({
 
       {added.length ? (
         <div className="mt-3">
-          <h4 className="text-xs font-semibold text-slate-700">
-            Added this session
-          </h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold text-slate-700">
+              Added this session
+            </h4>
+            {added.length > 1 ? (
+              <Button
+                variant="secondary"
+                disabled={printing !== null}
+                onClick={() => void printLabels(added, "all")}
+              >
+                {printing === "all" ? "Making…" : "Print all QR"}
+              </Button>
+            ) : null}
+          </div>
           <ul className="mt-1 space-y-1">
             {added.map((row) => (
-              <li key={row.id} className="text-xs text-slate-700">
-                {row.quantity}× {row.label}
-                {row.warning ? (
-                  <span className="text-amber-700"> — {row.warning}</span>
-                ) : null}
+              <li key={row.key} className="flex items-center justify-between gap-2 text-xs text-slate-700">
+                <span className="min-w-0 flex-1">
+                  {row.quantity}× {row.label}
+                  {row.notice ? (
+                    <span className="block text-slate-600">{row.notice}</span>
+                  ) : null}
+                  {row.warning ? (
+                    <span className="text-amber-700"> — {row.warning}</span>
+                  ) : null}
+                </span>
+                <Button
+                  variant="secondary"
+                  disabled={printing !== null}
+                  onClick={() => void printLabels([row], row.key)}
+                  aria-label={`Print QR for ${row.label}`}
+                >
+                  {printing === row.key ? "Making…" : "Print QR"}
+                </Button>
               </li>
             ))}
           </ul>
+          {printNote ? (
+            <p className="mt-2 text-xs text-slate-600" role="status">
+              {printNote}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

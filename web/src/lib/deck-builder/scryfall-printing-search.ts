@@ -12,9 +12,17 @@ export interface ScryfallPrintingSearchHit {
   imageNormal?: string;
   typeLine?: string;
   finishes?: Array<"nonfoil" | "foil" | "etched">;
+  /** TCGplayer's product id for the non-foil and foil of this printing, when Scryfall has it. */
+  tcgplayerId?: string;
+  /** TCGplayer's product id for the etched foil, which it lists as a product of its own. */
+  tcgplayerEtchedId?: string;
 }
 
-function toHit(card: CatalogCard): ScryfallPrintingSearchHit {
+function productId(value: unknown): string | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? String(value) : undefined;
+}
+
+function toHit(card: CatalogCard, raw: Record<string, unknown>): ScryfallPrintingSearchHit {
   return {
     scryfallId: card.id,
     name: card.name,
@@ -25,6 +33,8 @@ function toHit(card: CatalogCard): ScryfallPrintingSearchHit {
     imageNormal: card.imageNormal,
     typeLine: card.typeLine,
     finishes: card.finishes?.length ? card.finishes : ["nonfoil"],
+    tcgplayerId: productId(raw.tcgplayer_id),
+    tcgplayerEtchedId: productId(raw.tcgplayer_etched_id),
   };
 }
 
@@ -54,7 +64,7 @@ export async function searchScryfallPrintings(input: {
       for (const raw of body.data ?? []) {
         const card = catalogCardFromScryfall(raw);
         if (!card) continue;
-        hits.push(toHit(card));
+        hits.push(toHit(card, raw));
         if (hits.length >= limit) break;
       }
       url = body.has_more && body.next_page && hits.length < limit ? body.next_page : null;
@@ -74,10 +84,9 @@ export async function lookupScryfallPrintingById(
       `https://api.scryfall.com/cards/${encodeURIComponent(scryfallId.trim())}`,
     );
     if (!res.ok) return null;
-    const card = catalogCardFromScryfall(
-      (await res.json()) as Record<string, unknown>,
-    );
-    return card ? toHit(card) : null;
+    const raw = (await res.json()) as Record<string, unknown>;
+    const card = catalogCardFromScryfall(raw);
+    return card ? toHit(card, raw) : null;
   } catch {
     return null;
   }

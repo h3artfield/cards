@@ -1,4 +1,5 @@
 import type { CardCategory, ConditionEstimate, InventoryItem } from "../types";
+import { cardLinkKeyV1, isManualCardLinkKeyV1, manualCardLinkKeyV1 } from "./card-link-key";
 
 /**
  * Cards a clerk enters by hand — packs we cracked, or a trade-in that never
@@ -6,6 +7,15 @@ import type { CardCategory, ConditionEstimate, InventoryItem } from "../types";
  * import, but they carry no tcgplayerListingKey, which is what keeps a later
  * TCGplayer import from withdrawing stock it has never heard of.
  */
+export const MANUAL_FINISHES = ["nonfoil", "foil", "etched"] as const;
+export type ManualFinish = (typeof MANUAL_FINISHES)[number];
+
+export const MANUAL_FINISH_LABELS: Record<ManualFinish, string> = {
+  nonfoil: "Non-foil",
+  foil: "Foil",
+  etched: "Etched foil",
+};
+
 export type ManualAddInput = {
   storeId: string;
   displayName: string;
@@ -18,6 +28,11 @@ export type ManualAddInput = {
   price: number;
   /** What we paid per copy, when it came from a trade rather than a pack. */
   unitCost?: number;
+  /** Paper finish. Left out, the card is non-foil. */
+  finish?: ManualFinish;
+  /** The printing's TCGplayer product id, when the catalog knows it. It gives the card the same QR code an imported copy has. */
+  tcgplayerProductId?: string;
+  rarity?: string;
   imageUrl?: string;
   addedBy?: string;
   /** Caller-supplied so tests stay deterministic. */
@@ -45,6 +60,17 @@ const CONDITION_LABELS: Record<ConditionEstimate, string> = {
 
 export function manualConditionLabel(condition: ConditionEstimate): string {
   return CONDITION_LABELS[condition];
+}
+
+/**
+ * Condition and finish as one line of text, spelled the way a TCGplayer import
+ * spells it ("Near Mint Foil"). The finish is not a field of its own anywhere:
+ * labels, the QR key, Shopify titles and stock searches all read it from here,
+ * so a hand-added foil reads exactly like an imported one.
+ */
+export function manualConditionText(condition: ConditionEstimate, finish: ManualFinish = "nonfoil"): string {
+  const base = CONDITION_LABELS[condition];
+  return finish === "foil" ? `${base} Foil` : finish === "etched" ? `${base} Etched Foil` : base;
 }
 
 const MAX_QUANTITY = 10_000;
@@ -91,21 +117,38 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
     throw new ManualAddError("Set a price so the card can be listed", "price");
   }
 
+  const finish = input.finish ?? "nonfoil";
+  if (!MANUAL_FINISHES.includes(finish)) throw new ManualAddError("Pick a finish", "finish");
+  const tcgplayerProductId = input.tcgplayerProductId?.trim() || undefined;
+  if (tcgplayerProductId && !/^\d{1,12}$/.test(tcgplayerProductId)) {
+    throw new ManualAddError("That TCGplayer id is not a number", "tcgplayerProductId");
+  }
+
   const now = input.now ?? new Date().toISOString();
   const quantity = input.quantity;
+  const id = input.id ?? crypto.randomUUID();
+  const conditionText = manualConditionText(input.condition, finish);
+  const category = input.category ?? "magic";
 
   return {
-    id: input.id ?? crypto.randomUUID(),
+    id,
     storeId: input.storeId,
     source: "manual",
     displayName,
     productName: displayName,
-    category: input.category ?? "magic",
+    category,
+    // Labels and shelf rules go by product line, as they do for imported rows.
+    productLine: category === "magic" ? "Magic" : undefined,
+    rarity: input.rarity?.trim() || undefined,
+    tcgplayerProductId,
+    // Every hand-added card can have a QR sticker. With a TCGplayer id it is the same code an
+    // imported copy of the card carries; without one it is built from this row's own id.
+    cardLinkKey: (tcgplayerProductId ? cardLinkKeyV1(tcgplayerProductId, conditionText) : null) ?? manualCardLinkKeyV1(id, conditionText),
     setName: input.setName?.trim() || undefined,
     cardNumber: input.cardNumber?.trim() || undefined,
     condition: input.condition,
     // Shopify titles and tags read the human label, matching CSV rows.
-    tcgplayerCondition: CONDITION_LABELS[input.condition],
+    tcgplayerCondition: conditionText,
     itemType: "raw",
     frontImageUrl: input.imageUrl?.trim() || undefined,
     quantity,
@@ -120,5 +163,96 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
     status: "on_hand",
     acquiredAt: now,
     addedBy: input.addedBy?.trim() || undefined,
+  };
+}
+
+/**
+ * The row a hand-added card should be added to instead of becoming a row of
+ * its own: one in this store, still stocked or stockable, with the same QR
+ * key. Two rows with one key would mean two Shopify products with one barcode
+ * and a shelf count split in two.
+ *
+ * Keys built from a row's own id ("m-…") never match another row, so only a
+ * card with a TCGplayer id can merge.
+ */
+export function findManualMergeTarget(inventory: InventoryItem[], added: InventoryItem): InventoryItem | null {
+  const key = added.cardLinkKey;
+  if (!key || isManualCardLinkKeyV1(key)) return null;
+  const matches = inventory.filter(
+    (row) =>
+      row.id !== added.id &&
+      row.storeId === added.storeId &&
+      row.cardLinkKey === key &&
+      // Quantity-tracked rows only: a one-off buyback single has no count to add to.
+      (row.source === "manual" || row.source === "tcgplayer_import" || row.source === "shopify_import") &&
+      (row.status ?? "on_hand") !== "sold" &&
+      (row.status ?? "on_hand") !== "withdrawn",
+  );
+  const stocked = (row: InventoryItem) => (row.quantityOnHand ?? row.quantity ?? 0) > 0;
+  return matches.find(stocked) ?? matches[0] ?? null;
+}
+
+/**
+ * Adds hand-entered copies to a row that already holds the same card. The
+ * row keeps its price, its listing and its QR code; the clerk's cost is
+ * recorded only when the row has none.
+ */
+export function mergeManualAdd(existing: InventoryItem, added: InventoryItem): InventoryItem {
+  const more = Math.max(0, Math.trunc(added.quantity ?? 0));
+  const onHand = Math.max(0, existing.quantityOnHand ?? existing.quantity ?? 0) + more;
+  const hasCost = existing.purchasePrice != null;
+  return {
+    ...existing,
+    quantity: Math.max(0, existing.quantity ?? existing.quantityOnHand ?? 0) + more,
+    quantityOnHand: onHand,
+    quantityAvailable: existing.quantityAvailable == null ? existing.quantityAvailable : Math.max(0, existing.quantityAvailable) + more,
+    // Singles brought to the counter go on the shelf, so a row that splits in-store from online gets them in store.
+    quantityInStore: existing.quantityInStore == null ? existing.quantityInStore : Math.max(0, existing.quantityInStore) + more,
+    purchasePrice: hasCost ? existing.purchasePrice : added.purchasePrice,
+    purchaseType: hasCost ? existing.purchaseType : (added.purchaseType ?? existing.purchaseType),
+    status: existing.status ?? "on_hand",
+  };
+}
+
+/** What the clerk is told when their copies went onto an existing row. */
+export function manualMergeNotice(existing: InventoryItem, added: InventoryItem): string {
+  const name = existing.productName?.trim() || existing.displayName;
+  const base = `Added ${added.quantity ?? 0} to the existing ${name} (${existing.tcgplayerCondition ?? added.tcgplayerCondition ?? "Near Mint"}) listing, at its price.`;
+  return existing.source === "tcgplayer_import"
+    ? `${base} This card is also on TCGplayer; the next TCGplayer import sets its count from there.`
+    : base;
+}
+
+/** What the catalog says about the printing being added. Null when it could not be read. */
+export type ManualPrinting = {
+  finishes?: ManualFinish[];
+  tcgplayerId?: string;
+  tcgplayerEtchedId?: string;
+  rarity?: string;
+} | null;
+
+/**
+ * The finish and TCGplayer id to save for a hand-added card, given what the
+ * catalog says about the printing. A finish the printing does not come in is
+ * refused. Etched foil is its own product on TCGplayer, so it takes the etched
+ * id or none; it never borrows the regular product's id (and so its QR code).
+ */
+export function resolveManualPrinting(
+  finish: ManualFinish | undefined,
+  printing: ManualPrinting,
+): { finish: ManualFinish; tcgplayerProductId?: string; rarity?: string } {
+  const offered = printing?.finishes?.length ? printing.finishes : null;
+  const chosen = finish ?? (offered && !offered.includes("nonfoil") ? offered[0]! : "nonfoil");
+  if (!MANUAL_FINISHES.includes(chosen)) throw new ManualAddError("Pick a finish", "finish");
+  if (offered && !offered.includes(chosen)) {
+    throw new ManualAddError(
+      `This printing doesn't come in ${MANUAL_FINISH_LABELS[chosen].toLowerCase()}. It comes in: ${offered.map((f) => MANUAL_FINISH_LABELS[f].toLowerCase()).join(", ")}.`,
+      "finish",
+    );
+  }
+  return {
+    finish: chosen,
+    tcgplayerProductId: chosen === "etched" ? printing?.tcgplayerEtchedId : printing?.tcgplayerId,
+    rarity: printing?.rarity,
   };
 }
