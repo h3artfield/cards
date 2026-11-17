@@ -16,6 +16,7 @@ import { STREAM_HEADERS, streamAgentTurn } from "@/lib/shop-assistant/agent-stre
 import { allowedPostHosts, discordAnnounceWebhook } from "@/lib/shop-assistant/discord-post";
 import { createSaleRecordStore } from "@/lib/inventory/sale-records";
 import { createShopDataLoader, type StoredSale } from "@/lib/shop-assistant/load";
+import { createNoteStore } from "@/lib/shop-assistant/notes";
 import { createProposalStore } from "@/lib/shop-assistant/proposals";
 import { runSql } from "@/lib/shop-assistant/sql/run";
 import { createOpenAiAgentModel } from "@/lib/shop-assistant/openai-tools";
@@ -45,6 +46,7 @@ const redaction = createShopRedaction(loader, async (storeId) =>
 
 const usage = createUsageStore();
 const proposals = createProposalStore();
+const notes = createNoteStore();
 
 /**
  * Whether the assistant is available to whoever is asking. The admin uses this
@@ -94,6 +96,8 @@ export async function POST(req: NextRequest) {
         audit: (line) => console.info(JSON.stringify(line)),
         // Drafting a public post. Only the owner is ever offered it (decided in the handler from `staff.role`).
         posts: { store: proposals, connected: () => Boolean(discordAnnounceWebhook()), allowedHosts: allowedPostHosts },
+        // The owner's notes about the store; a suggested one waits as a proposal until the owner saves it.
+        notes: { store: notes, proposals },
         // SQL questions: off unless SHOP_AGENT_SQL=1, and then for the owner only (decided in the handler).
         sql: { enabled: () => process.env.SHOP_AGENT_SQL === "1", run: runSql, audit: (line) => console.info(JSON.stringify(line)) },
       };

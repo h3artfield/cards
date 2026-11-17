@@ -1,5 +1,6 @@
 import type { AdminSession } from "../types";
 import { DISCORD_POSTS_PER_DAY, checkPostText, type DiscordSender } from "./discord-post";
+import { NOTES_MAX, checkNoteText, isNoteTopic, tidyNote, type NoteStore } from "./notes";
 import type { Proposal, ProposalStatus, ProposalStore } from "./proposals";
 import { isProposalId } from "./proposals";
 import type { Redactor } from "./redact";
@@ -81,9 +82,11 @@ export type ProposalActionDeps = {
   allow: (key: string) => boolean;
   audit: (line: ProposalAudit) => void;
   dailyLimit?: number;
+  /** Where an approved note is kept. Left out, a suggested note cannot be saved. */
+  notes?: NoteStore;
 };
 
-export type ProposalView = Pick<Proposal, "id" | "kind" | "status" | "text" | "expiresAt">;
+export type ProposalView = Pick<Proposal, "id" | "kind" | "status" | "text" | "expiresAt" | "topic">;
 
 export type ProposalActionResult =
   | { status: 200; body: { proposal: ProposalView; problems?: string[]; message?: string } }
@@ -95,12 +98,13 @@ const view = (proposal: Proposal): ProposalView => ({
   status: proposal.status,
   text: proposal.text,
   expiresAt: proposal.expiresAt,
+  topic: proposal.topic,
 });
 
 const NOT_PENDING: Record<Exclude<ProposalStatus, "pending">, string> = {
   executing: "This post is already being sent.",
   executed: "This post has already gone out.",
-  failed: "Discord refused this post earlier. Ask for a new draft.",
+  failed: "This could not be done earlier. Ask for a new one.",
   unknown: "This post may already have gone out. Check the channel. It will not be sent again.",
   declined: "This draft was declined.",
   expired: "This draft has expired. Ask for a new one.",
@@ -131,6 +135,40 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
     return result;
   };
 
+  /**
+   * A suggested note. Saving it posts nothing and moves nothing, so the
+   * owner's own sign-in is enough (no PIN). The checks run again here, on the
+   * text as the owner left it, whatever the card showed.
+   */
+  const decideNote = async (proposal: Proposal, act: "check" | "approve", body: Record<string, unknown>): Promise<ProposalActionResult> => {
+    const owner = input.staff!;
+    const text = tidyNote(typeof body.text === "string" ? body.text : proposal.text);
+    const topic = isNoteTopic(body.topic) ? body.topic : isNoteTopic(proposal.topic) ? proposal.topic : "always";
+    edited = text !== proposal.draftText;
+    const problems = checkNoteText(text, await deps.redactor(input.storeId));
+    if (act === "check") return done("checked", { status: 200, body: { proposal: { ...view(proposal), text, topic }, problems } });
+    if (problems.length) return done("text_problems", { status: 422, body: { error: "This note can't be saved as written.", problems } });
+    if (!deps.notes) return done("error", { status: 500, body: { error: "Couldn't do that just now. Try again in a moment." } });
+
+    const begun = await deps.store.begin({ storeId: input.storeId, id: proposal.id, staffId: owner.staffId, text, topic, day: deps.today(deps.now()), dailyLimit: 0, counts: false });
+    if (!begun.ok) {
+      if (begun.reason === "expired") return done("expired", { status: 409, body: { error: NOT_PENDING.expired } });
+      return done("not_pending", { status: 409, body: { error: "This note was already dealt with." } });
+    }
+    const saved = await deps.notes.add({ storeId: input.storeId, staffId: owner.staffId, text, topic }).catch(() => null);
+    const status = saved ? "executed" : "failed";
+    const finished =
+      (await deps.store.finish({ storeId: input.storeId, id: proposal.id, status, result: saved ? "ok" : "notes_full", day: deps.today(deps.now()) }).catch(() => null)) ??
+      { ...begun.proposal, status };
+    if (!saved) {
+      return done("failed", {
+        status: 409,
+        body: { error: `The assistant already holds ${NOTES_MAX} notes, which is the most it can. Remove one in Settings, then ask again.`, proposal: view(finished) },
+      });
+    }
+    return done("executed", { status: 200, body: { proposal: view(finished), message: "Saved. You can change or remove it in Settings." } });
+  };
+
   try {
     const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? (input.body as Record<string, unknown>) : {};
     action = body.action === "check" || body.action === "decline" || body.action === "approve" ? body.action : null;
@@ -138,7 +176,7 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
 
     // Everything about a public post is the owner's: their own profile, signed in on this request.
     if (!input.staff || input.staff.role !== "owner") {
-      return done("not_owner", { status: 403, body: { error: "Only the owner can review a post. Sign in with the owner's PIN." } });
+      return done("not_owner", { status: 403, body: { error: "Only the owner can review this. Sign in with the owner's PIN." } });
     }
     if (!deps.allow(`shop-agent-proposal:${input.staff.staffId}`)) {
       return done("rate_limited", { status: 429, body: { error: "Too many tries at once. Wait a minute and try again." } });
@@ -156,6 +194,8 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
       if (!declined) return done("not_pending", { status: 409, body: { error: "This draft was already dealt with." } });
       return done("declined", { status: 200, body: { proposal: view(declined) } });
     }
+
+    if (proposal.kind === "store_note") return await decideNote(proposal, action, body);
 
     // The text a person sends is the text that is checked and, if approved, posted: byte for byte.
     const text = typeof body.text === "string" ? body.text.replace(/\r\n/g, "\n") : proposal.text;

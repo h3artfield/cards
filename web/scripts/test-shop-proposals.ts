@@ -290,7 +290,7 @@ async function main() {
   {
     const id = proposalIdFor(STORE, "o", "t");
     const card = readChatProposal({ id, kind: "discord_post", text: GOOD, expiresAt: "x", connected: true })!;
-    same(card, { id, text: GOOD, connected: true, status: "pending", problems: [] }, "a card is read from the reply");
+    same(card, { id, kind: "discord_post", text: GOOD, connected: true, status: "pending", problems: [] }, "a card is read from the reply");
     same([readChatProposal({ id: "../../x", text: "a" }), readChatProposal({ id, text: 5 }), readChatProposal(null), readChatProposal({ id, text: "a" })?.connected], [null, null, null, false], "an odd id or shape is not a card; connected must be said outright");
     same(applyProposalReply(card, true, { proposal: { status: "executed" }, message: "Posted to Discord." }), { ...card, status: "executed", message: "Posted to Discord." }, "posted");
     same(applyProposalReply(card, false, { error: "Wrong PIN." }), { ...card, message: "Wrong PIN." }, "a wrong PIN leaves it pending, with the reason");

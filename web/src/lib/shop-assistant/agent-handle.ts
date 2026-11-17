@@ -1,5 +1,6 @@
 import type { AdminSession } from "../types";
-import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type AgentToolName, type AgentTurnResult, type PostDrafter, type SqlRunner } from "./agent";
+import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type AgentToolName, type AgentTurnResult, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
+import { NOTES_MAX, checkNoteText, notesForTurn, tidyNote, type NoteStore, type TurnNotes } from "./notes";
 import { buildSqlSnapshot, type SnapshotTable } from "./query";
 import type { SqlRunResult } from "./sql/run";
 import { sqlToolOutcome } from "./sql/tool";
@@ -98,6 +99,12 @@ export type ShopAgentPosts = {
   allowedHosts: () => string[];
 };
 
+/** What store notes need: where they are kept, and where a suggested one waits for the owner. */
+export type ShopAgentNotes = {
+  store: NoteStore;
+  proposals: ProposalStore;
+};
+
 /** One line per SQL statement. Never the statement itself: it can hold a card name the person typed. */
 export type ShopAgentSqlAudit = {
   severity: "INFO" | "WARNING";
@@ -138,6 +145,8 @@ export type ShopAgentDeps = {
   audit: (line: ShopAgentAudit) => void;
   posts?: ShopAgentPosts;
   sql?: ShopAgentSql;
+  /** The owner's notes about the store. Left out, the assistant has none and can suggest none. */
+  notes?: ShopAgentNotes;
 };
 
 export type ShopAgentResponse = Pick<AgentTurnResult, "text" | "panels" | "confirms" | "caution" | "report"> & {
@@ -293,9 +302,9 @@ export async function handleShopAgent(
     const turnKey = typeof rawTurnId === "string" && /^[\w-]{8,64}$/.test(rawTurnId) ? rawTurnId : "";
     const draftPost: PostDrafter | undefined =
       posts && owner
-        ? async ({ brief, figures }) => {
+        ? async ({ brief, figures, notes: postNotes }) => {
             const drafted = await writePostDraft(
-              { brief, figures },
+              { brief, figures, notes: postNotes },
               { model: metered.model, check: { redactor, allowedHosts: posts.allowedHosts() }, signal: events.signal },
             );
             if (!drafted.ok) return { ok: false, problems: drafted.problems };
@@ -303,6 +312,27 @@ export async function handleShopAgent(
             // A retried turn gets the proposal it already made. If that one has since been decided, there is nothing to show.
             if (proposal.status !== "pending") return { ok: false, problems: ["That draft was already dealt with. Ask for a new one."] };
             return { ok: true, proposal: { id: proposal.id, kind: proposal.kind, text: proposal.text, expiresAt: proposal.expiresAt } };
+          }
+        : undefined;
+
+    // The owner's notes about the store, for anyone who asks. Each is checked again now:
+    // a customer or staff member may have been added since it was written.
+    const noteDeps = deps.notes;
+    const notes: TurnNotes | undefined = noteDeps
+      ? notesForTurn(await noteDeps.store.list(input.storeId).catch(() => []), redactor)
+      : undefined;
+    // Only the owner can be offered a note to save, and it is a proposal until they save it.
+    const suggestNote: NoteSuggester | undefined =
+      noteDeps && owner
+        ? async ({ text, topic }) => {
+            const problems = checkNoteText(text, redactor);
+            if (problems.length) return { ok: false, problems };
+            if ((await noteDeps.store.list(input.storeId)).length >= NOTES_MAX) {
+              return { ok: false, problems: [`The assistant already holds ${NOTES_MAX} notes, which is the most it can. One has to be removed in Settings first.`] };
+            }
+            const proposal = await noteDeps.proposals.create({ storeId: input.storeId, staffId: owner.staffId, kind: "store_note", text: tidyNote(text), topic, turnKey: turnKey ? `note:${turnKey}` : "" });
+            if (proposal.status !== "pending") return { ok: false, problems: ["That note was already dealt with."] };
+            return { ok: true, proposal: { id: proposal.id, kind: "store_note", text: proposal.text, expiresAt: proposal.expiresAt, topic } };
           }
         : undefined;
 
@@ -346,6 +376,8 @@ export async function handleShopAgent(
           onTool: (tool) => ranSoFar.push(tool),
           draftPost,
           runSql,
+          notes,
+          suggestNote,
         },
       );
     } catch (err) {
@@ -375,7 +407,13 @@ export async function handleShopAgent(
         confirms: turn.confirms,
         caution: turn.caution,
         report: turn.report,
-        proposal: turn.proposal && posts ? { ...turn.proposal, connected: posts.connected() } : undefined,
+        proposal: turn.proposal
+          ? turn.proposal.kind === "discord_post"
+            ? posts
+              ? { ...turn.proposal, connected: posts.connected() }
+              : undefined
+            : { ...turn.proposal, connected: true }
+          : undefined,
         sent: attached.text,
         refs,
         ambiguous,

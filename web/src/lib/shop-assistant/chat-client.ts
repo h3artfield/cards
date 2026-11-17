@@ -101,7 +101,7 @@ export function reportDigest(report: Pick<ShopReportView, "title" | "summary" | 
 export function assistantHistoryText(
   text: string,
   report?: Pick<ShopReportView, "title" | "summary" | "sections">,
-  proposal?: Pick<ChatProposal, "text">,
+  proposal?: Pick<ChatProposal, "text"> & { kind?: ChatProposal["kind"] },
 ): string {
   const parts = [text, report ? reportDigest(report) : "", proposal ? proposalDigest(proposal) : ""].filter(Boolean);
   return parts.join(" ").slice(0, CHAT_HISTORY_TURN_MAX_CHARS);
@@ -155,6 +155,10 @@ export function showCustomerNames(
  */
 export type ChatProposal = {
   id: string;
+  /** A Discord post to approve with the owner's PIN, or a note about the store to save. */
+  kind: "discord_post" | "store_note";
+  /** For a note: what it is about. */
+  topic?: string;
   text: string;
   /** False when Discord is not set up: the draft can be read, not posted. */
   connected: boolean;
@@ -166,12 +170,32 @@ export type ChatProposal = {
 };
 
 export const PROPOSAL_MAX_CHARS = 2000;
+export const NOTE_CARD_MAX_CHARS = 240;
+/** The topics a note can be filed under, with the words shown for each. The server holds the same list and checks it. */
+export const NOTE_CARD_TOPICS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "always", label: "Every question" },
+  { id: "buying", label: "Buying cards from customers" },
+  { id: "pricing", label: "Prices, cost and margin" },
+  { id: "stock", label: "Stock and shelves" },
+  { id: "sales", label: "Sales" },
+  { id: "events", label: "Events" },
+  { id: "posts", label: "Discord posts" },
+];
 
 /** Reads a proposal card from untrusted JSON. Null when it is not one. */
 export function readChatProposal(raw: unknown): ChatProposal | null {
   const input = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   if (!input || typeof input.id !== "string" || !/^[a-f0-9]{32}$/.test(input.id) || typeof input.text !== "string") return null;
-  return { id: input.id, text: input.text.slice(0, PROPOSAL_MAX_CHARS * 2), connected: input.connected === true, status: "pending", problems: [] };
+  const kind = input.kind === "store_note" ? "store_note" : "discord_post";
+  return {
+    id: input.id,
+    kind,
+    topic: kind === "store_note" && typeof input.topic === "string" && /^[a-z]{1,20}$/.test(input.topic) ? input.topic : undefined,
+    text: input.text.slice(0, PROPOSAL_MAX_CHARS * 2),
+    connected: input.connected === true,
+    status: "pending",
+    problems: [],
+  };
 }
 
 const PROPOSAL_STATUSES: ReadonlyArray<ChatProposal["status"]> = ["pending", "executed", "unknown", "failed", "declined", "expired"];
@@ -193,8 +217,10 @@ export function applyProposalReply(card: ChatProposal, ok: boolean, data: unknow
 }
 
 /** A drafted post as a line of history, so "make it shorter" has something to refer to. It never says whether it was sent. */
-export function proposalDigest(proposal: Pick<ChatProposal, "text">): string {
-  return `[Post drafted: ${proposal.text.replace(/\s+/g, " ").trim().slice(0, 600)}]`;
+export function proposalDigest(proposal: Pick<ChatProposal, "text"> & { kind?: ChatProposal["kind"] }): string {
+  const words = proposal.text.replace(/\s+/g, " ").trim().slice(0, 600);
+  // Never whether it was sent or saved: the assistant does not know, and must not be led to say.
+  return proposal.kind === "store_note" ? `[Note suggested: ${words}]` : `[Post drafted: ${words}]`;
 }
 
 export type ChatReply =

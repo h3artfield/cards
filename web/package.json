@@ -67,6 +67,7 @@
     "test:shop-query": "npx --yes tsx scripts/test-shop-query.ts",
     "test:shop-proposals": "npx --yes tsx scripts/test-shop-proposals.ts",
     "test:shop-sql": "npx --yes tsx scripts/test-shop-sql.ts",
+    "test:shop-notes": "npx --yes tsx scripts/test-shop-notes.ts",
     "eval:shop-agent": "npx --yes tsx scripts/eval-shop-agent.ts",
     "test:staff-logins": "npx --yes tsx scripts/test-staff-logins.ts",
     "test:staff-pin": "npx --yes tsx scripts/test-staff-pin.ts",
