@@ -1,5 +1,5 @@
 import { storeDay } from "../reports/daily-reports";
-import { unsupportedFigures } from "./number-check";
+import { answerLabels, unsupportedFigures } from "./number-check";
 import type { AgentModel } from "./openai-tools";
 import { periodWords, resolvePeriod } from "./period";
 import { getShopTool, runShopTool } from "./registry";
@@ -242,9 +242,11 @@ export async function writeReportWords(report: ShopReport, model: AgentModel, si
 
 
   const sources = report.sections.map((section) => sectionText(section.answer));
+  // A number inside a card or set name is not a figure the report's words may state on its own.
+  const labels = report.sections.flatMap((section) => answerLabels(section.answer));
   const cautions: string[] = [];
   const flag = (where: string, text: string) => {
-    const stray = unsupportedFigures(text, sources);
+    const stray = unsupportedFigures(text, sources, labels);
     if (stray.length) {
       cautions.push(`${where}: ${stray.join(", ")} ${stray.length === 1 ? "is" : "are"} not in the tables. Check before relying on it.`);
     }

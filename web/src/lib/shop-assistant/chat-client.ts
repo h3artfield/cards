@@ -224,6 +224,19 @@ export function proposalDigest(proposal: Pick<ChatProposal, "text"> & { kind?: C
   return proposal.kind === "store_note" ? `[Note suggested: ${words}]` : `[Post drafted: ${words}]`;
 }
 
+/** A card about one picked customer. `period` is the days asked for, sent back as given when the card is opened. */
+export type ChatCustomerCard = { tool: string; customer: number; period?: Record<string, string> };
+
+function readCardPeriod(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, string> = {};
+  for (const key of ["period", "date", "from", "to"]) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.length <= 20) out[key] = value;
+  }
+  return out.period ? out : undefined;
+}
+
 export type ChatReply =
   | {
       kind: "reply";
@@ -231,7 +244,7 @@ export type ChatReply =
       panels: ChatPanel[];
       confirms: string[];
       /** Cards about one picked customer, waiting to be opened. */
-      customerCards: Array<{ tool: string; customer: number }>;
+      customerCards: ChatCustomerCard[];
       caution?: string;
       report?: ShopReportView;
       proposal?: ChatProposal;
@@ -257,10 +270,13 @@ export function readAgentReply(ok: boolean, data: unknown): ChatReply {
     const answer = readShopAnswer(panel?.answer);
     if (panel && isText(panel.tool) && answer) panels.push({ tool: panel.tool, answer, customer: Number.isInteger(panel.customer) ? (panel.customer as number) : undefined });
   }
-  const customerCards: Array<{ tool: string; customer: number }> = [];
+  const customerCards: ChatCustomerCard[] = [];
   for (const raw of Array.isArray(body.customerCards) ? body.customerCards : []) {
-    const card = raw as { tool?: unknown; customer?: unknown } | null;
-    if (card && isText(card.tool) && Number.isInteger(card.customer)) customerCards.push({ tool: card.tool, customer: card.customer as number });
+    const card = raw as { tool?: unknown; customer?: unknown; period?: unknown } | null;
+    if (card && isText(card.tool) && Number.isInteger(card.customer)) {
+      const period = readCardPeriod(card.period);
+      customerCards.push({ tool: card.tool, customer: card.customer as number, ...(period ? { period } : {}) });
+    }
   }
   return {
     kind: "reply",
@@ -281,6 +297,8 @@ export type ChatConfirm = {
   tool: string;
   /** Set on a card about one picked customer: the token number. */
   customer?: number;
+  /** For a purchases card: the days asked for. */
+  period?: Record<string, string>;
   state: "locked" | "loading" | "shown" | "failed";
   answer?: ShopAnswerView;
   message?: string;
@@ -335,7 +353,7 @@ export function historyFor(items: ChatItem[]): Array<{ role: "user" | "assistant
 export function relockItems(items: ChatItem[]): ChatItem[] {
   return items.map((item) =>
     item.kind === "assistant" && item.confirms.some((c) => c.state !== "locked")
-      ? { ...item, confirms: item.confirms.map((c): ChatConfirm => ({ tool: c.tool, customer: c.customer, state: "locked" })) }
+      ? { ...item, confirms: item.confirms.map((c): ChatConfirm => ({ tool: c.tool, customer: c.customer, ...(c.period ? { period: c.period } : {}), state: "locked" })) }
       : item,
   );
 }
@@ -384,10 +402,10 @@ export function confirmLabel(tool: string, customerName?: string): string {
 }
 
 /** The reply's confirm cards: lists first, then cards about one customer. */
-export function confirmsFor(reply: { confirms: string[]; customerCards: Array<{ tool: string; customer: number }> }): ChatConfirm[] {
+export function confirmsFor(reply: { confirms: string[]; customerCards: ChatCustomerCard[] }): ChatConfirm[] {
   return [
     ...reply.confirms.map((tool): ChatConfirm => ({ tool, state: "locked" })),
-    ...reply.customerCards.map((card): ChatConfirm => ({ tool: card.tool, customer: card.customer, state: "locked" })),
+    ...reply.customerCards.map((card): ChatConfirm => ({ tool: card.tool, customer: card.customer, ...(card.period ? { period: card.period } : {}), state: "locked" })),
   ];
 }
 

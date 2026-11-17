@@ -77,7 +77,10 @@ export async function handleCustomerLookup(input: CustomerLookupInput, deps: Cus
     }
     tool = body.tool;
 
-    const result = await runCustomerLookup(tool, { storeId: input.storeId, customerId, args: readCustomerLookupArgs(body) }, deps.sources, deps.now());
+    const args = readCustomerLookupArgs(body);
+    if (!args.ok) return done("bad_request", { status: 400, body: { error: "Those days can't be read. Ask again." } });
+    const result = await runCustomerLookup(tool, { storeId: input.storeId, customerId, args: args.args }, deps.sources, deps.now());
+    if (!result.ok && result.reason === "bad_period") return done("bad_request", { status: 400, body: { error: result.message } });
     if (!result.ok && result.reason === "unavailable") return done("unavailable", { status: 503, body: { error: "That can't be looked up yet." } });
     // One answer for "no such customer" and "another store's customer", so the route cannot be used to find out which ids exist.
     if (!result.ok) return done("not_this_store", { status: 404, body: { error: "That customer isn't on file for this store. Pick them again." } });

@@ -10,7 +10,7 @@ import { customerSources } from "./sources";
 
 /**
  * Opens one picked customer's store credit, purchases or buybacks on the
- * person's own screen. Body: `{ tool, customerId, fromDay? }`.
+ * person's own screen. Body: `{ tool, customerId }`, and for purchases the sales lookups' period fields (`period`, `date`, `from`, `to`).
  *
  * The store always comes from the session. The customer must belong to that
  * store exactly. Nothing returned here is ever sent to a model.

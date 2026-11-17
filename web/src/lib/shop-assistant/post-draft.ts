@@ -66,6 +66,23 @@ function readJson(text: string | null): Record<string, unknown> | null {
   }
 }
 
+/** Something the person asked to have in the post. */
+export type PostMustState = "the price" | "how many";
+
+/** What the person's own message asks the post to state. */
+export function askedForInPost(message: string): PostMustState[] {
+  const asked: PostMustState[] = [];
+  if (/\b(price|prices|priced|how much|cost|costs)\b/i.test(message)) asked.push("the price");
+  if (/\b(how many|number of|copies|count|quantity|in stock)\b/i.test(message)) asked.push("how many");
+  return asked;
+}
+
+/** True when the text (a brief, or a draft) does not hold it: no dollar figure for a price, no plain number for a count. */
+export function postLacks(asked: PostMustState, text: string): boolean {
+  if (asked === "the price") return !/\$\s?\d|\b\d+(\.\d+)?\s?(dollars|bucks|usd)\b/i.test(text);
+  return !/\b\d+\b/.test(text.replace(/\$\s?\d[\d.,]*/g, ""));
+}
+
 /** Every figure in a post has to come from the brief or a lookup, the same rule as a reply. */
 export function postFigureProblems(text: string, brief: string, figures: string[]): string[] {
   const stray = unsupportedFigures(text, [brief, ...figures]);
@@ -73,7 +90,7 @@ export function postFigureProblems(text: string, brief: string, figures: string[
 }
 
 export async function draftPost(
-  input: { brief: string; figures: string[]; /** The owner's notes about posts, if any. */ notes?: string[] },
+  input: { brief: string; figures: string[]; /** The owner's notes about posts, if any. */ notes?: string[]; /** What the person asked the post to state. A draft without it is sent back once, then refused. */ mustState?: PostMustState[] },
   deps: { model: AgentModel; check: PostCheckContext; signal?: AbortSignal },
 ): Promise<PostDraft> {
   const brief = input.brief.replace(/\s+/g, " ").trim().slice(0, POST_BRIEF_MAX_CHARS);
@@ -104,7 +121,12 @@ export async function draftPost(
     previous = text;
 
     // Code first: these are the checks that count.
-    problems = [...checkPostText(text, deps.check), ...postFigureProblems(text, brief, [...input.figures, ...(input.notes ?? [])])];
+    problems = [
+      ...checkPostText(text, deps.check),
+      ...postFigureProblems(text, brief, [...input.figures, ...(input.notes ?? [])]),
+      // The Writer sometimes drops the one figure the post was asked for. The brief has it; the draft must too.
+      ...(input.mustState ?? []).filter((asked) => postLacks(asked, text)).map((asked) => (asked === "the price" ? "It leaves out the price, which the brief gives. State the price exactly as the brief has it." : "It leaves out how many, which the brief gives. State the number exactly as the brief has it.")),
+    ];
     if (problems.length) continue;
 
     if (deps.signal?.aborted) break;

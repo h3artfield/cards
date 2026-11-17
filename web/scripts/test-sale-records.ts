@@ -97,6 +97,19 @@ async function main() {
   assert(!threw && warned.length === 1 && warned[0]!.includes("sale_record_failed") && warned[0]!.includes("inv-1"), "a failed write is logged with the ids, not thrown");
   assert(!warned[0]!.includes("Sol Ring") && !warned[0]!.includes("c-7"), "the log line holds no card name or customer");
 
+  console.log("\none customer's sales for a period");
+  const history = createMemorySaleRecordStore();
+  const day = (d: string, i: number) => ({ ...record, id: `r-${d}-${i}`, customerId: "c-9", shopDay: d, at: `${d}T12:00:${String(i % 60).padStart(2, "0")}.000Z` });
+  for (let i = 0; i < 3; i++) await history.put(day("2025-03-10", i));
+  for (let i = 0; i < 520; i++) await history.put(day("2026-11-01", i));
+  await history.put({ ...day("2025-03-11", 0), customerId: "c-other" });
+  const lastYear = await history.listForCustomer(record.storeId, "c-9", { fromDay: "2025-01-01", toDay: "2025-12-31" });
+  assert(lastYear.length === 3 && lastYear.every((r) => r.shopDay === "2025-03-10"), "a past period is not crowded out by 500 later sales");
+  const capped = await history.listForCustomer(record.storeId, "c-9", { fromDay: "2025-01-01" });
+  assert(capped.length === 500 && capped[0]!.shopDay === "2026-11-01", "with no end day it is the newest 500");
+  const otherStore = await history.listForCustomer("another-store", "c-9");
+  assert(otherStore.length === 0, "another store's id sees none of them");
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

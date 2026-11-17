@@ -9,7 +9,7 @@ import { handleShopAgent, type ShopAgentDeps } from "../src/lib/shop-assistant/a
 import { applyProposalReply, historyFor, readChatProposal } from "../src/lib/shop-assistant/chat-client";
 import { DISCORD_POST_MAX_CHARS, checkPostText, createDiscordSender, isDiscordWebhookUrl, type DiscordSendResult } from "../src/lib/shop-assistant/discord-post";
 import { ModelCallError, isOutOfCredit, readErrorCode, type AgentModel, type AgentModelReply, type AgentModelRequest } from "../src/lib/shop-assistant/openai-tools";
-import { POST_CHECKER_PROMPT, POST_WRITER_PROMPT, draftPost } from "../src/lib/shop-assistant/post-draft";
+import { POST_CHECKER_PROMPT, POST_WRITER_PROMPT, askedForInPost, draftPost, postLacks } from "../src/lib/shop-assistant/post-draft";
 import { handleProposalAction, type PinCheck, type ProposalActionDeps, type ProposalAudit } from "../src/lib/shop-assistant/proposal-handle";
 import { clearProposalMemory, createProposalStore, dayExpiry, isProposalId, proposalIdFor } from "../src/lib/shop-assistant/proposals";
 import { buildRedactor } from "../src/lib/shop-assistant/redact";
@@ -117,6 +117,16 @@ async function main() {
     same((await draftPost({ brief: "singles 10% off this Saturday", figures: [] }, { model: silent.model, check })).ok, false, "a checker that does not give a verdict has not passed anything");
     const figures = roles({ writer: [draftJson("We have 4 copies of Counterspell at $3.25!")], checker: ['{"ok": true}'] });
     same((await draftPost({ brief: "announce counterspell stock", figures: ["Counterspell | Dominaria | NM | 4 | $3.25"] }, { model: figures.model, check })).ok, true, "figures that were looked up this turn may be used");
+    // The Writer sometimes drops the one figure the post was asked for. The draft is sent back once, then refused.
+    const PRICED_BRIEF = "We have 4 copies of Counterspell in stock at $3.25 each";
+    const lossy = roles({ writer: [draftJson("We have 4 copies of Counterspell in stock, come grab one!"), draftJson("We have 4 copies of Counterspell in stock at $3.25 each!")], checker: ['{"ok": true}'] });
+    const mended = await draftPost({ brief: PRICED_BRIEF, figures: [], mustState: ["the price", "how many"] }, { model: lossy.model, check });
+    assert(mended.ok && mended.text.includes("$3.25") && lossy.calls.writer === 2 && lossy.calls.checker === 1 && JSON.stringify(lossy.of(POST_WRITER_PROMPT)[1]!.messages).includes("It leaves out the price"), "a draft that leaves out the price it was asked for goes back to the Writer with that said, before the Checker sees it");
+    const noPrice = roles({ writer: [draftJson("Counterspell is in stock, come grab one!")], checker: ['{"ok": true}'] });
+    const turnedAway = await draftPost({ brief: PRICED_BRIEF, figures: [], mustState: ["the price", "how many"] }, { model: noPrice.model, check });
+    same([turnedAway.ok, !turnedAway.ok && turnedAway.problems, noPrice.calls.checker], [false, ["It leaves out the price, which the brief gives. State the price exactly as the brief has it.", "It leaves out how many, which the brief gives. State the number exactly as the brief has it."], 0], "a Writer that leaves it out twice: no draft is shown, and the reason is given");
+    same((await draftPost({ brief: "Singles are 10% off this Saturday", figures: [] }, { model: roles({ writer: [draftJson("Singles are 10% off this Saturday!")], checker: ['{"ok": true}'] }).model, check })).ok, true, "a post nobody asked a price of is not held to one");
+    same([askedForInPost("post the price of counterspell and how many we have"), askedForInPost("post that we are open late friday"), postLacks("the price", "Counterspell is $3.25"), postLacks("the price", "Counterspell is in stock"), postLacks("how many", "4 copies at $3.25"), postLacks("how many", "copies at $3.25")], [["the price", "how many"], [], false, true, false, true], "what a message asks a post to state, and whether a text holds it");
     same((await draftPost({ brief: "   ", figures: [] }, { model: ok.model, check })).ok, false, "no brief, no draft");
   }
 

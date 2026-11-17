@@ -312,9 +312,9 @@ export async function handleShopAgent(
     const turnKey = typeof rawTurnId === "string" && /^[\w-]{8,64}$/.test(rawTurnId) ? rawTurnId : "";
     const draftPost: PostDrafter | undefined =
       posts && owner
-        ? async ({ brief, figures, notes: postNotes }) => {
+        ? async ({ brief, figures, notes: postNotes, mustState }) => {
             const drafted = await writePostDraft(
-              { brief, figures, notes: postNotes },
+              { brief, figures, notes: postNotes, mustState },
               { model: metered.model, check: { redactor, allowedHosts: posts.allowedHosts() }, signal: events.signal },
             );
             if (!drafted.ok) return { ok: false, problems: drafted.problems };

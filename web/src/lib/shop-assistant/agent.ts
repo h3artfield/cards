@@ -7,10 +7,12 @@ import { NOTE_MAX_CHARS, NOTE_TOPICS, isNoteTopic, type NoteTopic, type TurnNote
 import { asksAboutCost } from "./query";
 import { RUN_SQL_TOOL, type SqlToolOutcome } from "./sql/tool";
 import { tidy } from "./format";
+import { askedForInPost, postLacks, type PostMustState } from "./post-draft";
 import type { ShopDataLoader } from "./load";
-import { unsupportedFigures } from "./number-check";
+import { answerLabels, unsupportedFigures } from "./number-check";
+export { answerLabels } from "./number-check";
 import type { AgentMessage, AgentModel, AgentToolCall, AgentToolDefinition } from "./openai-tools";
-import { readPeriodArgs } from "./period";
+import { SHOP_PERIODS, readPeriodArgs } from "./period";
 import { getShopTool, runShopTool } from "./registry";
 import {
   REPORT_RECIPES,
@@ -54,7 +56,7 @@ export type AgentPanel = {
 };
 
 /** A card about one picked customer, waiting for the person to open it. The model has not seen what it holds. */
-export type AgentCustomerCard = { tool: CustomerToolId; customer: number };
+export type AgentCustomerCard = { tool: CustomerToolId; customer: number; /** For purchases: the days asked for. */ period?: ShopPeriodArgs };
 
 /**
  * Lookups about one picked customer. `picked` is this conversation's tokens;
@@ -77,8 +79,18 @@ export const CUSTOMER_TOOLS: AgentToolDefinition[] = [
   },
   {
     name: "customer_purchases",
-    description: "What one picked customer has bought from the store (ticket sales with the customer attached). Needs a customer token. fromDay limits it to that day onward.",
-    parameters: { type: "object", properties: { customer: CUSTOMER_TOKEN, fromDay: { type: "string", description: "YYYY-MM-DD. Optional." } }, required: ["customer"] },
+    description: "What one picked customer has bought from the store (ticket sales with the customer attached). Needs a customer token. period is optional and limits it to those days, both ends included; leave it out for everything on file.",
+    parameters: {
+      type: "object",
+      properties: {
+        customer: CUSTOMER_TOKEN,
+        period: { type: "string", enum: [...SHOP_PERIODS] },
+        date: { type: "string", description: 'YYYY-MM-DD. Required when period is "date".' },
+        from: { type: "string", description: 'YYYY-MM-DD, first day. Required when period is "range".' },
+        to: { type: "string", description: 'YYYY-MM-DD, last day. Required when period is "range".' },
+      },
+      required: ["customer"],
+    },
   },
   {
     name: "customer_sales_to_us",
@@ -114,9 +126,7 @@ const DRAFT_POST_TOOL: AgentToolDefinition = {
  * Null when nothing is missing.
  */
 export function missingFromBrief(message: string, brief: string): string | null {
-  if (/\b(price|prices|priced|how much|cost|costs)\b/i.test(message) && !/\$\s?\d|\b\d+(\.\d+)?\s?(dollars|bucks|usd)\b/i.test(brief)) return "the price";
-  if (/\b(how many|number of|copies|count|quantity|in stock)\b/i.test(message) && !/\b\d+\b/.test(brief.replace(/\$\s?\d[\d.,]*/g, ""))) return "how many";
-  return null;
+  return askedForInPost(message).find((asked) => postLacks(asked, brief)) ?? null;
 }
 
 /**
@@ -175,7 +185,7 @@ export type NoteSuggester = (input: { text: string; topic: NoteTopic }) => Promi
   { ok: true; proposal: AgentProposalCard } | { ok: false; problems: string[] }
 >;
 
-export type PostDrafter = (input: { brief: string; figures: string[]; notes: string[] }) => Promise<
+export type PostDrafter = (input: { brief: string; figures: string[]; notes: string[]; mustState?: PostMustState[] }) => Promise<
   { ok: true; proposal: AgentProposalCard } | { ok: false; problems: string[] }
 >;
 
@@ -290,6 +300,18 @@ export class TurnStopped extends Error {
   }
 }
 
+/** What the person is told when nobody has been picked. One wording, in the prompt and in the tool's refusal. */
+export const PICK_CUSTOMER_FIRST = 'Pick the customer first: use "About a customer…" above the message box, then ask again.';
+
+/** How the three customer tools are used, whichever way their results are shown. */
+const CUSTOMER_TOOL_RULES = [
+  "- One picked customer: customer_credit (balance and entries), customer_purchases (what they bought) and customer_sales_to_us (their buybacks) take the customer's token. They work only for a token already in this conversation.",
+  `- If the person names nobody, or the customer shows as [a customer], look nothing up and say: ${PICK_CUSTOMER_FIRST}`,
+  "- Call one of those tools only when the person asks about that customer's store credit, what they bought, or what they sold to the store. A customer being mentioned or picked is not a request: answer what was asked, and at most offer to look those up.",
+  "- customer_purchases takes the same periods as the sales lookups. For \"last month\", \"in October\", \"last week\" or \"since the 5th\", pass the period; never answer about a stretch of time from a lookup that covered a different one. With no period it is everything on file.",
+  "- You cannot rank or compare customers (best, biggest, top spenders, who spends most). Say plainly that you can't rank customers. The store credit list is balances, not spending: never offer it as an answer to who spends most.",
+];
+
 const weekday = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, weekday: "long" });
 
 /** The system prompt. It holds the rules and today's date, and no store data. */
@@ -335,20 +357,21 @@ export function buildAgentPrompt(
     "",
     "Customer information:",
     "- A token such as [customer 1] stands for one customer whose name you are not shown. [a customer] is a customer who has not been picked yet; [staff member], [email] and [phone] are details that were removed. Use a token exactly as written and never guess who it is. The person sees the real name on their own screen.",
+    "- Write a token only for a customer who is already in this conversation; it shows as their name. Never use a token as an example, never invent one, and never say \"token\" or explain the brackets: the person has never seen them.",
     "- When a message starts with [This message is about [customer N], picked by the person.], that customer is who he, she, they, them and \"this customer\" mean in that message, whoever was mentioned earlier.",
     ...(options.customers === "figures"
       ? [
-          "- One picked customer: customer_credit (balance and entries), customer_purchases (what they bought) and customer_sales_to_us (their buybacks) take the customer's token. They work only for a token already in this conversation. If the person names nobody, or the customer shows as [a customer], ask them to pick the customer with \"About a customer…\" first.",
+          ...CUSTOMER_TOOL_RULES,
           "- You may state the figures those three tools return, and answer follow-ups from them. Refer to the customer by their token. You are never shown a name, an email, a phone number or an address, so never state or guess one.",
-          "- Never compare customers, rank them, or bring one customer's figures into an answer about another.",
+          "- Never bring one customer's figures into an answer about another.",
         ]
       : options.customers === "cards"
         ? [
-            "- One picked customer: customer_credit (balance and entries), customer_purchases (what they bought) and customer_sales_to_us (their buybacks) take the customer's token. They work only for a token already in this conversation. If the person names nobody, or the customer shows as [a customer], ask them to pick the customer with \"About a customer…\" first.",
-            "- Those three tools show the person a card to open. You never see its contents: say it is ready for them to open, and never state or guess a balance, an amount, a date or a card from it. You cannot answer follow-up questions about what the card holds; say they can read it on the card.",
+            ...CUSTOMER_TOOL_RULES,
+            "- Those three tools show the person a card to open. You never see its contents: say it is ready for you to open, and never state or guess a balance, an amount, a date or a card from it. You cannot answer follow-up questions about what the card holds; say they can read it on the card.",
           ]
         : ["- You cannot look up one customer's details in this conversation. If asked about a specific customer, say so and offer the store credit list."]),
-    "- Say a list or card is \"ready for you to open\" only in a reply where you called its tool. If it was shown earlier, call it \"the list above\".",
+    "- Say a list or card is \"ready for you to open\" only in a reply where you called its tool. If it was shown earlier, call it \"the list above\". Never say you opened it, or that it is open: it stays closed until the person presses its button.",
     "- The store_credit tool shows the person a card to confirm. You never see its contents. Say the list is ready for them to open, and never state or guess names or balances.",
     "",
     "What you cannot do:",
@@ -489,6 +512,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
   const seen = new Set<string>();
   // What the model was shown of a customer's records, for the figure check.
   const customerModelText: string[] = [];
+  const customerModelAnswers: ShopAnswer[] = [];
   let toolCalls = 0;
   let modelCalls = 0;
   let text: string | null = null;
@@ -551,10 +575,19 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     if (typeof brief !== "string" || !tidy(brief)) return JSON.stringify({ error: "brief must say what the post should announce." });
     // The Writer can only say what the brief says. If the person asked for a price or a count and the
     // brief carries none, the post would silently leave out what was asked for.
+    // A public post is never about a customer: not by token, and not by a figure that came from a customer's records this turn.
+    if (/\[(customer \d+|a customer)\]/i.test(brief)) return JSON.stringify({ error: "A public post can't be about a customer. No draft was made. Say so." });
+    if (customerModelText.length) {
+      const fromCustomer = unsupportedFigures(brief, [...panels.filter((panel) => panel.customer === undefined).map((panel) => forModelFull(panel.answer)), input.message]);
+      if (fromCustomer.length && unsupportedFigures(brief, [...customerModelText, input.message]).length < fromCustomer.length) {
+        return JSON.stringify({ error: "A public post can't carry figures from a customer's records. No draft was made. Say so." });
+      }
+    }
     const missing = missingFromBrief(input.message, brief);
     if (missing) return JSON.stringify({ error: `The person asked for ${missing} in the post, and the brief does not hold it. Put the figure in the brief, copied exactly from the lookup or from what they said. If you have not looked it up yet, do that first.` });
     // The Writer is given the owner's notes about posts, and only those.
-    const drafted = await deps.draftPost({ brief: tidy(brief), figures: panels.map((panel) => forModelFull(panel.answer)), notes: deps.notes?.byTopic.posts ?? [] });
+    // The same things are then required of the draft itself: a brief with the price in it is no use if the Writer leaves it out.
+    const drafted = await deps.draftPost({ brief: tidy(brief), figures: panels.filter((panel) => panel.customer === undefined).map((panel) => forModelFull(panel.answer)), notes: deps.notes?.byTopic.posts ?? [], mustState: askedForInPost(input.message) });
     noteUsed("draft_discord_post");
     if (!drafted.ok) {
       return JSON.stringify({ drafted: false, problems: drafted.problems, note: "No draft was shown. Tell the person what was wrong in plain words and ask what to change." });
@@ -576,26 +609,31 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     const token = typeof args.customer === "string" ? /^\[customer (\d{1,3})\]$/.exec(args.customer.trim()) : null;
     const n = token ? Number(token[1]) : NaN;
     if (!token || !customers.picked.includes(n)) {
-      return JSON.stringify({ error: 'That customer has not been picked in this conversation. Ask the person to pick the customer with "About a customer…" and ask again. Do not guess.' });
+      return JSON.stringify({ error: `That customer has not been picked in this conversation. Look nothing up and tell the person: ${PICK_CUSTOMER_FIRST} Do not guess, and do not show them a token.` });
     }
+    const read = tool === "customer_purchases" ? readCustomerLookupArgs(args) : ({ ok: true, args: {} } as const);
+    if (!read.ok) return JSON.stringify({ error: `Those arguments do not work: ${read.error}.` });
+    const lookupArgs: CustomerLookupArgs = read.args;
     noteUsed(tool);
     if (!customers.figuresToModel) {
-      if (!customerCards.some((card) => card.tool === tool && card.customer === n)) customerCards.push({ tool, customer: n });
+      const sameCard = (card: AgentCustomerCard) => card.tool === tool && card.customer === n && JSON.stringify(card.period ?? null) === JSON.stringify(lookupArgs.period ?? null);
+      if (!customerCards.some(sameCard)) customerCards.push({ tool, customer: n, ...(lookupArgs.period ? { period: lookupArgs.period } : {}) });
       return JSON.stringify({
         shownToStaff: true,
         note: 'A card was shown to the person you are talking to, so they can open this themselves ("it is ready for you to open"). You have not seen its contents and must not state or guess them.',
       });
     }
-    const result = await customers.lookup(tool, n, readCustomerLookupArgs(args));
+    const result = await customers.lookup(tool, n, lookupArgs);
     if (!result.ok) {
-      return JSON.stringify({ error: result.reason === "unavailable" ? "That cannot be looked up yet." : "That customer is not on file for this store. Ask the person to pick them again." });
+      return JSON.stringify({ error: result.reason === "bad_period" ? result.message : result.reason === "unavailable" ? "That cannot be looked up yet." : "That customer is not on file for this store. Ask the person to pick them again." });
     }
-    const key = `${tool}:${n}:${JSON.stringify(readCustomerLookupArgs(args))}`;
+    const key = `${tool}:${n}:${JSON.stringify(lookupArgs)}`;
     if (!seen.has(key)) {
       seen.add(key);
       // The person's table keeps the ledger's notes; the model's copy does not have them.
       panels.push({ tool, answer: result.answer, customer: n });
       customerModelText.push(forModelFull(result.forModel));
+      customerModelAnswers.push(result.forModel);
     }
     return JSON.stringify({ customer: `[customer ${n}]`, ...(JSON.parse(forModel(result.forModel)) as Record<string, unknown>) });
   };
@@ -667,8 +705,12 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     }
   }
 
+  // A token for a customer who is not in this conversation would reach the person as bare brackets
+  // (there is no name to put back), so it is taken out here whatever the model wrote.
+  const known = deps.customers?.picked ?? null;
+  const shown = known ? plainText(text ?? "").replace(/\[customer (\d{1,3})\]/g, (token, digits: string) => (known.includes(Number(digits)) ? token : "that customer")) : plainText(text ?? "");
   const reply =
-    plainText(text ?? "") ||
+    shown ||
     (proposal?.kind === "store_note"
       ? "A note is ready for you to check and save. Nothing has been saved yet."
       : proposal
@@ -693,7 +735,13 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     input.message,
     ...input.history.map((turn) => turn.text),
   ];
-  const stray = unsupportedFigures(reply, sources);
+  // Names the lookups returned. A number inside a card or set name is not a store figure.
+  const labels = [
+    ...panels.filter((panel) => panel.customer === undefined).flatMap((panel) => answerLabels(panel.answer)),
+    ...customerModelAnswers.flatMap(answerLabels),
+    ...(report ? report.sections.flatMap((section) => answerLabels(section.answer)) : []),
+  ];
+  const stray = unsupportedFigures(reply, sources, labels);
 
   return {
     text: reply,
