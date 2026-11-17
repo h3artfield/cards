@@ -24,6 +24,7 @@ import {
   ClerkPicksPanel,
   type ClerkPickCard,
 } from "@/components/store-inventory/ClerkPicksPanel";
+import { CartJumpButton } from "@/components/store-inventory/CartJumpButton";
 import { GatheringDesk } from "@/components/store-inventory/GatheringDesk";import { InventoryDecklistImport } from "@/components/store-inventory/InventoryDecklistImport";
 import type { GatheringCard } from "@/components/store-inventory/clerk-gathering";
 import { gatheringCardToCartLine } from "@/components/store-inventory/clerk-gathering";
@@ -683,7 +684,8 @@ export function StoreInventoryApp({
             </div>
             </div>
 
-            <div className="lg:hidden">
+            {/* On a phone the cart is down here, below the whole list. The bar that CartJumpButton pins to the screen leads to it. */}
+            <div id="store-cart" className="scroll-mt-3 lg:hidden">
               <GatheringDesk
                 slug={slug}
                 game={filters.game}
@@ -701,6 +703,7 @@ export function StoreInventoryApp({
             />
           </aside>
       </main>
+      <CartJumpButton slug={slug} targetId="store-cart" />
     </div>
   );
 }
