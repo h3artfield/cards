@@ -275,7 +275,7 @@ async function main() {
 
   console.log("\nchat drawer helpers");
   const answer = { title: "T", lines: ["one"], asOf: NOW.toISOString() };
-  same(readAgentReply(true, { text: "Hello.", panels: [{ tool: "find_card", answer }, { tool: 5, answer }, { tool: "x", answer: { title: 1 } }, null], confirms: ["store_credit", 7], caution: " ", extra: 1 }), { kind: "reply", text: "Hello.", panels: [{ tool: "find_card", answer: { title: "T", lines: ["one"], asOf: NOW.toISOString() } }], confirms: ["store_credit"], refs: [], ambiguous: [] }, "a reply is read; malformed panels and confirms are dropped");
+  same(readAgentReply(true, { text: "Hello.", panels: [{ tool: "find_card", answer }, { tool: 5, answer }, { tool: "x", answer: { title: 1 } }, null], confirms: ["store_credit", 7], caution: " ", extra: 1 }), { kind: "reply", text: "Hello.", panels: [{ tool: "find_card", answer: { title: "T", lines: ["one"], asOf: NOW.toISOString() } }], confirms: ["store_credit"], customerCards: [], refs: [], ambiguous: [] }, "a reply is read; malformed panels and confirms are dropped");
   assert((() => { const r = readAgentReply(true, { text: "Hi.", panels: [{ tool: "t", answer: { ...answer, href: "https://evil.example" } }] }); return r.kind === "reply" && r.panels[0]!.answer.href === undefined; })(), "an off-site link in a table is dropped");
   same(readAgentReply(false, { error: "Sign in with your PIN to use the assistant." }), { kind: "error", message: "Sign in with your PIN to use the assistant." }, "the server's plain sentence is shown");
   for (const junk of [null, "x", [], {}, { text: "" }, { text: 5 }]) if (readAgentReply(true, junk).kind !== "error") assert(false, "junk is an error line");

@@ -25,6 +25,7 @@ const SUITES: Array<[file: string, args: string[], floor: number]> = [
   ["test-shop-notes.ts", [], 102],
   ["test-shop-roles.ts", [], 26],
   ["test-shop-redteam.ts", [], 42],
+  ["test-shop-customer.ts", [], 87],
   ["eval-shop-assistant-chooser.ts", ["--fallback"], 50],
 ];
 

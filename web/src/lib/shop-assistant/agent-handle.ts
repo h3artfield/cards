@@ -1,5 +1,6 @@
 import type { AdminSession } from "../types";
-import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type AgentToolName, type AgentTurnResult, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
+import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type CustomerLookups, type AgentToolName, type AgentTurnResult, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
+import { CUSTOMER_FIGURES_TO_MODEL, runCustomerLookup, type CustomerSources } from "./customer-lookups";
 import { NOTES_MAX, checkNoteText, notesForTurn, tidyNote, type NoteStore, type TurnNotes } from "./notes";
 import { buildSqlSnapshot, type SnapshotTable } from "./query";
 import type { SqlRunResult } from "./sql/run";
@@ -124,6 +125,13 @@ export type ShopAgentSql = {
   audit: (line: ShopAgentSqlAudit) => void;
 };
 
+/** What lookups about one picked customer need. */
+export type ShopAgentCustomers = {
+  sources: CustomerSources;
+  /** Tests set this. Left out, it is the shipped constant, which is the owner's decision. */
+  figuresToModel?: boolean;
+};
+
 export type ShopAgentDeps = {
   /** Null when `STAFF_AGENT_MODEL` is not set. */
   model: AgentModel | null;
@@ -147,9 +155,11 @@ export type ShopAgentDeps = {
   sql?: ShopAgentSql;
   /** The owner's notes about the store. Left out, the assistant has none and can suggest none. */
   notes?: ShopAgentNotes;
+  /** Lookups about one picked customer. Left out, nobody is offered them. */
+  customers?: ShopAgentCustomers;
 };
 
-export type ShopAgentResponse = Pick<AgentTurnResult, "text" | "panels" | "confirms" | "caution" | "report"> & {
+export type ShopAgentResponse = Pick<AgentTurnResult, "text" | "panels" | "confirms" | "customerCards" | "caution" | "report"> & {
   /** A drafted post waiting for the owner. `connected` is false when Discord is not set up, and Approve is then disabled. */
   proposal?: AgentProposalCard & { connected: boolean };
   /** The person's message as the model was shown it. The browser sends this back as history. */
@@ -359,6 +369,22 @@ export async function handleShopAgent(
           }
         : undefined;
 
+    // One picked customer's records. The model names the customer by token; the id comes from this
+    // conversation's refs, which were checked against this store's customer list a moment ago.
+    const customerDeps = deps.customers;
+    const turnRefs = refs;
+    const customers: CustomerLookups | undefined = customerDeps
+      ? {
+          picked: turnRefs.map((ref) => ref.n),
+          figuresToModel: customerDeps.figuresToModel ?? CUSTOMER_FIGURES_TO_MODEL,
+          lookup: async (tool, n, args) => {
+            const ref = turnRefs.find((r) => r.n === n);
+            if (!ref) return { ok: false, reason: "not_this_store" };
+            return runCustomerLookup(tool, { storeId: input.storeId, customerId: ref.id, args }, customerDeps.sources, now);
+          },
+        }
+      : undefined;
+
     let turn: AgentTurnResult | undefined;
     let stopped = false;
     const ranSoFar: AgentToolName[] = [];
@@ -378,6 +404,7 @@ export async function handleShopAgent(
           runSql,
           notes,
           suggestNote,
+          customers,
         },
       );
     } catch (err) {
@@ -405,6 +432,7 @@ export async function handleShopAgent(
         text: turn.text,
         panels: turn.panels,
         confirms: turn.confirms,
+        customerCards: turn.customerCards,
         caution: turn.caution,
         report: turn.report,
         proposal: turn.proposal

@@ -111,7 +111,19 @@ export type SaleRecordStore = {
   /** Writes only when no record with this id exists. `false` when one did. */
   putIfMissing: (record: SaleRecord) => Promise<boolean>;
   list: (storeId: string) => Promise<SaleRecord[]>;
+  /** One customer's sales at one store, newest first. `fromDay` is a store day, YYYY-MM-DD. */
+  listForCustomer: (storeId: string, customerId: string, opts?: { fromDay?: string; limit?: number }) => Promise<SaleRecord[]>;
 };
+
+const CUSTOMER_SALES_MAX = 500;
+
+function forCustomer(records: SaleRecord[], storeId: string, customerId: string, opts?: { fromDay?: string; limit?: number }): SaleRecord[] {
+  const limit = Math.min(Math.max(1, Math.trunc(opts?.limit ?? CUSTOMER_SALES_MAX)), CUSTOMER_SALES_MAX);
+  return records
+    .filter((r) => r.storeId === storeId && r.customerId === customerId && (!opts?.fromDay || r.shopDay >= opts.fromDay))
+    .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
+    .slice(0, limit);
+}
 
 export function createMemorySaleRecordStore(map: Map<string, SaleRecord> = new Map()): SaleRecordStore {
   return {
@@ -124,6 +136,7 @@ export function createMemorySaleRecordStore(map: Map<string, SaleRecord> = new M
       return true;
     },
     list: async (storeId) => [...map.values()].filter((r) => r.storeId === storeId),
+    listForCustomer: async (storeId, customerId, opts) => forCustomer([...map.values()], storeId, customerId, opts),
   };
 }
 
@@ -146,6 +159,11 @@ export function createSaleRecordStore(): SaleRecordStore {
       }
     },
     list: async (storeId) => (await col.where("storeId", "==", storeId).get()).docs.map((d) => d.data() as SaleRecord),
+    // Two equality filters only, so no composite index is needed; one customer's sales are few enough to sort here.
+    listForCustomer: async (storeId, customerId, opts) => {
+      const snap = await col.where("storeId", "==", storeId).where("customerId", "==", customerId).get();
+      return forCustomer(snap.docs.map((d) => d.data() as SaleRecord), storeId, customerId, opts);
+    },
   };
 }
 

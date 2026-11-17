@@ -25,6 +25,7 @@ import { createUsageStore } from "@/lib/shop-assistant/usage-store";
 import { getStaffContext } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
+import { customerSources } from "../customer/sources";
 
 const sales = createSaleRecordStore();
 
@@ -98,6 +99,8 @@ export async function POST(req: NextRequest) {
         posts: { store: proposals, connected: () => Boolean(discordAnnounceWebhook()), allowedHosts: allowedPostHosts },
         // The owner's notes about the store; a suggested one waits as a proposal until the owner saves it.
         notes: { store: notes, proposals },
+        // One picked customer's credit, purchases and buybacks. Whether the model sees the figures is a constant in customer-lookups.ts.
+        customers: { sources: customerSources },
         // SQL questions: off unless SHOP_AGENT_SQL=1, and then for the owner only (decided in the handler).
         sql: { enabled: () => process.env.SHOP_AGENT_SQL === "1", run: runSql, audit: (line) => console.info(JSON.stringify(line)) },
       };

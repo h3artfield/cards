@@ -49,6 +49,11 @@ export function ShopAgentDrawer({
     const customer = byId.get(id);
     return customer ? fullName(customer) : undefined;
   };
+  /** The name behind a token number, from this conversation's own list. */
+  const customerName = (n: number) => {
+    const ref = chat.refs.find((r) => r.n === n);
+    return ref ? nameOf(ref.id) : undefined;
+  };
   const matches = useMemo(() => {
     const q = find.trim().toLowerCase();
     if (q.length < 2) return [];
@@ -250,26 +255,28 @@ export function ShopAgentDrawer({
                 </div>
               ) : null}
               {item.panels.map((panel, index) => (
-                <ShopAnswerPanel key={index} answer={panel.answer} onNavigate={onClose} className={PANEL_FRAME} />
+                <ShopAnswerPanel key={index} answer={panel.customer === undefined ? panel.answer : { ...panel.answer, title: confirmLabel(panel.tool, customerName(panel.customer)) }} onNavigate={onClose} className={PANEL_FRAME} />
               ))}
               {item.confirms.map((confirm) =>
                 confirm.state === "shown" && confirm.answer ? (
-                  <ShopAnswerPanel key={confirm.tool} answer={confirm.answer} onNavigate={onClose} className={PANEL_FRAME} />
+                  <ShopAnswerPanel key={`${confirm.tool}:${confirm.customer ?? ""}`} answer={confirm.customer === undefined ? confirm.answer : { ...confirm.answer, title: confirmLabel(confirm.tool, customerName(confirm.customer)) }} onNavigate={onClose} className={PANEL_FRAME} />
                 ) : (
-                  <div key={confirm.tool} className={PANEL_FRAME}>
-                    <div className="text-sm font-semibold text-slate-900">{confirmLabel(confirm.tool)}</div>
+                  <div key={`${confirm.tool}:${confirm.customer ?? ""}`} className={PANEL_FRAME}>
+                    <div className="text-sm font-semibold text-slate-900">{confirmLabel(confirm.tool, confirm.customer === undefined ? undefined : customerName(confirm.customer))}</div>
                     <p className="mt-1 text-xs text-slate-600">
                       {confirm.state === "failed"
                         ? (confirm.message ?? "Couldn't open that just now.")
-                        : "This shows customer names and balances. The assistant does not see them."}
+                        : confirm.customer === undefined
+                          ? "This shows customer names and balances. The assistant does not see them."
+                          : "This shows one customer's records. The assistant does not see them."}
                     </p>
                     <button
                       type="button"
                       disabled={confirm.state === "loading"}
                       className="mt-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
-                      onClick={() => chat.confirm(item.id, confirm.tool)}
+                      onClick={() => chat.confirm(item.id, confirm.tool, confirm.customer)}
                     >
-                      {confirm.state === "loading" ? "Opening…" : "Show the list"}
+                      {confirm.state === "loading" ? "Opening…" : confirm.customer === undefined ? "Show the list" : "Show"}
                     </button>
                   </div>
                 ),
