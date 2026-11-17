@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
-import { requireStoreOwner } from "@/lib/staff/owner-access";
+import { getStaffContext, requireStoreOwner } from "@/lib/staff/owner-access";
 import { createPinAttemptStore } from "@/lib/staff/pin-attempts";
 import {
   activeOwnerCount,
@@ -26,6 +26,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ staffId: 
   try {
     const forbidden = await requireStoreOwner(req, session, scope.storeId);
     if (forbidden) return forbidden;
+    const signedIn = (await getStaffContext(req, scope.storeId)).staff;
 
     const { staffId } = await ctx.params;
     const member = await getStaffMember(scope.storeId, staffId);
@@ -51,6 +52,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ staffId: 
       const pinError = validateStaffPin(pin);
       if (pinError) return jsonError(pinError);
       next.pinHash = await hashStaffPin(pin);
+      // A PIN the owner sets for someone else is theirs only until they choose their own.
+      if (signedIn?.staffId === next.id) delete next.pinTemporary;
+      else next.pinTemporary = true;
     }
 
     const after = members.map((m) => (m.id === next.id ? next : m));

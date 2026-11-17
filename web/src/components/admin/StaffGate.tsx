@@ -6,7 +6,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 
 type Member = { id: string; name: string; role: "owner" | "clerk"; active: boolean };
-type Mode = "pick" | "recover";
+type Mode = "pick" | "recover" | "choose";
 
 const inputClass = "mt-1 w-full rounded-lg border px-3 py-2";
 const pinInputProps = {
@@ -17,11 +17,11 @@ const pinInputProps = {
   maxLength: 6,
 };
 
-async function postJson(path: string, body: unknown): Promise<string | null> {
+async function postJson(path: string, body: unknown): Promise<{ error: string; code?: string } | null> {
   const res = await adminFetch(path, { method: "POST", body: JSON.stringify(body) });
   if (res.ok) return null;
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  return data.error ?? "Something went wrong";
+  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  return { error: data.error ?? "Something went wrong", code: data.code };
 }
 
 /** Shown instead of the admin pages until someone picks their name and enters their PIN. */
@@ -32,6 +32,8 @@ export function StaffGate() {
   const [staffId, setStaffId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The temporary PIN they just typed, kept only until they choose their own. */
+  const [givenPin, setGivenPin] = useState("");
 
   useEffect(() => {
     if (staffSetupNeeded) return;
@@ -41,13 +43,19 @@ export function StaffGate() {
       .catch(() => setMembers([]));
   }, [staffSetupNeeded]);
 
-  async function run(path: string, body: unknown) {
+  async function run(path: string, body: unknown, onPinChange?: () => void) {
     setBusy(true);
     setError(null);
     try {
       const failed = await postJson(path, body);
-      if (failed) setError(failed);
-      else await refresh();
+      if (!failed) {
+        setGivenPin("");
+        await refresh();
+      } else if (failed.code === "PIN_CHANGE_REQUIRED" && onPinChange && mode === "pick") {
+        onPinChange();
+      } else {
+        setError(failed.error);
+      }
     } finally {
       setBusy(false);
     }
@@ -69,7 +77,24 @@ export function StaffGate() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     if (!staffId) return setError("Pick your name");
-    void run("/api/admin/staff/sign-in", { staffId, pin: f.get("pin") });
+    const pin = String(f.get("pin") ?? "");
+    void run("/api/admin/staff/sign-in", { staffId, pin }, () => {
+      setGivenPin(pin);
+      setMode("choose");
+    });
+  }
+
+  function onChoose(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    if (f.get("newPin") !== f.get("newPin2")) return setError("The two PINs don't match");
+    void run("/api/admin/staff/sign-in", { staffId, pin: givenPin, newPin: f.get("newPin") });
+  }
+
+  function backToPick() {
+    setMode("pick");
+    setGivenPin("");
+    setError(null);
   }
 
   function onRecover(e: FormEvent<HTMLFormElement>) {
@@ -117,6 +142,30 @@ export function StaffGate() {
             {busy ? "Saving…" : "Create owner profile"}
           </Button>
         </form>
+      ) : mode === "choose" && selected ? (
+        <form onSubmit={onChoose} className="space-y-4 rounded-xl border bg-white p-6">
+          <h2 className="text-lg font-semibold text-slate-900">Choose your PIN, {selected.name}</h2>
+          <p className="text-sm text-slate-600">
+            The PIN you were given is temporary. Pick one only you know; you&apos;ll use it from now on.
+          </p>
+          <label className="block text-sm">
+            <span className="font-medium">Your new PIN (4–6 digits)</span>
+            <input name="newPin" required autoFocus {...pinInputProps} className={inputClass} />
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium">PIN again</span>
+            <input name="newPin2" required {...pinInputProps} className={inputClass} />
+          </label>
+          {errorLine}
+          <div className="flex gap-2">
+            <Button type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save PIN and sign in"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={backToPick}>
+              Back
+            </Button>
+          </div>
+        </form>
       ) : mode === "recover" && selected ? (
         <form onSubmit={onRecover} className="space-y-4 rounded-xl border bg-white p-6">
           <h2 className="text-lg font-semibold text-slate-900">New PIN for {selected.name}</h2>
@@ -137,7 +186,7 @@ export function StaffGate() {
             <Button type="submit" disabled={busy}>
               {busy ? "Saving…" : "Set PIN and sign in"}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => { setMode("pick"); setError(null); }}>
+            <Button type="button" variant="ghost" onClick={backToPick}>
               Back
             </Button>
           </div>

@@ -11,6 +11,7 @@ type Member = {
   role: "owner" | "clerk";
   active: boolean;
   lastSignedInAt?: string;
+  pinTemporary?: boolean;
 };
 
 const inputClass = "mt-1 w-full rounded-lg border px-3 py-2";
@@ -75,7 +76,7 @@ export function StaffManagementPanel() {
       "/api/admin/staff",
       "POST",
       { name, role: f.get("role"), pin: f.get("pin") },
-      `${name} can now sign in.`,
+      `${name} can now sign in with that temporary PIN, and will choose their own the first time.`,
     );
     if (ok) form.reset();
   }
@@ -83,7 +84,13 @@ export function StaffManagementPanel() {
   async function onPin(e: FormEvent<HTMLFormElement>, m: Member) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const ok = await send(`/api/admin/staff/${m.id}`, "PATCH", { pin: f.get("pin") }, `New PIN set for ${m.name}.`);
+    const own = m.id === staff?.staffId;
+    const ok = await send(
+      `/api/admin/staff/${m.id}`,
+      "PATCH",
+      { pin: f.get("pin") },
+      own ? "Your new PIN is set." : `Temporary PIN set for ${m.name}. They choose their own at their next sign-in.`,
+    );
     if (ok) setPinFor(null);
   }
 
@@ -109,7 +116,9 @@ export function StaffManagementPanel() {
                 <div>
                   <span className="font-medium text-slate-900">{m.name}</span>
                   {m.id === staff?.staffId ? <span className="text-slate-500"> (you)</span> : null}
-                  <span className="block text-xs text-slate-500">{lastSeen(m.lastSignedInAt)}</span>
+                  <span className="block text-xs text-slate-500">
+                    {m.pinTemporary ? "temporary PIN, not yet changed" : lastSeen(m.lastSignedInAt)}
+                  </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
@@ -146,7 +155,7 @@ export function StaffManagementPanel() {
               {pinFor === m.id ? (
                 <form onSubmit={(e) => void onPin(e, m)} className="mt-2 flex items-end gap-2">
                   <label className="block flex-1 text-xs">
-                    New PIN for {m.name} (4–6 digits)
+                    {m.id === staff?.staffId ? "Your new PIN (4–6 digits)" : `Temporary PIN for ${m.name} (4–6 digits)`}
                     <input name="pin" required autoFocus {...pinInputProps} className={inputClass} />
                   </label>
                   <Button type="submit" disabled={busy}>Save</Button>
@@ -194,7 +203,7 @@ export function StaffManagementPanel() {
           </label>
         </div>
         <label className="block text-sm">
-          PIN (4–6 digits; tell them in person)
+          Temporary PIN (4–6 digits; tell them in person, they choose their own at first sign-in)
           <input name="pin" required {...pinInputProps} className={inputClass} />
         </label>
         <Button type="submit" disabled={busy}>Add</Button>

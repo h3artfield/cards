@@ -37,7 +37,8 @@ export async function POST(req: NextRequest) {
     if (!ok) return jsonError("Store password is incorrect", 401);
 
     const now = new Date().toISOString();
-    const next = { ...member, pinHash: await hashStaffPin(pin), updatedAt: now, lastSignedInAt: now };
+    const { pinTemporary: _chosenNow, ...rest } = member;
+    const next = { ...rest, pinHash: await hashStaffPin(pin), updatedAt: now, lastSignedInAt: now };
     await saveStaffMember(next);
     await dataStore.logAdminAction({ action: "staff_owner_pin_reset", storeId: scope.storeId, staffId: next.id });
     const response = jsonOk({ staff: toPublicStaff(next) });
