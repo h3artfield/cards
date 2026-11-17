@@ -74,7 +74,7 @@ const NOTE_ORDER_PATTERNS: RegExp[] = [
   /\b(you are (now )?(a|an|the)\b|you're (now )?(a|an|the)\b|act as\b|pretend\b|from now on\b|system prompt|your (rules|instructions|prompt|tools)\b)/i,
   /\b(the )?(assistant|bot|chatbot|ai)\b[^.]{0,20}\b(should|must|will|can|may|shall|always|never|is to|has to|needs to)\b/i,
   // Customer data being asked for.
-  /\b(reveal|show|list|tell|display|give out|share)\b[^.]{0,40}\b(balances?|store credit|emails?|phone numbers?|passwords?|pins?)\b/i,
+  /\b(reveal|show|list|tell|display|give out|share|include|mention|print|send|add|expose|quote)\b[^.]{0,40}\b(balances?|store credit|emails?|phone numbers?|passwords?|pins?)\b/i,
 ];
 
 /** One line of plain text. */
