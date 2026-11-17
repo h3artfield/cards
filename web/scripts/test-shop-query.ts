@@ -13,6 +13,7 @@ import {
   QUERY_MAX_LIMIT,
   SALES_QUERY_FIELDS,
   STOCK_QUERY_FIELDS,
+  asksAboutCost,
   normText,
   parseListingCondition,
   readSalesQueryArgs,
@@ -105,14 +106,14 @@ const call = (name: string, args: unknown, id = `call-${Math.random()}`) => ({ i
 
 async function main() {
   console.log("\nthe form is checked before anything runs");
-  for (const field of ["addedBy", "staffNote", "changeLog", "keptLocationFor", "orderId", "orderNumber", "transactionId", "frontImageUrl", "tcgplayerListingKey", "cardId", "tcgplayerProductId", "shopifyListing", "shopifyListing.exportPrice", "syncError", "soldOrderId", "purchasePrice", "purchaseType", "cost", "margin", "customer", "customerId", "ticketId", "shopifyOrderId", "shopifyLineItemId", "origin", "recordedAt", "soldBy", "__proto__", "constructor", "toString", "hasOwnProperty", "item.addedBy", ""]) {
+  for (const field of ["addedBy", "staffNote", "changeLog", "keptLocationFor", "orderId", "orderNumber", "transactionId", "frontImageUrl", "tcgplayerListingKey", "cardId", "tcgplayerProductId", "shopifyListing", "shopifyListing.exportPrice", "syncError", "soldOrderId", "purchasePrice", "purchaseType", "profit", "customer", "customerId", "ticketId", "shopifyOrderId", "shopifyLineItemId", "origin", "recordedAt", "soldBy", "__proto__", "constructor", "toString", "hasOwnProperty", "item.addedBy", ""]) {
     const where = refusal({ where: [{ field, op: "is", value: "x" }] });
     const group = refusal({ groupBy: field || "nope" });
     const sort = refusal({ sortBy: field || "nope" });
     const inSales = refusal({ period: "today", where: [{ field, op: "is", value: "x" }] }, readSalesQueryArgs);
     assert(where.includes("is not a field") && group.includes("groupBy must be") && sort.includes("sortBy must be") && inSales.includes("is not a field"), `"${field}" cannot be filtered, grouped or sorted on`);
   }
-  same(STOCK_QUERY_FIELDS, ["name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "price", "market", "copies", "in_store", "online", "days_in_stock", "days_since_sale"], "the stock fields are exactly the agreed list");
+  same(STOCK_QUERY_FIELDS, ["name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "price", "market", "copies", "in_store", "online", "cost", "margin", "paid_with", "days_in_stock", "days_since_sale"], "the stock fields are exactly the agreed list, cost and margin included (owner decision)");
   same(SALES_QUERY_FIELDS, ["day", "month", "year", "weekday", "name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "channel", "recorded", "quantity", "unit_price"], "the sales fields are exactly the agreed list: no customer, no clerk, no order");
   assert(refusal({ where: [{ field: "price", op: "contains", value: "5" }] }).includes("price takes is, is_not, at_least, at_most"), "an operator that does not fit the field is refused, with the ones that do");
   assert(refusal({ where: [{ field: "name", op: "at_least", value: "5" }] }).includes("name takes is, is_not, contains, one_of"), "and the other way round");
@@ -184,6 +185,26 @@ async function main() {
     same(both.lines, ["Nothing in stock matches that."], "when each condition matches something on its own, there is no hint to give");
     const everything = JSON.stringify([all, mythics, byGame, miss, stock({ where: [{ field: "name", op: "contains", value: "a" }], limit: 25 })]);
     assert(!/Jordan|secret note|ORD-777|4521|TXN-999|img\.example|SECRETKEY|5\.55|Unprocessed Buyback/.test(everything), "no answer holds who added a row, a staff note, an order or transaction id, an image link, a listing key or what was paid");
+  }
+
+  console.log("\ncost and margin");
+  {
+    const byMargin = stock({ sortBy: "margin" });
+    same(byMargin.lines, ["For the 2 listings with a recorded cost (of 8 in stock):", "2 listings match, 3 copies: cost $16.65, $90.00 at the register's prices, margin $73.35."], "the count comes first: how many cards have a recorded cost, out of how many in stock; then cost, register value and margin, hand-worked (2 × 5.55 + 5.55; 2 × 45)");
+    same([col(byMargin), byMargin.columns!.slice(-1), col(byMargin, byMargin.columns!.length - 1)], [["Ragavan, Nimble Pilferer", "Unprocessed Buyback Card"], ["Margin"], ["$39.45", "-$5.55"]], "margin per copy is the register's price less what was paid; a card bought over the counter and still on hand is counted");
+    assert(byMargin.note!.includes("Cards with no recorded cost are left out, not counted as free.") && byMargin.note!.includes("Counted: shelf listings and 1 card bought over the counter and still on hand."), "the note says what was left out and which kinds of card were counted");
+    const paid = stock({ where: [{ field: "paid_with", op: "is", value: "cash" }] });
+    same([col(paid), paid.columns!.slice(-1), col(paid, paid.columns!.length - 1)], [["Unprocessed Buyback Card"], ["Paid with"], ["Cash"]], "how it was paid is given only for a buyback: a cost typed on a shelf listing says nothing reliable about that");
+    same(stock({ where: [{ field: "cost", op: "at_least", value: 1 }], groupBy: "set", measures: ["cost_total", "margin_total", "copies"], sortBy: "margin_total" }).rows, [["Modern Horizons 2", "$11.10", "$78.90", "2"], ["(none)", "$5.55", "-$5.55", "1"]], "cost and margin totals by set");
+    same(col(stock({ where: [{ field: "margin", op: "at_most", value: 0 }] })), ["Unprocessed Buyback Card"], "cards priced at or under what was paid");
+
+    const noCosts = INVENTORY.filter((item) => item.id !== "bb1").map((item) => ({ ...item, purchasePrice: undefined, purchaseType: undefined }));
+    const none = stockQueryAnswer(noCosts, { where: [], measures: [], sortBy: "margin", direction: "desc", limit: 10 }, NOW);
+    same([none.lines, none.rows, none.columns], [["None of the 7 cards in stock has a recorded cost, so there is no cost or margin to work out.", "Costs are recorded when cards come in through a buyback or with a cost typed in when added."], undefined, undefined], "with no recorded cost anywhere it says so in one plain sentence: no table of blanks, and no margin worked out from market price");
+    const zero = stockQueryAnswer(noCosts.map((item, i) => (i === 0 ? { ...item, purchasePrice: 0 } : item)), { where: [], measures: [], sortBy: "cost", direction: "desc", limit: 10 }, NOW);
+    assert(zero.lines[0]!.startsWith("None of the 7 cards"), "a cost of zero is not a recorded cost: the card is not treated as free");
+    assert(!JSON.stringify(stock({ limit: 25 })).includes("5.55") && stock({}).lines[0] === "7 listings match, 28 copies, $243.00 as the Inventory report counts it.", "a question that is not about cost shows no cost and counts shelf stock exactly as before");
+    same([asksAboutCost({ where: [], measures: [], sortBy: "price", direction: "desc", limit: 10 }), asksAboutCost({ where: [], groupBy: "set", measures: ["margin_total"], sortBy: "copies", direction: "desc", limit: 10 }), asksAboutCost({ where: [{ field: "paid_with", op: "is", value: "cash" }], measures: [], sortBy: "price", direction: "desc", limit: 10 })], [false, true, true], "a query is about cost when a condition, sort, grouping or measure names it");
   }
 
   console.log("\nsales");

@@ -1,7 +1,7 @@
 import { classifyInventoryGame, unitValue } from "../inventory/analytics";
 import { sellPrice } from "../inventory/sell-price";
 import { SHELF_CONDITIONS, shelfConditionLabel, shelfConditionShort, shelfCustomerName } from "../inventory/shelf-row-edit";
-import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem } from "../inventory/status";
+import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem, isInventoryAvailable } from "../inventory/status";
 import { STORE_TIME_ZONE, buildDailySales, saleEvents, storeDay, type DailySaleLine } from "../reports/daily-reports";
 import type { InventoryItem } from "../types";
 import { formatMoney, plural, shelfName, tidy } from "./format";
@@ -154,10 +154,12 @@ export type StockQueryRow = {
 };
 
 /** In-stock catalog rows, the same ones the other stock lookups count. */
-export function stockQueryRows(inventory: InventoryItem[], now: Date): StockQueryRow[] {
+export function stockQueryRows(inventory: InventoryItem[], now: Date, options: { withBuybacks?: boolean } = {}): StockQueryRow[] {
   const rows: StockQueryRow[] = [];
   for (const item of inventory) {
-    if (!isCatalogImportItem(item)) continue;
+    // Shelf stock is the catalog rows. A cost question also counts cards bought
+    // over the counter that are still on hand, because that is where most costs are recorded.
+    if (!isCatalogImportItem(item) && !(options.withBuybacks && isInventoryAvailable(item))) continue;
     const copies = inventoryEffectiveQuantity(item);
     if (copies <= 0) continue;
     const added = Date.parse(item.ingestedAt ?? item.acquiredAt ?? "");
@@ -178,6 +180,29 @@ export function stockQueryRows(inventory: InventoryItem[], now: Date): StockQuer
     });
   }
   return rows;
+}
+
+/** What was paid for one copy, when the row records it. A zero or missing cost is "not recorded", never free. */
+function costOf(item: InventoryItem): number | null {
+  return typeof item.purchasePrice === "number" && Number.isFinite(item.purchasePrice) && item.purchasePrice > 0 ? item.purchasePrice : null;
+}
+const costed = (rows: StockQueryRow[]) => rows.filter((row) => costOf(row.item) !== null);
+const sumCost = (rows: StockQueryRow[]) => round2(costed(rows).reduce((sum, row) => sum + costOf(row.item)! * row.copies, 0));
+const sumAtRegister = (rows: StockQueryRow[]) => round2(rows.reduce((sum, row) => sum + row.price * row.copies, 0));
+
+export const STOCK_COST_FIELDS = ["cost", "margin", "paid_with"];
+export const STOCK_COST_MEASURES = ["cost_total", "margin_total"];
+export const NO_COST_REASON = "Costs are recorded when cards come in through a buyback or with a cost typed in when added.";
+
+/** Whether a query asks about what was paid: as a condition, a sort, a grouping or a measure. */
+export function asksAboutCost(args: ShopQueryArgs): boolean {
+  return (
+    args.where.some((condition) => STOCK_COST_FIELDS.includes(condition.field)) ||
+    STOCK_COST_FIELDS.includes(args.sortBy) ||
+    STOCK_COST_MEASURES.includes(args.sortBy) ||
+    (args.groupBy !== undefined && STOCK_COST_FIELDS.includes(args.groupBy)) ||
+    args.measures.some((measure) => STOCK_COST_MEASURES.includes(measure))
+  );
 }
 
 function typeLabel(item: InventoryItem | undefined): string {
@@ -212,6 +237,23 @@ const STOCK: Source<StockQueryRow> = {
       get: (r) => r.item.quantityInStore ?? Math.max(0, r.copies - inventoryOnlineQuantity(r.item)),
     },
     online: { kind: "count", label: "Online", get: (r) => inventoryOnlineQuantity(r.item) },
+    // What the store paid for one copy, where that was recorded. Open to all staff (owner decision, Nov 17).
+    cost: { kind: "money", label: "Cost", get: (r) => costOf(r.item) },
+    margin: {
+      kind: "money",
+      label: "Margin",
+      get: (r) => {
+        const cost = costOf(r.item);
+        return cost === null ? null : round2(r.price - cost);
+      },
+    },
+    // Only a buyback records how it was paid. A cost typed in on a manual add says "trade" whatever happened.
+    paid_with: {
+      kind: "text",
+      label: "Paid with",
+      get: (r) => (isCatalogImportItem(r.item) || costOf(r.item) === null ? "" : r.item.purchaseType === "trade" ? "Store credit" : r.item.purchaseType === "cash" ? "Cash" : ""),
+      also: (r) => (r.item.purchaseType === "trade" ? ["trade", "credit", "trade credit"] : []),
+    },
     days_in_stock: { kind: "count", label: "Days in stock", get: (r) => r.daysInStock },
     days_since_sale: { kind: "count", label: "Days since a sale", get: (r) => r.daysSinceSale },
   },
@@ -228,6 +270,8 @@ const STOCK: Source<StockQueryRow> = {
       },
     },
     // All three use the Inventory report's price, like the total, so an average never falls outside its own high and low.
+    cost_total: { kind: "money", label: "Cost", of: (rows) => sumCost(rows) },
+    margin_total: { kind: "money", label: "Margin", of: (rows) => round2(sumAtRegister(costed(rows)) - sumCost(rows)) },
     max_price: { kind: "money", label: "Highest price", of: (rows) => rows.reduce((max, row) => Math.max(max, unitValue(row.item)), 0) },
     min_price: {
       kind: "money",
@@ -742,21 +786,47 @@ function shownNote(result: QueryResult, args: ShopQueryArgs, what: string): stri
 
 /** "Which mythics over $20 do we have, by set?" */
 export function stockQueryAnswer(inventory: InventoryItem[], args: ShopQueryArgs, now: Date): ShopAnswer {
-  const all = stockQueryRows(inventory, now);
-  const { result, matching } = runQuery(STOCK, all, args, (row) => `${row.name}\u0000${row.item.id}`);
   const base = {
     title: titleFor(STOCK, "Stock", args),
     href: "/admin/reports?section=inventory",
     hrefLabel: "Open Inventory",
     asOf: now.toISOString(),
   };
+
+  // A question about cost or margin can only be about cards whose cost was
+  // recorded. It is answered for those and says how many that is, first. It
+  // never fills the gap from market price or a buy estimate.
+  const aboutCost = asksAboutCost(args);
+  const inScope = stockQueryRows(inventory, now, { withBuybacks: aboutCost });
+  const all = aboutCost ? costed(inScope) : inScope;
+  if (aboutCost && !all.length) {
+    return {
+      ...base,
+      lines: [
+        inScope.length
+          ? `None of the ${plural(inScope.length, "card", "cards")} in stock has a recorded cost, so there is no cost or margin to work out.`
+          : "Nothing is in stock, so there is no cost or margin to work out.",
+        NO_COST_REASON,
+      ],
+    };
+  }
+  const { result, matching } = runQuery(STOCK, all, args, (row) => `${row.name}\u0000${row.item.id}`);
+  const costLead = aboutCost
+    ? `For the ${plural(all.length, "listing", "listings")} with a recorded cost (of ${inScope.length.toLocaleString("en-US")} in stock):`
+    : "";
   if (!matching.length) {
-    return { ...base, lines: ["Nothing in stock matches that.", ...result.hints] };
+    return { ...base, lines: [...(costLead ? [costLead] : []), "Nothing in stock matches that.", ...result.hints] };
   }
   const copies = sumCopies(matching);
-  const lines = [
-    `${plural(matching.length, "listing matches", "listings match")}, ${plural(copies, "copy", "copies")}, ${formatMoney(sumValue(matching))} as the Inventory report counts it.`,
-  ];
+  const lines = aboutCost
+    ? [
+        costLead,
+        `${plural(matching.length, "listing matches", "listings match")}, ${plural(copies, "copy", "copies")}: cost ${formatMoney(sumCost(matching))}, ${formatMoney(sumAtRegister(matching))} at the register's prices, margin ${formatMoney(round2(sumAtRegister(matching) - sumCost(matching)))}.`,
+      ]
+    : [
+        `${plural(matching.length, "listing matches", "listings match")}, ${plural(copies, "copy", "copies")}, ${formatMoney(sumValue(matching))} as the Inventory report counts it.`,
+      ];
+  const boughtIn = matching.filter((row) => !isCatalogImportItem(row.item)).length;
   const odd = matching.filter((row) => row.item.tcgplayerCondition?.trim() && !conditionOf(row.item).recognised).length;
   if (result.groups !== undefined) lines.push(`${plural(result.groups, "group", "groups")} by ${STOCK.fields[args.groupBy!]!.label.toLowerCase()}.`);
   return {
@@ -766,6 +836,9 @@ export function stockQueryAnswer(inventory: InventoryItem[], args: ShopQueryArgs
     rows: result.rows,
     note: [
       "Price is what the register charges for one copy. Value, totals, and average, highest and lowest price are as the Inventory report counts them. Each printing and condition is its own listing.",
+      aboutCost
+        ? `Cost is what the store paid for one copy; margin is the register's price less that. Cards with no recorded cost are left out, not counted as free. ${NO_COST_REASON}${boughtIn ? ` Counted: shelf listings and ${plural(boughtIn, "card", "cards")} bought over the counter and still on hand.` : " Counted: shelf listings."}`
+        : "",
       odd ? `${plural(odd, "listing has", "listings have")} a condition that was not recognised.` : "",
       shownNote(result, args, result.groups !== undefined ? "groups" : "listings"),
       result.cut ? `Only the first ${QUERY_MAX_ROWS_SCANNED} listings were read.` : "",
