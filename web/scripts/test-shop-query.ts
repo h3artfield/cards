@@ -24,7 +24,9 @@ import { computeInventoryAnalytics } from "../src/lib/inventory/analytics";
 import { isCatalogImportItem } from "../src/lib/inventory/status";
 import { getShopTool, listChooserTools, listShopTools } from "../src/lib/shop-assistant/registry";
 import { salesInPeriod } from "../src/lib/shop-assistant/tools/sales-breakdown";
-import type { ShopAnswer } from "../src/lib/shop-assistant/types";
+import { saleRow, type StoredSale } from "../src/lib/shop-assistant/load";
+import type { ShopAnswer, ShopSaleRow } from "../src/lib/shop-assistant/types";
+import { fixtureSaleRecords } from "./shop-agent-fixtures";
 import type { InventoryItem } from "../src/lib/types";
 
 let passed = 0;
@@ -69,10 +71,18 @@ const stock = (raw: unknown): ShopAnswer => {
   if (!args.ok) throw new Error(args.error);
   return stockQueryAnswer(INVENTORY, args.args, NOW);
 };
-const sales = (raw: unknown): ShopAnswer => {
+/** What the loader hands a tool: the records a copy from the sale logs would write, plus history, cut down to the allowed fields. */
+const RECORDS: StoredSale[] = [
+  ...fixtureSaleRecords(INVENTORY),
+  // Last year, long before the Daily report's 90 days. The card has since left inventory.
+  { id: "h1", storeId: STORE, inventoryItemId: "gone-1", at: "2025-11-15T18:00:00Z", shopDay: "2025-11-15", quantity: 2, unitPrice: 30, channel: "in_store", origin: "ticket", inferred: false, name: "Force of Will — Alliances", setName: "Alliances", productLine: "Magic", rarity: "Uncommon", condition: "Lightly Played", itemType: "raw", shelfLocation: "1-1", ticketId: "TICKET-SECRET", customerId: "CUSTOMER-SECRET", recordedAt: "x" },
+  { id: "h2", storeId: STORE, inventoryItemId: "gone-2", at: "2025-11-20T18:00:00Z", shopDay: "2025-11-20", quantity: 1, unitPrice: 12, channel: "shopify", origin: "shopify_quantity", inferred: true, name: "Pikachu", setName: "Obsidian Flames", productLine: "Pokemon", condition: "Near Mint Foil", shopifyOrderId: "ORDER-SECRET", shopifyLineItemId: "LINE-SECRET", recordedAt: "x" },
+] as unknown as StoredSale[];
+const ROWS = RECORDS.map(saleRow).filter((row): row is ShopSaleRow => row !== null);
+const sales = (raw: unknown, rows: ShopSaleRow[] = ROWS, inventory: InventoryItem[] = INVENTORY): ShopAnswer => {
   const args = readSalesQueryArgs(raw);
   if (!args.ok) throw new Error(args.error);
-  return salesQueryAnswer(INVENTORY, args.args, NOW);
+  return salesQueryAnswer(rows, inventory, args.args, NOW);
 };
 const refusal = (raw: unknown, read: (raw: unknown) => { ok: boolean; error?: string } = readStockQueryArgs): string => {
   const result = read(raw);
@@ -95,7 +105,7 @@ const call = (name: string, args: unknown, id = `call-${Math.random()}`) => ({ i
 
 async function main() {
   console.log("\nthe form is checked before anything runs");
-  for (const field of ["addedBy", "staffNote", "changeLog", "keptLocationFor", "orderId", "orderNumber", "transactionId", "frontImageUrl", "tcgplayerListingKey", "cardId", "tcgplayerProductId", "shopifyListing", "shopifyListing.exportPrice", "syncError", "soldOrderId", "purchasePrice", "purchaseType", "cost", "margin", "customer", "customerId", "soldBy", "__proto__", "constructor", "toString", "hasOwnProperty", "item.addedBy", ""]) {
+  for (const field of ["addedBy", "staffNote", "changeLog", "keptLocationFor", "orderId", "orderNumber", "transactionId", "frontImageUrl", "tcgplayerListingKey", "cardId", "tcgplayerProductId", "shopifyListing", "shopifyListing.exportPrice", "syncError", "soldOrderId", "purchasePrice", "purchaseType", "cost", "margin", "customer", "customerId", "ticketId", "shopifyOrderId", "shopifyLineItemId", "origin", "recordedAt", "soldBy", "__proto__", "constructor", "toString", "hasOwnProperty", "item.addedBy", ""]) {
     const where = refusal({ where: [{ field, op: "is", value: "x" }] });
     const group = refusal({ groupBy: field || "nope" });
     const sort = refusal({ sortBy: field || "nope" });
@@ -103,7 +113,7 @@ async function main() {
     assert(where.includes("is not a field") && group.includes("groupBy must be") && sort.includes("sortBy must be") && inSales.includes("is not a field"), `"${field}" cannot be filtered, grouped or sorted on`);
   }
   same(STOCK_QUERY_FIELDS, ["name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "price", "market", "copies", "in_store", "online", "days_in_stock", "days_since_sale"], "the stock fields are exactly the agreed list");
-  same(SALES_QUERY_FIELDS, ["day", "weekday", "name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "channel", "quantity", "unit_price"], "the sales fields are exactly the agreed list: no customer, no clerk, no order");
+  same(SALES_QUERY_FIELDS, ["day", "month", "year", "weekday", "name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "channel", "recorded", "quantity", "unit_price"], "the sales fields are exactly the agreed list: no customer, no clerk, no order");
   assert(refusal({ where: [{ field: "price", op: "contains", value: "5" }] }).includes("price takes is, is_not, at_least, at_most"), "an operator that does not fit the field is refused, with the ones that do");
   assert(refusal({ where: [{ field: "name", op: "at_least", value: "5" }] }).includes("name takes is, is_not, contains, one_of"), "and the other way round");
   assert(refusal({ where: [{ field: "price", op: "at_least", value: "lots" }] }).includes("needs a number") && refusal({ where: [{ field: "price", op: "at_least", value: -1 }] }).includes("not negative"), "a number field needs a real, non-negative number");
@@ -182,6 +192,14 @@ async function main() {
     const totals = salesInPeriod(INVENTORY, { period: "last_7_days" }, NOW);
     const all = sales(week);
     assert(totals.ok && all.lines[0] === `6 cards sold ${totals.words}, $77.50, in 5 sales.` && totals.units === 6 && totals.revenue === 77.5, "the week's totals equal the sales summary's own (6 cards, $77.50)");
+    {
+      // Cursor's condition before any reader moves over: the two sources agree for the last 90 days.
+      const ninety = salesInPeriod(INVENTORY, { period: "range", from: "2026-08-19", to: "2026-11-16" }, NOW);
+      const fromRecords = sales({ period: "range", from: "2026-08-19", to: "2026-11-16", groupBy: "day", measures: ["units", "revenue"], sortBy: "day", limit: 25 });
+      const byDay = new Map<string, { units: number; revenue: number }>();
+      if (ninety.ok) for (const line of ninety.lines) { const d = byDay.get(line.at.slice(0, 10)) ?? { units: 0, revenue: 0 }; d.units += line.quantity; d.revenue += line.quantity * line.unitPrice; byDay.set(line.at.slice(0, 10), d); }
+      assert(ninety.ok && fromRecords.lines[0]!.startsWith(`${ninety.units} cards sold`) && fromRecords.lines[0]!.includes(`$${ninety.revenue.toFixed(2)}`) && fromRecords.rows!.length === byDay.size && !fromRecords.lines.join(" ").includes("Check this"), "over the last 90 days the sale records and the sale logs give the same totals, day by day");
+    }
     same(col(all, 1), ["Counterspell", "Charizard ex", "Ragavan, Nimble Pilferer", "Grief", "Counterspell"], "newest first by default, sold-out cards included");
     const byChannel = sales({ ...week, groupBy: "channel", measures: ["units", "revenue", "sales"] });
     same(byChannel.rows, [["In store", "3", "$56.50", "3"], ["Online", "3", "$21.00", "2"]], "by channel, hand-worked (45 + 10 + 1.50; 3 + 18)");
@@ -195,8 +213,28 @@ async function main() {
     same(today.rows, [["Counterspell", "2", "$3.00"]], "today only");
     const miss = sales({ ...week, where: [{ field: "set", op: "is", value: "Obsidian Flame" }] });
     assert(miss.lines[0]!.startsWith("No sales") && miss.lines[1]!.includes("Closest: Obsidian Flames"), "a near-miss on a set comes back with the real spelling");
-    const tooOld = sales({ period: "range", from: "2026-01-01", to: "2026-01-31" });
-    assert(tooOld.rows === undefined && /90 days/.test(tooOld.lines.join(" ")), "the 90-day limit still holds, in a plain sentence");
+    assert(!all.lines.join(" ").includes("Check this") && all.note!.startsWith("Counted from the store's sale records."), "for days the Daily report covers, the records and the report agree, so nothing is flagged");
+
+    console.log("\nsales history, past 90 days");
+    const lastNov = sales({ period: "range", from: "2025-11-01", to: "2025-11-30", sortBy: "day", direction: "asc" });
+    same([lastNov.lines[0], col(lastNov, 1), col(lastNov, 3)], ["3 cards sold Sat, Nov 1 to Sun, Nov 30, $72.00, in 2 sales.", ["Force of Will", "Pikachu"], ["LP", "NM Foil"]], "a month from last year is answered from the records, for cards no longer in inventory");
+    assert(lastNov.note!.includes("1 sale was worked out from a drop in online stock with no order behind it (1 card, $12.00); its price is a guess."), "a sale worked out from a stock drop is counted, and said to be a guess");
+    same(col(sales({ period: "range", from: "2025-11-01", to: "2025-11-30", where: [{ field: "recorded", op: "is", value: "sale" }] }), 1), ["Force of Will"], "and can be left out");
+    same(sales({ period: "range", from: "2025-01-01", to: "2026-11-16", groupBy: "year", measures: ["units", "revenue"], sortBy: "year" }).rows, [["2025", "3", "$72.00"], ["2026", "6", "$77.50"]], "year against year");
+    same(sales({ period: "range", from: "2025-01-01", to: "2026-11-16", where: [{ field: "month", op: "one_of", value: ["2025-11", "2026-11"] }], groupBy: "month", measures: ["revenue"], sortBy: "month" }).rows, [["2025-11", "$72.00"], ["2026-11", "$77.50"]], "this November against last November");
+    const before = sales({ period: "range", from: "2024-01-01", to: "2026-11-16" });
+    assert(before.note!.includes("Sale records start on Sat, Nov 15, 2025; nothing earlier is on file."), "a period that starts before the records says where they begin");
+    same(sales({ period: "range", from: "2024-01-01", to: "2024-12-31" }).lines, ["No sales Mon, Jan 1 to Tue, Dec 31.", "Sale records start on Sat, Nov 15, 2025; nothing earlier is on file."], "and a period wholly before them finds nothing, and says why");
+    assert(sales({ period: "range", from: "2027-01-01", to: "2027-01-31" }).lines[0]!.includes("hasn't happened yet"), "a period in the future is still refused");
+    assert(!/SECRET/.test(JSON.stringify(ROWS)) && Object.keys(ROWS.find((row) => row.inventoryItemId === "gone-1")!).every((key) => !/customer|ticket|order|origin|recorded|storeId|^id$/i.test(key)), "who bought it, the ticket and the order are dropped when the records are loaded");
+    same([saleRow({ at: "nope", shopDay: "x", quantity: 1, inventoryItemId: "a" } as unknown as StoredSale), saleRow({ at: "2026-01-01T00:00:00Z", shopDay: "2026-01-01", quantity: 0, inventoryItemId: "a" } as unknown as StoredSale)], [null, null], "a record with no real moment or no quantity is not a sale");
+
+    console.log("\nwhen the two records disagree");
+    const short = sales(week, ROWS.filter((row) => !(row.shopDay === "2026-11-14")));
+    assert(short.lines.some((line) => line.startsWith("Check this: the Daily report counts 6 cards and $77.50 for these days, and the sale records count 5 cards and $32.50.")), "a sale missing from the records is not hidden: both counts are shown");
+    assert(!sales({ period: "range", from: "2025-11-01", to: "2025-11-30" }).lines.join(" ").includes("Check this"), "past the Daily report's reach there is nothing to compare against, and nothing is flagged");
+    const empty = sales(week, []);
+    assert(empty.lines[0] === "No sales the last 7 days." && empty.lines.some((line) => line.startsWith("Check this")), "an empty record set against a report with sales is flagged too");
     assert(!/Jordan|secret note|ORD-777|4521|TXN-999|img\.example|SECRETKEY|5\.55/.test(JSON.stringify([all, byChannel, magicBySet])), "no sales answer holds anything from the hidden fields");
   }
 
@@ -214,7 +252,7 @@ async function main() {
 
   console.log("\nin a conversation");
   {
-    const loader = createShopDataLoader({ getInventory: async () => INVENTORY, getCustomers: async () => [], getTradeCreditEntries: async () => [], getSettings: async () => null, getActiveRules: async () => [] });
+    const loader = createShopDataLoader({ getInventory: async () => INVENTORY, getSales: async () => RECORDS, getCustomers: async () => [], getTradeCreditEntries: async () => [], getSettings: async () => null, getActiveRules: async () => [] });
     const session = { userId: "u1", role: "store" as const };
     const m = scripted([
       { text: null, toolCalls: [call("stock_query", { where: [{ field: "purchasePrice", op: "at_least", value: 1 }] })] },

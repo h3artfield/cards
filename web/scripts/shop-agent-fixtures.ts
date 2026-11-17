@@ -3,7 +3,9 @@
  * customer and balance here is made up; none of it is real store data.
  */
 import { DEFAULT_STORE_SETTINGS } from "../src/lib/constants";
-import { createShopDataLoader, type ShopDataSources } from "../src/lib/shop-assistant/load";
+import { buildSaleRecord } from "../src/lib/inventory/sale-records";
+import { saleEvents } from "../src/lib/reports/daily-reports";
+import { createShopDataLoader, type ShopDataSources, type StoredSale } from "../src/lib/shop-assistant/load";
 import { createShopRedaction } from "../src/lib/shop-assistant/redact-load";
 import type { Customer, InventoryItem, StoreSettings, TradeCreditEntry } from "../src/lib/types";
 
@@ -61,6 +63,16 @@ export const FIXTURE_CREDIT: TradeCreditEntry[] = [
 
 export const FIXTURE_SETTINGS: StoreSettings = { ...DEFAULT_STORE_SETTINGS, id: FIXTURE_STORE };
 
+/** The sale records a copy from every row's sale log would write, as `backfill-sale-records.ts` does. */
+export function fixtureSaleRecords(inventory: InventoryItem[]): StoredSale[] {
+  return inventory.flatMap((item) =>
+    saleEvents(item).flatMap((sale) => {
+      const record = buildSaleRecord(item, sale, { origin: "sale_log" }, "2026-11-16T18:00:00Z");
+      return record ? [record as unknown as StoredSale] : [];
+    }),
+  );
+}
+
 /** A loader over the fixture store that records which kinds of data were read. */
 export function fixtureLoader() {
   const reads: string[] = [];
@@ -70,6 +82,7 @@ export function fixtureLoader() {
     getTradeCreditEntries: async (storeId) => { reads.push(`creditEntries:${storeId}`); return FIXTURE_CREDIT; },
     getSettings: async (storeId) => { reads.push(`settings:${storeId}`); return FIXTURE_SETTINGS; },
     getActiveRules: async (storeId) => { reads.push(`rules:${storeId}`); return []; },
+    getSales: async (storeId) => { reads.push(`sales:${storeId}`); return fixtureSaleRecords(FIXTURE_INVENTORY); },
   };
   const loader = createShopDataLoader(sources);
   return { loader, reads, redaction: createShopRedaction(loader, async () => FIXTURE_STAFF_NAMES) };

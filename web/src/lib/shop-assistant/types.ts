@@ -110,10 +110,37 @@ export type ShopAnswer = {
 /** Only the customer fields an answer may show. Never email or phone. */
 export type ShopCustomerName = Pick<Customer, "id" | "firstName" | "lastName">;
 
+/**
+ * One sale from the store's permanent sale records, cut down to what a lookup
+ * may read. Who bought it, the ticket and the order are dropped when the
+ * records are loaded, before anything is cached or handed to a tool.
+ */
+export type ShopSaleRow = {
+  inventoryItemId: string;
+  at: string;
+  /** The day in the store's time zone, YYYY-MM-DD. */
+  shopDay: string;
+  quantity: number;
+  unitPrice: number;
+  channel: "in_store" | "shopify" | string;
+  /** Worked out from a drop in stock, with no order behind it; the price is a guess. */
+  inferred: boolean;
+  name: string;
+  setName?: string;
+  productLine?: string;
+  category?: string;
+  rarity?: string;
+  condition?: string;
+  itemType?: string;
+  shelfLocation?: string;
+};
+
 /** Everything a tool may read. `load.ts` fills only what the tool asks for. */
 export type ShopToolData = {
   storeId: string;
   inventory: InventoryItem[];
+  /** The permanent sale records. Empty when the store has none yet. */
+  sales: ShopSaleRow[];
   customers: ShopCustomerName[];
   creditEntries: TradeCreditEntry[];
   /** Buy percentages and condition multipliers. Null when the store has none yet. */
@@ -124,6 +151,7 @@ export type ShopToolData = {
 
 export type ShopToolNeed =
   | "inventory"
+  | "sales"
   | "customers"
   | "creditEntries"
   | "settings"

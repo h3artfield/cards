@@ -2,12 +2,11 @@ import { classifyInventoryGame, unitValue } from "../inventory/analytics";
 import { sellPrice } from "../inventory/sell-price";
 import { SHELF_CONDITIONS, shelfConditionLabel, shelfConditionShort, shelfCustomerName } from "../inventory/shelf-row-edit";
 import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem } from "../inventory/status";
-import { STORE_TIME_ZONE, saleEvents, storeDay, type DailySaleLine } from "../reports/daily-reports";
+import { STORE_TIME_ZONE, buildDailySales, saleEvents, storeDay, type DailySaleLine } from "../reports/daily-reports";
 import type { InventoryItem } from "../types";
 import { formatMoney, plural, shelfName, tidy } from "./format";
-import { readPeriodArgs } from "./period";
-import { salesInPeriod } from "./tools/sales-breakdown";
-import type { ShopAnswer, ShopArgsResult, ShopPeriodArgs, ShopQueryArgs, ShopQueryCondition, ShopQueryOp } from "./types";
+import { dayLabel, oldestReportDay, periodWords, readPeriodArgs, resolvePeriod } from "./period";
+import type { ShopAnswer, ShopArgsResult, ShopPeriodArgs, ShopQueryArgs, ShopQueryCondition, ShopQueryOp, ShopSaleRow } from "./types";
 
 /**
  * The query lookup: questions nobody wrote a tool for.
@@ -243,7 +242,42 @@ const STOCK: Source<StockQueryRow> = {
 
 // ── Sales ───────────────────────────────────────────────────────────────────
 
-export type SalesQueryRow = { line: DailySaleLine; item: InventoryItem | undefined };
+/**
+ * A sale, from the store's permanent sale records. `item` is the card as it
+ * was when it sold (a snapshot on the record), not the inventory row as it is
+ * now, so history reads the same after a card is edited or deleted.
+ */
+export type SalesQueryRow = { line: DailySaleLine; item: InventoryItem | undefined; shopDay: string; inferred: boolean };
+
+/** Turns the loaded sale records into rows. Nothing about who bought a card is on a loaded record to begin with. */
+export function salesQueryRows(sales: ShopSaleRow[]): SalesQueryRow[] {
+  return sales.map((sale) => {
+    const item = {
+      id: sale.inventoryItemId,
+      displayName: sale.name,
+      productLine: sale.productLine,
+      category: sale.category,
+      rarity: sale.rarity,
+      itemType: sale.itemType,
+    } as InventoryItem;
+    return {
+      line: {
+        inventoryItemId: sale.inventoryItemId,
+        name: shelfCustomerName({ displayName: sale.name }),
+        setName: sale.setName ?? "",
+        condition: sale.condition ?? "",
+        location: sale.shelfLocation ?? "",
+        quantity: sale.quantity,
+        unitPrice: sale.unitPrice,
+        channel: sale.channel === "in_store" ? "in_store" : "shopify",
+        at: sale.at,
+      },
+      item,
+      shopDay: sale.shopDay,
+      inferred: sale.inferred,
+    };
+  });
+}
 
 const weekdayName = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, weekday: "long" });
 
@@ -252,13 +286,15 @@ const sumRevenue = (rows: SalesQueryRow[]) => round2(rows.reduce((sum, row) => s
 
 const SALES: Source<SalesQueryRow> = {
   fields: {
-    day: { kind: "text", label: "Day", get: (r) => storeDay(r.line.at) },
+    day: { kind: "text", label: "Day", get: (r) => r.shopDay },
+    month: { kind: "text", label: "Month", get: (r) => r.shopDay.slice(0, 7) },
+    year: { kind: "text", label: "Year", get: (r) => r.shopDay.slice(0, 4) },
     weekday: { kind: "text", label: "Weekday", get: (r) => weekdayName.format(new Date(r.line.at)) },
     name: { kind: "text", label: "Card", get: (r) => r.line.name },
     set: { kind: "text", label: "Set", get: (r) => r.line.setName.trim() },
     game: { kind: "text", label: "Game", get: (r) => (r.item ? classifyInventoryGame(r.item) : "") },
     rarity: { kind: "text", label: "Rarity", get: (r) => r.item?.rarity?.trim() ?? "" },
-    ...conditionFields<SalesQueryRow>((r) => conditionOf(r.item, r.line.condition), (r) => r.line.condition || "(none)"),
+    ...conditionFields<SalesQueryRow>((r) => parseListingCondition(r.line.condition), (r) => shelfConditionShort(r.line.condition) || "(none)"),
     type: { kind: "text", label: "Type", get: (r) => typeLabel(r.item) },
     shelf: {
       kind: "text",
@@ -272,6 +308,13 @@ const SALES: Source<SalesQueryRow> = {
       label: "Where",
       get: (r) => (r.line.channel === "in_store" ? "In store" : "Online"),
       also: (r) => (r.line.channel === "in_store" ? ["in_store", "store", "shop"] : ["online", "web", "shopify"]),
+    },
+    // An online sale with no order behind it was worked out from a drop in stock, at a guessed price.
+    recorded: {
+      kind: "text",
+      label: "Recorded as",
+      get: (r) => (r.inferred ? "Worked out from stock" : "Sale"),
+      also: (r) => (r.inferred ? ["inferred", "guessed", "estimated", "stock drop"] : ["order", "ticket", "actual", "real"]),
     },
     quantity: { kind: "count", label: "Qty", get: (r) => r.line.quantity },
     unit_price: { kind: "money", label: "Each", get: (r) => r.line.unitPrice },
@@ -671,13 +714,22 @@ export function stockQueryAnswer(inventory: InventoryItem[], args: ShopQueryArgs
   };
 }
 
-/** "What did we sell online last week, by set?" */
-export function salesQueryAnswer(inventory: InventoryItem[], args: ShopPeriodArgs & ShopQueryArgs, now: Date): ShopAnswer {
+/**
+ * "What did we sell online last week, by set?" and, because it reads the
+ * store's permanent sale records, "how did this month compare with last year?"
+ *
+ * `inventory` is only for a cross-check: for days the Daily report still
+ * covers, the two must give the same totals. If they ever do not, the answer
+ * says so instead of quietly showing a different number.
+ */
+export function salesQueryAnswer(sales: ShopSaleRow[], inventory: InventoryItem[], args: ShopPeriodArgs & ShopQueryArgs, now: Date): ShopAnswer {
   const asOf = now.toISOString();
-  const period = salesInPeriod(inventory, args, now);
+  const today = storeDay(now);
+  const period = resolvePeriod(args, today, { anyAge: true });
   if (!period.ok) return { title: "Sales", lines: [period.message], asOf };
-  const byId = new Map(inventory.map((item) => [item.id, item]));
-  const all: SalesQueryRow[] = period.lines.map((line) => ({ line, item: byId.get(line.inventoryItemId) }));
+  const words = periodWords(args, period);
+  const everything = salesQueryRows(sales);
+  const all = everything.filter((row) => row.shopDay >= period.from && row.shopDay <= period.to);
   const { result, matching } = runQuery(SALES, all, args, (row) => `${row.line.at}\u0000${row.line.name}\u0000${row.line.inventoryItemId}`);
   const base = {
     title: titleFor(SALES, `Sales, ${period.label}`, args),
@@ -685,21 +737,43 @@ export function salesQueryAnswer(inventory: InventoryItem[], args: ShopPeriodArg
     hrefLabel: "Open Daily report",
     asOf,
   };
+
+  // The records only go back so far. A period that starts before them is answered, and says where the records begin.
+  const earliest = everything.reduce((min, row) => (row.shopDay < min ? row.shopDay : min), "9999-99-99");
+  const startsBefore = everything.length > 0 && period.from < earliest ? `Sale records start on ${dayLabel(earliest)}, ${earliest.slice(0, 4)}; nothing earlier is on file.` : "";
+
+  // Where the Daily report still covers the whole period, its total is checked against these records.
+  let disagreement = "";
+  if (period.from >= oldestReportDay(today)) {
+    const daily = buildDailySales(inventory).filter((day) => day.date >= period.from && day.date <= period.to);
+    const dailyUnits = daily.reduce((sum, day) => sum + day.sales.units, 0);
+    const dailyRevenue = round2(daily.reduce((sum, day) => sum + day.sales.lines.reduce((s, line) => s + line.quantity * line.unitPrice, 0), 0));
+    if (dailyUnits !== sumUnits(all) || Math.abs(dailyRevenue - sumRevenue(all)) >= 0.005) {
+      disagreement = `Check this: the Daily report counts ${plural(dailyUnits, "card", "cards")} and ${formatMoney(dailyRevenue)} for these days, and the sale records count ${plural(sumUnits(all), "card", "cards")} and ${formatMoney(sumRevenue(all))}. The two should match.`;
+    }
+  }
+
   if (!matching.length) {
     return {
       ...base,
-      lines: [all.length ? `No sales ${period.words} match that.` : `No sales ${period.words}.`, ...(all.length ? result.hints : [])],
+      lines: [all.length ? `No sales ${words} match that.` : `No sales ${words}.`, ...(all.length ? result.hints : []), ...[startsBefore, disagreement].filter(Boolean)],
     };
   }
-  const lines = [`${plural(sumUnits(matching), "card", "cards")} sold ${period.words}, ${formatMoney(sumRevenue(matching))}, in ${plural(matching.length, "sale", "sales")}.`];
+  const guessed = matching.filter((row) => row.inferred);
+  const lines = [`${plural(sumUnits(matching), "card", "cards")} sold ${words}, ${formatMoney(sumRevenue(matching))}, in ${plural(matching.length, "sale", "sales")}.`];
   if (result.groups !== undefined) lines.push(`${plural(result.groups, "group", "groups")} by ${SALES.fields[args.groupBy!]!.label.toLowerCase()}.`);
+  if (disagreement) lines.push(disagreement);
   return {
     ...base,
     lines,
     columns: result.columns,
     rows: result.rows,
     note: [
-      "Counted from the same sale lines as the Daily report.",
+      "Counted from the store's sale records.",
+      guessed.length
+        ? `${plural(guessed.length, "sale was", "sales were")} worked out from a drop in online stock with no order behind ${guessed.length === 1 ? "it" : "them"} (${plural(sumUnits(guessed), "card", "cards")}, ${formatMoney(sumRevenue(guessed))}); ${guessed.length === 1 ? "its price is" : "their prices are"} a guess.`
+        : "",
+      startsBefore,
       shownNote(result, args, result.groups !== undefined ? "groups" : "sales"),
       result.cut ? `Only the first ${QUERY_MAX_ROWS_SCANNED} sales were read.` : "",
     ]

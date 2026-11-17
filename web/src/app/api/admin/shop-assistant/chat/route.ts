@@ -14,7 +14,8 @@ import {
 } from "@/lib/shop-assistant/agent-handle";
 import { STREAM_HEADERS, streamAgentTurn } from "@/lib/shop-assistant/agent-stream";
 import { allowedPostHosts, discordAnnounceWebhook } from "@/lib/shop-assistant/discord-post";
-import { createShopDataLoader } from "@/lib/shop-assistant/load";
+import { createSaleRecordStore } from "@/lib/inventory/sale-records";
+import { createShopDataLoader, type StoredSale } from "@/lib/shop-assistant/load";
 import { createProposalStore } from "@/lib/shop-assistant/proposals";
 import { createOpenAiAgentModel } from "@/lib/shop-assistant/openai-tools";
 import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
@@ -23,6 +24,8 @@ import { getStaffContext } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
 
+const sales = createSaleRecordStore();
+
 // The store id is always passed explicitly, as in the question route.
 const loader = createShopDataLoader({
   getInventory: (storeId) => dataStore.getInventory(storeId),
@@ -30,6 +33,8 @@ const loader = createShopDataLoader({
   getTradeCreditEntries: (storeId) => dataStore.getTradeCreditEntries(storeId),
   getSettings: (storeId) => dataStore.getSettings(storeId),
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),
+  // The permanent sale records. The loader keeps only the fields a lookup may read.
+  getSales: async (storeId) => (await sales.list(storeId)) as unknown as StoredSale[],
 });
 
 // Names are taken out of typed text before any model sees it.

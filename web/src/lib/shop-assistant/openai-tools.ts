@@ -111,12 +111,6 @@ async function* decodeLines(body: ReadableStream<Uint8Array>): AsyncGenerator<st
   if (rest) yield rest;
 }
 
-/**
- * Reads a streamed Chat Completions reply: `data: {…}` lines, each carrying a
- * piece of text or a piece of a tool call, then a usage chunk, then
- * `data: [DONE]`. Tool calls arrive in fragments keyed by `index` and are put
- * back together here. Lines that are not valid chunks are skipped.
- */
 /** A model call the provider refused. `code` is the provider's own short code ("insufficient_quota"), or "". */
 export class ModelCallError extends Error {
   constructor(
@@ -150,6 +144,12 @@ export async function readErrorCode(response: { json(): Promise<unknown> }): Pro
   }
 }
 
+/**
+ * Reads a streamed Chat Completions reply: `data: {…}` lines, each carrying a
+ * piece of text or a piece of a tool call, then a usage chunk, then
+ * `data: [DONE]`. Tool calls arrive in fragments keyed by `index` and are put
+ * back together here. Lines that are not valid chunks are skipped.
+ */
 export async function readChatStream(
   lines: AsyncIterable<string>,
   onText: (delta: string) => void,
