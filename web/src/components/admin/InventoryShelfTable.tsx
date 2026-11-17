@@ -59,15 +59,43 @@ function changeDate(iso: string): string {
 
 type ColumnId = (typeof COLUMNS)[number]["id"];
 
+/** How the sheet is ordered. "newest" has no column of its own; it is chosen from the Sort menu. */
+export type ShelfSort = { key: "name" | "location" | "qty" | "price" | "newest"; dir: "asc" | "desc" };
+
 export function InventoryShelfTable({
   items,
   thumbSrc,
   onSaved,
+  sort,
+  onSort,
 }: {
   items: InventoryItem[];
   thumbSrc: (item: InventoryItem) => string | undefined;
   onSaved: (item: InventoryItem) => void;
+  /** The order the rows came in. Given with `onSort`, the Name, Location, Qty and Price headings become buttons. */
+  sort?: ShelfSort;
+  onSort?: (next: ShelfSort) => void;
 }) {
+  /** A column heading: a sort button when the column can be sorted, plain text otherwise. */
+  const heading = (label: string, key?: ShelfSort["key"]) => {
+    if (!key || !sort || !onSort) return label;
+    const active = sort.key === key;
+    // First click sorts the natural way for the column; a second click turns it round.
+    const natural = key === "name" || key === "location" ? "asc" : "desc";
+    const next: ShelfSort = { key, dir: active ? (sort.dir === "asc" ? "desc" : "asc") : natural };
+    return (
+      <button
+        type="button"
+        onClick={() => onSort(next)}
+        className={`inline-flex items-center gap-1 font-medium uppercase tracking-wide hover:text-slate-900 ${active ? "text-slate-900" : ""}`}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        <span aria-hidden="true">{active ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span>
+      </button>
+    );
+  };
+  const sorted = (key: ShelfSort["key"]) => (sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : sort && onSort ? "none" : undefined);
   const [visible, setVisible] = useState<Set<ColumnId>>(
     () => new Set(COLUMNS.map((column) => column.id)),
   );
@@ -140,19 +168,19 @@ export function InventoryShelfTable({
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               {show("image") ? <th className="px-2 py-2 font-medium"> </th> : null}
-              {show("name") ? <th className="px-2 py-2 font-medium">Name</th> : null}
-              {show("location") ? <th className="px-2 py-2 font-medium">Location</th> : null}
+              {show("name") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("name")}>{heading("Name", "name")}</th> : null}
+              {show("location") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("location")}>{heading("Location", "location")}</th> : null}
               {show("set") ? <th className="px-2 py-2 font-medium">Set</th> : null}
               {show("number") ? <th className="px-2 py-2 font-medium">Number</th> : null}
               {show("finish") ? <th className="px-2 py-2 font-medium">Finish</th> : null}
               {show("condition") ? <th className="px-2 py-2 font-medium">Condition</th> : null}
-              {show("qty") ? <th className="px-2 py-2 font-medium">Qty</th> : null}
+              {show("qty") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("qty")}>{heading("Qty", "qty")}</th> : null}
               {show("online") ? (
                 <th className="px-2 py-2 font-medium" title="Copies that can be bought online; the rest are in-store only">
                   Online
                 </th>
               ) : null}
-              {show("price") ? <th className="px-2 py-2 font-medium">Price</th> : null}
+              {show("price") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("price")}>{heading("Price", "price")}</th> : null}
               {show("notes") ? <th className="px-2 py-2 font-medium">Notes</th> : null}
             </tr>
           </thead>

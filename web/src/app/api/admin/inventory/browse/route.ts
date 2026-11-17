@@ -3,6 +3,7 @@ import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { jsonOk, handleRouteError } from "@/lib/api-utils";
 import {
   browseInventoryItems,
+  parseInventorySort,
   type InventoryListedFilter,
   type InventoryStockFilter,
 } from "@/lib/inventory/search";
@@ -34,7 +35,8 @@ export async function GET(req: NextRequest) {
     const finish = parseInventoryFinishFilter(params.get("finish"));
     const page = Number(params.get("page") ?? "1");
     const limit = Number(params.get("limit") ?? "48");
-    const sort = params.get("sort") === "name" ? "name" : "qty";
+    const sort = parseInventorySort(params.get("sort")) ?? "qty";
+    const dir = params.get("dir") === "asc" ? "asc" : params.get("dir") === "desc" ? "desc" : undefined;
 
     // The register sells buyback singles too; the catalog browser does not.
     const includeAllSources = params.get("source") === "all";
@@ -54,6 +56,7 @@ export async function GET(req: NextRequest) {
       page,
       limit,
       sort,
+      dir,
     });
 
     return jsonOk({

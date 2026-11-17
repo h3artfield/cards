@@ -3,22 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/Button";
 import { adminFetch } from "@/lib/api-client";
+import { inferInventoryFinish, inventoryFinishBadgeLabel } from "@/lib/inventory/inventory-finish-v1";
 import { sellPrice } from "@/lib/inventory/sell-price";
+import { customerLabel, matchCustomers, pickerCustomers, type PickerCustomer } from "@/lib/shop-tickets/customer-picker";
 import { computeTicketTotals } from "@/lib/shop-tickets/ticket-math";
 import type { InventoryItem, ShopTicket, ShopTicketLine } from "@/lib/types";
 
-type CustomerOption = {
-  id: string;
-  firstName?: string;
-  lastName?: string;
-  email?: string;
-};
+type CustomerOption = PickerCustomer;
 
-function customerLabel(customer: CustomerOption): string {
-  const name = `${customer.firstName ?? ""} ${customer.lastName ?? ""}`.trim();
-  if (name && customer.email) return `${name} · ${customer.email}`;
-  return name || customer.email || customer.id;
-}
+/** How many matches the card search shows. Past this it says how many more there are. */
+const SEARCH_LIMIT = 25;
+/** How many customers the picker lists at once. Typing narrows it. */
+const CUSTOMER_ROWS = 8;
 
 type Receipt = {
   ticket: ShopTicket;
@@ -31,6 +27,11 @@ async function fetchRecentTickets(): Promise<ShopTicket[]> {
   if (!res.ok) return [];
   const data = (await res.json()) as { tickets?: ShopTicket[] };
   return data.tickets ?? [];
+}
+
+/** "Foil", "Etched", or nothing for a non-foil: a foil and a non-foil of one card must not look alike on a ticket. */
+function finishWord(item: InventoryItem): string | null {
+  return inventoryFinishBadgeLabel(inferInventoryFinish(item));
 }
 
 function availableUnits(item: InventoryItem): number {
@@ -49,7 +50,10 @@ function availableUnits(item: InventoryItem): number {
 export function ShopTicketRegister() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<InventoryItem[]>([]);
+  const [resultTotal, setResultTotal] = useState(0);
   const [searching, setSearching] = useState(false);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerListOpen, setCustomerListOpen] = useState(false);
 
   const [lines, setLines] = useState<ShopTicketLine[]>([]);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
@@ -66,6 +70,9 @@ export function ShopTicketRegister() {
 
   const creditBalance = customerId ? (creditByCustomer[customerId] ?? 0) : 0;
   const visibleResults = query.trim().length >= 2 ? results : [];
+  const moreResults = query.trim().length >= 2 ? Math.max(0, resultTotal - results.length) : 0;
+  const selectedCustomer = customers.find((c) => c.id === customerId) ?? null;
+  const customerMatches = matchCustomers(customers, customerQuery);
 
   const totals = useMemo(
     () =>
@@ -84,7 +91,8 @@ export function ShopTicketRegister() {
       .then(async (res) => {
         if (!res.ok) return;
         const data = (await res.json()) as { customers?: CustomerOption[] };
-        if (active) setCustomers(data.customers ?? []);
+        // Real customers, in name order. Accounts the app's own tests made are left out of the list.
+        if (active) setCustomers(pickerCustomers(data.customers ?? []));
       })
       .catch(() => {});
 
@@ -131,12 +139,15 @@ export function ShopTicketRegister() {
     const timer = setTimeout(() => {
       setSearching(true);
       adminFetch(
-        `/api/admin/inventory/browse?source=all&stock=in_stock&limit=10&q=${encodeURIComponent(term)}`,
+        `/api/admin/inventory/browse?source=all&stock=in_stock&sort=name&limit=${SEARCH_LIMIT}&q=${encodeURIComponent(term)}`,
       )
         .then(async (res) => {
           if (!res.ok) return;
-          const data = (await res.json()) as { items?: InventoryItem[] };
-          if (active) setResults(data.items ?? []);
+          const data = (await res.json()) as { items?: InventoryItem[]; total?: number };
+          if (active) {
+            setResults(data.items ?? []);
+            setResultTotal(data.total ?? data.items?.length ?? 0);
+          }
         })
         .catch(() => {})
         .finally(() => {
@@ -277,7 +288,15 @@ export function ShopTicketRegister() {
               id="ticket-search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Card name, set, or SKU"
+              onKeyDown={(e) => {
+                // A label scanner types the code and presses Enter. One match: it goes on the ticket.
+                if (e.key === "Enter" && visibleResults.length === 1 && !searching) {
+                  e.preventDefault();
+                  addItem(visibleResults[0]!);
+                  setQuery("");
+                }
+              }}
+              placeholder="Card name, set or location, or scan a label"
               className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
             />
             {searching ? (
@@ -297,9 +316,12 @@ export function ShopTicketRegister() {
                           {item.displayName}
                         </span>
                         <span className="block truncate text-xs text-slate-500">
-                          {[item.setName, item.tcgplayerCondition]
+                          {[item.setName, item.tcgplayerCondition ?? item.condition, finishWord(item)]
                             .filter(Boolean)
                             .join(" · ") || "—"}
+                        </span>
+                        <span className="block truncate text-xs text-slate-600">
+                          {item.shelfLocation?.trim() ? `Shelf ${item.shelfLocation.trim()}` : "No shelf location"}
                         </span>
                       </span>
                       <span className="shrink-0 text-right text-xs text-slate-600">
@@ -313,6 +335,16 @@ export function ShopTicketRegister() {
                 ))}
               </ul>
             ) : null}
+            {moreResults > 0 ? (
+              <p className="mt-1 text-xs text-slate-600" role="status">
+                Showing {visibleResults.length} of {resultTotal.toLocaleString()} matches. Type more to narrow it.
+              </p>
+            ) : null}
+            {!searching && query.trim().length >= 2 && visibleResults.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-600" role="status">
+                Nothing in stock matches.
+              </p>
+            ) : null}
           </div>
 
           <div>
@@ -322,22 +354,71 @@ export function ShopTicketRegister() {
             >
               Customer (optional)
             </label>
-            <select
-              id="ticket-customer"
-              value={customerId}
-              onChange={(e) => {
-                setCustomerId(e.target.value);
-                setCreditInput("");
-              }}
-              className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-            >
-              <option value="">Walk-in — cash or card</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {customerLabel(c)}
-                </option>
-              ))}
-            </select>
+            {selectedCustomer ? (
+              <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                <span className="min-w-0 truncate text-slate-900">{customerLabel(selectedCustomer)}</span>
+                <button
+                  type="button"
+                  className="shrink-0 text-xs font-medium text-slate-600 underline"
+                  onClick={() => {
+                    setCustomerId("");
+                    setCreditInput("");
+                    setCustomerQuery("");
+                  }}
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <>
+                <input
+                  id="ticket-customer"
+                  value={customerQuery}
+                  onChange={(e) => {
+                    setCustomerQuery(e.target.value);
+                    setCustomerListOpen(true);
+                  }}
+                  onFocus={() => setCustomerListOpen(true)}
+                  placeholder="Walk-in. Type a name or email to add a customer"
+                  autoComplete="off"
+                  className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                />
+                {customerListOpen ? (
+                  customerMatches.length ? (
+                    <ul className="mt-2 max-h-64 divide-y overflow-y-auto rounded-lg border" aria-label="Customers">
+                      {customerMatches.slice(0, CUSTOMER_ROWS).map((c) => (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCustomerId(c.id);
+                              setCreditInput("");
+                              setCustomerListOpen(false);
+                            }}
+                            className="block w-full truncate px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+                          >
+                            {customerLabel(c)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-xs text-slate-600" role="status">
+                      No customer matches. Leave this empty for a walk-in.
+                    </p>
+                  )
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Cash or card needs no customer. Add one to spend their trade credit.
+                  </p>
+                )}
+                {customerListOpen && customerMatches.length > CUSTOMER_ROWS ? (
+                  <p className="mt-1 text-xs text-slate-600" role="status">
+                    Showing {CUSTOMER_ROWS} of {customerMatches.length}. Type a name or email to narrow it.
+                  </p>
+                ) : null}
+              </>
+            )}
 
             {customerId ? (
               <div className="mt-3">

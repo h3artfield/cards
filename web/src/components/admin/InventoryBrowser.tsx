@@ -6,10 +6,36 @@ import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
 import { inventoryImageProxyPath } from "@/lib/inventory/resolve-display-image";
 import { isFirebaseStorageUrl } from "@/lib/inventory/image-url";
-import { InventoryShelfTable } from "@/components/admin/InventoryShelfTable";
+import { InventoryShelfTable, type ShelfSort } from "@/components/admin/InventoryShelfTable";
 import { type InventoryFinishFilter } from "@/lib/inventory/inventory-finish-v1";
 import type { InventoryChannelFilter } from "@/lib/inventory/status";
 import type { InventoryItem } from "@/lib/types";
+
+/** The Sort menu, and the words for each order in the line above the sheet. */
+const SORT_MENU: Record<string, string> = {
+  "name:asc": "Name A–Z",
+  "name:desc": "Name Z–A",
+  "price:desc": "Price: high to low",
+  "price:asc": "Price: low to high",
+  "qty:desc": "Quantity: most first",
+  "qty:asc": "Quantity: fewest first",
+  "location:asc": "Location",
+  "location:desc": "Location, reversed",
+  "newest:desc": "Newest first",
+  "newest:asc": "Oldest first",
+};
+const SORT_WORDS: Record<string, string> = {
+  "name:asc": "sorted by name",
+  "name:desc": "sorted by name, Z to A",
+  "price:desc": "dearest first",
+  "price:asc": "cheapest first",
+  "qty:desc": "most copies first",
+  "qty:asc": "fewest copies first",
+  "location:asc": "in shelf order",
+  "location:desc": "in reverse shelf order",
+  "newest:desc": "newest first",
+  "newest:asc": "oldest first",
+};
 
 type StockFilter = "all" | "in_stock" | "catalog";
 type ListedFilter = "all" | "listed" | "unlisted";
@@ -35,6 +61,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
   const [finish, setFinish] = useState<InventoryFinishFilter>("all");
   const [channel, setChannel] = useState<InventoryChannelFilter>("all");
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ShelfSort>({ key: "name", dir: "asc" });
   const [data, setData] = useState<BrowseResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +76,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedQ, stock, listed, finish, channel]);
+  }, [debouncedQ, stock, listed, finish, channel, sort]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -59,7 +86,8 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
       limit: "100",
       stock,
       listed,
-      sort: "name",
+      sort: sort.key,
+      dir: sort.dir,
     });
     if (finish !== "all") params.set("finish", finish);
     if (channel !== "all") params.set("channel", channel);
@@ -76,7 +104,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
         setData(null);
       })
       .finally(() => setLoading(false));
-  }, [debouncedQ, stock, listed, finish, channel, page]);
+  }, [debouncedQ, stock, listed, finish, channel, page, sort]);
 
   useEffect(() => {
     load();
@@ -255,8 +283,8 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
         <div>
           <p className="text-sm font-semibold text-slate-900">Inventory sheet</p>
           <p className="text-xs text-slate-500">
-            {data?.total.toLocaleString() ?? "…"} products, sorted by name. Edit a
-            cell and leave it to save.
+            {data?.total.toLocaleString() ?? "…"} products, {SORT_WORDS[`${sort.key}:${sort.dir}`]}. Click
+            a column heading to sort. Edit a cell and leave it to save.
           </p>
         </div>
         {(data?.imagesPending ?? 0) > 0 ||
@@ -371,6 +399,21 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
           <option value="online">Online &amp; in-store</option>
           <option value="instore">In-store only</option>
         </select>
+        <select
+          value={`${sort.key}:${sort.dir}`}
+          onChange={(e) => {
+            const [key, dir] = e.target.value.split(":") as [ShelfSort["key"], ShelfSort["dir"]];
+            setSort({ key, dir });
+          }}
+          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          aria-label="Sort"
+        >
+          {Object.entries(SORT_MENU).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {error ? (
@@ -392,6 +435,8 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
           <InventoryShelfTable
             items={data.items}
             thumbSrc={(item) => inventoryThumbSrc(item)}
+            sort={sort}
+            onSort={setSort}
             onSaved={(item) =>
               setData((current) =>
                 current
