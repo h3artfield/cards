@@ -387,6 +387,7 @@ export function buildAgentPrompt(
             "- Those three tools show the person a card to open. You never see its contents: say it is ready for you to open, and never state or guess a balance, an amount, a date or a card from it. You cannot answer follow-up questions about what the card holds; say they can read it on the card.",
           ]
         : ["- You cannot look up one customer's details in this conversation. If asked about a specific customer, say so and offer the store credit list."]),
+    "- The tables for what you looked up in this reply are shown underneath your words. Call one \"the table below\", never \"the table above\". \"Above\" is only for something from an earlier reply.",
     "- Say a list or card is \"ready for you to open\" only in a reply where you called its tool. If it was shown earlier, call it \"the list above\". Never say you opened it, or that it is open: it stays closed until the person presses its button.",
     "- The store_credit tool shows the person a card to confirm. You never see its contents. Say the list is ready for them to open, and never state or guess names or balances.",
     "",
