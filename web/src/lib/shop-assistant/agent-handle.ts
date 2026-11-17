@@ -1,5 +1,7 @@
 import type { AdminSession } from "../types";
-import { TurnStopped, readAgentRequest, runAgentTurn, type AgentToolName, type AgentTurnResult } from "./agent";
+import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type AgentToolName, type AgentTurnResult, type PostDrafter } from "./agent";
+import { draftPost as writePostDraft } from "./post-draft";
+import type { ProposalStore } from "./proposals";
 import { readCustomerRefs } from "./redact";
 import type { ShopDataLoader } from "./load";
 import type { AgentModel } from "./openai-tools";
@@ -77,8 +79,18 @@ export type ShopAgentInput = {
   body: unknown;
   storeId: string;
   session: Pick<AdminSession, "userId" | "role">;
-  staff: { staffId: string } | null;
+  /** `role` comes from the person's own staff profile, read on this request. */
+  staff: { staffId: string; role?: string } | null;
   setupNeeded: boolean;
+};
+
+/** What drafting a public post needs. Left out, nobody is offered the draft tool. */
+export type ShopAgentPosts = {
+  store: ProposalStore;
+  /** Whether the Discord webhook is set. The card says so; a draft can still be written. */
+  connected: () => boolean;
+  /** The store's own sites, the only places a post may link. */
+  allowedHosts: () => string[];
 };
 
 export type ShopAgentDeps = {
@@ -100,9 +112,12 @@ export type ShopAgentDeps = {
   today: (now: Date) => string;
   allow: (key: string) => boolean;
   audit: (line: ShopAgentAudit) => void;
+  posts?: ShopAgentPosts;
 };
 
 export type ShopAgentResponse = Pick<AgentTurnResult, "text" | "panels" | "confirms" | "caution" | "report"> & {
+  /** A drafted post waiting for the owner. `connected` is false when Discord is not set up, and Approve is then disabled. */
+  proposal?: AgentProposalCard & { connected: boolean };
   /** The person's message as the model was shown it. The browser sends this back as history. */
   sent: string;
   /** Which token is which customer in this conversation. The browser shows the names. */
@@ -243,6 +258,28 @@ export async function handleShopAgent(
     // Every model call in the turn is priced as it returns, and the total is
     // added to the store's month whether the turn finishes or fails.
     const metered = meter(deps.model, gate.price);
+    // A public post is the owner's to ask for: their own staff profile, on this
+    // request. The store login alone, a clerk, or a screen with nobody signed
+    // in is never offered the tool.
+    const posts = deps.posts;
+    const owner = input.staff?.role === "owner" ? input.staff : null;
+    const rawTurnId = (input.body as Record<string, unknown> | null)?.turnId;
+    const turnKey = typeof rawTurnId === "string" && /^[\w-]{8,64}$/.test(rawTurnId) ? rawTurnId : "";
+    const draftPost: PostDrafter | undefined =
+      posts && owner
+        ? async ({ brief, figures }) => {
+            const drafted = await writePostDraft(
+              { brief, figures },
+              { model: metered.model, check: { redactor, allowedHosts: posts.allowedHosts() }, signal: events.signal },
+            );
+            if (!drafted.ok) return { ok: false, problems: drafted.problems };
+            const proposal = await posts.store.create({ storeId: input.storeId, staffId: owner.staffId, kind: "discord_post", text: drafted.text, turnKey });
+            // A retried turn gets the proposal it already made. If that one has since been decided, there is nothing to show.
+            if (proposal.status !== "pending") return { ok: false, problems: ["That draft was already dealt with. Ask for a new one."] };
+            return { ok: true, proposal: { id: proposal.id, kind: proposal.kind, text: proposal.text, expiresAt: proposal.expiresAt } };
+          }
+        : undefined;
+
     let turn: AgentTurnResult | undefined;
     let stopped = false;
     const ranSoFar: AgentToolName[] = [];
@@ -258,6 +295,7 @@ export async function handleShopAgent(
           onStatus: events.status,
           onText: events.text,
           onTool: (tool) => ranSoFar.push(tool),
+          draftPost,
         },
       );
     } catch (err) {
@@ -287,6 +325,7 @@ export async function handleShopAgent(
         confirms: turn.confirms,
         caution: turn.caution,
         report: turn.report,
+        proposal: turn.proposal && posts ? { ...turn.proposal, connected: posts.connected() } : undefined,
         sent: attached.text,
         refs,
         ambiguous,

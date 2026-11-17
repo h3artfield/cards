@@ -5,7 +5,9 @@ import { adminFetch } from "@/lib/api-client";
 import {
   CHAT_MESSAGE_MAX_CHARS,
   CONFIRM_QUERY,
+  applyProposalReply,
   createSseParser,
+  type ChatProposal,
   historyFor,
   readAgentReply,
   relockItems,
@@ -29,12 +31,22 @@ export type ShopChat = {
   confirm: (itemId: number, tool: string) => void;
   /** Stops a reply that is still arriving. */
   stop: () => void;
+  editProposal: (itemId: number, text: string) => void;
+  decideProposal: (itemId: number, action: "approve" | "decline", pin?: string) => void;
   /** Hides every opened customer list again. */
   relock: () => void;
   reset: () => void;
 };
 
 /** The conversation with the store assistant. It lives in memory only. */
+function newTurnId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
 export function useShopChat(): ShopChat {
   const [enabled, setEnabled] = useState(false);
   const [items, setItems] = useState<ChatItem[]>([]);
@@ -118,6 +130,8 @@ export function useShopChat(): ShopChat {
           history,
           refs: refsRef.current,
           customers: customers.map((id) => ({ id })),
+          // Names this turn, so a draft made in it is made once even if the request is repeated.
+          turnId: newTurnId(),
         }),
         headers: { Accept: "text/event-stream, application/json" },
         signal: controller.signal,
@@ -153,6 +167,7 @@ export function useShopChat(): ShopChat {
                   panels: reply.panels,
                   confirms: reply.confirms.map((tool): ChatConfirm => ({ tool, state: "locked" })),
                   report: reply.report,
+                  proposal: reply.proposal,
                 }
               : { id: nextId.current++, kind: "error", text: reply.message },
           ]);
@@ -227,6 +242,55 @@ export function useShopChat(): ShopChat {
     [setConfirm],
   );
 
+  const setProposal = useCallback(
+    (itemId: number, change: (card: ChatProposal) => ChatProposal) => {
+      update((current) =>
+        current.map((item) => (item.id === itemId && item.kind === "assistant" && item.proposal ? { ...item, proposal: change(item.proposal) } : item)),
+      );
+    },
+    [update],
+  );
+
+  /** The owner edits the draft. Earlier problems are cleared; the server checks again on approve. */
+  const editProposal = useCallback(
+    (itemId: number, text: string) => setProposal(itemId, (card) => (card.status === "pending" ? { ...card, text, problems: [], message: undefined } : card)),
+    [setProposal],
+  );
+
+  /**
+   * Approve (with the owner's PIN) or decline a drafted post. The PIN goes
+   * straight into the request and is kept nowhere. The text sent is the text
+   * on the card, and the server posts exactly that or nothing.
+   */
+  const decideProposal = useCallback(
+    (itemId: number, action: "approve" | "decline", pin?: string) => {
+      const item = itemsRef.current.find((entry) => entry.id === itemId);
+      const card = item?.kind === "assistant" ? item.proposal : undefined;
+      if (!card || card.status !== "pending") return;
+      setProposal(itemId, (current) => ({ ...current, status: "sending", message: undefined }));
+      adminFetch(`/api/admin/shop-assistant/proposals/${card.id}`, {
+        method: "POST",
+        body: JSON.stringify(action === "approve" ? { action, text: card.text, pin } : { action }),
+      })
+        .then(async (res) => {
+          const data: unknown = await res.json().catch(() => null);
+          setProposal(itemId, (current) => applyProposalReply({ ...current, status: "pending" }, res.ok, data));
+        })
+        .catch(() =>
+          // No answer at all: it may have gone out. Never offer to send it again from here.
+          setProposal(itemId, (current) => ({
+            ...current,
+            status: action === "approve" ? "unknown" : "pending",
+            message:
+              action === "approve"
+                ? "Lost the connection while posting, so it may or may not have gone out. Check the channel. It will not be sent again from this card."
+                : "Couldn't reach the assistant. Try again in a moment.",
+          })),
+        );
+    },
+    [setProposal],
+  );
+
   const relock = useCallback(() => update(relockItems), [update]);
 
   const reset = useCallback(() => {
@@ -239,5 +303,5 @@ export function useShopChat(): ShopChat {
     update(() => []);
   }, [update]);
 
-  return { enabled, items, busy, send, stop, refs, confirm, relock, reset };
+  return { enabled, items, busy, send, stop, refs, confirm, editProposal, decideProposal, relock, reset };
 }

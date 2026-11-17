@@ -98,8 +98,13 @@ export function reportDigest(report: Pick<ShopReportView, "title" | "summary" | 
 }
 
 /** The text of an assistant turn as it goes back in history, within the server's per-turn cap. */
-export function assistantHistoryText(text: string, report?: Pick<ShopReportView, "title" | "summary" | "sections">): string {
-  return (report ? `${text} ${reportDigest(report)}` : text).slice(0, CHAT_HISTORY_TURN_MAX_CHARS);
+export function assistantHistoryText(
+  text: string,
+  report?: Pick<ShopReportView, "title" | "summary" | "sections">,
+  proposal?: Pick<ChatProposal, "text">,
+): string {
+  const parts = [text, report ? reportDigest(report) : "", proposal ? proposalDigest(proposal) : ""].filter(Boolean);
+  return parts.join(" ").slice(0, CHAT_HISTORY_TURN_MAX_CHARS);
 }
 
 /** Which numbered token stands for which customer in this conversation. */
@@ -143,6 +148,55 @@ export function showCustomerNames(
   });
 }
 
+/**
+ * A drafted public post, as the browser holds it. `text` is what the owner is
+ * editing; `status` follows the server's record, plus "sending" while the
+ * approval is on its way. The PIN is never kept here.
+ */
+export type ChatProposal = {
+  id: string;
+  text: string;
+  /** False when Discord is not set up: the draft can be read, not posted. */
+  connected: boolean;
+  status: "pending" | "sending" | "executed" | "unknown" | "failed" | "declined" | "expired";
+  /** What is wrong with the text as it stands, from the server's checks. */
+  problems: string[];
+  /** A sentence about the last thing that happened ("Wrong PIN.", "Posted to Discord."). */
+  message?: string;
+};
+
+export const PROPOSAL_MAX_CHARS = 2000;
+
+/** Reads a proposal card from untrusted JSON. Null when it is not one. */
+export function readChatProposal(raw: unknown): ChatProposal | null {
+  const input = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  if (!input || typeof input.id !== "string" || !/^[a-f0-9]{32}$/.test(input.id) || typeof input.text !== "string") return null;
+  return { id: input.id, text: input.text.slice(0, PROPOSAL_MAX_CHARS * 2), connected: input.connected === true, status: "pending", problems: [] };
+}
+
+const PROPOSAL_STATUSES: ReadonlyArray<ChatProposal["status"]> = ["pending", "executed", "unknown", "failed", "declined", "expired"];
+
+/**
+ * What the approval route answered, applied to the card. The route's own
+ * sentences are shown as they are; anything unreadable is a plain failure and
+ * the card stays as it was, still pending.
+ */
+export function applyProposalReply(card: ChatProposal, ok: boolean, data: unknown): ChatProposal {
+  const body = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+  const record = body.proposal && typeof body.proposal === "object" ? (body.proposal as Record<string, unknown>) : {};
+  // "executing" means someone else's approval is sending it: for this card that is simply no longer pending.
+  const status =
+    PROPOSAL_STATUSES.find((s) => s === record.status) ?? (record.status === "executing" ? "unknown" : "pending");
+  const problems = (Array.isArray(body.problems) ? body.problems : []).filter(isText).slice(0, 8);
+  const message = isText(body.message) ? body.message : isText(body.error) ? body.error : ok ? undefined : "Couldn't do that just now. Try again in a moment.";
+  return { ...card, status, problems, message };
+}
+
+/** A drafted post as a line of history, so "make it shorter" has something to refer to. It never says whether it was sent. */
+export function proposalDigest(proposal: Pick<ChatProposal, "text">): string {
+  return `[Post drafted: ${proposal.text.replace(/\s+/g, " ").trim().slice(0, 600)}]`;
+}
+
 export type ChatReply =
   | {
       kind: "reply";
@@ -151,6 +205,7 @@ export type ChatReply =
       confirms: string[];
       caution?: string;
       report?: ShopReportView;
+      proposal?: ChatProposal;
       /** The person's message as the model was shown it, names removed. */
       sent?: string;
       refs: ChatCustomerRef[];
@@ -180,6 +235,7 @@ export function readAgentReply(ok: boolean, data: unknown): ChatReply {
     confirms: (Array.isArray(body.confirms) ? body.confirms : []).filter(isText),
     caution: isText(body.caution) && body.caution.trim() ? body.caution : undefined,
     report: readShopReport(body.report) ?? undefined,
+    proposal: readChatProposal(body.proposal) ?? undefined,
     sent: isText(body.sent) ? body.sent : undefined,
     refs: readRefs(body.refs),
     ambiguous: readAmbiguous(body.ambiguous),
@@ -214,6 +270,7 @@ export type ChatItem =
       panels: ChatPanel[];
       confirms: ChatConfirm[];
       report?: ShopReportView;
+      proposal?: ChatProposal;
       /** The reply is still being worked out. It has no words yet: only `status` is shown. */
       pending?: boolean;
       /** What it is doing right now ("Looking up sales…"), while pending. */
@@ -232,7 +289,7 @@ export function historyFor(items: ChatItem[]): Array<{ role: "user" | "assistant
     // The cleaned text when the server has returned it. The server cleans
     // history again in any case, so a turn without it is still safe.
     if (item.kind === "user") turns.push({ role: "user", text: item.sent ?? item.text });
-    else if (item.kind === "assistant" && !item.pending) turns.push({ role: "assistant", text: assistantHistoryText(item.text, item.report) });
+    else if (item.kind === "assistant" && !item.pending) turns.push({ role: "assistant", text: assistantHistoryText(item.text, item.report, item.proposal) });
   }
   return turns.slice(-CHAT_HISTORY_TURNS);
 }
