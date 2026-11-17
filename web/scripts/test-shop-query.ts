@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/test-shop-query.ts
  */
-import { runAgentTurn } from "../src/lib/shop-assistant/agent";
+import { aimAtCost, runAgentTurn } from "../src/lib/shop-assistant/agent";
 import { agentToolDefinitions } from "../src/lib/shop-assistant/agent-tools";
 import { buildChooserPrompt } from "../src/lib/shop-assistant/choose";
 import { createShopDataLoader } from "../src/lib/shop-assistant/load";
@@ -205,6 +205,22 @@ async function main() {
     assert(zero.lines[0]!.startsWith("None of the 7 cards"), "a cost of zero is not a recorded cost: the card is not treated as free");
     assert(!JSON.stringify(stock({ limit: 25 })).includes("5.55") && stock({}).lines[0] === "7 listings match, 28 copies, $243.00 as the Inventory report counts it.", "a question that is not about cost shows no cost and counts shelf stock exactly as before");
     same([asksAboutCost({ where: [], measures: [], sortBy: "price", direction: "desc", limit: 10 }), asksAboutCost({ where: [], groupBy: "set", measures: ["margin_total"], sortBy: "copies", direction: "desc", limit: 10 }), asksAboutCost({ where: [{ field: "paid_with", op: "is", value: "cash" }], measures: [], sortBy: "price", direction: "desc", limit: 10 })], [false, true, true], "a query is about cost when a condition, sort, grouping or measure names it");
+  }
+
+  console.log("\na cost question the form forgot to ask");
+  {
+    const form = (over: Record<string, unknown> = {}) => { const read = readStockQueryArgs({ where: [{ field: "name", op: "contains", value: "ragavan" }], ...over }); if (!read.ok) throw new Error(read.error); return read.args; };
+    const m = form(); aimAtCost("what's our margin on ragavan?", m);
+    const c = form(); aimAtCost("what did we pay for the ragavan?", c);
+    const g = form({ groupBy: "set", measures: ["copies", "titles", "value"] }); aimAtCost("margin by set?", g);
+    const plain = form(); aimAtCost("do we have ragavan?", plain);
+    const already = form({ sortBy: "cost", direction: "asc" }); aimAtCost("what's our margin on ragavan?", already);
+    same([[m.sortBy, m.where.length], c.sortBy, [g.measures, g.sortBy], plain.sortBy, [already.sortBy, already.direction]], [["margin", 1], "cost", [["copies", "titles", "margin_total"], "margin_total"], "price", ["cost", "asc"]], "asked about margin or cost with a form that names neither, the form is pointed at it (the conditions untouched); an ordinary question and a form that already asks are left alone");
+    same(stockQueryAnswer(INVENTORY, m, NOW).lines, ["For the 2 listings with a recorded cost (of 8 in stock):", "1 listing matches, 2 copies: cost $11.10, $90.00 at the register's prices, margin $78.90."], "so the answer is about cost, and says how many cards it covers");
+    const loader = createShopDataLoader({ getInventory: async () => INVENTORY.map((item) => ({ ...item, purchasePrice: undefined })), getSales: async () => [], getCustomers: async () => [], getTradeCreditEntries: async () => [], getSettings: async () => null, getActiveRules: async () => [] });
+    const turnModel = scripted([{ text: null, toolCalls: [call("stock_query", { where: [{ field: "name", op: "contains", value: "ragavan" }] })] }, { text: "None of the cards in stock has a recorded cost, so there is no margin to work out.", toolCalls: [] }]);
+    const turn = await runAgentTurn({ message: "what's our margin on ragavan?", history: [], storeId: STORE, session: { userId: "u1", role: "store" } }, { model: turnModel.model, loader, now: NOW });
+    assert(turn.panels[0]!.answer.lines[0]!.startsWith("None of the 8 cards in stock has a recorded cost") && JSON.stringify(turnModel.requests[1]!.messages.slice(-1)).includes("no cost or margin to work out"), "in a conversation: the model forgot the margin field, and still gets (and the person still sees) the plain \"no recorded cost\" answer");
   }
 
   console.log("\nsales");

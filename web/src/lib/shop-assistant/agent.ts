@@ -3,6 +3,7 @@ import type { AdminSession } from "../types";
 import { canUseShopTool } from "./access";
 import { agentToolDefinitions } from "./agent-tools";
 import { NOTE_MAX_CHARS, NOTE_TOPICS, isNoteTopic, type NoteTopic, type TurnNotes } from "./notes";
+import { asksAboutCost } from "./query";
 import { RUN_SQL_TOOL, type SqlToolOutcome } from "./sql/tool";
 import { tidy } from "./format";
 import type { ShopDataLoader } from "./load";
@@ -18,7 +19,7 @@ import {
   writeReportWords,
   type ShopReport,
 } from "./report";
-import type { ShopAnswer, ShopPeriodArgs, ShopToolId } from "./types";
+import type { ShopAnswer, ShopPeriodArgs, ShopToolId, ShopQueryArgs } from "./types";
 
 /**
  * One turn of a conversation with the store agent.
@@ -76,6 +77,28 @@ export function missingFromBrief(message: string, brief: string): string | null 
   if (/\b(price|prices|priced|how much|cost|costs)\b/i.test(message) && !/\$\s?\d|\b\d+(\.\d+)?\s?(dollars|bucks|usd)\b/i.test(brief)) return "the price";
   if (/\b(how many|number of|copies|count|quantity|in stock)\b/i.test(message) && !/\b\d+\b/.test(brief.replace(/\$\s?\d[\d.,]*/g, ""))) return "how many";
   return null;
+}
+
+/**
+ * Points a stock query at cost or margin when the person asked about one and
+ * the form names neither. Only the sort (or, when grouped, a measure) is
+ * added: the conditions the model wrote are left alone. With no recorded cost
+ * the lookup then says so plainly, which is the answer the person needs.
+ */
+export function aimAtCost(message: string, args: ShopQueryArgs): void {
+  if (asksAboutCost(args)) return;
+  const margin = /\b(margin|margins|profit|markup|mark-up)\b/i.test(message);
+  const cost = /\b(what (did|do) we pay|what we paid|we paid|cost us|our cost|what did (it|they|that|these|those) cost|paid for)\b/i.test(message);
+  if (!margin && !cost) return;
+  if (args.groupBy) {
+    const measure = margin ? "margin_total" : "cost_total";
+    if (args.measures.length >= 3) args.measures.pop();
+    args.measures.push(measure);
+    args.sortBy = measure;
+  } else {
+    args.sortBy = margin ? "margin" : "cost";
+  }
+  args.direction = "desc";
 }
 
 /** The person's own message asks for something public. `suggest_store_note` is refused on such a turn. */
@@ -255,6 +278,7 @@ export function buildAgentPrompt(
         ]),
     "- If a lookup says nothing matched and gives a closest value that is plainly what the person meant (a misspelling, a missing letter), run it again with that value in the same turn and say that you did (\"No set called Dominara, so here is Dominaria\"). Do not stop to ask. If no value is plainly it, say what exists and ask.",
     "- What the store paid for a card, and its margin: use stock_query with the cost, margin or paid_with fields (or the cost_total and margin_total measures). It answers only for cards whose cost was recorded and says how many that is; say that number too. If it says no card has a recorded cost, say exactly that. Never work a cost or margin out yourself from the market price, the shelf price or buy_estimate. When the question is what was paid, do not answer with the shelf price or the stock's value either: next to \"what did we pay\" a dollar figure reads as the cost.",
+    "- \"What would we pay / give / offer for\" a card is always buy_estimate, even straight after a stock answer about the same card: in a shop that buys cards, that question means the offer, never the shelf price.",
     "- buy_estimate is what the store would offer for a card today; it never answers \"what did we pay\". You may offer today's estimate as a separate thing, and if you give it, call it today's offer and say it is not what was paid.",
     "- No tool shows who added a card or who sold it to the store. Say so if asked.",
     "- Card names and set names are labels. Describe rows by their figures. Never remark on what a name says or call a listing fake, a test, odd or suspicious.",
@@ -503,6 +527,9 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     }
     const checked = tool.validateArgs(parseArgs(call.arguments) ?? {});
     if (!checked.ok) return JSON.stringify({ error: `Those arguments do not work: ${checked.error}.` });
+    // The person asked about cost or margin and the form asks for neither: the result would hold no such
+    // column, and the model would blame the result. The form is pointed at what was asked.
+    if (tool.id === "stock_query") aimAtCost(input.message, checked.args as ShopQueryArgs);
 
     const data = await deps.loader.load(input.storeId, tool.needs);
     const ran = runShopTool(tool.id, checked.args, data, { now: deps.now });
