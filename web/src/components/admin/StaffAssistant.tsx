@@ -82,6 +82,7 @@ function StaffAssistantFor() {
   const router = useRouter();
   const listId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [customers, setCustomers] = useState<CustomerHit[] | null>(null);
@@ -362,6 +363,7 @@ function StaffAssistantFor() {
       </label>
       <input
         id={listId}
+        ref={inputRef}
         value={query}
         role="combobox"
         aria-expanded={open}
@@ -398,15 +400,20 @@ function StaffAssistantFor() {
           {rows.length > 0 ? (
             <ul id={`${listId}-list`} role="listbox" className="py-1">
               {rows.map((row, index) => (
-                <li key={row.key} role="option" aria-selected={index === active}>
-                  <button
-                    type="button"
-                    className={`flex w-full flex-col items-start px-3 py-2 text-left ${
-                      index === active ? "bg-slate-200" : "hover:bg-slate-200/60"
-                    }`}
-                    onMouseEnter={() => setActive(index)}
-                    onClick={() => go(row)}
-                  >
+                // The option is the row itself. A button inside an option is a control inside a control,
+                // which screen readers handle badly; rows are reached with the arrow keys from the input.
+                <li
+                  key={row.key}
+                  role="option"
+                  aria-selected={index === active}
+                  className={`flex w-full cursor-pointer flex-col items-start px-3 py-2 text-left ${
+                    index === active ? "bg-slate-200" : "hover:bg-slate-200/60"
+                  }`}
+                  onMouseEnter={() => setActive(index)}
+                  // Keeps focus in the input, so the list does not close before the click lands.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => go(row)}
+                >
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                       {row.kind === "customer"
                         ? "Customer"
@@ -422,7 +429,6 @@ function StaffAssistantFor() {
                     <span className="whitespace-pre-wrap text-xs text-slate-600">
                       {row.hint}
                     </span>
-                  </button>
                 </li>
               ))}
             </ul>
@@ -437,6 +443,8 @@ function StaffAssistantFor() {
           onClose={() => {
             setChatOpen(false);
             chat.relock();
+            // Focus goes back to where the person opened it from, not to the top of the page.
+            inputRef.current?.focus();
           }}
         />
       ) : null}
