@@ -29,8 +29,13 @@ const MONTH = "2026-11";
 
 async function main() {
   console.log("\nprices");
-  same(Object.keys(MODEL_PRICES), [], "the shipped price table is empty: no model can run until a real price is confirmed");
-  assert(priceFor("gpt-5.4-mini") === null && priceFor("test-model", TEST_PRICES) === PRICE && priceFor(" test-model ", TEST_PRICES) === PRICE, "a model with no entry has no price");
+  same(Object.keys(MODEL_PRICES), ["gpt-5.4-mini"], "the shipped price table holds only the owner-confirmed model");
+  same(
+    [MODEL_PRICES["gpt-5.4-mini"].inputPerMillion, MODEL_PRICES["gpt-5.4-mini"].outputPerMillion, MODEL_PRICES["gpt-5.4-mini"].checked],
+    [0.75, 4.5, "2026-11-16"],
+    "gpt-5.4-mini at the confirmed standard price, with the day it was checked",
+  );
+  assert(priceFor("gpt-5.4") === null && priceFor("test-model", TEST_PRICES) === PRICE && priceFor(" test-model ", TEST_PRICES) === PRICE, "a model with no entry has no price");
   assert(priceFor("x", { x: { inputPerMillion: 0, outputPerMillion: 4, checked: "2026-11-16" } }) === null && priceFor("x", { x: { inputPerMillion: Number.NaN, outputPerMillion: 4, checked: "" } }) === null, "a zero or broken price is no price");
   same([costMicroDollars(PRICE, { inputTokens: 1_000_000, outputTokens: 0 }), costMicroDollars(PRICE, { inputTokens: 1000, outputTokens: 500 }), costMicroDollars(PRICE, { inputTokens: 1, outputTokens: 0 }), costMicroDollars(PRICE, { inputTokens: -5, outputTokens: 0 })], [1_000_000, 3000, 1, 0], "cost in millionths of a dollar: $1.00, $0.003, and a single token rounds up, never down to free");
   assert(costMicroDollars({ inputPerMillion: 0.15, outputPerMillion: 0.6, checked: "" }, { inputTokens: 3, outputTokens: 1 }) === 2, "fractions round up");
@@ -65,7 +70,7 @@ async function main() {
   same(await checkSpend({ store, storeId: STORE, month: MONTH, model: "test-model", prices: TEST_PRICES, capMicro: 5000 }), { ok: true, price: PRICE, spentMicro: 2001, capMicro: 5000 }, "under the cap with a price: go");
   same(await checkSpend({ store, storeId: STORE, month: MONTH, model: "unpriced", prices: TEST_PRICES, capMicro: 5000 }), { ok: false, reason: "no_price", spentMicro: 2001, capMicro: 5000 }, "no price: refused");
   same((await checkSpend({ store, storeId: STORE, month: MONTH, model: "test-model", prices: TEST_PRICES, capMicro: 2001 })).ok, false, "at the cap: refused");
-  assert((await checkSpend({ store, storeId: STORE, month: MONTH, model: "gpt-5.4-mini" })).ok === false, "with the shipped table, every model is refused");
+  assert((await checkSpend({ store, storeId: STORE, month: MONTH, model: "gpt-5.4" })).ok === false, "with the shipped table, an unlisted model is refused");
 
   console.log("\nthe meter");
   const replies: AgentModel = async () => ({ text: "hi", toolCalls: [], usage: { inputTokens: 1000, outputTokens: 250 } });
