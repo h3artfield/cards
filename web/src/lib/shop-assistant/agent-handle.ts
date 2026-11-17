@@ -324,7 +324,8 @@ export async function handleShopAgent(
               rows: result.kind === "ok" ? result.rows.length : 0,
               ms: result.ms,
             });
-            return sqlToolOutcome(result, typeof statement === "string" ? statement.trim().slice(0, 4000) : "", now, snapshot.cut);
+            const size = { stock: snapshot.tables[0]?.rows.length ?? 0, sales: snapshot.tables[1]?.rows.length ?? 0 };
+            return sqlToolOutcome(result, typeof statement === "string" ? statement.trim().slice(0, 4000) : "", now, snapshot.cut, size);
           }
         : undefined;
 

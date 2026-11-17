@@ -337,7 +337,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
       seen.add(key);
       panels.push({ tool: "run_sql", answer: outcome.answer });
     }
-    return forModel(outcome.answer);
+    return outcome.check ? JSON.stringify({ ...(JSON.parse(forModel(outcome.answer)) as object), check: outcome.check }) : forModel(outcome.answer);
   };
 
   let proposal: AgentProposalCard | undefined;

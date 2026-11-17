@@ -4,10 +4,16 @@
  * build to lose, and it is plain JavaScript on purpose (nothing compiles it).
  *
  * The worker is handed everything it needs: the SQLite library as text, the
- * WebAssembly bytes, the tables, and one statement. The library is run with no
- * `require` and no `process`, so it has nothing to reach the machine with: no
- * files, no network, no environment. SQLite's own memory is capped before any
- * data exists. The copy it builds lives only here and dies with the worker.
+ * WebAssembly bytes, the tables, and one statement, so it reads no file.
+ *
+ * What runs here as JavaScript is only this program and the pinned library.
+ * The library is called with `require` and `process` passed as undefined, so
+ * it takes its no-file, no-Node path; that hides the names from it, it does
+ * not remove them (`globalThis.process` still exists in a worker, started
+ * with an empty environment). The model's SQL never runs as JavaScript: it
+ * runs inside SQLite, which in this build has no file or network functions.
+ * SQLite's own memory is capped before any data exists. The copy it builds
+ * lives only here and dies with the worker.
  */
 export const SQL_WORKER_SOURCE = String.raw`
 const { parentPort, workerData } = require("node:worker_threads");

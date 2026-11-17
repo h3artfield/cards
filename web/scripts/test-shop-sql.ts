@@ -43,7 +43,7 @@ async function main() {
   console.log("\nthe copy holds only what the form can name");
   {
     const [stock, sales] = snapshot.tables;
-    same(stock!.columns.map((c) => c.name), [...STOCK_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "value"], "stock: one column per stock field, plus value");
+    same(stock!.columns.map((c) => c.name), [...STOCK_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "value", "ever_sold"], "stock: one column per stock field, plus value and ever_sold");
     same(sales!.columns.map((c) => c.name), [...SALES_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "revenue"], "sales: one column per sales field, plus revenue");
     assert(!/Jordan|secret note|ORD-777|TXN-999|img\.example|SECRETKEY|CHANGE-SECRET|CUSTOMER-SECRET|TICKET-SECRET|ORDER-SECRET/.test(JSON.stringify(snapshot)), "no planted secret from an inventory row or a sale record is anywhere in the copy");
     same(ok(await run("SELECT COUNT(*), COUNT(cost), ROUND(SUM(margin * copies), 2) FROM stock")), [[6, 6, -54.6]], "cost and margin are columns (the owner opened them to all staff); every fixture row here was given a cost of 5.55, more than most of these cards sell for");
@@ -60,6 +60,11 @@ async function main() {
     same(ok(await run("SELECT year, SUM(quantity), ROUND(SUM(revenue), 2) FROM sales GROUP BY year ORDER BY year")), [["2025", 2, 60], ["2026", 4, 8.25]], "year against year");
     same(ok(await run("WITH dear AS (SELECT * FROM stock WHERE price >= 2) SELECT COUNT(*), ROUND(SUM(value), 2) FROM dear;")), [[4, 36.5]], "WITH … SELECT, and one trailing semicolon is fine");
     same(ok(await run("SELECT name FROM stock WHERE name = 'a;b -- not a comment' OR name LIKE 'Drop%' OR name = 'Replace'")), [], "a semicolon, a comment mark and keywords inside a string are just text");
+    // The trap Cursor's real-model run fell into: in the form a never-sold card counts days from when it came in,
+    // so in SQL "days_since_sale IS NULL" used to find nothing and the model said "none".
+    same(ok(await run("SELECT set_name FROM stock GROUP BY set_name HAVING MIN(days_since_sale) IS NULL ORDER BY 1")), [["Commander"], ["Test Set"]], "a card that never sold has no days_since_sale in the copy, so asking for the blank ones finds them");
+    same(ok(await run("SELECT set_name FROM stock GROUP BY set_name HAVING MAX(ever_sold) = 0 ORDER BY 1")), [["Commander"], ["Test Set"]], "and ever_sold says it outright");
+    same(ok(await run("SELECT DISTINCT set_name FROM stock s WHERE NOT EXISTS (SELECT 1 FROM sales WHERE sales.set_name = s.set_name) ORDER BY 1")), [["Commander"], ["Test Set"]], "the anti-join the description recommends gives the same answer");
     const r = await run("SELECT 1 AS one");
     assert(r.kind === "ok" && r.ms < 1500, "an answer comes back quickly");
   }
@@ -215,6 +220,11 @@ async function main() {
     same(sqlToolOutcome({ kind: "ok", columns: ["set_name", "avg_price"], rows: [["Dominaria", 1.875], ["X", null]], more: false, ms: 5 }, "SELECT 1", NOW, false).ok && (sqlToolOutcome({ kind: "ok", columns: ["set_name", "avg_price"], rows: [["Dominaria", 1.875], ["X", null]], more: false, ms: 5 }, "SELECT 1", NOW, false) as { answer: { rows: string[][] } }).answer.rows, [["Dominaria", "1.88"], ["X", "—"]], "numbers are shown to two places and an empty cell as a dash");
     const big = sqlToolOutcome({ kind: "ok", columns: ["n"], rows: Array.from({ length: 500 }, (_, i) => [i]), more: true, ms: 5 }, "SELECT 1", NOW, true);
     assert(big.ok && big.answer.rows!.length === 25 && big.answer.note!.includes("Showing the first 25 of 500 or more.") && big.answer.note!.includes("Only the first 500 rows were read.") && big.answer.note!.includes("not all of them"), "a long result shows 25 rows and says plainly what was left out");
+    const nothing = sqlToolOutcome({ kind: "ok", columns: ["set_name"], rows: [], more: false, ms: 3 }, "SELECT set_name FROM stock WHERE 1 = 0", NOW, false, { stock: 6, sales: 3 });
+    assert(nothing.ok && nothing.answer.lines[0] === "No rows came back. It was run over 6 stock listings and 3 recorded sales." && nothing.answer.rows === undefined && Boolean(nothing.check?.includes("often a mistake in the statement")), "an empty result says what it was run over, and tells the model to check its statement before saying \"none\"");
+    const emptyTurn = script([{ sql: "SELECT set_name FROM stock WHERE 1 = 0" }, { sql: JOIN }, { say: "Commander and Test Set have stock and no sales." }]);
+    await ask(emptyTurn.model, owner);
+    assert(JSON.stringify(emptyTurn.requests[1]!.messages.slice(-1)).includes("often a mistake in the statement") && !JSON.stringify(sqlToolOutcome({ kind: "ok", columns: ["n"], rows: [[1]], more: false, ms: 1 }, "SELECT 1", NOW, false)).includes("check"), "that warning reaches the model on an empty result, and only then");
     same(["timeout", "busy", "failed"].map((kind) => sqlToolOutcome({ kind, ms: 1 } as SqlRunResult, "", NOW, false).ok), [false, false, false], "a timeout, a busy runner and a failure each go back as a sentence, never as an empty table");
     assert(RUN_SQL_TOOL.description.includes("set_name") && !/purchase|customer_id|added_by|staff_note|order_id/i.test(RUN_SQL_TOOL.description) && RUN_SQL_TOOL.description.includes("nothing about customers, staff or orders") && RUN_SQL_TOOL.description.includes("never treat NULL as zero"), "the tool's description names only the copy's columns");
   }

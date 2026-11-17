@@ -114,8 +114,6 @@ export async function runSql(input: { sql: unknown; tables: SnapshotTable[] }, o
             heapBytes: SQL_HEAP_BYTES,
           },
           resourceLimits: { maxOldGenerationSizeMb: SQL_WORKER_OLD_SPACE_MB, maxYoungGenerationSizeMb: 32, stackSizeMb: 4 },
-          stdout: true,
-          stderr: true,
         });
       } catch {
         finish({ kind: "failed", ms: ms() });
