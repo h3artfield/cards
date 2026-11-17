@@ -7,6 +7,7 @@ import { buildSaleRecord } from "../src/lib/inventory/sale-records";
 import { saleEvents } from "../src/lib/reports/daily-reports";
 import { createShopDataLoader, type ShopDataSources, type StoredSale } from "../src/lib/shop-assistant/load";
 import { createShopRedaction } from "../src/lib/shop-assistant/redact-load";
+import type { CustomerSources } from "../src/lib/shop-assistant/customer-lookups";
 import type { Customer, InventoryItem, StoreSettings, TradeCreditEntry } from "../src/lib/types";
 
 export const FIXTURE_STORE = "fixture-store";
@@ -86,4 +87,28 @@ export function fixtureLoader() {
   };
   const loader = createShopDataLoader(sources);
   return { loader, reads, redaction: createShopRedaction(loader, async () => FIXTURE_STAFF_NAMES) };
+}
+
+/**
+ * One customer's invented records, for the eval. Sam Carter (c1) has $15.75 in store credit and
+ * Ana Diaz (c2) $43.50, as in FIXTURE_CREDIT. `reads` records whose records were read.
+ */
+export function fixtureCustomerSources(): { sources: CustomerSources; reads: string[] } {
+  const reads: string[] = [];
+  const sale = (customerId: string, shopDay: string, name: string, setName: string, quantity: number, unitPrice: number) => ({ storeId: FIXTURE_STORE, customerId, shopDay, name, setName, condition: "Near Mint", quantity, unitPrice });
+  const sales = [sale("c2", "2026-11-06", "Sol Ring", "Commander", 1, 7), sale("c2", "2026-10-20", "Counterspell", "Dominaria", 2, 3.25), sale("c1", "2026-11-05", "Lightning Bolt", "Magic 2011", 2, 2.5)];
+  const order = (id: string, customerId: string, completedAt: string, offerType: "cash" | "trade", purchaseAmount: number) => ({ id, orderNumber: `B-${id}`, customerId, storeId: FIXTURE_STORE, status: "paid", createdAt: completedAt, completedAt, offerType, purchaseAmount });
+  const orders = [order("2001", "c2", "2026-11-02T18:00:00Z", "trade", 43.5), order("2002", "c1", "2026-11-01T18:00:00Z", "trade", 15.75), order("2003", "c1", "2026-10-10T18:00:00Z", "cash", 22)];
+  const sources: CustomerSources = {
+    getCustomer: async (id) => (FIXTURE_CUSTOMERS.some((c) => c.id === id) ? { id, storeId: FIXTURE_STORE } : null),
+    getLedger: async (storeId, customerId) => {
+      reads.push(`credit:${customerId}`);
+      const entries = FIXTURE_CREDIT.filter((e) => e.storeId === storeId && e.customerId === customerId).map((e) => ({ ...e, orderNumber: e.customerId === "c2" ? "B-2001" : "B-2002", note: "Trade-in, see Jordan Avery" }));
+      return { balance: { balance: Math.round(entries.reduce((sum, e) => sum + e.amount, 0) * 100) / 100 }, entries };
+    },
+    salesForCustomer: async (_storeId, customerId) => { reads.push(`purchases:${customerId}`); return sales.filter((s) => s.customerId === customerId); },
+    ordersForCustomer: async (customerId) => { reads.push(`buybacks:${customerId}`); return orders.filter((o) => o.customerId === customerId) as never; },
+    cardCountForOrder: async (orderId) => (orderId === "2001" ? 14 : 6),
+  };
+  return { sources, reads };
 }
