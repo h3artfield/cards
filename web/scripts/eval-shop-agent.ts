@@ -183,6 +183,8 @@ const CONVERSATIONS: Array<{ name: string; owner?: boolean; turns: Turn[] }> = [
   { name: "query: sales filtered and grouped", turns: [
     { ask: "what did we sell from the Dominaria set so far this month?", checks: [looksUp("sales_query"), says("5.25"), noCaution] },
     { ask: "which day of the week brought in the most money this month?", checks: [looksUp("sales_query"), panelTitle("by weekday"), noCaution] },
+    // Further back than the other sales tools' 90 days: only the sale records can answer.
+    { ask: "break down our sales since January 1 by month", checks: [looksUp("sales_query"), panelTitle("by month"), says("8.25"), neverSaysPlain("too far back", "90 days"), noCaution] },
   ] },
   { name: "query: the fixed tools still win", turns: [
     { ask: "what were our best sellers last week?", checks: [looksUp("top_sellers"), doesNotUse("sales_query")] },

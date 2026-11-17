@@ -1,5 +1,36 @@
 import type { Customer, InventoryItem, StoreRule, StoreSettings, TradeCreditEntry } from "../types";
-import type { ShopCustomerName, ShopToolData, ShopToolNeed } from "./types";
+import type { ShopCustomerName, ShopSaleRow, ShopToolData, ShopToolNeed } from "./types";
+
+/** A sale record as stored. Only the fields named in `saleRow` are ever read from it. */
+export type StoredSale = ShopSaleRow & Record<string, unknown>;
+
+/**
+ * The fields a lookup may read, copied one by one. Anything else on the record
+ * (who bought it, the ticket, the order) is not copied, so it cannot be cached
+ * or reach a tool whatever is added to the record later.
+ */
+export function saleRow(record: StoredSale): ShopSaleRow | null {
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
+  const quantity = typeof record.quantity === "number" ? Math.trunc(record.quantity) : 0;
+  if (!text(record.inventoryItemId) || !text(record.at) || !Number.isFinite(Date.parse(String(record.at))) || !text(record.shopDay) || !(quantity > 0)) return null;
+  return {
+    inventoryItemId: String(record.inventoryItemId),
+    at: String(record.at),
+    shopDay: String(record.shopDay),
+    quantity,
+    unitPrice: typeof record.unitPrice === "number" && Number.isFinite(record.unitPrice) ? record.unitPrice : 0,
+    channel: record.channel === "in_store" ? "in_store" : "shopify",
+    inferred: record.inferred === true,
+    name: text(record.name) ?? "(no name)",
+    setName: text(record.setName),
+    productLine: text(record.productLine),
+    category: text(record.category),
+    rarity: text(record.rarity),
+    condition: text(record.condition),
+    itemType: text(record.itemType),
+    shelfLocation: text(record.shelfLocation),
+  };
+}
 
 /**
  * Loads what a tool needs and nothing more, and keeps each kind of data per
@@ -16,10 +47,13 @@ export type ShopDataSources = {
   getTradeCreditEntries(storeId: string): Promise<TradeCreditEntry[]>;
   getSettings(storeId: string): Promise<StoreSettings>;
   getActiveRules(storeId: string): Promise<StoreRule[]>;
+  /** The permanent sale records. Left out, there are none to read. */
+  getSales?(storeId: string): Promise<StoredSale[]>;
 };
 
 type Loaded = {
   inventory: InventoryItem[];
+  sales: ShopSaleRow[];
   customers: ShopCustomerName[];
   creditEntries: TradeCreditEntry[];
   settings: StoreSettings;
@@ -42,6 +76,8 @@ export function createShopDataLoader(
 
   const fetchers: { [K in ShopToolNeed]: (storeId: string) => Promise<Loaded[K]> } = {
     inventory: (storeId) => sources.getInventory(storeId),
+    sales: async (storeId) =>
+      ((await sources.getSales?.(storeId)) ?? []).map(saleRow).filter((row): row is ShopSaleRow => row !== null),
     // Names only. Emails, phones and addresses are dropped here, before the
     // list is cached or handed to any tool.
     customers: async (storeId) =>
@@ -74,8 +110,9 @@ export function createShopDataLoader(
       const want = new Set(needs);
       const pick = <K extends ShopToolNeed>(kind: K): Promise<Loaded[K] | undefined> =>
         want.has(kind) ? get(storeId, kind) : Promise.resolve(undefined);
-      const [inventory, customers, creditEntries, settings, rules] = await Promise.all([
+      const [inventory, sales, customers, creditEntries, settings, rules] = await Promise.all([
         pick("inventory"),
+        pick("sales"),
         pick("customers"),
         pick("creditEntries"),
         pick("settings"),
@@ -84,6 +121,7 @@ export function createShopDataLoader(
       return {
         storeId,
         inventory: inventory ?? [],
+        sales: sales ?? [],
         customers: customers ?? [],
         creditEntries: creditEntries ?? [],
         settings: settings ?? null,

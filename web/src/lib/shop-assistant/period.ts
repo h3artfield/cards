@@ -71,7 +71,7 @@ export type ResolvedPeriod =
  * A period that reaches past the Daily report's 90 days is refused, because
  * older sales may no longer be on file and the total would be short.
  */
-export function resolvePeriod(args: ShopPeriodArgs, today: string): ResolvedPeriod {
+export function resolvePeriod(args: ShopPeriodArgs, today: string, options: { anyAge?: boolean } = {}): ResolvedPeriod {
   let from: string;
   let to: string;
   switch (args.period) {
@@ -113,8 +113,9 @@ export function resolvePeriod(args: ShopPeriodArgs, today: string): ResolvedPeri
   if (from > today) return { ok: false, message: `${dayLabel(from)} hasn't happened yet.` };
   // A range that runs past today simply stops at today.
   if (to > today) to = today;
+  // `anyAge` is for the one reader of the permanent sale records, which are not cut off at 90 days.
   const oldest = oldestReportDay(today);
-  if (from < oldest) {
+  if (!options.anyAge && from < oldest) {
     return {
       ok: false,
       message: `${dayLabel(from)} is too far back. Sales reports keep the last ${MAX_DAYS} days, back to ${dayLabel(oldest)}.`,

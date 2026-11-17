@@ -265,6 +265,10 @@ const valuableStockTool: ShopTool<"valuable_stock"> = {
   run: (args, data, ctx) => valuableStockAnswer(data.inventory, args, ctx.now),
 };
 
+const SALES_QUERY_PERIOD_HELP =
+  'Args: period "today", "yesterday", "date", "last_7_days", "month_to_date", "last_week", "last_month" or "range"; ' +
+  'for "date" also date; for "range" also from and to. Days are YYYY-MM-DD.';
+
 const QUERY_FORM_HELP =
   "Args: where, a list of up to 6 conditions {field, op, value} that must all hold " +
   '(text fields take "is", "is_not", "contains", "one_of"; number fields take "is", "is_not", "at_least", "at_most"); ' +
@@ -288,16 +292,16 @@ const salesQueryTool: ShopTool<"sales_query"> = {
   id: "sales_query",
   describe:
     "Any other question about what sold: filter, group and sort a period's sales by the fields below. " +
-    "Use it only when no other sales tool fits. " +
-    PERIOD_ARGS_HELP +
+    "Use it only when no other sales tool fits. It reads the store's permanent sale records, so unlike the other sales tools it is not limited to 90 days: use period \"range\" with from and to for older or longer spans, such as a whole year or the same month last year. " +
+    SALES_QUERY_PERIOD_HELP +
     " " +
     QUERY_FORM_HELP +
     `Fields: ${SALES_QUERY_FIELDS.join(", ")}. Measures: ${SALES_QUERY_MEASURES.join(", ")}.`,
   sensitive: false,
   chatOnly: true,
-  needs: ["inventory"],
+  needs: ["sales", "inventory"],
   validateArgs: readSalesQueryArgs,
-  run: (args, data, ctx) => salesQueryAnswer(data.inventory, args, ctx.now),
+  run: (args, data, ctx) => salesQueryAnswer(data.sales, data.inventory, args, ctx.now),
 };
 
 /** One member per tool id, each keeping its own argument type. */
