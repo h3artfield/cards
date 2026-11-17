@@ -101,6 +101,8 @@ export type ShopAnswer = {
   rows?: string[][];
   /** How the answer was worked out, or what was left out. */
   note?: string;
+  /** The query behind a worked-out answer, shown folded away for whoever wants to see it. */
+  how?: string;
   href?: string;
   hrefLabel?: string;
   /** ISO time the underlying data was read. */
@@ -115,6 +117,9 @@ export type ShopCustomerName = Pick<Customer, "id" | "firstName" | "lastName">;
  * may read. Who bought it, the ticket and the order are dropped when the
  * records are loaded, before anything is cached or handed to a tool.
  */
+export const SHOP_SALE_CHANNELS = ["in_store", "shopify", "ebay", "tcgplayer", "other"] as const;
+export type ShopSaleChannel = (typeof SHOP_SALE_CHANNELS)[number];
+
 export type ShopSaleRow = {
   inventoryItemId: string;
   at: string;
@@ -122,10 +127,13 @@ export type ShopSaleRow = {
   shopDay: string;
   quantity: number;
   unitPrice: number;
-  channel: "in_store" | "shopify" | string;
+  /** Where it sold. A value the app does not know is "other", never guessed to be one of the rest. */
+  channel: ShopSaleChannel;
   /** Worked out from a drop in stock, with no order behind it; the price is a guess. */
   inferred: boolean;
   name: string;
+  /** The product's own name, when the record has it: what the Daily report shows. */
+  productName?: string;
   setName?: string;
   productLine?: string;
   category?: string;

@@ -202,7 +202,7 @@ async function main() {
     }
     same(col(all, 1), ["Counterspell", "Charizard ex", "Ragavan, Nimble Pilferer", "Grief", "Counterspell"], "newest first by default, sold-out cards included");
     const byChannel = sales({ ...week, groupBy: "channel", measures: ["units", "revenue", "sales"] });
-    same(byChannel.rows, [["In store", "3", "$56.50", "3"], ["Online", "3", "$21.00", "2"]], "by channel, hand-worked (45 + 10 + 1.50; 3 + 18)");
+    same(byChannel.rows, [["In store", "3", "$56.50", "3"], ["Shopify", "3", "$21.00", "2"]], "by channel, hand-worked (45 + 10 + 1.50; 3 + 18)");
     const magicBySet = sales({ ...week, where: [{ field: "game", op: "is", value: "magic" }], groupBy: "set", measures: ["units", "revenue", "avg_price"] });
     same([magicBySet.lines[0]!.startsWith("5 cards sold"), magicBySet.rows], [true, [["Modern Horizons 2", "5", "$59.50", "$11.90"]]], "Magic by set");
     same(col(sales({ ...week, where: [{ field: "channel", op: "is", value: "online" }] }), 1), ["Counterspell", "Charizard ex"], '"online" is understood');
@@ -228,6 +228,13 @@ async function main() {
     assert(sales({ period: "range", from: "2027-01-01", to: "2027-01-31" }).lines[0]!.includes("hasn't happened yet"), "a period in the future is still refused");
     assert(!/SECRET/.test(JSON.stringify(ROWS)) && Object.keys(ROWS.find((row) => row.inventoryItemId === "gone-1")!).every((key) => !/customer|ticket|order|origin|recorded|storeId|^id$/i.test(key)), "who bought it, the ticket and the order are dropped when the records are loaded");
     same([saleRow({ at: "nope", shopDay: "x", quantity: 1, inventoryItemId: "a" } as unknown as StoredSale), saleRow({ at: "2026-01-01T00:00:00Z", shopDay: "2026-01-01", quantity: 0, inventoryItemId: "a" } as unknown as StoredSale)], [null, null], "a record with no real moment or no quantity is not a sale");
+
+    console.log("\nchannels and names");
+    const mixed = [...ROWS, ...[["ebay", 40], ["tcgplayer", 25], ["whatnot", 5]].map(([channel, price], i) => saleRow({ inventoryItemId: `m${i}`, at: `2025-12-0${i + 1}T18:00:00Z`, shopDay: `2025-12-0${i + 1}`, quantity: 1, unitPrice: price, channel, name: "Mox Opal — Scars — NM", productName: i === 0 ? " Mox Opal (Borderless) " : undefined } as unknown as StoredSale)!)];
+    const dec = { period: "range", from: "2025-12-01", to: "2025-12-31" };
+    same(sales({ ...dec, groupBy: "channel", measures: ["revenue"], sortBy: "channel" }, mixed).rows, [["eBay", "$40.00"], ["Other", "$5.00"], ["TCGplayer", "$25.00"]], "an eBay or TCGplayer sale keeps its own channel, and one the app does not know is Other, never counted as Shopify");
+    same([col(sales({ ...dec, where: [{ field: "channel", op: "is", value: "online" }] }, mixed), 6), col(sales({ ...dec, where: [{ field: "channel", op: "is", value: "tcg player" }] }, mixed), 6)], [["TCGplayer", "eBay"], ["TCGplayer"]], '"online" means every marketplace, and each can be asked for by name');
+    same(col(sales({ ...dec, sortBy: "day", direction: "asc" }, mixed), 1), ["Mox Opal (Borderless)", "Mox Opal", "Mox Opal"], "the product's own name is used when the record has it, as the Daily report shows it; otherwise the first part of the display name");
 
     console.log("\nwhen the two records disagree");
     const short = sales(week, ROWS.filter((row) => !(row.shopDay === "2026-11-14")));

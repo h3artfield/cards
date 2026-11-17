@@ -6,7 +6,7 @@ import { STORE_TIME_ZONE, buildDailySales, saleEvents, storeDay, type DailySaleL
 import type { InventoryItem } from "../types";
 import { formatMoney, plural, shelfName, tidy } from "./format";
 import { dayLabel, oldestReportDay, periodWords, readPeriodArgs, resolvePeriod } from "./period";
-import type { ShopAnswer, ShopArgsResult, ShopPeriodArgs, ShopQueryArgs, ShopQueryCondition, ShopQueryOp, ShopSaleRow } from "./types";
+import type { ShopAnswer, ShopArgsResult, ShopPeriodArgs, ShopQueryArgs, ShopQueryCondition, ShopQueryOp, ShopSaleChannel, ShopSaleRow } from "./types";
 
 /**
  * The query lookup: questions nobody wrote a tool for.
@@ -247,7 +247,16 @@ const STOCK: Source<StockQueryRow> = {
  * was when it sold (a snapshot on the record), not the inventory row as it is
  * now, so history reads the same after a card is edited or deleted.
  */
-export type SalesQueryRow = { line: DailySaleLine; item: InventoryItem | undefined; shopDay: string; inferred: boolean };
+export type SalesQueryRow = { line: DailySaleLine; item: InventoryItem | undefined; shopDay: string; inferred: boolean; channel: ShopSaleChannel };
+
+const CHANNEL_WORDS: Record<ShopSaleChannel, { label: string; also: string[] }> = {
+  in_store: { label: "In store", also: ["in_store", "store", "shop", "counter", "register"] },
+  // Everything that is not the counter is "online" when asked that way; each keeps its own name when grouped.
+  shopify: { label: "Shopify", also: ["online", "web", "website", "online store"] },
+  ebay: { label: "eBay", also: ["online"] },
+  tcgplayer: { label: "TCGplayer", also: ["online", "tcg player"] },
+  other: { label: "Other", also: [] },
+};
 
 /** Turns the loaded sale records into rows. Nothing about who bought a card is on a loaded record to begin with. */
 export function salesQueryRows(sales: ShopSaleRow[]): SalesQueryRow[] {
@@ -263,18 +272,20 @@ export function salesQueryRows(sales: ShopSaleRow[]): SalesQueryRow[] {
     return {
       line: {
         inventoryItemId: sale.inventoryItemId,
-        name: shelfCustomerName({ displayName: sale.name }),
+        // The same name the Daily report shows: the product's own name when the record has it.
+        name: shelfCustomerName({ displayName: sale.name, productName: sale.productName }),
         setName: sale.setName ?? "",
         condition: sale.condition ?? "",
         location: sale.shelfLocation ?? "",
         quantity: sale.quantity,
         unitPrice: sale.unitPrice,
-        channel: sale.channel === "in_store" ? "in_store" : "shopify",
+        channel: sale.channel === "in_store" ? "in_store" : sale.channel === "ebay" || sale.channel === "tcgplayer" ? sale.channel : "shopify",
         at: sale.at,
       },
       item,
       shopDay: sale.shopDay,
       inferred: sale.inferred,
+      channel: sale.channel,
     };
   });
 }
@@ -306,8 +317,8 @@ const SALES: Source<SalesQueryRow> = {
     channel: {
       kind: "text",
       label: "Where",
-      get: (r) => (r.line.channel === "in_store" ? "In store" : "Online"),
-      also: (r) => (r.line.channel === "in_store" ? ["in_store", "store", "shop"] : ["online", "web", "shopify"]),
+      get: (r) => CHANNEL_WORDS[r.channel].label,
+      also: (r) => CHANNEL_WORDS[r.channel].also,
     },
     // An online sale with no order behind it was worked out from a drop in stock, at a guessed price.
     recorded: {
@@ -336,6 +347,56 @@ const SALES: Source<SalesQueryRow> = {
   defaultSort: "day",
   defaultMeasure: "revenue",
 };
+
+/** One table of the SQL snapshot: column names with their SQL types, and the rows. */
+export type SnapshotTable = { name: string; columns: Array<{ name: string; type: "TEXT" | "REAL" | "INTEGER" }>; rows: Array<Array<string | number | null>> };
+
+/** `set` is a word SQL keeps for itself, so that one column is `set_name`. Every other column is the field's own name. */
+const columnName = (field: string) => (field === "set" ? "set_name" : field);
+
+/**
+ * A table for the SQL snapshot, built from the very same field list the form
+ * uses. A column exists only if it is a field here, so the snapshot cannot
+ * hold anything the form cannot name. `extra` adds computed columns.
+ */
+function snapshotOf<Row>(
+  name: string,
+  source: Source<Row>,
+  rows: Row[],
+  extra: Array<{ name: string; type: "REAL" | "INTEGER"; get: (row: Row) => number }>,
+): SnapshotTable {
+  const fields = Object.entries(source.fields);
+  return {
+    name,
+    columns: [
+      ...fields.map(([key, spec]) => ({ name: columnName(key), type: spec.kind === "text" ? ("TEXT" as const) : spec.kind === "money" ? ("REAL" as const) : ("INTEGER" as const) })),
+      ...extra.map(({ name: column, type }) => ({ name: column, type })),
+    ],
+    rows: rows.map((row) => [
+      ...fields.map(([, spec]) => {
+        const value = spec.get(row);
+        return value === "" ? null : value;
+      }),
+      ...extra.map((column) => column.get(row)),
+    ]),
+  };
+}
+
+export const SNAPSHOT_MAX_STOCK_ROWS = 50_000;
+export const SNAPSHOT_MAX_SALE_ROWS = 200_000;
+
+/** The two tables a SQL question may read: what is in stock now, and every recorded sale. */
+export function buildSqlSnapshot(inventory: InventoryItem[], sales: ShopSaleRow[], now: Date): { tables: SnapshotTable[]; cut: boolean } {
+  const stock = stockQueryRows(inventory, now);
+  const sold = salesQueryRows(sales);
+  return {
+    tables: [
+      snapshotOf("stock", STOCK, stock.slice(0, SNAPSHOT_MAX_STOCK_ROWS), [{ name: "value", type: "REAL", get: (row) => round2(unitValue(row.item) * row.copies) }]),
+      snapshotOf("sales", SALES, sold.slice(0, SNAPSHOT_MAX_SALE_ROWS), [{ name: "revenue", type: "REAL", get: (row) => round2(row.line.quantity * row.line.unitPrice) }]),
+    ],
+    cut: stock.length > SNAPSHOT_MAX_STOCK_ROWS || sold.length > SNAPSHOT_MAX_SALE_ROWS,
+  };
+}
 
 export const STOCK_QUERY_FIELDS = Object.keys(STOCK.fields);
 export const STOCK_QUERY_MEASURES = Object.keys(STOCK.measures);

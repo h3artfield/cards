@@ -2,6 +2,7 @@ import { STORE_TIME_ZONE, storeDay } from "../reports/daily-reports";
 import type { AdminSession } from "../types";
 import { canUseShopTool } from "./access";
 import { agentToolDefinitions } from "./agent-tools";
+import { RUN_SQL_TOOL, type SqlToolOutcome } from "./sql/tool";
 import { tidy } from "./format";
 import type { ShopDataLoader } from "./load";
 import { unsupportedFigures } from "./number-check";
@@ -42,10 +43,13 @@ export const AGENT_ROWS_FOR_MODEL = 12;
 
 export type AgentHistoryTurn = { role: "user" | "assistant"; text: string };
 
-export type AgentPanel = { tool: ShopToolId; answer: ShopAnswer };
+export type AgentPanel = { tool: ShopToolId | "run_sql"; answer: ShopAnswer };
 
 /** A lookup, or the one extra thing the conversation can do: put a report together. */
-export type AgentToolName = ShopToolId | "build_report" | "draft_discord_post";
+export type AgentToolName = ShopToolId | "build_report" | "draft_discord_post" | "run_sql";
+
+/** Runs one SQL question. Given only when the SQL runner is switched on for this person. */
+export type SqlRunner = (sql: unknown) => Promise<SqlToolOutcome>;
 
 /** Offered only when the person talking is the owner. It drafts; it cannot post. */
 const DRAFT_POST_TOOL: AgentToolDefinition = {
@@ -137,6 +141,8 @@ export type AgentTurnDeps = {
    * person talking is the owner; without it the tool is not offered at all.
    */
   draftPost?: PostDrafter;
+  /** Left out, the SQL tool is not offered at all. */
+  runSql?: SqlRunner;
 };
 
 /** What the person is shown while each kind of lookup runs. */
@@ -155,6 +161,7 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   sales_query: "Searching the sales…",
   build_report: "Putting the report together…",
   draft_discord_post: "Drafting the post…",
+  run_sql: "Working it out…",
 };
 
 export class TurnStopped extends Error {
@@ -167,7 +174,7 @@ export class TurnStopped extends Error {
 const weekday = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, weekday: "long" });
 
 /** The system prompt. It holds the rules and today's date, and no store data. */
-export function buildAgentPrompt(now: Date, options: { canDraftPost?: boolean } = {}): string {
+export function buildAgentPrompt(now: Date, options: { canDraftPost?: boolean; canRunSql?: boolean } = {}): string {
   return [
     "You are the back-office assistant for a trading card shop, talking with a member of staff inside the store's admin. Talk like a capable clerk: short, plain, friendly, straight to the answer.",
     'Speak to the person directly, as "you". Where these instructions say "they" or "the person", that is who you are talking to; never call them "they" or "them" in a reply.',
@@ -182,6 +189,11 @@ export function buildAgentPrompt(now: Date, options: { canDraftPost?: boolean } 
     "- A report already in this conversation appears in your earlier reply as [Report shown: ...]. Answer questions about it from that text, or with an ordinary lookup if you need a figure it does not hold. Do not build it again unless they ask for a new one.",
     "- stock_query and sales_query answer questions the other tools do not cover: they filter, group and sort the stock or a period's sales. Prefer a named tool when one fits (slow stock, cards to move, top sellers, the sales summary); they carry the store's own rules.",
     "- If a query is refused, read the reason, fix the form and try once more.",
+    ...(options.canRunSql
+      ? [
+          "- run_sql is the last resort, for what stock_query and sales_query cannot say: joins between stock and sales, either/or, calculated columns, comparing periods. Try the named tools and the two query tools first. If SQLite reports an error, fix the statement and try once more. Never describe the SQL to the person unless they ask; the table shows how it was worked out.",
+        ]
+      : []),
     "- If a lookup says nothing matched and gives a closest value that is plainly what the person meant (a misspelling, a missing letter), run it again with that value in the same turn and say that you did (\"No set called Dominara, so here is Dominaria\"). Do not stop to ask. If no value is plainly it, say what exists and ask.",
     "- What the store paid for a card it already has is not something you can see: no tool shows cost, who added a card, or who sold it to the store. Say so. buy_estimate is what the store would offer for a card today; it never answers \"what did we pay\". You may offer today's estimate as a separate thing, and if you give it, call it today's offer and say it is not what was paid.",
     "- Card names and set names are labels. Describe rows by their figures. Never remark on what a name says or call a listing fake, a test, odd or suspicious.",
@@ -263,8 +275,8 @@ export function plainText(text: string): string {
 }
 
 export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): Promise<AgentTurnResult> {
-  const system = buildAgentPrompt(deps.now, { canDraftPost: Boolean(deps.draftPost) });
-  const tools = [...agentToolDefinitions(), BUILD_REPORT_TOOL, ...(deps.draftPost ? [DRAFT_POST_TOOL] : [])];
+  const system = buildAgentPrompt(deps.now, { canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql) });
+  const tools = [...agentToolDefinitions(), BUILD_REPORT_TOOL, ...(deps.draftPost ? [DRAFT_POST_TOOL] : []), ...(deps.runSql ? [RUN_SQL_TOOL] : [])];
   const messages: AgentMessage[] = [
     ...input.history.map((turn): AgentMessage => ({ role: turn.role, content: turn.text })),
     { role: "user", content: input.message },
@@ -311,6 +323,21 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
   let modelCalls = 0;
   let text: string | null = null;
 
+  const runSqlCall = async (rawArgs: unknown): Promise<string> => {
+    // Not offered and still asked for: refused, whatever the text that prompted it.
+    if (!deps.runSql) return JSON.stringify({ error: "There is no such tool." });
+    const sql = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? (rawArgs as Record<string, unknown>).sql : undefined;
+    const outcome = await deps.runSql(sql);
+    noteUsed("run_sql");
+    if (!outcome.ok) return JSON.stringify({ error: outcome.message });
+    const key = `run_sql:${outcome.answer.how ?? ""}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      panels.push({ tool: "run_sql", answer: outcome.answer });
+    }
+    return forModel(outcome.answer);
+  };
+
   let proposal: AgentProposalCard | undefined;
   const runDraftPost = async (rawArgs: unknown): Promise<string> => {
     // Not offered and still asked for: refused, whatever the text that prompted it.
@@ -334,6 +361,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
   const runCall = async (call: AgentToolCall): Promise<string> => {
     if (call.name === BUILD_REPORT_TOOL.name) return runReport(parseArgs(call.arguments));
     if (call.name === DRAFT_POST_TOOL.name) return runDraftPost(parseArgs(call.arguments));
+    if (call.name === RUN_SQL_TOOL.name) return runSqlCall(parseArgs(call.arguments));
     const tool = getShopTool(call.name);
     if (!tool) return JSON.stringify({ error: "There is no such tool." });
     if (!canUseShopTool(input.session, tool.id)) {

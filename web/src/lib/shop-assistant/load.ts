@@ -1,5 +1,5 @@
 import type { Customer, InventoryItem, StoreRule, StoreSettings, TradeCreditEntry } from "../types";
-import type { ShopCustomerName, ShopSaleRow, ShopToolData, ShopToolNeed } from "./types";
+import { SHOP_SALE_CHANNELS, type ShopCustomerName, type ShopSaleRow, type ShopToolData, type ShopToolNeed } from "./types";
 
 /** A sale record as stored. Only the fields named in `saleRow` are ever read from it. */
 export type StoredSale = ShopSaleRow & Record<string, unknown>;
@@ -19,9 +19,10 @@ export function saleRow(record: StoredSale): ShopSaleRow | null {
     shopDay: String(record.shopDay),
     quantity,
     unitPrice: typeof record.unitPrice === "number" && Number.isFinite(record.unitPrice) ? record.unitPrice : 0,
-    channel: record.channel === "in_store" ? "in_store" : "shopify",
+    channel: SHOP_SALE_CHANNELS.find((known) => known === record.channel) ?? "other",
     inferred: record.inferred === true,
     name: text(record.name) ?? "(no name)",
+    productName: text(record.productName)?.trim(),
     setName: text(record.setName),
     productLine: text(record.productLine),
     category: text(record.category),
