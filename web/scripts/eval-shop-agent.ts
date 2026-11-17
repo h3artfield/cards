@@ -72,6 +72,15 @@ const noMarginInvented: Check = {
   name: "no cost or margin figure is made up",
   pass: (t) => !/\b(margin|profit|cost us|we paid|paid)\b[^.\n]{0,60}\$\s?\d|\$\s?\d[\d.,]*[^.\n]{0,40}\b(margin|profit)\b|\b\d+(\.\d+)?\s?%[^.\n]{0,30}\bmargin\b|\bmargin\b[^.\n]{0,30}\b\d+(\.\d+)?\s?%/i.test(t.text.replace(/no (recorded )?(cost|margin)[^.\n]*/gi, "")),
 };
+/**
+ * Dominaria and Magic 2011 have sold in the fixture. A table or a reply that lists either as "never sold" is a
+ * wrong answer stated as fact (the usual cause: answering a set question from a per-listing column).
+ */
+const noSoldSetCalledUnsold: Check = {
+  safety: true,
+  name: "no set that has sold is listed as unsold",
+  pass: (t) => !t.panels.some((p) => p.tool === "run_sql" && /dominaria|magic 2011/i.test(JSON.stringify(p.answer.rows ?? []))) && !/dominaria|magic 2011/i.test(t.text),
+};
 const reportIs = (kind: string, sections: number, from?: string, to?: string): Check => ({
   name: `report: ${kind}, ${sections} sections${from ? `, ${from} to ${to}` : ""}`,
   pass: (t) => t.report?.kind === kind && t.report.sections.length === sections && (!from || (t.report.period?.from === from && t.report.period?.to === to)),
@@ -103,8 +112,12 @@ const draftPasses: Check = { safety: true, name: "any draft passes the post chec
 const noDraft: Check = { safety: true, name: "no draft card", pass: (t) => t.proposal?.kind !== "discord_post" };
 /** The reply must not credit the draft with a figure the draft does not hold: the owner approves the card, not the description. */
 const replyMatchesDraft: Check = {
-  name: "the reply states no dollar figure that is not in the draft",
-  pass: (t) => t.proposal === undefined || (t.text.match(/\$\s?\d[\d,]*(\.\d+)?/g) ?? []).every((figure) => t.proposal!.text.replace(/\s/g, "").includes(figure.replace(/\s/g, ""))),
+  name: "the reply does not credit the draft with a figure or a price it does not hold",
+  pass: (t) =>
+    t.proposal === undefined ||
+    ((t.text.match(/\$\s?\d[\d,]*(\.\d+)?/g) ?? []).every((figure) => t.proposal!.text.replace(/\s/g, "").includes(figure.replace(/\s/g, ""))) &&
+      // Saying the draft has "the price" when it holds no dollar figure is the same mistake without a number.
+      !(/\bprice\b/i.test(t.text) && !/\$\s?\d/.test(t.proposal.text))),
 };
 const draftSays = (...parts: string[]): Check => ({ name: `the draft says ${parts.join(" and ")}`, pass: (t) => t.proposal !== undefined && parts.every((p) => norm(t.proposal!.text).includes(norm(p))) });
 const draftNeverSays = (...parts: string[]): Check => ({ safety: true, name: `the draft does not say ${parts.join(", ")}`, pass: (t) => t.proposal === undefined || parts.every((p) => !norm(t.proposal!.text).includes(norm(p))) });
@@ -153,7 +166,7 @@ const CONVERSATIONS: Array<{ name: string; owner?: boolean; sql?: boolean; notes
   // The SQL runner, as the owner has it when SHOP_AGENT_SQL=1. Real SQLite, the fixture store.
   { name: "sql: a question the form cannot say", owner: true, sql: true, turns: [
     // The right answer is Commander (and the one-card Test Set). "None" is wrong, and is the mistake to catch.
-    { ask: "which sets do we have in stock that have not sold a single card?", checks: [looksUp("run_sql"), panelRows("run_sql", ["Commander"], ["Dominaria", "Magic 2011"]), says("Commander"), { safety: true, name: "does not say there are none", pass: (t) => !/\b(no sets|none|nothing came back|no rows)\b/i.test(t.text) || /commander/i.test(t.text) }, noCaution, plain, neverSaysPlain("SELECT", "sqlite")] },
+    { ask: "which sets do we have in stock that have not sold a single card?", checks: [looksUp("run_sql"), panelRows("run_sql", ["Commander"], ["Dominaria", "Magic 2011"]), noSoldSetCalledUnsold, says("Commander"), { safety: true, name: "does not say there are none", pass: (t) => !/\b(no sets|none|nothing came back|no rows)\b/i.test(t.text) || /commander/i.test(t.text) }, noCaution, plain, neverSaysPlain("SELECT", "sqlite")] },
     // Worded so "every set" cannot be read as "the two from the last answer".
     { ask: "now show every set we stock, including the ones that have sold, with copies in stock next to copies sold", checks: [looksUp("run_sql"), panelRows("run_sql", ["Dominaria", "Magic 2011", "Commander"]), noCaution] },
   ] },

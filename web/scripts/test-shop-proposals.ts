@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/test-shop-proposals.ts
  */
-import { buildAgentPrompt, runAgentTurn } from "../src/lib/shop-assistant/agent";
+import { buildAgentPrompt, missingFromBrief, runAgentTurn } from "../src/lib/shop-assistant/agent";
 import { handleShopAgent, type ShopAgentDeps } from "../src/lib/shop-assistant/agent-handle";
 import { applyProposalReply, historyFor, readChatProposal } from "../src/lib/shop-assistant/chat-client";
 import { DISCORD_POST_MAX_CHARS, checkPostText, createDiscordSender, isDiscordWebhookUrl, type DiscordSendResult } from "../src/lib/shop-assistant/discord-post";
@@ -264,6 +264,12 @@ async function main() {
     const naming = roles({ lead: [{ text: null, toolCalls: [call("draft_discord_post", { brief: "congratulate our tournament winner, 10% off Saturday" })] }, { text: "I couldn't draft that: it named a customer.", toolCalls: [] }], writer: [draftJson("Congrats Sam Carter! 10% off Saturday.")], checker: ['{"ok": true}'] });
     const named = await ask(naming.model, owner, { turnId: "turn-conv-0003" });
     assert(named.status === 200 && named.body.proposal === undefined && JSON.stringify(naming.requests[naming.requests.length - 1]!.messages).includes("It names a customer."), "a draft that names a customer never becomes a card; the lead is told why");
+
+    // Cursor's real-model miss (068): asked for the count and the price, the brief had only the count.
+    same([missingFromBrief("announce how many copies of counterspell we have and the price", "We have 4 copies of Counterspell"), missingFromBrief("announce how many copies of counterspell we have and the price", "Counterspell is $3.25"), missingFromBrief("announce how many copies of counterspell we have and the price", "We have 4 copies of Counterspell at $3.25 each"), missingFromBrief("post that singles are 10% off this Saturday", "Singles are 10% off this Saturday"), missingFromBrief("post what a sol ring costs", "Sol Ring is 7 dollars")], ["the price", "how many", null, null, null], "a brief that leaves out the price or the count the person asked for is noticed");
+    const short = roles({ lead: [{ text: null, toolCalls: [call("draft_discord_post", { brief: "We have 4 copies of Counterspell in stock" })] }, { text: null, toolCalls: [call("draft_discord_post", { brief: "We have 4 copies of Counterspell in stock at $3.25 each" })] }, { text: "The draft is ready for you to review. Nothing has been posted.", toolCalls: [] }], writer: [draftJson("We've got 4 copies of Counterspell in stock at $3.25 each!")], checker: ['{"ok": true}'] });
+    const priced = await ask(short.model, owner, { message: "announce on discord how many copies of counterspell we have and the price", turnId: "turn-conv-0009" });
+    assert(priced.status === 200 && priced.body.proposal?.text.includes("$3.25") && short.calls.writer === 1 && JSON.stringify(short.requests).includes("asked for the price in the post, and the brief does not hold it"), "the first brief is refused before any draft is written, and the corrected one carries the price into the post");
 
     const direct = await runAgentTurn({ message: "post it", history: [], storeId: STORE, session: { userId: "u1", role: "store" } }, { model: roles({ lead: [{ text: null, toolCalls: [call("draft_discord_post", { brief: "a" }), call("draft_discord_post", { brief: "b" })] }, { text: "Ready for you to review.", toolCalls: [] }] }).model, loader, now: NOW, draftPost: async ({ brief }) => ({ ok: true, proposal: { id: proposalIdFor(STORE, "o", brief), kind: "discord_post", text: `draft ${brief}`, expiresAt: NOW.toISOString() } }) });
     same([direct.proposal?.text, direct.tools], ["draft a", ["draft_discord_post"]], "one draft per reply");

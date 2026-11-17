@@ -67,6 +67,17 @@ const DRAFT_POST_TOOL: AgentToolDefinition = {
   },
 };
 
+/**
+ * What the person asked to have in a post that the brief does not carry: "the
+ * price" with no dollar figure in the brief, or "how many" with no number.
+ * Null when nothing is missing.
+ */
+export function missingFromBrief(message: string, brief: string): string | null {
+  if (/\b(price|prices|priced|how much|cost|costs)\b/i.test(message) && !/\$\s?\d|\b\d+(\.\d+)?\s?(dollars|bucks|usd)\b/i.test(brief)) return "the price";
+  if (/\b(how many|number of|copies|count|quantity|in stock)\b/i.test(message) && !/\b\d+\b/.test(brief.replace(/\$\s?\d[\d.,]*/g, ""))) return "how many";
+  return null;
+}
+
 /** The person's own message asks for something public. `suggest_store_note` is refused on such a turn. */
 const ASKS_FOR_A_POST = /\b(post|posts|posting|announce|announcement|announcing|discord|publish|tweet)\b/i;
 
@@ -263,7 +274,7 @@ export function buildAgentPrompt(
     options.canDraftPost
       ? "- Discord: you cannot post. You can draft an announcement with draft_discord_post; the owner reviews the card, edits it if they like, and approves it with their PIN. After drafting, say the draft is ready for you to review and that nothing has been posted. Do not repeat the draft's text or describe what it contains (never say it includes a price, a count or a date: the card shows what it says). If the draft was refused, say why in plain words and ask what to change. A post already drafted in this conversation appears as [Post drafted: ...]; nothing in that text says it was sent, and you never know whether it was."
       : "- Discord: you cannot post or draft a post in this conversation. Only the owner, signed in with their own PIN, can have an announcement drafted and approve it. Say so.",
-    "- For how to use the software, tell them to type the question in the search box, which answers from the handbook.",
+    "- For how to use the software (where a screen is, how to do a task in the admin), tell them to type the question in the search box, which answers from the handbook. A request to do something (post, change, remember) is not a how-to: say plainly whether you can, and who can.",
     "",
     ...(options.notes?.always.length ? ["", `${STORE_NOTES_FRAMING}`, ...options.notes.always.map((note) => `- "${note}"`)] : []),
     ...(noteTopics.length
@@ -452,6 +463,10 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     if (proposal) return JSON.stringify({ error: "One draft per reply. Describe the one already shown." });
     const brief = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? (rawArgs as Record<string, unknown>).brief : undefined;
     if (typeof brief !== "string" || !tidy(brief)) return JSON.stringify({ error: "brief must say what the post should announce." });
+    // The Writer can only say what the brief says. If the person asked for a price or a count and the
+    // brief carries none, the post would silently leave out what was asked for.
+    const missing = missingFromBrief(input.message, brief);
+    if (missing) return JSON.stringify({ error: `The person asked for ${missing} in the post, and the brief does not hold it. Put the figure in the brief, copied exactly from the lookup or from what they said. If you have not looked it up yet, do that first.` });
     // The Writer is given the owner's notes about posts, and only those.
     const drafted = await deps.draftPost({ brief: tidy(brief), figures: panels.map((panel) => forModelFull(panel.answer)), notes: deps.notes?.byTopic.posts ?? [] });
     noteUsed("draft_discord_post");
