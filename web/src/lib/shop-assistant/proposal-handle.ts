@@ -1,0 +1,224 @@
+import type { AdminSession } from "../types";
+import { DISCORD_POSTS_PER_DAY, checkPostText, type DiscordSender } from "./discord-post";
+import type { Proposal, ProposalStatus, ProposalStore } from "./proposals";
+import { isProposalId } from "./proposals";
+import type { Redactor } from "./redact";
+
+/**
+ * What a person does with a proposal: check its text, decline it, or approve
+ * it. The conversation model cannot reach any of this. It can cause a
+ * proposal to exist and nothing more.
+ *
+ * Approving a public post takes the owner's PIN at that moment, runs every
+ * text check again on the final text, moves the proposal to "executing" in a
+ * transaction so it can be sent only once, and then sends it.
+ */
+
+export const PROPOSAL_RATE_LIMIT = 20;
+export const PROPOSAL_RATE_WINDOW_MS = 60_000;
+
+export type PinCheck =
+  | { ok: true; staffId: string }
+  | { ok: false; code: "WRONG_PIN" | "LOCKED" | "NOT_SIGNED_IN" | "NOT_OWNER"; message: string };
+
+export type ProposalActionOutcome =
+  | "checked"
+  | "declined"
+  | "executed"
+  | "failed"
+  | "unknown"
+  | "bad_request"
+  | "not_owner"
+  | "not_found"
+  | "not_pending"
+  | "expired"
+  | "text_problems"
+  | "not_connected"
+  | "daily_limit"
+  | "pin_refused"
+  | "rate_limited"
+  | "error";
+
+/** One line per action. Never the post's text, never the PIN. */
+export type ProposalAudit = {
+  severity: "INFO" | "WARNING";
+  event: "shop_agent_proposal";
+  userId: string;
+  staffId: string | null;
+  storeId: string;
+  proposalId: string | null;
+  action: "check" | "decline" | "approve" | null;
+  /** Whether the approved text differs from what the assistant drafted. */
+  edited: boolean;
+  outcome: ProposalActionOutcome;
+  ms: number;
+  ok: boolean;
+};
+
+export type ProposalActionInput = {
+  proposalId: unknown;
+  /** The parsed request body, untrusted: `{ action, text?, pin? }`. */
+  body: unknown;
+  /** From the signed-in session's store scope. Never from the body. */
+  storeId: string;
+  session: Pick<AdminSession, "userId" | "role">;
+  /** The person signed in on this request, with the role from their own staff profile. */
+  staff: { staffId: string; role?: string } | null;
+};
+
+export type ProposalActionDeps = {
+  store: ProposalStore;
+  /** Asks for the signed-in owner's own PIN, for this one proposal. Counts wrong tries and locks out. */
+  verifyPin: (input: { storeId: string; proposalId: string; pin: unknown }) => Promise<PinCheck>;
+  /** The store's customer and staff names as they are now. */
+  redactor: (storeId: string) => Promise<Redactor>;
+  allowedHosts: () => string[];
+  /** Null when Discord is not connected. */
+  sender: DiscordSender | null;
+  now: () => Date;
+  /** The shop's calendar day for `now`. */
+  today: (now: Date) => string;
+  allow: (key: string) => boolean;
+  audit: (line: ProposalAudit) => void;
+  dailyLimit?: number;
+};
+
+export type ProposalView = Pick<Proposal, "id" | "kind" | "status" | "text" | "expiresAt">;
+
+export type ProposalActionResult =
+  | { status: 200; body: { proposal: ProposalView; problems?: string[]; message?: string } }
+  | { status: 400 | 403 | 404 | 409 | 422 | 429 | 500 | 502; body: { error: string; problems?: string[]; proposal?: ProposalView } };
+
+const view = (proposal: Proposal): ProposalView => ({
+  id: proposal.id,
+  kind: proposal.kind,
+  status: proposal.status,
+  text: proposal.text,
+  expiresAt: proposal.expiresAt,
+});
+
+const NOT_PENDING: Record<Exclude<ProposalStatus, "pending">, string> = {
+  executing: "This post is already being sent.",
+  executed: "This post has already gone out.",
+  failed: "Discord refused this post earlier. Ask for a new draft.",
+  unknown: "This post may already have gone out. Check the channel. It will not be sent again.",
+  declined: "This draft was declined.",
+  expired: "This draft has expired. Ask for a new one.",
+};
+
+export async function handleProposalAction(input: ProposalActionInput, deps: ProposalActionDeps): Promise<ProposalActionResult> {
+  const started = Date.now();
+  let action: ProposalAudit["action"] = null;
+  let edited = false;
+  const proposalId = isProposalId(input.proposalId) ? input.proposalId : null;
+
+  const done = (outcome: ProposalActionOutcome, result: ProposalActionResult): ProposalActionResult => {
+    const ok = outcome !== "error";
+    deps.audit({
+      severity: ok && outcome !== "unknown" && outcome !== "pin_refused" ? "INFO" : "WARNING",
+      event: "shop_agent_proposal",
+      userId: input.session.userId,
+      staffId: input.staff?.staffId ?? null,
+      storeId: input.storeId,
+      proposalId,
+      action,
+      edited,
+      outcome,
+      ms: Date.now() - started,
+      ok,
+    });
+    return result;
+  };
+
+  try {
+    const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? (input.body as Record<string, unknown>) : {};
+    action = body.action === "check" || body.action === "decline" || body.action === "approve" ? body.action : null;
+    if (!proposalId || !action) return done("bad_request", { status: 400, body: { error: "That request isn't one I understand." } });
+
+    // Everything about a public post is the owner's: their own profile, signed in on this request.
+    if (!input.staff || input.staff.role !== "owner") {
+      return done("not_owner", { status: 403, body: { error: "Only the owner can review a post. Sign in with the owner's PIN." } });
+    }
+    if (!deps.allow(`shop-agent-proposal:${input.staff.staffId}`)) {
+      return done("rate_limited", { status: 429, body: { error: "Too many tries at once. Wait a minute and try again." } });
+    }
+
+    const proposal = await deps.store.get(input.storeId, proposalId);
+    if (!proposal) return done("not_found", { status: 404, body: { error: "That draft isn't on file for this store." } });
+    if (proposal.status !== "pending") {
+      const outcome = proposal.status === "expired" ? "expired" : "not_pending";
+      return done(outcome, { status: 409, body: { error: NOT_PENDING[proposal.status], proposal: view(proposal) } });
+    }
+
+    if (action === "decline") {
+      const declined = await deps.store.decline(input.storeId, proposalId, input.staff.staffId);
+      if (!declined) return done("not_pending", { status: 409, body: { error: "This draft was already dealt with." } });
+      return done("declined", { status: 200, body: { proposal: view(declined) } });
+    }
+
+    // The text a person sends is the text that is checked and, if approved, posted: byte for byte.
+    const text = typeof body.text === "string" ? body.text.replace(/\r\n/g, "\n") : proposal.text;
+    edited = text !== proposal.draftText;
+    const problems = checkPostText(text, { redactor: await deps.redactor(input.storeId), allowedHosts: deps.allowedHosts() });
+
+    if (action === "check") {
+      return done("checked", { status: 200, body: { proposal: { ...view(proposal), text }, problems } });
+    }
+
+    if (problems.length) {
+      return done("text_problems", { status: 422, body: { error: "This post can't go out as written.", problems } });
+    }
+    if (!deps.sender) {
+      return done("not_connected", { status: 409, body: { error: "Discord isn't connected, so nothing can be posted yet. Ask Cursor to set it up." } });
+    }
+    const now = deps.now();
+    const day = deps.today(now);
+    const dailyLimit = deps.dailyLimit ?? DISCORD_POSTS_PER_DAY;
+    const limitMessage = `${dailyLimit} posts have already gone out today, which is the limit. Try again tomorrow.`;
+    // Asked before the PIN so a try is not used up on a post that could not go anyway. The transaction below is what holds the limit.
+    if ((await deps.store.postsToday(input.storeId, day)) >= dailyLimit) {
+      return done("daily_limit", { status: 429, body: { error: limitMessage } });
+    }
+
+    const pin = await deps.verifyPin({ storeId: input.storeId, proposalId, pin: body.pin });
+    if (!pin.ok) {
+      return done("pin_refused", { status: pin.code === "LOCKED" ? 429 : 403, body: { error: pin.message } });
+    }
+
+    const begun = await deps.store.begin({ storeId: input.storeId, id: proposalId, staffId: pin.staffId, text, day, dailyLimit });
+    if (!begun.ok) {
+      if (begun.reason === "daily_limit") return done("daily_limit", { status: 429, body: { error: limitMessage } });
+      if (begun.reason === "expired") return done("expired", { status: 409, body: { error: NOT_PENDING.expired } });
+      if (begun.reason === "not_found") return done("not_found", { status: 404, body: { error: "That draft isn't on file for this store." } });
+      // Someone else approved it a moment ago. It is being sent once, by them.
+      return done("not_pending", { status: 409, body: { error: "This post was approved a moment ago and is already going out." } });
+    }
+
+    // From here the proposal is "executing". Whatever happens, it is never sent a second time.
+    let sent: Awaited<ReturnType<DiscordSender>>;
+    try {
+      sent = await deps.sender(begun.proposal.text);
+    } catch {
+      sent = { outcome: "unknown", code: "no_answer" };
+    }
+    const status = sent.outcome === "ok" ? "executed" : sent.outcome;
+    const finished =
+      (await deps.store
+        .finish({ storeId: input.storeId, id: proposalId, status, result: sent.outcome === "ok" ? "ok" : sent.code, day })
+        .catch(() => null)) ?? { ...begun.proposal, status };
+
+    if (status === "executed") return done("executed", { status: 200, body: { proposal: view(finished), message: "Posted to Discord." } });
+    if (status === "failed") {
+      return done("failed", { status: 502, body: { error: "Discord refused the post. Nothing was posted. Ask for a new draft to try again.", proposal: view(finished) } });
+    }
+    return done("unknown", {
+      status: 200,
+      body: {
+        proposal: view(finished),
+        message: "Discord didn't answer, so the post may or may not have gone out. Check the channel. It will not be sent again.",
+      },
+    });
+  } catch {
+    return done("error", { status: 500, body: { error: "Couldn't do that just now. Try again in a moment." } });
+  }
+}

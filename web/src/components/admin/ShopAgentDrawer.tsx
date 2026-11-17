@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ShopAnswerPanel } from "@/components/admin/ShopAnswerPanel";
+import { ShopProposalCard } from "@/components/admin/ShopProposalCard";
 import type { ShopChat } from "@/components/admin/useShopChat";
 import {
   CHAT_MESSAGE_MAX_CHARS,
@@ -218,6 +219,13 @@ export function ShopAgentDrawer({
                 <p className="mt-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
                   {item.caution}
                 </p>
+              ) : null}
+              {item.proposal ? (
+                <ShopProposalCard
+                  proposal={item.proposal}
+                  onEdit={(text) => chat.editProposal(item.id, text)}
+                  onDecide={(action, pin) => chat.decideProposal(item.id, action, pin)}
+                />
               ) : null}
               {item.report ? (
                 <div className={PANEL_FRAME}>

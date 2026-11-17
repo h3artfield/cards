@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
+import { jsonError } from "@/lib/api-utils";
+import { checkRateLimit } from "@/lib/auth/rate-limit";
+import { storeDay } from "@/lib/reports/daily-reports";
+import { allowedPostHosts, createDiscordSender, discordAnnounceWebhook } from "@/lib/shop-assistant/discord-post";
+import { createShopDataLoader } from "@/lib/shop-assistant/load";
+import { PROPOSAL_RATE_LIMIT, PROPOSAL_RATE_WINDOW_MS, handleProposalAction } from "@/lib/shop-assistant/proposal-handle";
+import { createProposalStore } from "@/lib/shop-assistant/proposals";
+import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
+import { getStaffContext } from "@/lib/staff/owner-access";
+import { pinApprovalMessage, verifyStaffPinForApproval } from "@/lib/staff/pin-approval";
+import { listStaffMembers } from "@/lib/staff/staff-members";
+import { dataStore } from "@/lib/storage/data-store";
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+// Only the customer list is needed here, to check a post names nobody.
+const loader = createShopDataLoader({
+  getInventory: (storeId) => dataStore.getInventory(storeId),
+  getCustomers: (storeId) => dataStore.getCustomers(storeId),
+  getTradeCreditEntries: (storeId) => dataStore.getTradeCreditEntries(storeId),
+  getSettings: (storeId) => dataStore.getSettings(storeId),
+  getActiveRules: (storeId) => dataStore.getActiveRules(storeId),
+});
+const redaction = createShopRedaction(loader, async (storeId) =>
+  (await listStaffMembers(storeId)).map((member) => member.name),
+);
+const proposals = createProposalStore();
+
+/**
+ * What the owner does with a drafted post: check its text, decline it, or
+ * approve it with their PIN. Body: `{ action: "check" | "decline" | "approve", text?, pin? }`.
+ *
+ * The conversation model has no way to call this route. It is reached only by
+ * a signed-in person's browser.
+ */
+export async function POST(req: NextRequest, context: RouteContext) {
+  try {
+    const auth = requireAdminSession(req);
+    if (auth instanceof Response) return auth;
+    const scope = requireStoreScope(auth, req);
+    if (scope instanceof Response) return scope;
+
+    const { id } = await context.params;
+    const { staff } = await getStaffContext(req, scope.storeId);
+    const body: unknown = await req.json().catch(() => null);
+    const webhook = discordAnnounceWebhook();
+
+    const result = await handleProposalAction(
+      { proposalId: id, body, storeId: scope.storeId, session: auth, staff },
+      {
+        store: proposals,
+        // The PIN of the person signed in on this request, and they must be the owner.
+        verifyPin: async ({ storeId, proposalId, pin }) => {
+          const checked = await verifyStaffPinForApproval(req, { storeId, proposalId, pin, requireOwner: true });
+          return checked.ok
+            ? { ok: true, staffId: checked.staffId }
+            : { ok: false, code: checked.code, message: pinApprovalMessage(checked.code) };
+        },
+        redactor: (storeId) => redaction.forStore(storeId),
+        allowedHosts: allowedPostHosts,
+        sender: webhook ? createDiscordSender(webhook) : null,
+        now: () => new Date(),
+        today: storeDay,
+        allow: (key) => checkRateLimit(key, PROPOSAL_RATE_LIMIT, PROPOSAL_RATE_WINDOW_MS),
+        audit: (line) => console.info(JSON.stringify(line)),
+      },
+    );
+    return NextResponse.json(result.body, { status: result.status });
+  } catch {
+    console.warn("[shop-agent-proposal] request failed before it could be handled");
+    return jsonError("Couldn't do that just now. Try again in a moment.", 500);
+  }
+}
