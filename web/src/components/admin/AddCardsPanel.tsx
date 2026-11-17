@@ -19,7 +19,11 @@ type PrintingHit = {
   typeLine?: string;
   /** The finishes this printing comes in. Missing (a camera scan) means any. */
   finishes?: ManualFinish[];
+  releasedAt?: string;
 };
+
+/** One card name from the search: step one of finding a card. */
+type NameHit = { name: string; typeLine?: string; imageNormal?: string };
 
 type AddedRow = {
   /** One line per add, so adding the same card twice gives two lines. */
@@ -71,6 +75,10 @@ export function AddCardsPanel({
   const [scannerOpen, setScannerOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<PrintingHit[]>([]);
+  // Step one: every card with the typed words in its name. Step two: the chosen card's printings.
+  const [names, setNames] = useState<NameHit[]>([]);
+  const [listNote, setListNote] = useState<string | null>(null);
+  const [pickedName, setPickedName] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<PrintingHit | null>(null);
 
@@ -142,16 +150,55 @@ export function AddCardsPanel({
     if (!q) return;
     setSearching(true);
     setError(null);
+    setListNote(null);
+    setSelected(null);
+    setHits([]);
+    setPickedName(null);
     try {
       const res = await adminFetch(
-        `/api/admin/inventory/scryfall-search?q=${encodeURIComponent(q)}`,
+        `/api/admin/inventory/scryfall-search?names=1&q=${encodeURIComponent(q)}`,
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Card search failed");
-      setHits((data.results ?? []) as PrintingHit[]);
-      if (!data.results?.length) setError(`No printings found for “${q}”.`);
+      const found = (data.names ?? []) as NameHit[];
+      setNames(found);
+      if (data.failed) setError("The card database didn't answer. Try the search again.");
+      else if (!found.length) setError(q.length < 2 ? "Type at least two letters." : `No card has “${q}” in its name.`);
+      else if (found.length === 1) void showPrintings(found[0]!.name);
+      else {
+        const total = Number(data.total) || found.length;
+        setListNote(
+          data.truncated
+            ? `Showing ${found.length.toLocaleString()} of ${total.toLocaleString()} cards with “${q}” in the name. Type more of the name to narrow it.`
+            : `${found.length.toLocaleString()} cards with “${q}” in the name.`,
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Card search failed");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  /** Step two: every printing of the card that was picked, newest first. */
+  async function showPrintings(name: string) {
+    setPickedName(name);
+    setHits([]);
+    setSearching(true);
+    setError(null);
+    try {
+      const res = await adminFetch(
+        `/api/admin/inventory/scryfall-search?name=${encodeURIComponent(name)}`,
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not load the printings");
+      const found = (data.printings ?? []) as PrintingHit[];
+      setHits(found);
+      if (data.failed) setError("The card database didn't answer. Pick the card again.");
+      else if (!found.length) setError(`No printings found for ${name}.`);
+      else if (data.truncated) setError(`Showing the newest ${found.length.toLocaleString()} of ${Number(data.total).toLocaleString()} printings.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load the printings");
     } finally {
       setSearching(false);
     }
@@ -160,6 +207,9 @@ export function AddCardsPanel({
   function reset() {
     setSelected(null);
     setHits([]);
+    setNames([]);
+    setListNote(null);
+    setPickedName(null);
     setQuery("");
     setQuantity("1");
     setPrice("");
@@ -293,15 +343,65 @@ export function AddCardsPanel({
         </Button>
       </div>
 
+      {names.length > 1 && !pickedName && !selected ? (
+        <div className="mt-3">
+          {listNote ? (
+            <p className="text-xs text-slate-600" role="status">
+              {listNote}
+            </p>
+          ) : null}
+          <ul className="mt-1 max-h-96 space-y-1 overflow-y-auto" aria-label="Cards found">
+            {names.map((hit) => (
+              <li key={hit.name}>
+                <button
+                  type="button"
+                  onClick={() => void showPrintings(hit.name)}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left hover:bg-slate-50"
+                >
+                  <span className="text-sm font-medium text-slate-900">{hit.name}</span>
+                  {hit.typeLine ? (
+                    <span className="shrink-0 text-xs text-slate-600">{hit.typeLine}</span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {pickedName && !selected ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-600" role="status">
+            {hits.length
+              ? `${pickedName}: ${hits.length.toLocaleString()} ${hits.length === 1 ? "printing" : "printings"}, newest first. Pick the one in your hand.`
+              : searching
+                ? `Loading printings of ${pickedName}…`
+                : pickedName}
+          </p>
+          {names.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPickedName(null);
+                setHits([]);
+                setError(null);
+              }}
+              className="text-xs font-medium text-slate-600 underline"
+            >
+              Back to the list
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {hits.length && !selected ? (
-        <ul className="mt-3 max-h-64 space-y-1 overflow-y-auto">
+        <ul className="mt-2 max-h-96 space-y-1 overflow-y-auto" aria-label="Printings">
           {hits.map((hit) => (
             <li key={hit.scryfallId}>
               <button
                 type="button"
                 onClick={() => {
                   choose(hit);
-                  setHits([]);
                   setError(null);
                 }}
                 className="flex w-full items-center gap-3 rounded-lg border border-slate-200 p-2 text-left hover:bg-slate-50"
@@ -320,6 +420,8 @@ export function AddCardsPanel({
                     {hit.setName ?? hit.setCode.toUpperCase()} #
                     {hit.collectorNumber}
                     {hit.rarity ? ` · ${hit.rarity}` : ""}
+                    {hit.releasedAt ? ` · ${hit.releasedAt.slice(0, 4)}` : ""}
+                    {hit.finishes?.length ? ` · ${hit.finishes.map((f) => MANUAL_FINISH_LABELS[f].toLowerCase()).join(", ")}` : ""}
                   </span>
                 </span>
               </button>
@@ -352,7 +454,7 @@ export function AddCardsPanel({
             </div>
             <button
               type="button"
-              onClick={reset}
+              onClick={() => (hits.length ? setSelected(null) : reset())}
               className="text-xs font-medium text-slate-600 underline"
             >
               Change card
