@@ -100,8 +100,14 @@ export type AgentTurnDeps = {
   signal?: AbortSignal;
   /** A short line while a lookup runs ("Looking up sales…"). */
   onStatus?: (text: string) => void;
-  /** The reply's words as the model writes them. The finished text is what counts. */
+  /**
+   * Called as the model writes its reply. The words are NOT for the screen:
+   * they have not passed the figure check. Giving this makes the provider call
+   * streamed, which is what lets Stop cut it short.
+   */
   onText?: (delta: string) => void;
+  /** Called with each tool as it is run, so a stopped turn's audit line can still list them. */
+  onTool?: (tool: AgentToolName) => void;
 };
 
 /** What the person is shown while each kind of lookup runs. */
@@ -227,6 +233,11 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
   const panels: AgentPanel[] = [];
   const confirms: ShopToolId[] = [];
   const used: AgentToolName[] = [];
+  const noteUsed = (tool: AgentToolName) => {
+    if (used.includes(tool)) return;
+    used.push(tool);
+    deps.onTool?.(tool);
+  };
   let report: ShopReport | undefined;
 
   const runReport = async (rawArgs: unknown): Promise<string> => {
@@ -246,7 +257,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     if (!built.ok) return JSON.stringify({ error: built.message });
     report = await writeReportWords(built.report, deps.model, deps.signal);
     modelCalls += 1;
-    used.push("build_report");
+    noteUsed("build_report");
     return JSON.stringify({
       built: true,
       title: report.title,
@@ -270,7 +281,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     if (tool.sensitive) {
       // Not run, not loaded. The person confirms on their own screen.
       if (!confirms.includes(tool.id)) confirms.push(tool.id);
-      if (!used.includes(tool.id)) used.push(tool.id);
+      noteUsed(tool.id);
       return JSON.stringify({
         shownToStaff: true,
         note: 'A card was shown to the person you are talking to, so they can open this list themselves ("the list is ready for you to open"). You have not seen its contents and must not state or guess them.',
@@ -282,7 +293,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     const data = await deps.loader.load(input.storeId, tool.needs);
     const ran = runShopTool(tool.id, checked.args, data, { now: deps.now });
     if (!ran.ok) return JSON.stringify({ error: "That lookup could not be run." });
-    if (!used.includes(tool.id)) used.push(tool.id);
+    noteUsed(tool.id);
     const key = `${tool.id}:${JSON.stringify(checked.args)}`;
     if (!seen.has(key)) {
       seen.add(key);

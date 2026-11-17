@@ -214,7 +214,7 @@ export type ChatItem =
       panels: ChatPanel[];
       confirms: ChatConfirm[];
       report?: ShopReportView;
-      /** The reply is still arriving. `text` is a preview until the finished reply replaces it. */
+      /** The reply is still being worked out. It has no words yet: only `status` is shown. */
       pending?: boolean;
       /** What it is doing right now ("Looking up sales…"), while pending. */
       status?: string;

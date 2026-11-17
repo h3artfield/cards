@@ -67,8 +67,10 @@ export function useShopChat(): ShopChat {
   }, []);
 
   /**
-   * Reads a streamed reply: shows what the assistant is doing and its words as
-   * they arrive, and returns the `done` event's data (the finished reply).
+   * Reads a streamed reply: shows what the assistant is doing while it works,
+   * and returns the `done` event's data (the finished, figure-checked reply).
+   * No words are shown before `done`: the server sends none, and a `text`
+   * event, should one ever arrive, is ignored.
    */
   const readStream = useCallback(
     async (body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<unknown> => {
@@ -90,7 +92,6 @@ export function useShopChat(): ShopChat {
         for (const { event, data } of parse(decoder.decode(value, { stream: true }))) {
           const d = (data ?? {}) as Record<string, unknown>;
           if (event === "status" && typeof d.text === "string") preview((item) => ({ ...item, status: d.text as string }));
-          else if (event === "text" && typeof d.delta === "string") preview((item) => ({ ...item, status: undefined, text: item.text + (d.delta as string) }));
           else if (event === "done") final = data;
           else if (event === "error") final = { streamError: d.error };
         }
