@@ -2,6 +2,7 @@ import type { InventoryItem, ScannedCard } from "../types";
 import { dataStore } from "../storage/data-store";
 import { parseShopifySku } from "./product-builder";
 import { withSaleLog } from "../inventory/sale-log";
+import { recordSale } from "../inventory/sale-records";
 import {
   inventoryEffectiveQuantity,
   inventoryEffectiveStatus,
@@ -270,12 +271,18 @@ async function markInventorySoldFromShopify(input: {
     quantitySold,
   );
 
-  const saleLog = withSaleLog(item, {
+  const sale = {
     at: now,
     quantity: inventoryEffectiveQuantity(item) - remaining,
     unitPrice: input.soldPrice,
-    channel: "shopify",
-  });
+    channel: "shopify" as const,
+  };
+  const saleLog = withSaleLog(item, sale);
+  const saleLinks = {
+    origin: "shopify_order" as const,
+    shopifyOrderId: input.soldOrderId,
+    shopifyLineItemId: input.soldLineItemId,
+  };
 
   if (remaining > 0) {
     await dataStore.saveInventoryItem({
@@ -290,6 +297,7 @@ async function markInventorySoldFromShopify(input: {
           }
         : undefined,
     });
+    await recordSale(item, sale, saleLinks);
 
     await dataStore.logAdminAction({
       action: "inventory_sold_shopify",
@@ -327,6 +335,7 @@ async function markInventorySoldFromShopify(input: {
     saleLog,
   };
   await dataStore.saveInventoryItem(updatedItem);
+  await recordSale(item, sale, saleLinks);
 
   if (card) {
     const shopifyExport: ShopifyCardExport = {
@@ -448,14 +457,15 @@ async function syncCatalogQuantityFromShopify(input: {
       : undefined,
   };
 
+  const sale = {
+    at: now,
+    quantity: previous - plan.quantity,
+    unitPrice: listing?.exportPrice ?? input.item.listPrice ?? input.item.marketPrice ?? 0,
+    channel: "shopify" as const,
+  };
   let updated: InventoryItem = {
     ...base,
-    saleLog: withSaleLog(input.item, {
-      at: now,
-      quantity: previous - plan.quantity,
-      unitPrice: listing?.exportPrice ?? input.item.listPrice ?? input.item.marketPrice ?? 0,
-      channel: "shopify",
-    }),
+    saleLog: withSaleLog(input.item, sale),
   };
   if (plan.sellOut) {
     updated = {
@@ -467,6 +477,7 @@ async function syncCatalogQuantityFromShopify(input: {
   }
 
   await dataStore.saveInventoryItem(updated);
+  await recordSale(input.item, sale, { origin: "shopify_quantity" });
   if (plan.restore) {
     await dataStore.clearInventoryShopifySale(updated.id);
   }
