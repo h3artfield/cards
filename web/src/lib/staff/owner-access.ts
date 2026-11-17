@@ -21,7 +21,8 @@ export async function getStaffContext(req: Request, storeId: string): Promise<St
   const cookie = readStaffSessionFromRequest(req);
   if (cookie && cookie.storeId === storeId) {
     const member = await getStaffMember(storeId, cookie.staffId);
-    if (member?.active) {
+    // A cookie from before the owner gave them a new temporary PIN no longer counts: they choose their own first.
+    if (member?.active && !member.pinTemporary) {
       return { setupNeeded: false, staff: { ...cookie, name: member.name, role: member.role } };
     }
   }

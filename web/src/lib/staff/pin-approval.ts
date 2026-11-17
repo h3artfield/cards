@@ -53,7 +53,8 @@ export async function verifyStaffPinForApproval(
   const signedIn = await deps.signedIn(req, input.storeId);
   if (!signedIn) return finish({ ok: false, code: "NOT_SIGNED_IN" }, null);
   const member = await deps.member(input.storeId, signedIn.staffId);
-  if (!member?.active) return finish({ ok: false, code: "NOT_SIGNED_IN" }, signedIn.staffId);
+  // A temporary PIN is known to whoever set it, so it never approves anything.
+  if (!member?.active || member.pinTemporary) return finish({ ok: false, code: "NOT_SIGNED_IN" }, signedIn.staffId);
   if (input.requireOwner && member.role !== "owner") return finish({ ok: false, code: "NOT_OWNER" }, member.id);
 
   const pin = typeof input.pin === "string" ? input.pin : "";

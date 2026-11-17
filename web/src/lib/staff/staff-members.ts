@@ -12,13 +12,15 @@ export type StaffMember = {
   name: string;
   role: StaffRole;
   pinHash: string;
+  /** Set when the owner chose this PIN for them; they must choose their own before they get in. */
+  pinTemporary?: boolean;
   active: boolean;
   createdAt: string;
   updatedAt: string;
   lastSignedInAt?: string;
 };
 
-export type PublicStaffMember = Pick<StaffMember, "id" | "name" | "role" | "active" | "lastSignedInAt">;
+export type PublicStaffMember = Pick<StaffMember, "id" | "name" | "role" | "active" | "lastSignedInAt" | "pinTemporary">;
 
 const PIN_PATTERN = /^\d{4,6}$/;
 const MAX_NAME_LENGTH = 40;
@@ -39,7 +41,15 @@ export function parseStaffRole(raw: unknown): StaffRole | null {
 }
 
 export function toPublicStaff(m: StaffMember): PublicStaffMember {
-  return { id: m.id, name: m.name, role: m.role, active: m.active, lastSignedInAt: m.lastSignedInAt };
+  return { id: m.id, name: m.name, role: m.role, active: m.active, lastSignedInAt: m.lastSignedInAt, pinTemporary: m.pinTemporary === true };
+}
+
+/** Why a PIN someone chose for themselves can't be used, or null when it can. */
+export function ownPinProblem(newPin: unknown, temporaryPin: string): string | null {
+  const invalid = validateStaffPin(newPin);
+  if (invalid) return invalid;
+  if (newPin === temporaryPin) return "Choose a PIN different from the one you were given";
+  return null;
 }
 
 export function activeOwnerCount(members: StaffMember[]): number {
@@ -65,6 +75,8 @@ export async function newStaffMember(input: {
   name: string;
   role: StaffRole;
   pin: string;
+  /** True when someone else chose the PIN (the owner adding a person). */
+  temporary?: boolean;
 }): Promise<StaffMember> {
   const now = new Date().toISOString();
   return {
@@ -73,6 +85,7 @@ export async function newStaffMember(input: {
     name: input.name,
     role: input.role,
     pinHash: await hashStaffPin(input.pin),
+    ...(input.temporary ? { pinTemporary: true } : {}),
     active: true,
     createdAt: now,
     updatedAt: now,

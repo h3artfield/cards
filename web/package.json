@@ -75,6 +75,7 @@
     "eval:shop-agent": "npx --yes tsx scripts/eval-shop-agent.ts",
     "test:staff-logins": "npx --yes tsx scripts/test-staff-logins.ts",
     "test:staff-pin": "npx --yes tsx scripts/test-staff-pin.ts",
+    "test:staff-temp-pin": "npx --yes tsx scripts/test-staff-temp-pin.ts",
     "test:sale-records": "npx --yes tsx scripts/test-sale-records.ts",
     "test:inventory-search": "npx --yes tsx scripts/test-inventory-search.ts",
     "test:deck-builder": "npx --yes tsx scripts/test-deck-builder.ts",

@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * `{ name, role, pin }` adds a staff member (owner only).
+ * `{ name, role, pin }` adds a staff member (owner only). The PIN is temporary: they choose their own at first sign-in.
  * `{ setup: true, storePassword, name, pin }` creates the first owner profile; the store
  * login password proves it is the owner and not whoever is at the counter.
  */
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
     if (forbidden) return forbidden;
     const role = parseStaffRole(body.role ?? "clerk");
     if (!role) return jsonError("Role must be owner or clerk");
-    const member = await newStaffMember({ storeId: scope.storeId, name, role, pin });
+    const member = await newStaffMember({ storeId: scope.storeId, name, role, pin, temporary: true });
     await saveStaffMember(member);
     await dataStore.logAdminAction({ action: "staff_added", storeId: scope.storeId, staffId: member.id, role });
     return jsonOk({ member: toPublicStaff(member) });
