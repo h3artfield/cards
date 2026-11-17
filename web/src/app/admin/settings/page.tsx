@@ -6,6 +6,7 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { AdminAccountForms } from "@/components/admin/AdminAccountForms";
 import { StoreOwnerPasswordForm } from "@/components/admin/StoreOwnerPasswordForm";
 import { StaffManagementPanel } from "@/components/admin/StaffManagementPanel";
+import { ShopAgentUsageLine } from "@/components/admin/ShopAgentUsageLine";
 import { Button } from "@/components/Button";
 import { StoreQrCode } from "@/components/StoreQrCode";
 import { StoreCalendarEmbedPanel } from "@/components/StoreCalendarEmbedPanel";
@@ -100,6 +101,9 @@ export default function AdminSettingsPage() {
       <div>
         <h2 className="text-2xl font-bold text-slate-900">{settings.storeName}</h2>
         <p className="mt-1 text-sm text-slate-600">Store settings</p>
+        <div className="mt-2">
+          <ShopAgentUsageLine />
+        </div>
       </div>
 
       <StaffManagementPanel />
