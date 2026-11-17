@@ -266,7 +266,7 @@ const STOCK: Source<StockQueryRow> = {
     },
     days_in_stock: { kind: "count", label: "Days in stock", get: (r) => r.daysInStock },
     // In the form, a card that never sold counts from the day it came in, so "no sale in 60 days" finds it.
-    // In SQL that would make "IS NULL" silently find nothing, so the copy leaves it blank and has ever_sold.
+    // In SQL that would make "IS NULL" silently find nothing, so the copy leaves it blank and has listing_has_sold.
     days_since_sale: { kind: "count", label: "Days since a sale", get: (r) => r.daysSinceSale, sqlGet: (r) => (r.neverSold ? null : r.daysSinceSale) },
   },
   measures: {
@@ -449,7 +449,7 @@ export function buildSqlSnapshot(inventory: InventoryItem[], sales: ShopSaleRow[
     tables: [
       snapshotOf("stock", STOCK, stock.slice(0, SNAPSHOT_MAX_STOCK_ROWS), [
         { name: "value", type: "REAL", get: (row) => round2(unitValue(row.item) * row.copies) },
-        { name: "ever_sold", type: "INTEGER", get: (row) => (row.neverSold ? 0 : 1) },
+        { name: "listing_has_sold", type: "INTEGER", get: (row) => (row.neverSold ? 0 : 1) },
       ]),
       snapshotOf("sales", SALES, sold.slice(0, SNAPSHOT_MAX_SALE_ROWS), [{ name: "revenue", type: "REAL", get: (row) => round2(row.line.quantity * row.line.unitPrice) }]),
     ],

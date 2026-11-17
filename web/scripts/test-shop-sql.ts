@@ -43,7 +43,7 @@ async function main() {
   console.log("\nthe copy holds only what the form can name");
   {
     const [stock, sales] = snapshot.tables;
-    same(stock!.columns.map((c) => c.name), [...STOCK_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "value", "ever_sold"], "stock: one column per stock field, plus value and ever_sold");
+    same(stock!.columns.map((c) => c.name), [...STOCK_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "value", "listing_has_sold"], "stock: one column per stock field, plus value and listing_has_sold");
     same(sales!.columns.map((c) => c.name), [...SALES_QUERY_FIELDS.map((f) => (f === "set" ? "set_name" : f)), "revenue"], "sales: one column per sales field, plus revenue");
     assert(!/Jordan|secret note|ORD-777|TXN-999|img\.example|SECRETKEY|CHANGE-SECRET|CUSTOMER-SECRET|TICKET-SECRET|ORDER-SECRET/.test(JSON.stringify(snapshot)), "no planted secret from an inventory row or a sale record is anywhere in the copy");
     same(ok(await run("SELECT COUNT(*), COUNT(cost), ROUND(SUM(margin * copies), 2) FROM stock")), [[6, 6, -54.6]], "cost and margin are columns (the owner opened them to all staff); every fixture row here was given a cost of 5.55, more than most of these cards sell for");
@@ -63,7 +63,10 @@ async function main() {
     // The trap Cursor's real-model run fell into: in the form a never-sold card counts days from when it came in,
     // so in SQL "days_since_sale IS NULL" used to find nothing and the model said "none".
     same(ok(await run("SELECT set_name FROM stock GROUP BY set_name HAVING MIN(days_since_sale) IS NULL ORDER BY 1")), [["Commander"], ["Test Set"]], "a card that never sold has no days_since_sale in the copy, so asking for the blank ones finds them");
-    same(ok(await run("SELECT set_name FROM stock GROUP BY set_name HAVING MAX(ever_sold) = 0 ORDER BY 1")), [["Commander"], ["Test Set"]], "and ever_sold says it outright");
+    same(ok(await run("SELECT set_name FROM stock GROUP BY set_name HAVING MAX(listing_has_sold) = 0 ORDER BY 1")), [["Commander"], ["Test Set"]], "and listing_has_sold says it outright");
+    // The mistake in Cursor's 068 run: a per-listing column used for a whole-set question lists sets that DID sell.
+    same(ok(await run("SELECT DISTINCT set_name FROM stock WHERE listing_has_sold = 0 ORDER BY 1")), [["Commander"], ["Dominaria"], ["Magic 2011"], ["Test Set"]], "(a per-listing column answers a different question: sets where some listing went unsold, which is why its name and description now say it is about one listing)");
+    assert(RUN_SQL_TOOL.description.includes("about that ONE listing only") && RUN_SQL_TOOL.description.includes("Never answer it from listing_has_sold or days_since_sale"), "the description says so, and gives the statement for the whole-set question");
     same(ok(await run("SELECT DISTINCT set_name FROM stock s WHERE NOT EXISTS (SELECT 1 FROM sales WHERE sales.set_name = s.set_name) ORDER BY 1")), [["Commander"], ["Test Set"]], "the anti-join the description recommends gives the same answer");
     const r = await run("SELECT 1 AS one");
     assert(r.kind === "ok" && r.ms < 1500, "an answer comes back quickly");
