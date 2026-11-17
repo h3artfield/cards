@@ -91,3 +91,126 @@ export async function lookupScryfallPrintingById(
     return null;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Finding a card by part of its name: every name first, then printings */
+/* ------------------------------------------------------------------ */
+
+type Fetcher = (url: string) => Promise<Response>;
+
+/** Scryfall gives 175 cards a page. Three pages of names, two of printings: more than that, the clerk types more. */
+export const CARD_NAME_PAGES = 3;
+export const CARD_PRINTING_PAGES = 2;
+export const CARD_NAME_MIN_CHARS = 2;
+
+export interface CardNameHit {
+  name: string;
+  typeLine?: string;
+  imageNormal?: string;
+}
+
+/** The words of a typed name, cut down to what a card name can hold, so nothing typed is read as search syntax. */
+export function cardNameWords(query: string): string[] {
+  return query
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}'’,.\- ]+/gu, " ")
+    .split(/\s+/)
+    .map((word) => word.replace(/^[-.,]+|[-.,]+$/g, ""))
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+/** The Scryfall query for "every paper card whose name holds all of these words". Null when there is too little to search. */
+export function cardNameQuery(query: string): string | null {
+  const words = cardNameWords(query);
+  if (!words.length || words.join("").length < CARD_NAME_MIN_CHARS) return null;
+  // Each word in quotes: a quoted bare word is matched against the name, and is never read as "or", "and" or a filter.
+  return `${words.map((word) => `"${word}"`).join(" ")} game:paper`;
+}
+
+/** Names that start with what was typed come first, then the rest; each group in name order. */
+export function orderCardNames<T extends { name: string }>(hits: T[], query: string): T[] {
+  const typed = cardNameWords(query).join(" ").toLowerCase();
+  const rank = (name: string) => (typed && name.toLowerCase().startsWith(typed) ? 0 : 1);
+  return [...hits].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+}
+
+type ScryfallPage = { data?: Record<string, unknown>[]; has_more?: boolean; next_page?: string; total_cards?: number };
+
+async function readPages(first: string, pages: number, fetcher: Fetcher): Promise<{ cards: Record<string, unknown>[]; total: number; more: boolean; failed: boolean }> {
+  const cards: Record<string, unknown>[] = [];
+  let url: string | null = first;
+  let total: number | null = null;
+  let more = false;
+  const count = () => total ?? cards.length;
+  for (let page = 0; url && page < pages; page += 1) {
+    const res = await fetcher(url);
+    // Scryfall answers 404 for "no cards match". That is an empty answer, not a failure.
+    if (res.status === 404) return { cards, total: cards.length, more: false, failed: false };
+    if (!res.ok) return { cards, total: count(), more, failed: true };
+    const body = (await res.json()) as ScryfallPage;
+    cards.push(...(body.data ?? []));
+    // Scryfall's own count of everything that matches, on every page.
+    if (typeof body.total_cards === "number") total = body.total_cards;
+    more = Boolean(body.has_more && body.next_page);
+    // Only ever follow Scryfall's own next page.
+    url = more && String(body.next_page).startsWith("https://api.scryfall.com/") ? String(body.next_page) : null;
+  }
+  return { cards, total: count(), more, failed: false };
+}
+
+export type CardNameSearch = {
+  /** One entry per card name, best matches first. */
+  names: CardNameHit[];
+  /** How many cards have the words in their name, shown or not. */
+  total: number;
+  /** True when there were more than fit; the clerk should type more of the name. */
+  truncated: boolean;
+  /** True when Scryfall could not be read (part of the list may still be here). */
+  failed: boolean;
+};
+
+/**
+ * Every paper card with the typed words in its name, one entry per name.
+ * Tokens and art cards are left out, as Scryfall leaves them out by default.
+ */
+export async function searchScryfallCardNames(input: { query: string; fetcher?: Fetcher }): Promise<CardNameSearch> {
+  const q = cardNameQuery(input.query);
+  if (!q) return { names: [], total: 0, truncated: false, failed: false };
+  try {
+    const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards&order=name`;
+    const read = await readPages(url, CARD_NAME_PAGES, input.fetcher ?? scryfallFetch);
+    const seen = new Set<string>();
+    const names: CardNameHit[] = [];
+    for (const raw of read.cards) {
+      const name = typeof raw.name === "string" ? raw.name.trim() : "";
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const card = catalogCardFromScryfall(raw);
+      names.push({ name, typeLine: card?.typeLine ?? (typeof raw.type_line === "string" ? raw.type_line : undefined), imageNormal: card?.imageNormal });
+    }
+    return { names: orderCardNames(names, input.query), total: Math.max(read.total, names.length), truncated: read.more, failed: read.failed };
+  } catch {
+    return { names: [], total: 0, truncated: false, failed: true };
+  }
+}
+
+export type CardPrintingList = { printings: Array<ScryfallPrintingSearchHit & { releasedAt?: string }>; total: number; truncated: boolean; failed: boolean };
+
+/** Every paper printing of exactly this card, newest first. */
+export async function listScryfallPrintingsByName(input: { name: string; fetcher?: Fetcher }): Promise<CardPrintingList> {
+  const name = input.name.replace(/["\\]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!name) return { printings: [], total: 0, truncated: false, failed: false };
+  try {
+    const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`!"${name}" game:paper`)}&unique=prints&order=released&dir=desc`;
+    const read = await readPages(url, CARD_PRINTING_PAGES, input.fetcher ?? scryfallFetch);
+    const printings: CardPrintingList["printings"] = [];
+    for (const raw of read.cards) {
+      const card = catalogCardFromScryfall(raw);
+      if (card) printings.push({ ...toHit(card, raw), releasedAt: typeof raw.released_at === "string" ? raw.released_at : undefined });
+    }
+    return { printings, total: Math.max(read.total, printings.length), truncated: read.more, failed: read.failed };
+  } catch {
+    return { printings: [], total: 0, truncated: false, failed: true };
+  }
+}
