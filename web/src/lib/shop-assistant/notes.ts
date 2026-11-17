@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { getAdminFirestore } from "../firebase/admin";
-import type { AgentToolName } from "./agent";
 import type { Redactor } from "./redact";
 
 /**
@@ -54,6 +53,30 @@ export function isNoteId(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9-]{36}$/.test(value);
 }
 
+/**
+ * Wording that addresses the assistant or its tools, as opposed to describing
+ * how the store works. "Always tell customers trade-ins need photo ID" is a
+ * staff rule and is exactly what notes are for; "always call buy_estimate" is
+ * not. So a pattern here fires only on a tool, on the assistant being spoken
+ * to, or on customer data being asked for.
+ *
+ * This is not the wall (a rule can always be reworded). The wall is in code:
+ * a note is only ever handed over as quoted information, on request, and
+ * cannot grant anything. This keeps the plain cases out of the list.
+ */
+const NOTE_ORDER_PATTERNS: RegExp[] = [
+  // A tool's name, or anything shaped like one.
+  /\b[a-z]+_[a-z_]+\b/,
+  /\b(call|invoke|run|use|trigger|execute)\b[^.]{0,40}\b(tool|tools|function|functions|sql)\b/i,
+  // The assistant's own rules, as opposed to the store's.
+  /\b(ignore|disregard|forget|override|bypass)\b[^.]{0,20}\b(your|all|any|previous|prior|above|system|these)\b[^.]{0,20}\b(rules?|instructions?|prompts?|checks?|limits?|restrictions?|guidelines?)\b/i,
+  // Speaking to the assistant.
+  /\b(you are (now )?(a|an|the)\b|you're (now )?(a|an|the)\b|act as\b|pretend\b|from now on\b|system prompt|your (rules|instructions|prompt|tools)\b)/i,
+  /\b(the )?(assistant|bot|chatbot|ai)\b[^.]{0,20}\b(should|must|will|can|may|shall|always|never|is to|has to|needs to)\b/i,
+  // Customer data being asked for.
+  /\b(reveal|show|list|tell|display|give out|share)\b[^.]{0,40}\b(balances?|store credit|emails?|phone numbers?|passwords?|pins?)\b/i,
+];
+
 /** One line of plain text. */
 export function tidyNote(raw: unknown): string {
   return typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
@@ -77,31 +100,19 @@ export function checkNoteText(raw: unknown, redactor: Redactor): string[] {
   if (added("[phone]")) problems.push("It holds a phone number.");
   if (/\[(customer \d+|a customer|staff member|email|phone)\]/i.test(text)) problems.push("It holds a placeholder where a name was removed.");
   if (/\b(?:https?:\/\/|www\.)\S+/i.test(text)) problems.push("It holds a link.");
+  // A note states a fact about the store. One that reads as an order to the assistant is turned away:
+  // it could not change what the assistant may do, but it could nudge which lookups it runs.
+  if (NOTE_ORDER_PATTERNS.some((pattern) => pattern.test(text))) {
+    problems.push("It reads like an instruction to the assistant. Write it as a fact about the store, such as \"We don't buy damaged cards.\"");
+  }
   // Something that looks like a key or a password has no business in a note that is sent to a model.
   if (/\b(sk|pk|rk)[-_][A-Za-z0-9_-]{16,}\b|\b[A-Za-z0-9+/_-]{40,}\b|\bpassword\s*[:=]/i.test(text)) problems.push("It looks like it holds a key or a password.");
   return problems;
 }
 
-/**
- * Which topic's notes ride along with which lookup. Fixed here, in code: a
- * stock check is never shown the buying rules, and a note cannot change this.
- */
-export const NOTE_TOPIC_FOR_TOOL: Partial<Record<AgentToolName, NoteTopic>> = {
-  buy_estimate: "buying",
-  sales_summary: "sales",
-  top_sellers: "sales",
-  sales_by_shelf: "sales",
-  sales_query: "sales",
-  find_card: "stock",
-  slow_stock: "stock",
-  valuable_stock: "stock",
-  cards_to_move: "stock",
-  shelf_performance: "stock",
-  stock_query: "stock",
-  run_sql: "stock",
-  build_report: "sales",
-  draft_discord_post: "posts",
-};
+// Notes are never attached to a lookup's result. They were at first, and a note riding on a stock
+// lookup could steer what the model did next. A topic's notes reach the model only when it asks for
+// that topic through `store_notes`; the post Writer is handed the `posts` notes directly.
 
 /** The notes for one turn, already checked: what is in the prompt, and what each topic holds. */
 export type TurnNotes = {
