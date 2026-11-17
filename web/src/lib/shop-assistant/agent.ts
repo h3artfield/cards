@@ -53,6 +53,7 @@ const BUILD_REPORT_TOOL: AgentToolDefinition = {
     'Puts several lookups together as one report page the staff member can open and print. Use only when they ask for a report, a rundown or something to print. Do not use it to answer a question about a report already shown in this conversation. ' +
     'kind "weekly": sales by day, top sellers, sales by shelf, slowest shelves and cards to move, for a period (default last_week). ' +
     'kind "slow_stock": cards that have sat unsold, slowest shelves and cards to move; takes no period. ' +
+    'kind "stock_value": the highest-priced cards, the listings with the most money in them, and slow stock; takes no period. Use it for a report of the most valuable or most expensive cards. ' +
     "One report per reply.",
   parameters: {
     type: "object",
@@ -205,7 +206,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     if (report) return JSON.stringify({ error: "One report per reply. Describe the one already built." });
     const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? (rawArgs as Record<string, unknown>) : {};
     const kind = SHOP_REPORT_KINDS.find((k) => k === args.kind);
-    if (!kind) return JSON.stringify({ error: 'kind must be "weekly" or "slow_stock".' });
+    if (!kind) return JSON.stringify({ error: `kind must be one of: ${SHOP_REPORT_KINDS.join(", ")}.` });
     const recipe = REPORT_RECIPES[kind];
     let period: ShopPeriodArgs = { period: "last_week" };
     if (recipe.usesPeriod && args.period !== undefined) {

@@ -50,6 +50,8 @@ export const FIXTURE_CUSTOMERS = [
   { id: "c4", firstName: "Dave", lastName: "Miller", email: "d.miller@example.com", phone: "555-0104" },
   { id: "c5", firstName: "Mark", lastName: "O'Neil", email: "mark@example.com", phone: "555-0105" },
 ] as unknown as Customer[];
+/** An invented price, for tests only. The shipped table is empty until real prices are confirmed. */
+export const TEST_PRICES = { "test-model": { inputPerMillion: 1, outputPerMillion: 4, checked: "2026-11-16" } };
 export const FIXTURE_STAFF_NAMES = ["Jordan Avery", "Rose"];
 
 export const FIXTURE_CREDIT: TradeCreditEntry[] = [

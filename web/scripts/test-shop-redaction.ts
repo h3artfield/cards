@@ -16,6 +16,7 @@ import {
   readCustomerRefs,
 } from "../src/lib/shop-assistant/redact";
 import { createShopRedaction } from "../src/lib/shop-assistant/redact-load";
+import { createUsageStore } from "../src/lib/shop-assistant/usage-store";
 import { buildAgentPrompt } from "../src/lib/shop-assistant/agent";
 import { historyFor, readAgentReply, showCustomerNames, type ChatItem } from "../src/lib/shop-assistant/chat-client";
 import {
@@ -23,6 +24,7 @@ import {
   FIXTURE_NOW as NOW,
   FIXTURE_STAFF_NAMES,
   FIXTURE_STORE as STORE,
+  TEST_PRICES,
   fixtureLoader,
 } from "./shop-agent-fixtures";
 
@@ -109,7 +111,7 @@ async function main() {
     const requests: AgentModelRequest[] = [];
     const model: AgentModel = async (request) => { requests.push(JSON.parse(JSON.stringify({ ...request, signal: undefined })) as AgentModelRequest); return { text: "I can't look up one customer yet, but the store credit list is ready for you to open.", toolCalls: [] }; };
     const audits: ShopAgentAudit[] = [];
-    const deps: ShopAgentDeps = { model, loader, redaction, now: () => NOW, today: () => "2026-11-16", allow: () => true, takeDailyTurn: () => true, audit: (line) => audits.push(line) };
+    const deps: ShopAgentDeps = { model, loader, redaction, modelName: "test-model", usage: createUsageStore(() => NOW), dailyLimit: 1000, prices: TEST_PRICES, now: () => NOW, today: () => "2026-11-16", allow: () => true, audit: (line) => audits.push(line) };
     const ask = (body: unknown) => handleShopAgent({ body, storeId: STORE, session: { userId: "u1", role: "store" }, staff: { staffId: "st1" }, setupNeeded: false }, deps);
 
     const res = await ask({

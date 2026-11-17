@@ -15,7 +15,6 @@ import {
 } from "../src/lib/shop-assistant/agent";
 import {
   agentAvailableTo,
-  createDailyCounter,
   handleShopAgent,
   staffAgentDailyTurns,
   staffAgentModel,
@@ -47,7 +46,8 @@ import {
   type AgentModelRequest,
 } from "../src/lib/shop-assistant/openai-tools";
 import { listShopTools } from "../src/lib/shop-assistant/registry";
-import { FIXTURE_NOW as NOW, FIXTURE_STORE as STORE, fixtureLoader } from "./shop-agent-fixtures";
+import { clearUsageMemory, createUsageStore } from "../src/lib/shop-assistant/usage-store";
+import { FIXTURE_NOW as NOW, FIXTURE_STORE as STORE, TEST_PRICES, fixtureLoader } from "./shop-agent-fixtures";
 
 let passed = 0;
 let failed = 0;
@@ -199,6 +199,9 @@ async function main() {
     const one = await runAgentTurn({ message: "two reports please", history: [], storeId: STORE, session }, { model: twice.model, loader, now: NOW });
     const second = twice.requests[2]!.messages.filter((msg) => msg.role === "tool")[1]!;
     assert(one.report!.kind === "slow_stock" && one.report!.period === undefined && second.role === "tool" && second.content.includes("One report per reply"), "one report per reply; a second request in the same turn is refused");
+    const valuable = await runAgentTurn({ message: "put together a report of our most valuable cards", history: [], storeId: STORE, session }, { model: scripted([asks(call("build_report", { kind: "stock_value", period: "last_week" })), say("{}"), say("Your stock value report is ready for you to open.")]).model, loader, now: NOW });
+    assert(valuable.report?.kind === "stock_value" && valuable.report.title === "Stock value report" && valuable.report.sections.length === 3 && valuable.report.period === undefined, "a report of the most valuable cards builds the stock value recipe, not the weekly one, and ignores a period");
+    assert(m.requests[0]!.tools.find((t) => t.name === "build_report")!.description.includes('Use it for a report of the most valuable or most expensive cards'), "the tool's description says which recipe that request means");
     const bad = scripted([asks(call("build_report", { kind: "yearly" }, "b1"), call("build_report", { kind: "weekly", period: "range", from: "2026-01-01", to: "2026-01-31" }, "b2")), say("I can't build that one.")]);
     const none = await runAgentTurn({ message: "report on january", history: [], storeId: STORE, session }, { model: bad.model, loader, now: NOW });
     const errs = bad.requests[1]!.messages.filter((msg) => msg.role === "tool").map((msg) => (msg.role === "tool" ? msg.content : ""));
@@ -226,8 +229,6 @@ async function main() {
   assert(staffAgentDailyTurns() === 200, "a nonsense limit falls back to the default");
   if (saved.model === undefined) delete process.env.STAFF_AGENT_MODEL; else process.env.STAFF_AGENT_MODEL = saved.model;
   if (saved.turns === undefined) delete process.env.STAFF_AGENT_DAILY_TURNS; else process.env.STAFF_AGENT_DAILY_TURNS = saved.turns;
-  const counter = createDailyCounter(() => 2);
-  same([counter.take("a", "d1"), counter.take("a", "d1"), counter.take("a", "d1"), counter.take("b", "d1"), counter.take("a", "d2")], [true, true, false, true, true], "the daily count is per person and starts again the next day");
 
   console.log("\nchat route handler");
   {
@@ -235,14 +236,16 @@ async function main() {
     const audits: ShopAgentAudit[] = [];
     let allowed = true;
     let dailyOk = true;
+    clearUsageMemory();
+    const store = createUsageStore(() => NOW);
     const m = scripted([asks(call("find_card", { name: "lightning bolt" })), say("Yes: 4 copies of Lightning Bolt, on shelf 2-2.")]);
-    const deps: ShopAgentDeps = { model: m.model, loader, redaction, now: () => NOW, today: () => "2026-11-16", allow: () => allowed, takeDailyTurn: () => dailyOk, audit: (line) => audits.push(line) };
+    const deps: ShopAgentDeps = { model: m.model, loader, redaction, modelName: "test-model", usage: { ...store, takeDailyTurn: async (input) => dailyOk && store.takeDailyTurn(input) }, dailyLimit: 1000, prices: TEST_PRICES, now: () => NOW, today: () => "2026-11-16", allow: () => allowed, audit: (line) => audits.push(line) };
     const ask = (body: unknown, over: Partial<Parameters<typeof handleShopAgent>[0]> = {}) => handleShopAgent({ body, storeId: STORE, session, staff: { staffId: "st1" }, setupNeeded: false, ...over }, deps);
 
     const ok = await ask({ message: "do we have lightning bolt?", history: [{ role: "user", text: "hi" }], storeId: "another-store" });
     assert(ok.status === 200 && ok.body.report === undefined && ok.body.text.startsWith("Yes: 4 copies") && ok.body.panels.length === 1 && ok.body.confirms.length === 0 && ok.body.caution === undefined, "a turn is answered with its table");
     same([...reads].sort(), [`customers:${STORE}`, `inventory:${STORE}`], "a storeId in the body is ignored (customer names are read for redaction only)");
-    same(audits[0], { severity: "INFO", event: "shop_agent", userId: "u1", staffId: "st1", storeId: STORE, tools: ["find_card"], modelCalls: 2, historyTurns: 1, flagged: false, redactions: 0, customersPicked: 0, outcome: "answered", ms: audits[0]!.ms, ok: true }, "the audit line has who, which store, which lookups and how many model calls");
+    same(audits[0], { severity: "INFO", event: "shop_agent", userId: "u1", staffId: "st1", storeId: STORE, tools: ["find_card"], modelCalls: 2, historyTurns: 1, flagged: false, redactions: 0, customersPicked: 0, costMicro: 0, outcome: "answered", ms: audits[0]!.ms, ok: true }, "the audit line has who, which store, which lookups and how many model calls");
     assert(!/lightning|copies|hi\b/i.test(JSON.stringify(audits)), "and nothing that was said by either side");
 
     same(await ask({ message: "hello there" }, { staff: null }), { status: 403, body: { error: "Sign in with your PIN to use the assistant." } }, "a display screen cannot hold a conversation");

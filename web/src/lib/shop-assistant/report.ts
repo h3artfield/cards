@@ -20,7 +20,7 @@ import type { ShopAnswer, ShopPeriodArgs, ShopToolData, ShopToolId, ShopToolNeed
  *    to print and leave on a counter.
  */
 
-export const SHOP_REPORT_KINDS = ["weekly", "slow_stock"] as const;
+export const SHOP_REPORT_KINDS = ["weekly", "slow_stock", "stock_value"] as const;
 export type ShopReportKind = (typeof SHOP_REPORT_KINDS)[number];
 
 export type ShopReportSection = {
@@ -65,6 +65,16 @@ export const REPORT_RECIPES: Record<ShopReportKind, ReportRecipe> = {
       { heading: "Sales by shelf", tool: "sales_by_shelf", args: (period) => ({ ...period, kind: "any" }) },
       SLOWEST_SHELVES,
       CARDS_TO_MOVE,
+    ],
+  },
+  stock_value: {
+    kind: "stock_value",
+    usesPeriod: false,
+    title: () => "Stock value report",
+    sections: [
+      { heading: "Highest-priced cards", tool: "valuable_stock", args: () => ({ by: "price", limit: 15 }) },
+      { heading: "Most money in one listing", tool: "valuable_stock", args: () => ({ by: "value", limit: 15 }) },
+      { heading: "Slow stock", tool: "slow_stock", args: () => ({ limit: 15 }) },
     ],
   },
   slow_stock: {

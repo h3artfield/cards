@@ -5,6 +5,9 @@ import type { ShopDataLoader } from "./load";
 import type { AgentModel } from "./openai-tools";
 import { attachPicked, type AmbiguousName, type CustomerRef } from "./redact";
 import type { ShopRedaction } from "./redact-load";
+import type { ModelPrice } from "./model-prices";
+import { capResetsOn, checkSpend, meter, microToDollars } from "./spend";
+import type { UsageStore } from "./usage-store";
 
 /**
  * Everything the chat route does after sign-in is checked, with its
@@ -26,25 +29,6 @@ export function staffAgentDailyTurns(): number {
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_AGENT_DAILY_TURNS;
 }
 
-/** Counts turns per person per shop day, in memory, like the rate limiter. */
-export function createDailyCounter(limit: () => number) {
-  const counts = new Map<string, number>();
-  let day = "";
-  return {
-    /** False when this person has used today's turns. Counts the turn when true. */
-    take(person: string, today: string): boolean {
-      if (today !== day) {
-        day = today;
-        counts.clear();
-      }
-      const used = counts.get(person) ?? 0;
-      if (used >= limit()) return false;
-      counts.set(person, used + 1);
-      return true;
-    },
-  };
-}
-
 /** A conversation is with a person. A display screen has none behind it. */
 export function agentAvailableTo(input: {
   session: Pick<AdminSession, "role">;
@@ -62,6 +46,8 @@ export type ShopAgentOutcome =
   | "bad_customer"
   | "rate_limited"
   | "daily_limit"
+  | "no_price"
+  | "cap_reached"
   | "error";
 
 /** One line per turn. It never holds what was said, by either side. */
@@ -79,6 +65,8 @@ export type ShopAgentAudit = {
   redactions: number;
   /** How many customers the person picked. Never which. */
   customersPicked: number;
+  /** What this turn's model calls cost, in millionths of a dollar. */
+  costMicro: number;
   outcome: ShopAgentOutcome;
   ms: number;
   ok: boolean;
@@ -95,6 +83,14 @@ export type ShopAgentInput = {
 export type ShopAgentDeps = {
   /** Null when `STAFF_AGENT_MODEL` is not set. */
   model: AgentModel | null;
+  /** The model's name, for looking up its price. */
+  modelName: string | null;
+  /** Daily turn counts and the month's spend, shared across servers. */
+  usage: UsageStore;
+  dailyLimit: number;
+  /** Defaults to the shipped price table and the configured cap. Tests pass their own. */
+  prices?: Record<string, ModelPrice>;
+  capMicro?: number;
   loader: ShopDataLoader;
   /** Takes customer and staff names out of typed text before any model sees it. */
   redaction: ShopRedaction;
@@ -102,7 +98,6 @@ export type ShopAgentDeps = {
   /** The shop's calendar day for `now`, for the daily count. */
   today: (now: Date) => string;
   allow: (key: string) => boolean;
-  takeDailyTurn: (person: string, today: string) => boolean;
   audit: (line: ShopAgentAudit) => void;
 };
 
@@ -117,7 +112,7 @@ export type ShopAgentResponse = Pick<AgentTurnResult, "text" | "panels" | "confi
 
 export type ShopAgentResult =
   | { status: 200; body: ShopAgentResponse }
-  | { status: 400 | 403 | 429 | 500 | 503; body: { error: string } };
+  | { status: 400 | 402 | 403 | 429 | 500 | 503; body: { error: string } };
 
 export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps): Promise<ShopAgentResult> {
   const started = Date.now();
@@ -127,6 +122,7 @@ export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps
   let flagged = false;
   let redactions = 0;
   let customersPicked = 0;
+  let costMicro = 0;
 
   const done = (outcome: ShopAgentOutcome, result: ShopAgentResult): ShopAgentResult => {
     const ok = outcome !== "error";
@@ -142,6 +138,7 @@ export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps
       flagged,
       redactions,
       customersPicked,
+      costMicro,
       outcome,
       ms: Date.now() - started,
       ok,
@@ -150,7 +147,7 @@ export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps
   };
 
   try {
-    if (!deps.model) {
+    if (!deps.model || !deps.modelName) {
       return done("off", { status: 503, body: { error: "The assistant isn't switched on yet." } });
     }
     if (!agentAvailableTo(input)) {
@@ -168,7 +165,34 @@ export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps
       });
     }
     const now = deps.now();
-    if (!deps.takeDailyTurn(person, deps.today(now))) {
+    const day = deps.today(now);
+    const month = day.slice(0, 7);
+
+    // Money first: no price on file, or the month's cap reached, and no model is called.
+    const gate = await checkSpend({
+      store: deps.usage,
+      storeId: input.storeId,
+      month,
+      model: deps.modelName,
+      prices: deps.prices,
+      capMicro: deps.capMicro,
+    });
+    if (!gate.ok && gate.reason === "no_price") {
+      return done("no_price", {
+        status: 503,
+        body: { error: "The assistant is switched off until its prices are confirmed. Ask the owner." },
+      });
+    }
+    if (!gate.ok) {
+      return done("cap_reached", {
+        status: 402,
+        body: {
+          error: `The assistant has reached this month's spending limit of ${microToDollars(gate.capMicro)}. It starts again on ${capResetsOn(month)}. The search box still works.`,
+        },
+      });
+    }
+
+    if (!(await deps.usage.takeDailyTurn({ storeId: input.storeId, staffId: person, day, limit: deps.dailyLimit }))) {
       return done("daily_limit", {
         status: 429,
         body: { error: "You've reached today's limit for the assistant. It resets tomorrow." },
@@ -200,10 +224,21 @@ export async function handleShopAgent(input: ShopAgentInput, deps: ShopAgentDeps
     const attached = attachPicked(cleaned.text, given.picked, cleaned.refs);
     refs = attached.refs;
 
-    const turn = await runAgentTurn(
-      { message: attached.text, history, storeId: input.storeId, session: input.session },
-      { model: deps.model, loader: deps.loader, now },
-    );
+    // Every model call in the turn is priced as it returns, and the total is
+    // added to the store's month whether the turn finishes or fails.
+    const metered = meter(deps.model, gate.price);
+    let turn: AgentTurnResult;
+    try {
+      turn = await runAgentTurn(
+        { message: attached.text, history, storeId: input.storeId, session: input.session },
+        { model: metered.model, loader: deps.loader, now },
+      );
+    } finally {
+      costMicro = metered.totalMicro();
+      await deps.usage
+        .addSpend({ storeId: input.storeId, month, micro: costMicro, calls: metered.calls() })
+        .catch(() => undefined);
+    }
     tools = turn.tools;
     modelCalls = turn.modelCalls;
     flagged = Boolean(turn.caution);

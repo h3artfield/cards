@@ -54,14 +54,15 @@ export function valuableStockAnswer(inventory: InventoryItem[], args: ShopToolAr
   const shown = rows.slice(0, args.limit);
   const top = shown[0]!;
   const copies = rows.reduce((sum, row) => sum + row.quantity, 0);
-  const total = Math.round(rows.reduce((sum, row) => sum + row.value, 0) * 100) / 100;
   return {
     ...base,
     lines: [
       args.by === "value"
         ? `Most money in one listing: ${top.name}, ${formatMoney(top.value)} (${plural(top.quantity, "copy", "copies")} at ${formatMoney(top.price)}).`
         : `Highest price: ${top.name}, ${formatMoney(top.price)}.`,
-      `All priced stock${where}: ${plural(rows.length, "listing", "listings")}, ${plural(copies, "copy", "copies")}, ${formatMoney(total)} at shelf price.`,
+      // No dollar total here: the Inventory report counts stock value by its
+      // own price order, and two totals that differ would both look wrong.
+      `Priced stock${where}: ${plural(rows.length, "listing", "listings")}, ${plural(copies, "copy", "copies")}. Total stock value is on the Inventory report.`,
     ],
     columns: ["Card", "Set · condition", "Qty", "Price", "Market", "Value", "Shelf"],
     rows: shown.map(({ item, name, quantity, price, value }) => [

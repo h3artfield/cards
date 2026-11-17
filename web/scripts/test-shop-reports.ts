@@ -229,7 +229,8 @@ same(valuableStock(priced, BY_PRICE).map((r) => [r.name, r.quantity, r.price, r.
 same(valuableStock(priced, { ...BY_PRICE, by: "value" }).map((r) => r.name), ["Sol Ring", "Black Lotus", "Mox Opal", "Market Only"], "by value: price times copies");
 same(valuableStock(priced, { ...BY_PRICE, kind: "case" }).map((r) => r.name), ["Black Lotus", "Mox Opal"], "case shelves only");
 const dear = keep(valuableStockAnswer(priced, { ...BY_PRICE, limit: 2 }, NOW));
-same(dear.lines, ["Highest price: Black Lotus, $900.00.", "All priced stock: 4 listings, 46 copies, $2,226.00 at shelf price."], "summary lines, with the total for everything priced");
+same(dear.lines, ["Highest price: Black Lotus, $900.00.", "Priced stock: 4 listings, 46 copies. Total stock value is on the Inventory report."], "summary lines: counts, and no dollar total of its own");
+assert(!JSON.stringify(dear.lines).includes("2,226"), "the store-wide dollar total is left to the Inventory report, which counts it by its own price order");
 same(dear.rows, [["Black Lotus", "Alpha · NM", "1", "$900.00", "$950.00", "$900.00", "4-1 · Colorless & artifacts"], ["Mox Opal", "Scars · LP", "2", "$45.00", "—", "$90.00", "4-1 · Colorless & artifacts"]], "rows: card, set and condition, qty, price, market, value, shelf");
 assert(dear.title === "Highest-priced cards in stock" && dear.note!.endsWith("Showing the top 2 of 4."), "title and the cut");
 const tied = keep(valuableStockAnswer(priced, { by: "value", kind: "binder", limit: 10 }, NOW));
@@ -276,6 +277,13 @@ async function reportTests() {
   const slowReport = buildReportTables(REPORT_RECIPES.slow_stock, LAST_WEEK, { ...data, inventory: shelf }, NOW);
   assert(slowReport.ok && slowReport.report.title === "Slow stock report" && slowReport.report.period === undefined && slowReport.report.sections.length === 3 && slowReport.report.sections[0]!.answer.rows!.length === 3, "the slow stock report: three sections, no period");
   same(buildReportTables(REPORT_RECIPES.weekly, { period: "range", from: "2026-01-01", to: "2026-01-31" }, data, NOW), { ok: false, message: "Thu, Jan 1 is too far back. Sales reports keep the last 90 days, back to Wed, Aug 19." }, "a period past 90 days is refused with the reason");
+  const stockValue = buildReportTables(REPORT_RECIPES.stock_value, LAST_WEEK, { ...data, inventory: priced }, NOW);
+  assert(stockValue.ok && stockValue.report.title === "Stock value report" && stockValue.report.period === undefined, "the stock value report builds, with no period");
+  if (stockValue.ok) {
+    same(stockValue.report.sections.map((s) => [s.heading, s.answer.title]), [["Highest-priced cards", "Highest-priced cards in stock"], ["Most money in one listing", "Most money in stock"], ["Slow stock", "Slow stock"]], "three sections: by price, by value, slow stock");
+    assert(stockValue.report.sections[0]!.answer.rows![0]![0] === "Black Lotus" && stockValue.report.sections[1]!.answer.rows![0]![0] === "Sol Ring", "each section is its own ranking");
+    assert(!/\$2,226|at shelf price/.test(JSON.stringify(stockValue.report)), "there is no store-wide total for the writer to quote");
+  }
   let refused = "";
   try { buildReportTables({ ...REPORT_RECIPES.weekly, sections: [...REPORT_RECIPES.weekly.sections, { heading: "Store credit", tool: "store_credit", args: () => ({}) }] }, LAST_WEEK, data, NOW); } catch (err) { refused = String(err); }
   assert(refused.includes("may not include customer data"), "a recipe with a customer-data lookup cannot be built");

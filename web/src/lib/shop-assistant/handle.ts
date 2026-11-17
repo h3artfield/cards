@@ -1,6 +1,6 @@
 import type { AdminSession } from "../types";
 import { canUseShopTool } from "./access";
-import { chooseShopTool, QUESTION_MAX_CHARS, type ShopChoiceResult } from "./choose";
+import { chooseShopTool, QUESTION_MAX_CHARS, type ChooseOptions, type ShopChoiceResult } from "./choose";
 import { tidy } from "./format";
 import type { ShopDataLoader } from "./load";
 import { getShopTool, runShopTool } from "./registry";
@@ -68,7 +68,15 @@ export type ShopAssistantDeps = {
   audit: (line: ShopAssistantAudit) => void;
   /** Takes customer and staff names out of the question before the chooser's model sees it. */
   redact?: (storeId: string, text: string) => Promise<string>;
-  choose?: (question: string, now: Date) => Promise<ShopChoiceResult>;
+  /**
+   * The store's money. `allow` says whether the chooser's model may be called
+   * (false: the keyword matcher answers, at no cost); `record` counts a call.
+   */
+  spend?: {
+    allow: (storeId: string) => Promise<boolean>;
+    record: (storeId: string, usage: { inputTokens: number; outputTokens: number }) => Promise<void>;
+  };
+  choose?: (question: string, now: Date, options?: ChooseOptions) => Promise<ShopChoiceResult>;
 };
 
 export type ShopAssistantResult =
@@ -130,7 +138,15 @@ export async function handleShopAssistant(
       via = "confirm";
     } else {
       const safeQuery = deps.redact ? await deps.redact(input.storeId, query) : query;
-      const choice = await (deps.choose ?? chooseShopTool)(safeQuery, now);
+      const mayCallModel = deps.spend ? await deps.spend.allow(input.storeId) : true;
+      let used: { inputTokens: number; outputTokens: number } | null = null;
+      const choice = await (deps.choose ?? chooseShopTool)(safeQuery, now, {
+        skipModel: !mayCallModel,
+        onUsage: (usage) => {
+          used = usage;
+        },
+      });
+      if (used && deps.spend) await deps.spend.record(input.storeId, used);
       via = choice.via;
       if (!choice.tool) return done("none", { status: 200, body: { matched: false, via: choice.via } });
       tool = choice.tool;
