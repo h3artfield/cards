@@ -16,7 +16,9 @@ export type ModelPrice = {
   checked: string;
 };
 
-export const MODEL_PRICES: Record<string, ModelPrice> = {};
+export const MODEL_PRICES: Record<string, ModelPrice> = {
+  "gpt-5.4-mini": { inputPerMillion: 0.75, outputPerMillion: 4.5, checked: "2026-11-16" },
+};
 
 export function priceFor(model: string, table: Record<string, ModelPrice> = MODEL_PRICES): ModelPrice | null {
   const price = table[model.trim()];
