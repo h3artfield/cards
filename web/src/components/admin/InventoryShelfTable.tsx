@@ -176,7 +176,7 @@ export function InventoryShelfTable({
               <th className="px-2 py-2 font-medium">
                 <span className="sr-only">Edit</span>
               </th>
-              {show("image") ? <th className="px-2 py-2 font-medium"> </th> : null}
+              {show("image") ? <th className="px-2 py-2 font-medium">Image</th> : null}
               {show("name") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("name")}>{heading("Name", "name")}</th> : null}
               {show("location") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("location")}>{heading("Location", "location")}</th> : null}
               {show("set") ? <th className="px-2 py-2 font-medium">Set</th> : null}
