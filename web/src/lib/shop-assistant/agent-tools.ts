@@ -44,6 +44,7 @@ function queryForm(fields: string[], measures: string[]): Record<string, unknown
 }
 
 const PARAMETERS: Record<ShopToolId, Record<string, unknown>> = {
+  stuck_orders: { type: "object", properties: {} },
   stock_query: { type: "object", properties: queryForm(STOCK_QUERY_FIELDS, STOCK_QUERY_MEASURES) },
   sales_query: {
     type: "object",

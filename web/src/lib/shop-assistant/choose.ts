@@ -198,6 +198,10 @@ export function fallbackChooseTool(question: string, now: Date): ShopChoice | nu
 
   const pick = (tool: ShopToolId, args: unknown) => validated(tool, args);
 
+  // "What's stuck?", "any orders stuck?", "which buybacks failed?". It only lists them; it retries and cancels nothing.
+  if (/\bwhat('?s| is) (stuck|stalled|hung)\b|\b(stuck|stalled|hung|stopped|failed|not (moving|processing))\b.*\b(orders?|buy[- ]?backs?)\b|\b(orders?|buy[- ]?backs?)\b.*\b(stuck|stalled|hung|stopped|failed|not (moving|processing))\b/.test(q)) {
+    return pick("stuck_orders", {});
+  }
   if (/\b(store|trade|shop) credit\b|\bcredit balances?\b|\bwho has credit\b/.test(q)) {
     return pick("store_credit", {});
   }

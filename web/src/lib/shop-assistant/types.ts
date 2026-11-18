@@ -1,4 +1,5 @@
 import type {
+  BuybackOrder,
   ConditionEstimate,
   Customer,
   InventoryItem,
@@ -27,6 +28,7 @@ export const SHOP_TOOL_IDS = [
   "valuable_stock",
   "stock_query",
   "sales_query",
+  "stuck_orders",
 ] as const;
 
 export type ShopToolId = (typeof SHOP_TOOL_IDS)[number];
@@ -88,6 +90,7 @@ export type ShopToolArgs = {
   valuable_stock: { by: "price" | "value"; kind: "case" | "binder" | "any"; limit: number };
   stock_query: ShopQueryArgs;
   sales_query: ShopPeriodArgs & ShopQueryArgs;
+  stuck_orders: Record<string, never>;
 };
 
 /**
@@ -143,6 +146,22 @@ export type ShopSaleRow = {
   shelfLocation?: string;
 };
 
+/**
+ * A buyback order cut down to what "what's stuck?" may read: its number, where it is and when it last moved.
+ * Who the customer is, what was offered and every note are dropped when the orders are loaded.
+ */
+export type ShopOpenOrder = {
+  orderNumber: string;
+  status: BuybackOrder["status"];
+  createdAt: string;
+  submittedAt?: string;
+  processingStartedAt?: string;
+  processingHeartbeatAt?: string;
+  lastCompletedStep?: string;
+  cardCount: number;
+  cardsProcessedCount: number;
+};
+
 /** Everything a tool may read. `load.ts` fills only what the tool asks for. */
 export type ShopToolData = {
   storeId: string;
@@ -155,6 +174,8 @@ export type ShopToolData = {
   settings: StoreSettings | null;
   /** The store's buy rules, active or not. */
   rules: StoreRule[];
+  /** Buyback orders that are not paid or cancelled. Empty when the route gives no way to read them. */
+  openOrders: ShopOpenOrder[];
 };
 
 export type ShopToolNeed =
@@ -163,7 +184,8 @@ export type ShopToolNeed =
   | "customers"
   | "creditEntries"
   | "settings"
-  | "rules";
+  | "rules"
+  | "openOrders";
 
 export type ShopToolContext = {
   /** Injected so tests are repeatable. */

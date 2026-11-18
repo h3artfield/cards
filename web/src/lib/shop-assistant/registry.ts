@@ -19,6 +19,7 @@ import { slowStockAnswer } from "./tools/slow-stock";
 import { valuableStockAnswer } from "./tools/valuable-stock";
 import { shelfPerformanceAnswer } from "./tools/shelf-performance";
 import { storeCreditAnswer } from "./tools/store-credit";
+import { stuckOrdersAnswer } from "./tools/stuck-orders";
 import type { ConditionEstimate } from "../types";
 import type {
   ShopAnswer,
@@ -304,6 +305,17 @@ const salesQueryTool: ShopTool<"sales_query"> = {
   run: (args, data, ctx) => salesQueryAnswer(data.sales, data.inventory, args, ctx.now),
 };
 
+const stuckOrdersTool: ShopTool<"stuck_orders"> = {
+  id: "stuck_orders",
+  describe:
+    "Buyback orders that have stopped and need someone: stuck with no progress, stopped with an error, or submitted with no cards. " +
+    "Lists them by order number with what happened and whether to retry or cancel. It only reads; it cannot retry or cancel. No args.",
+  sensitive: false,
+  needs: ["openOrders"],
+  validateArgs: noArgs,
+  run: (_args, data, ctx) => stuckOrdersAnswer(data.openOrders, ctx.now),
+};
+
 /** One member per tool id, each keeping its own argument type. */
 export type AnyShopTool = { [Id in ShopToolId]: ShopTool<Id> }[ShopToolId];
 
@@ -319,6 +331,7 @@ const SHOP_TOOLS: ReadonlyArray<AnyShopTool> = [
   salesByShelfTool,
   slowStockTool,
   valuableStockTool,
+  stuckOrdersTool,
   stockQueryTool,
   salesQueryTool,
 ];
