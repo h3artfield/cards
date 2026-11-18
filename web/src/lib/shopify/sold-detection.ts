@@ -2,7 +2,13 @@ import type { InventoryItem, ScannedCard } from "../types";
 import { dataStore } from "../storage/data-store";
 import { parseShopifySku } from "./product-builder";
 import { withSaleLog } from "../inventory/sale-log";
-import { recordSale } from "../inventory/sale-records";
+import {
+  claimStockDropForOrder,
+  createSaleRecordStore,
+  findStockDropForOrder,
+  recordSale,
+  type SaleRecord,
+} from "../inventory/sale-records";
 import {
   inventoryEffectiveQuantity,
   inventoryEffectiveStatus,
@@ -572,6 +578,80 @@ async function findInventoryForLineItem(
   return null;
 }
 
+/**
+ * The order behind a sale the quantity sync already took off the shelf. Shopify's
+ * count often drops before the order webhook lands; the sync then records the sale
+ * with no order. Without this the order took another copy off and recorded the
+ * sale a second time. Here it takes over the stock-drop record instead (order ids,
+ * real price) and leaves the stock alone, which already matches Shopify.
+ * `null` when there is no such record: the order is then a sale of its own.
+ */
+async function claimStockDropSale(input: {
+  storeId: string;
+  item: InventoryItem;
+  quantity: number;
+  soldPrice: number;
+  orderId: string;
+  lineItemId: string;
+}): Promise<SoldDetectionResult | null> {
+  const { item } = input;
+  if (!isCatalogImportItem(item)) return null;
+  const ref = shopifySaleRef(input.orderId, input.lineItemId);
+  if (!ref || isSaleAlreadyApplied(item, ref)) return null;
+
+  const store = createSaleRecordStore();
+  let drop: SaleRecord | null;
+  try {
+    drop = findStockDropForOrder(await store.listForItem(input.storeId, item.id), {
+      inventoryItemId: item.id,
+      quantity: Math.trunc(input.quantity),
+      atMs: Date.now(),
+    });
+  } catch {
+    // Can't tell: count it as its own sale, as before, rather than risk losing one.
+    return null;
+  }
+  if (!drop) return null;
+
+  await store.put(
+    claimStockDropForOrder(drop, {
+      shopifyOrderId: input.orderId,
+      shopifyLineItemId: input.lineItemId || undefined,
+      unitPrice: input.soldPrice,
+    }),
+  );
+  const soldOut = isInventorySold(item);
+  await dataStore.saveInventoryItem({
+    ...item,
+    shopifySoldLineItemIds: withSaleRef(item, ref),
+    ...(soldOut
+      ? { soldOrderId: input.orderId, soldLineItemId: input.lineItemId, soldPrice: input.soldPrice }
+      : {}),
+  });
+  await dataStore.logAdminAction({
+    action: "inventory_sold_shopify",
+    metadata: {
+      inventoryItemId: item.id,
+      orderId: input.orderId,
+      lineItemId: input.lineItemId,
+      soldPrice: input.soldPrice,
+      quantitySold: 0,
+      matchedStockDropSale: drop.id,
+      remainingQuantity: inventoryEffectiveQuantity(item),
+      displayName: item.displayName,
+      detectionSource: "orders_paid",
+    },
+  });
+  return {
+    inventoryItemId: item.id,
+    cardId: item.cardId ?? "",
+    soldPrice: input.soldPrice,
+    alreadySold: true,
+    quantitySold: 0,
+    remainingQuantity: inventoryEffectiveQuantity(item),
+  };
+}
+
 export async function processShopifyOrderPaid(input: {
   storeId: string;
   order: ShopifyOrderWebhookPayload;
@@ -614,6 +694,19 @@ export async function processShopifyOrderPaid(input: {
         soldPrice: item.soldPrice ?? soldPrice,
         alreadySold: true,
       });
+      continue;
+    }
+
+    const claimed = await claimStockDropSale({
+      storeId: input.storeId,
+      item,
+      quantity: qty,
+      soldPrice,
+      orderId,
+      lineItemId,
+    });
+    if (claimed) {
+      results.push(claimed);
       continue;
     }
 

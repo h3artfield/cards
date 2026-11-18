@@ -1,0 +1,179 @@
+/**
+ * A Shopify sale seen twice: once as a stock drop, once as its order. It must be
+ * one sale, and one copy off the shelf, whichever arrives first. Runs the real
+ * sync and order paths against the dev store in a scratch folder, never Firestore.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+for (const name of ["FIREBASE_SERVICE_ACCOUNT_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "REQUIRE_FIRESTORE", "K_SERVICE"]) {
+  delete process.env[name];
+}
+
+let passed = 0;
+let failed = 0;
+
+function assert(cond: boolean, msg: string) {
+  if (cond) {
+    passed++;
+    console.log(`  ✓ ${msg}`);
+  } else {
+    failed++;
+    console.error(`  ✗ ${msg}`);
+  }
+}
+
+const STORE = "test-store-stock-drop";
+
+async function pure() {
+  const { findStockDropForOrder, claimStockDropForOrder } = await import("../src/lib/inventory/sale-records");
+  const now = Date.parse("2026-11-17T18:00:00.000Z");
+  const rec = (id: string, minutesAgo: number, extra: Record<string, unknown> = {}) =>
+    ({
+      id,
+      storeId: STORE,
+      inventoryItemId: "row-1",
+      at: new Date(now - minutesAgo * 60_000).toISOString(),
+      shopDay: "2026-11-17",
+      quantity: 1,
+      unitPrice: 7.5,
+      channel: "shopify",
+      origin: "shopify_quantity",
+      inferred: true,
+      name: "Germination Practicum",
+      recordedAt: "2026-11-17T18:00:00.000Z",
+      ...extra,
+    }) as never;
+  const order = { inventoryItemId: "row-1", quantity: 1, atMs: now };
+
+  console.log("matching an order to a stock drop");
+  assert(findStockDropForOrder([rec("a", 15)], order)?.id === "a", "a drop 15 minutes before the order is that order's sale");
+  assert(findStockDropForOrder([rec("a", 120), rec("b", 15)], order)?.id === "b", "the closest drop in time wins");
+  assert(findStockDropForOrder([rec("a", 25 * 60)], order) === null, "a drop more than a day away is a different sale");
+  assert(findStockDropForOrder([rec("a", 15, { quantity: 2 })], order) === null, "an order for 1 doesn't swallow a drop of 2");
+  assert(findStockDropForOrder([rec("a", 15, { shopifyOrderId: "x", origin: "shopify_order", inferred: false })], order) === null, "a drop already claimed by an order isn't claimed again");
+  assert(findStockDropForOrder([rec("a", 15, { origin: "ticket", inferred: false })], order) === null, "a register sale is never taken for a Shopify drop");
+  assert(findStockDropForOrder([rec("a", 15, { inventoryItemId: "row-2" })], order) === null, "another row's drop doesn't count");
+  assert(findStockDropForOrder([rec("a", 15, { at: "garbage" })], order) === null, "an unreadable time doesn't match");
+
+  const claimed = claimStockDropForOrder(rec("a", 15), { shopifyOrderId: "9001", shopifyLineItemId: "55", unitPrice: 7.08 }) as unknown as Record<string, unknown>;
+  assert(claimed.id === "a" && claimed.origin === "shopify_order" && claimed.inferred === false, "claimed: same record, now an order");
+  assert(claimed.shopifyOrderId === "9001" && claimed.shopifyLineItemId === "55" && claimed.unitPrice === 7.08, "with the order's ids and real price");
+  assert((claimStockDropForOrder(rec("a", 15), { shopifyOrderId: "9001", unitPrice: 0 }) as unknown as { unitPrice: number }).unitPrice === 7.5, "a $0 order price keeps the listed price");
+}
+
+async function flows() {
+  const { getAdminFirestore } = await import("../src/lib/firebase/admin");
+  if (getAdminFirestore()) {
+    console.error("Firestore is configured; this test only runs against memory.");
+    process.exit(1);
+  }
+  const { dataStore } = await import("../src/lib/storage/data-store");
+  const { processShopifyInventoryLevelUpdate, processShopifyOrderPaid } = await import("../src/lib/shopify/sold-detection");
+  const { createSaleRecordStore } = await import("../src/lib/inventory/sale-records");
+  const { inventoryEffectiveQuantity } = await import("../src/lib/inventory/status");
+  const sales = createSaleRecordStore();
+  const now = new Date().toISOString();
+
+  const row = async (n: number, quantity: number) => {
+    const item = {
+      id: `row-${n}`,
+      storeId: STORE,
+      source: "manual",
+      displayName: `Test Card ${n}`,
+      status: "listed",
+      quantity,
+      quantityOnHand: quantity,
+      quantityAvailable: quantity,
+      listPrice: 7.5,
+      marketPrice: 7,
+      shopifyListing: { inventoryItemId: `${1000 + n}`, variantId: `${2000 + n}`, exportPrice: 7.5, syncedQuantity: quantity },
+      createdAt: now,
+      updatedAt: now,
+    };
+    await dataStore.saveInventoryItem(item as never);
+    return item.id;
+  };
+  const drop = (n: number, available: number) =>
+    processShopifyInventoryLevelUpdate({ storeId: STORE, payload: { inventory_item_id: 1000 + n, available } as never });
+  const order = (n: number, orderId: number, quantity = 1, price = "7.08") =>
+    processShopifyOrderPaid({ storeId: STORE, order: { id: orderId, line_items: [{ id: orderId * 10, variant_id: 2000 + n, price, quantity }] } });
+  const stock = async (id: string) => inventoryEffectiveQuantity((await dataStore.getInventoryItem(id))!);
+  const records = (id: string) => sales.listForItem(STORE, id);
+
+  console.log("stock drop first, then the order (the double count)");
+  const a = await row(1, 3);
+  await drop(1, 2);
+  assert((await records(a)).length === 1 && (await stock(a)) === 2, "the drop records one sale and leaves 2");
+  await order(1, 9001);
+  const afterOrder = await records(a);
+  assert(afterOrder.length === 1, "the order makes it no second sale");
+  assert(afterOrder[0]!.origin === "shopify_order" && afterOrder[0]!.shopifyOrderId === "9001" && !afterOrder[0]!.inferred, "the one sale now carries the order number");
+  assert(afterOrder[0]!.unitPrice === 7.08, "and the price the customer paid");
+  assert((await stock(a)) === 2, "and no second copy comes off the shelf");
+  await order(1, 9001);
+  assert((await records(a)).length === 1 && (await stock(a)) === 2, "the same order webhook again changes nothing");
+
+  console.log("order first, then the stock drop");
+  const b = await row(2, 3);
+  await order(2, 9002);
+  assert((await records(b)).length === 1 && (await stock(b)) === 2, "the order records one sale and leaves 2");
+  await drop(2, 2);
+  assert((await records(b)).length === 1 && (await stock(b)) === 2, "Shopify's count arriving after it adds nothing");
+
+  console.log("a stock drop that sells the row out");
+  const c = await row(3, 1);
+  await drop(3, 0);
+  assert((await records(c)).length === 1, "the drop records the sale");
+  await order(3, 9003);
+  const soldRecords = await records(c);
+  assert(soldRecords.length === 1 && soldRecords[0]!.shopifyOrderId === "9003", "the order takes it over, no second sale");
+  assert((await dataStore.getInventoryItem(c))!.soldOrderId === "9003", "the sold row now names its order");
+
+  console.log("real separate sales stay separate");
+  const d = await row(4, 5);
+  await drop(4, 4);
+  await order(4, 9004, 2);
+  assert((await records(d)).length === 2, "an order for 2 after a drop of 1 is its own sale");
+  const e = await row(5, 5);
+  await sales.put({
+    id: `${STORE}__${e}__old`,
+    storeId: STORE,
+    inventoryItemId: e,
+    at: new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString(),
+    shopDay: "2026-11-14",
+    quantity: 1,
+    unitPrice: 7.5,
+    channel: "shopify",
+    origin: "shopify_quantity",
+    inferred: true,
+    name: "Test Card 5",
+    recordedAt: now,
+  });
+  await order(5, 9005);
+  assert((await records(e)).length === 2 && (await stock(e)) === 4, "a drop 3 days ago isn't today's order: two sales, one copy off");
+}
+
+async function main() {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stock-drop-test-"));
+  const home = process.cwd();
+  process.chdir(scratch);
+  try {
+    await pure();
+    await flows();
+  } finally {
+    process.chdir(home);
+    const file = path.join(scratch, ".data", "dev-store.json");
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    if (fs.existsSync(path.join(scratch, ".data"))) fs.rmdirSync(path.join(scratch, ".data"));
+    fs.rmdirSync(scratch);
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
