@@ -6,7 +6,7 @@ import {
   inferInventoryFinish,
   inventoryFinishBadgeLabel,
 } from "@/lib/inventory/inventory-finish-v1";
-import { inventoryEffectiveQuantity } from "@/lib/inventory/status";
+import { inventoryChannelSplit, inventoryEffectiveQuantity } from "@/lib/inventory/status";
 import { collectorNumbersAgree } from "@/lib/inventory/resolve-display-image";
 import { isPokemonInventoryItem } from "@/lib/inventory/image-cache-trust";
 import { lookupScryfallShelfRules } from "@/lib/inventory/image-fallback";
@@ -184,8 +184,8 @@ export async function GET(
       imageProxyUrl: inventoryImageProxyPath(slug, item.id),
       tcgMarketPrice: item.marketPriceSource === "justtcg" ? item.tcgMarketPrice : undefined,
       marketPriceAt: item.marketPriceSource === "justtcg" ? item.marketPriceAt : undefined,
-      quantityInStore: item.quantityInStore,
-      quantityOnline: item.quantityOnline,
+      quantityInStore: inventoryChannelSplit(item)?.inStore,
+      quantityOnline: inventoryChannelSplit(item)?.online,
       history,
     });
   } catch (err) {
