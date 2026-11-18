@@ -440,6 +440,12 @@ function StaffAssistantFor() {
           open={chatOpen}
           chat={chat}
           customers={customers ?? []}
+          customersLoaded={customers !== null}
+          onAsked={() => {
+            // Another page (the Customers report) asked about a customer: open the conversation.
+            close();
+            setChatOpen(true);
+          }}
           onClose={() => {
             setChatOpen(false);
             chat.relock();

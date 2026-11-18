@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
 import { isTestCustomer, matchCustomers, pickerCustomers } from "@/lib/shop-tickets/customer-picker";
+import { askAssistantAbout, assistantIsListening, watchAssistantListening } from "@/lib/shop-assistant/open-request";
 import type {
   Customer,
   TradeCreditBalance,
@@ -17,6 +18,26 @@ function creditEntryLabel(entry: TradeCreditEntry): string {
   }
   if (entry.type === "spent") return entry.note ?? "Spent in store";
   return entry.note ?? "Adjustment";
+}
+
+/**
+ * Opens the store assistant with this customer picked. Shown only while the assistant is on the page.
+ * It sends nothing: the assistant opens and the person types the question.
+ */
+function AskAssistantButton({ customerId }: { customerId: string }) {
+  const listening = useSyncExternalStore(watchAssistantListening, assistantIsListening, () => false);
+  if (!listening) return null;
+  return (
+    <button
+      type="button"
+      className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-slate-50"
+      onClick={() => {
+        askAssistantAbout(customerId);
+      }}
+    >
+      Ask the assistant about this customer
+    </button>
+  );
 }
 
 /** Staff view of one customer's credit, so the counter can answer questions. */
@@ -256,7 +277,10 @@ export function ReportsCustomersSection({
                 {openCustomerId === c.id ? "Hide" : "Trade credit"}
               </button>
               {openCustomerId === c.id ? (
-                <CustomerCreditHistory customerId={c.id} />
+                <>
+                  <CustomerCreditHistory customerId={c.id} />
+                  <AskAssistantButton customerId={c.id} />
+                </>
               ) : null}
             </li>
           ))}
