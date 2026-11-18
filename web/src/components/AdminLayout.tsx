@@ -10,6 +10,7 @@ import { useAdmin } from "@/context/AdminContext";
 
 const STORE_TABS = [
   { href: "/admin", label: "Orders", exact: true },
+  { href: "/admin/inventory", label: "Inventory", match: ["/admin/inventory", "/admin/purchases"] },
   {
     href: "/admin/pricing",
     label: "Pricing",
@@ -29,12 +30,7 @@ const STORE_TABS = [
   {
     href: "/admin/reports",
     label: "Reports",
-    match: [
-      "/admin/reports",
-      "/admin/customers",
-      "/admin/inventory",
-      "/admin/purchases",
-    ],
+    match: ["/admin/reports", "/admin/customers"],
   },
   { href: "/admin/settings", label: "Settings", match: ["/admin/settings", "/admin/calendar"] },
 ];

@@ -22,14 +22,7 @@ import {
   inventoryEffectiveQuantity,
   isBuybackInventoryItem,
 } from "@/lib/inventory/status";
-
-const INVENTORY_VIEWS = [
-  { id: "stock", label: "On hand" },
-  { id: "sold", label: "Sold" },
-  { id: "purchases", label: "Purchases" },
-] as const;
-
-type InventoryView = (typeof INVENTORY_VIEWS)[number]["id"];
+import { INVENTORY_VIEWS, type InventoryView } from "@/lib/admin/inventory-views";
 
 interface PurchaseTotals {
   cashTotal: number;
@@ -110,6 +103,13 @@ export function ReportsInventorySection({
     setView(initialView);
   }, [initialView]);
 
+  // Panels render after the data loads, too late for the browser's own jump to `#qr-labels`.
+  useEffect(() => {
+    if (loading) return;
+    const id = window.location.hash.replace(/^#/, "");
+    if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [loading, view]);
+
   function switchView(next: InventoryView) {
     setView(next);
     onViewChange?.(next);
@@ -136,28 +136,31 @@ export function ReportsInventorySection({
 
   return (
     <div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border bg-white p-4 shadow-sm">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border bg-white px-4 py-3 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">Units on hand</p>
-          <p className="text-2xl font-bold text-slate-900">{totalUnits}</p>
+          <p className="text-xl font-bold text-slate-900">{totalUnits}</p>
           <p className="text-xs text-slate-500">{onHandItems.length} rows</p>
         </div>
-        <div className="rounded-xl border bg-white p-4 shadow-sm">
+        <div className="rounded-xl border bg-white px-4 py-3 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">Sold</p>
-          <p className="text-2xl font-bold text-slate-900">{soldItems.length}</p>
+          <p className="text-xl font-bold text-slate-900">{soldItems.length}</p>
         </div>
-        <div className="rounded-xl border bg-white p-4 shadow-sm">
+        <div className="rounded-xl border bg-white px-4 py-3 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">Total paid</p>
-          <p className="text-2xl font-bold text-slate-900">${totalPaid.toFixed(2)}</p>
+          {totalPaid > 0 ? (
+            <p className="text-xl font-bold text-slate-900">${totalPaid.toFixed(2)}</p>
+          ) : (
+            <>
+              <p className="text-xl font-bold text-slate-400">—</p>
+              <p className="text-xs text-slate-500">No cost recorded yet</p>
+            </>
+          )}
         </div>
-        <div className="rounded-xl border bg-white p-4 shadow-sm">
+        <div className="rounded-xl border bg-white px-4 py-3 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">Market value</p>
-          <p className="text-2xl font-bold text-slate-900">${totalMarket.toFixed(2)}</p>
+          <p className="text-xl font-bold text-slate-900">${totalMarket.toFixed(2)}</p>
         </div>
-      </div>
-
-      <div className="mt-4">
-        <InventoryOwnerDashboard refreshKey={dashboardRefreshKey} />
       </div>
 
       <div className="mt-4">
@@ -172,10 +175,25 @@ export function ReportsInventorySection({
         <div className="mt-4 space-y-4">
           <AddCardsPanel onAdded={reloadInventory} startOpen={startAddOpen} />
 
+          <InventoryBrowser refreshKey={dashboardRefreshKey} />
+
+          {onHandItems.length === 0 ? (
+            <p className="text-center text-sm text-slate-500">
+              No inventory on hand yet. Import from TCGplayer or Shopify under &ldquo;Import, export &amp;
+              labels&rdquo;, or complete a buyback order with Cash or Trade.
+            </p>
+          ) : null}
+        </div>
+      ) : view === "alerts" ? (
+        <div className="mt-4 space-y-4">
           <PriceAlertsPanel refreshKey={dashboardRefreshKey} />
 
           <CardsToMovePanel refreshKey={dashboardRefreshKey} />
 
+          <InventoryOwnerDashboard refreshKey={dashboardRefreshKey} />
+        </div>
+      ) : view === "tools" ? (
+        <div className="mt-4 space-y-4">
           <CombinedInventoryImportPanel
             onCombined={(csv) => {
               setCombinedCsv(csv);
@@ -206,16 +224,7 @@ export function ReportsInventorySection({
             />
           ) : null}
 
-          <InventoryBrowser refreshKey={dashboardRefreshKey} />
-
           <DeckBuilderSyncPanel />
-
-          {onHandItems.length === 0 ? (
-            <p className="text-center text-sm text-slate-500">
-              No inventory on hand yet. Import from TCGplayer or Shopify above, or complete a
-              buyback order with Cash or Trade.
-            </p>
-          ) : null}
         </div>
       ) : view === "sold" ? (
         <div className="mt-4">

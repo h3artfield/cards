@@ -11,32 +11,24 @@ import { useAdmin } from "@/context/AdminContext";
 import type { StoreStrategicReport } from "@/lib/reports/store-strategic-report";
 import { ReportsCustomersSection } from "./ReportsCustomersSection";
 import { ReportsDailySection } from "./ReportsDailySection";
-import { ReportsInventorySection } from "./ReportsInventorySection";
 import { ReportsShippingSection } from "./ReportsShippingSection";
 
 const SECTIONS = [
   { id: "overview", label: "Overview" },
   { id: "daily", label: "Daily" },
   { id: "customers", label: "Customers" },
-  { id: "inventory", label: "Inventory" },
   { id: "shipping", label: "Shipping" },
 ] as const;
 
 export type ReportSectionId = (typeof SECTIONS)[number]["id"];
 
-type InventoryView = "stock" | "sold" | "purchases";
-
 export function AdminReportsContent({
   initialSection = "overview",
-  initialInventoryView = "stock",
   initialCustomerId = null,
-  startAddOpen = false,
   initialDay = null,
 }: {
   initialSection?: ReportSectionId;
-  initialInventoryView?: InventoryView;
   initialCustomerId?: string | null;
-  startAddOpen?: boolean;
   /** "2026-11-12": the day the Daily tab opens on. */
   initialDay?: string | null;
 }) {
@@ -51,12 +43,9 @@ export function AdminReportsContent({
     setSection(initialSection);
   }, [initialSection]);
 
-  function goToSection(next: ReportSectionId, view?: InventoryView) {
+  function goToSection(next: ReportSectionId) {
     setSection(next);
     const params = new URLSearchParams({ section: next });
-    if (next === "inventory" && view && view !== "stock") {
-      params.set("view", view);
-    }
     router.replace(`/admin/reports?${params.toString()}`, { scroll: false });
   }
 
@@ -96,7 +85,7 @@ export function AdminReportsContent({
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Reports</h2>
         <p className="mt-1 text-sm text-slate-600">
-          {activeStore.storeName} — strategic overview, customers, inventory, and shipping.
+          {activeStore.storeName} — strategic overview, daily sales, customers, and shipping. Inventory has its own tab.
         </p>
       </div>
 
@@ -153,17 +142,6 @@ export function AdminReportsContent({
         <div className="mt-6">
           <h3 className="font-semibold text-slate-800">Customer report</h3>
           <ReportsCustomersSection customerId={initialCustomerId} />
-        </div>
-      )}
-
-      {section === "inventory" && (
-        <div className="mt-6">
-          <h3 className="font-semibold text-slate-800">Inventory report</h3>
-          <ReportsInventorySection
-            initialView={initialInventoryView}
-            startAddOpen={startAddOpen}
-            onViewChange={(view) => goToSection("inventory", view)}
-          />
         </div>
       )}
 
