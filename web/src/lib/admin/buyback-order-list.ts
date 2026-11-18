@@ -14,12 +14,21 @@ export function isClosedBuyback(status: BuybackOrder["status"]): boolean {
   return status === "paid" || status === "cancelled";
 }
 
-/** The day in the browser's time zone, YYYY-MM-DD. */
-export function localDayKey(iso?: string): string | null {
+// Must stay the zone of `storeDay` in reports/daily-reports.ts (server-only, so not imported
+// here): Bought and Sold have to agree about which day a sale or purchase fell on.
+const storeDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Chicago",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** The day in the store's time zone, YYYY-MM-DD, wherever the browser is. */
+export function storeDayKey(iso?: string): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return storeDayFormatter.format(d);
 }
 
 export function openedAt(row: BuybackListRow): string {
@@ -73,7 +82,7 @@ export const BOUGHT_RESULTS = [
 ] as const;
 export type BoughtResult = (typeof BOUGHT_RESULTS)[number]["id"];
 
-/** Finished buybacks. `fromDay` / `toDay` are local days, both included, on the day it was paid or cancelled. */
+/** Finished buybacks. `fromDay` / `toDay` are store days, both included, on the day it was paid or cancelled. */
 export function filterBoughtBuybacks(
   rows: BuybackListRow[],
   opts: { result?: BoughtResult; fromDay?: string; toDay?: string; search?: string; sort?: BoughtSort } = {},
@@ -91,7 +100,7 @@ export function filterBoughtBuybacks(
     .filter((r) => {
       if (!isClosedBuyback(r.order.status)) return false;
       if (result !== "all" && r.order.status !== result) return false;
-      const day = localDayKey(closedAt(r));
+      const day = storeDayKey(closedAt(r));
       if (opts.fromDay && (!day || day < opts.fromDay)) return false;
       if (opts.toDay && (!day || day > opts.toDay)) return false;
       return matchesSearch(r, needle);

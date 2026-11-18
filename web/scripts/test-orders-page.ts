@@ -39,26 +39,42 @@ async function pure() {
   assert(adding.state === "customer_adding" && adding.headline === "Customer adding cards (2 so far)", "a customer still scanning is not called processing");
   assert(adding.canCancel && !adding.canRetry, "it can be cancelled but there's nothing to retry");
   assert(at({ status: "draft" }, 0, 0).headline === "Customer hasn't added cards yet", "an empty draft says so");
+  assert(!at({ status: "scanning", createdAt: minutesBefore(2) }).details.some((d) => d.includes("cancel")), "a draft opened 2 minutes ago doesn't suggest cancelling");
+  assert(at({ status: "scanning", createdAt: minutesBefore(120) }).details.includes("If they've left, cancel it."), "a draft 2 hours old does");
 
   const running = at({ status: "processing", processingHeartbeatAt: minutesBefore(1), lastCompletedStep: "card_complete:c3" });
-  assert(running.state === "processing" && running.headline === "Processing: 3 of 8 cards", "a busy worker shows cards done of the total");
+  assert(running.state === "processing" && running.headline === "Processing: 3 of 8 cards done", "busy: cards done of the total");
   assert(!running.canRetry, "a running order can't be retried (that would start a second worker)");
   assert(running.details.includes("Last step: Finished a card.") && running.details.includes("Last activity 1 minute ago."), "the panel says the last step and when");
 
   const stuck = at({ status: "processing", processingHeartbeatAt: minutesBefore(7) });
-  assert(stuck.state === "stuck" && stuck.canRetry && stuck.canCancel, "no heartbeat for 7 minutes is stuck, with Retry and Cancel");
-  assert(stuck.headline === "Stuck: 3 of 8 cards, no progress for 7 minutes", "the headline says how long");
-  assert(at({ status: "submitted", processingHeartbeatAt: undefined, submittedAt: minutesBefore(6) }, 0).state === "stuck", "submitted and never started is stuck too");
+  assert(stuck.state === "stuck" && stuck.canRetry && stuck.canCancel, "nothing for 7 minutes is stuck, with Retry and Cancel");
+  assert(stuck.headline === "Stuck: 3 of 8 cards done, nothing for 7 minutes", "the headline says how long");
+  assert(stuck.details.includes("Nothing has happened for 5 minutes. Retry to start it again, or cancel the order."), "the panel says what to do, not how it works");
+  assert(at({ status: "processing", processingHeartbeatAt: minutesBefore(2 * 24 * 60) }).headline.endsWith("nothing for 2 days"), "a long stall reads in days, not 2880 minutes");
+  assert(at({ status: "submitted", processingHeartbeatAt: undefined, submittedAt: minutesBefore(6) }).state === "stuck", "submitted and never started is stuck too");
+  assert(at({ status: "submitted", submittedAt: undefined, createdAt: minutesBefore(9) }).state === "stuck", "with no submit time, the created time counts");
   assert(at({ status: "processing", processingHeartbeatAt: minutesBefore(4) }).state === "processing", "4 minutes quiet is still processing");
 
-  const failedJob = at({ status: "processing", processingHeartbeatAt: minutesBefore(1), lastCompletedStep: "job_failed" });
-  assert(failedJob.state === "failed" && failedJob.canRetry, "a worker that hit an error can be retried at once");
+  const garbled = at({ status: "processing", processingHeartbeatAt: "not a time", submittedAt: "nor this", createdAt: minutesBefore(30) });
+  assert(garbled.state === "stuck" && !JSON.stringify(garbled).includes("NaN"), "an unreadable time is skipped, never printed as NaN");
+  assert(at({ status: "processing", processingHeartbeatAt: minutesBefore(1) }, 10, 8).headline === "Processing: 8 of 8 cards done", "done never shows more than the total");
 
-  assert(at({ status: "under_review" }).state === "ready" && !at({ status: "offer_ready" }).canRetry, "ready orders are ready, no retry");
+  const empty = at({ status: "processing", processingHeartbeatAt: minutesBefore(30) }, 0, 0);
+  assert(empty.state === "no_cards" && !empty.canRetry && empty.canCancel, "an order with no cards offers Cancel, never a Retry that can't work");
+
+  const failedJob = at({ status: "processing", processingHeartbeatAt: minutesBefore(1), lastCompletedStep: "job_failed" });
+  assert(failedJob.state === "failed" && failedJob.canRetry, "one that hit an error can be retried at once");
+  assert(failedJob.headline === "Stopped with an error after 3 of 8 cards done", "and says how far it got");
+
+  assert(at({ status: "under_review" }).headline === "Needs your review", "under review: needs your review");
+  assert(at({ status: "offer_ready" }).headline === "Offer sent, waiting for the customer", "offer ready: waiting for the customer");
+  assert(at({ status: "accepted" }).headline === "Customer accepted: finish the purchase", "accepted: finish the purchase");
+  assert(!at({ status: "accepted" }).canRetry && at({ status: "accepted" }).canCancel, "ready orders: Cancel, no Retry");
   assert(at({ status: "declined" }).state === "declined" && at({ status: "declined" }).canCancel, "a declined offer can be closed with Cancel");
   const paid = at({ status: "paid" });
   assert(paid.state === "closed" && !paid.canCancel && !paid.canRetry, "a paid order can't be cancelled or retried");
-  assert(describeProcessingStep("card_processing:abc") === "Working on a card" && describeProcessingStep("mystery") === "mystery", "steps read as words, unknown ones as they are");
+  assert(describeProcessingStep("card_processing:abc") === "Working on a card" && describeProcessingStep("mystery_step") === "Working", "steps read as words; an unknown one is just Working");
 
   const list = await import("../src/lib/admin/buyback-order-list");
   const row = (id: string, status: string, customerName: string, cardCount: number, when: string, paidAmount?: number) => ({
@@ -95,7 +111,7 @@ async function sales() {
   const rec = (id: string, at: string, extra: Record<string, unknown>) =>
     ({ id, storeId: STORE, inventoryItemId: `inv-${id}`, at, shopDay: at.slice(0, 10), quantity: 1, unitPrice: 5, channel: "in_store", origin: "ticket", inferred: false, name: `Card ${id}`, recordedAt: at, ...extra }) as never;
   const records = [
-    rec("a", "2026-11-15T17:00:00.000Z", { ticketId: "t1", unitPrice: 3.5, quantity: 2, setName: "Foundations" }),
+    rec("a", "2026-11-15T17:00:00.000Z", { ticketId: "t1", unitPrice: 3.5, quantity: 2, setName: "Foundations", condition: "NM Foil" }),
     rec("b", "2026-11-15T17:00:01.000Z", { ticketId: "t1", unitPrice: 10 }),
     rec("c", "2026-11-16T12:00:00.000Z", { channel: "shopify", origin: "shopify_order", shopifyOrderId: "5551", unitPrice: 2 }),
     rec("d", "2026-11-14T12:00:00.000Z", { channel: "shopify", origin: "shopify_quantity", inferred: true, unitPrice: 1 }),
@@ -116,6 +132,10 @@ async function sales() {
   assert(filterAndSortSaleOrders(orders, { channel: "online" }).length === 2, "online only");
   assert(filterAndSortSaleOrders(orders, { search: "foundations" }).map((o) => o.kind).join() === "ticket", "search finds a set name inside an order");
   assert(filterAndSortSaleOrders(orders, { search: "elliot" }).length === 1, "search finds the customer");
+  assert(filterAndSortSaleOrders(orders, { search: "foil" }).map((o) => o.kind).join() === "ticket", "search finds a condition");
+
+  const { storeDayKey } = await import("../src/lib/admin/buyback-order-list");
+  assert(storeDayKey("2026-11-18T03:30:00.000Z") === "2026-11-17", "Bought days are the store's day (9:30 PM in Chicago is still the 17th)");
 }
 
 async function routes() {
@@ -153,6 +173,21 @@ async function routes() {
   assert((await dataStore.getOrder("run"))!.status === "cancelled", "a worker still running afterwards can't reopen it");
   assert((await patch("run", { action: "cancel_sale" })).status === 400, "cancelling twice is refused");
 
+  await dataStore.saveOrder(order("empty", { processingHeartbeatAt: new Date(Date.now() - 30 * 60_000).toISOString() }));
+  const retryEmpty = await patch("empty", { action: "retry_processing" });
+  assert(retryEmpty.status === 409 && (await dataStore.getOrder("empty"))!.lastCompletedStep !== "staff_retry", "Retry on an order with no cards is refused, so it can't loop");
+
+  console.log("a replaced worker stops");
+  await dataStore.upsertCustomer({ id: "cust-1", storeId: STORE, firstName: "Avery", lastName: "Stone", email: "avery@example.test", createdAt: now } as never);
+  await dataStore.saveCard({ id: "card-w1", orderId: "old", storeId: STORE, status: "processed", frontImageUrl: "https://example.test/front.jpg", backImageUrl: "https://example.test/back.jpg", createdAt: now } as never);
+  await dataStore.saveOrder(order("old", { processingAttemptId: "attempt-new", lastCompletedStep: "staff_retry" }));
+  await processOrderSubmission("old", { attemptId: "attempt-old", workerMode: "after" });
+  const afterOld = (await dataStore.getOrder("old"))!;
+  assert(afterOld.status === "processing" && afterOld.lastCompletedStep === "staff_retry", "a worker whose attempt was replaced by a Retry writes nothing");
+  await processOrderSubmission("old", { attemptId: "attempt-new", workerMode: "after" });
+  const afterNew = (await dataStore.getOrder("old"))!;
+  assert(afterNew.lastCompletedStep === "order_finalized" && afterNew.status !== "processing", "the current attempt finishes the order");
+
   await dataStore.saveOrder(order("other", { storeId: "someone-else" }));
   assert((await patch("other", { action: "cancel_sale" })).status === 403, "another store's order can't be cancelled");
   assert((await dataStore.getOrder("other"))!.status === "processing", "and stays as it was");
@@ -171,6 +206,12 @@ async function routes() {
   assert((await salesRoute.GET(req("/api/admin/sales?from=2026-11-30&to=2026-11-01", "GET"))).status === 400, "a backwards range is refused");
   assert((await salesRoute.GET(req("/api/admin/sales?from=yesterday", "GET"))).status === 400, "a date that isn't a date is refused");
   assert((await salesRoute.GET(req("/api/admin/sales?from=2024-01-01&to=2026-11-30", "GET"))).status === 400, "more than a year is refused");
+  assert((await salesRoute.GET(req("/api/admin/sales?from=2026-02-30&to=2026-03-05", "GET"))).status === 400, "a day that doesn't exist is refused");
+  assert((await salesRoute.GET(req("/api/admin/sales?from=2026-13-45", "GET"))).status === 400, "nor a month that doesn't");
+  const onlyTo = await salesRoute.GET(req("/api/admin/sales?to=2026-11-12", "GET"));
+  const onlyToBody = (await onlyTo.json()) as { fromDay?: string; orders?: Array<{ label: string }> };
+  assert(onlyTo.status === 200 && onlyToBody.fromDay === "2026-10-14", "only an end date: the 30 days before it, not an error");
+  assert(onlyToBody.orders?.map((o) => o.label).sort().join() === "Card s1,Card s2", "and the right sales in them");
 }
 
 async function main() {
