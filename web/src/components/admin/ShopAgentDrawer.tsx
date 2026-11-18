@@ -13,10 +13,11 @@ import {
 } from "@/lib/shop-assistant/chat-client";
 import { useAdmin } from "@/context/AdminContext";
 import { storeReport } from "@/lib/shop-assistant/report-storage";
+import { ASSISTANT_MAX_PICKED, onAssistantOpenRequest, resolveAskedPick } from "@/lib/shop-assistant/open-request";
 
 const STARTERS = ["How are we doing today?", "What needs to move?", "Which shelves are slowest?"];
 const PANEL_FRAME = "mt-2 rounded-lg border border-slate-200 px-3 py-3";
-const MAX_PICKED = 5;
+const MAX_PICKED = ASSISTANT_MAX_PICKED;
 
 /** A customer as the admin's own list holds them. Names stay in the browser. */
 export type DrawerCustomer = { id: string; firstName: string; lastName: string; email: string };
@@ -33,18 +34,53 @@ export function ShopAgentDrawer({
   open,
   chat,
   customers,
+  customersLoaded = true,
+  onAsked,
   onClose,
 }: {
   open: boolean;
   chat: ShopChat;
   /** The admin's customer list, for picking a customer and for showing names. */
   customers: DrawerCustomer[];
+  /** False while that list is still loading, so a customer asked for from another page waits for it. */
+  customersLoaded?: boolean;
+  /** Another page asked for the assistant about a customer: the owner of `open` should open the drawer. */
+  onAsked?: () => void;
   onClose: () => void;
 }) {
-  const [picked, setPicked] = useState<string[]>([]);
+  /** The customers the person picked in the drawer. `picked` below adds one asked for from another page. */
+  const [chosen, setPicked] = useState<string[]>([]);
+  /** A customer another page asked about (the Customers report's button), until sent, removed or replaced. */
+  const [asked, setAsked] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [find, setFind] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const onAskedRef = useRef(onAsked);
+  const askedIdRef = useRef<string | null>(null);
+  useEffect(
+    () =>
+      onAssistantOpenRequest((request) => {
+        // An earlier asked-for customer who was picked stays picked when a second one is asked for.
+        const earlier = askedIdRef.current;
+        if (earlier && earlier !== request.customerId) setPicked((current) => (current.includes(earlier) ? current : [...current, earlier]));
+        setAsked(request.customerId);
+        setPicking(false);
+        setFind("");
+        onAskedRef.current?.();
+        // Already open: put the cursor in the box. (Opening does this itself.)
+        inputRef.current?.focus();
+      }),
+    [],
+  );
   const byId = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
+  // Only a customer in this store's own list is ever picked: an id from anywhere else picks nobody.
+  const askedPick = resolveAskedPick({ asked, listLoaded: customersLoaded, knownIds: byId, picked: chosen, max: MAX_PICKED });
+  const askedId = askedPick.state === "picked" ? askedPick.id : null;
+  const picked = askedId ? [...chosen, askedId] : chosen;
+  useEffect(() => {
+    onAskedRef.current = onAsked;
+    askedIdRef.current = askedId;
+  }, [onAsked, askedId]);
   const nameOf = (id: string) => {
     const customer = byId.get(id);
     return customer ? fullName(customer) : undefined;
@@ -54,13 +90,11 @@ export function ShopAgentDrawer({
     const ref = chat.refs.find((r) => r.n === n);
     return ref ? nameOf(ref.id) : undefined;
   };
-  const matches = useMemo(() => {
-    const q = find.trim().toLowerCase();
-    if (q.length < 2) return [];
-    return customers
-      .filter((c) => !picked.includes(c.id) && `${fullName(c)} ${c.email}`.toLowerCase().includes(q))
-      .slice(0, 6);
-  }, [customers, find, picked]);
+  const findWords = find.trim().toLowerCase();
+  const matches =
+    findWords.length < 2
+      ? []
+      : customers.filter((c) => !picked.includes(c.id) && `${fullName(c)} ${c.email}`.toLowerCase().includes(findWords)).slice(0, 6);
 
   /**
    * The words the person typed for a name that fit several customers, in the
@@ -76,7 +110,8 @@ export function ShopAgentDrawer({
   }
 
   function pick(id: string) {
-    setPicked((current) => (current.includes(id) || current.length >= MAX_PICKED ? current : [...current, id]));
+    if (picked.includes(id) || picked.length >= MAX_PICKED) return;
+    setPicked((current) => (current.includes(id) ? current : [...current, id]));
     setPicking(false);
     setFind("");
     inputRef.current?.focus();
@@ -94,7 +129,6 @@ export function ShopAgentDrawer({
       setReportTrouble(itemId);
     }
   }
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -124,6 +158,7 @@ export function ShopAgentDrawer({
     chat.send(text, picked);
     setDraft("");
     setPicked([]);
+    setAsked(null);
   }
 
   return (
@@ -141,6 +176,7 @@ export function ShopAgentDrawer({
               className="font-medium text-indigo-600 hover:underline"
               onClick={() => {
                 setPicked([]);
+                setAsked(null);
                 chat.reset();
               }}
             >
@@ -299,6 +335,22 @@ export function ShopAgentDrawer({
           submit(draft);
         }}
       >
+        {askedPick.state === "unknown" || askedPick.state === "full" || askedPick.state === "waiting" ? (
+          <p className="mb-2 flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" role="status">
+            <span>
+              {askedPick.state === "waiting"
+                ? "Finding that customer…"
+                : askedPick.state === "unknown"
+                  ? "That customer isn't in this store's list, so nobody was picked."
+                  : `You already have ${MAX_PICKED} customers picked. Remove one to add ${nameOf(askedPick.id) ?? "this customer"}.`}
+            </span>
+            {askedPick.state === "waiting" ? null : (
+              <button type="button" className="shrink-0 font-medium text-slate-500 hover:text-slate-900" aria-label="Dismiss" onClick={() => setAsked(null)}>
+                ×
+              </button>
+            )}
+          </p>
+        ) : null}
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
           {picked.map((id) => (
             <span key={id} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 text-slate-800">
@@ -307,7 +359,10 @@ export function ShopAgentDrawer({
                 type="button"
                 aria-label={`Remove ${nameOf(id) ?? "customer"}`}
                 className="font-medium text-slate-500 hover:text-slate-900"
-                onClick={() => setPicked((current) => current.filter((x) => x !== id))}
+                onClick={() => {
+                  setPicked((current) => current.filter((x) => x !== id));
+                  if (id === asked) setAsked(null);
+                }}
               >
                 ×
               </button>
