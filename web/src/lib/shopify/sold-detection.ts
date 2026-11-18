@@ -31,6 +31,8 @@ export type ShopifyOrderLineItem = {
 export type ShopifyOrderWebhookPayload = {
   id: number | string;
   name?: string;
+  /** "web" for the online shop, "pos" for Shopify's point of sale. */
+  source_name?: string | null;
   line_items?: ShopifyOrderLineItem[];
   financial_status?: string;
   cancelled_at?: string | null;
@@ -85,6 +87,7 @@ function withSaleRef(
 export function applySaleToQuantities(
   item: InventoryItem,
   quantitySold: number,
+  side: SaleSide = "online",
 ): { item: InventoryItem; remaining: number } {
   const sold = Math.max(1, Math.trunc(quantitySold));
   if (!isCatalogImportItem(item)) {
@@ -96,25 +99,48 @@ export function applySaleToQuantities(
     value == null ? undefined : Math.max(0, value - sold);
 
   return {
-    item: withSplitFitted({
+    item: withSaleTakenFromSplit(item, {
       ...item,
       quantity: decrement(item.quantity),
       quantityOnHand: decrement(item.quantityOnHand),
       quantityAvailable: decrement(item.quantityAvailable),
-    }),
+    }, sold, side),
     remaining,
   };
 }
 
-/** After a sale, shrinks a stored in-store / online split to the copies left. */
-function withSplitFitted(item: InventoryItem): InventoryItem {
-  const split = inventoryChannelSplit(item);
-  if (!split) return item;
+/** Which count a sold copy comes off first: Shopify's online shop, or the counter (register, Shopify POS). */
+export type SaleSide = "online" | "in_store";
+
+export function shopifyOrderSaleSide(order: Pick<ShopifyOrderWebhookPayload, "source_name">): SaleSide {
+  return order.source_name?.trim().toLowerCase() === "pos" ? "in_store" : "online";
+}
+
+/** Writes a split back to the fields the row already stores, fitted to its copies left. */
+function withStoredSplit(item: InventoryItem, inStore: number, online: number): InventoryItem {
+  const fitted = inventoryChannelSplit({
+    ...item,
+    ...(item.quantityInStore != null ? { quantityInStore: inStore } : {}),
+    ...(item.quantityOnline != null ? { quantityOnline: online } : {}),
+  });
+  if (!fitted) return item;
   return {
     ...item,
-    ...(item.quantityInStore != null ? { quantityInStore: split.inStore } : {}),
-    ...(item.quantityOnline != null ? { quantityOnline: split.online } : {}),
+    ...(item.quantityInStore != null ? { quantityInStore: fitted.inStore } : {}),
+    ...(item.quantityOnline != null ? { quantityOnline: fitted.online } : {}),
   };
+}
+
+/** `after` with `sold` copies taken off `before`'s split: `side` first, then the other. */
+function withSaleTakenFromSplit(before: InventoryItem, after: InventoryItem, sold: number, side: SaleSide): InventoryItem {
+  const split = inventoryChannelSplit(before);
+  if (!split) return after;
+  const first = side === "online" ? split.online : split.inStore;
+  const fromFirst = Math.min(first, sold);
+  const fromOther = sold - fromFirst;
+  const online = side === "online" ? split.online - fromFirst : Math.max(0, split.online - fromOther);
+  const inStore = side === "in_store" ? split.inStore - fromFirst : Math.max(0, split.inStore - fromOther);
+  return withStoredSplit(after, inStore, online);
 }
 
 function normalizeShopifyId(value: number | string | null | undefined): string {
@@ -258,6 +284,7 @@ async function markInventorySoldFromShopify(input: {
   quantitySold?: number;
   soldOrderId?: string;
   soldLineItemId?: string;
+  side?: SaleSide;
   detectionSource: "orders_paid" | "inventory_levels_update";
 }): Promise<SoldDetectionResult> {
   const { item, card } = input;
@@ -289,6 +316,7 @@ async function markInventorySoldFromShopify(input: {
   const { item: decremented, remaining } = applySaleToQuantities(
     item,
     quantitySold,
+    input.side,
   );
 
   const sale = {
@@ -497,7 +525,10 @@ async function syncCatalogQuantityFromShopify(input: {
       ? { ...listing, syncedQuantity: plan.quantity, syncedAt: now }
       : undefined,
   };
-  const base = plan.quantity < previous ? withSplitFitted(synced) : synced;
+  // A stock drop doesn't say where the copy went; online is the likelier side. The
+  // sale record keeps how many came off online so a point-of-sale order that claims
+  // the drop can move them back (claimStockDropSale).
+  const base = plan.quantity < previous ? withSaleTakenFromSplit(input.item, synced, previous - plan.quantity, "online") : synced;
 
   const sale = {
     at: now,
@@ -519,7 +550,10 @@ async function syncCatalogQuantityFromShopify(input: {
   }
 
   await dataStore.saveInventoryItem(updated);
-  await recordSale(input.item, sale, { origin: "shopify_quantity" });
+  const onlineBefore = inventoryChannelSplit(input.item)?.online ?? 0;
+  const onlineAfter = inventoryChannelSplit(base)?.online ?? 0;
+  const fromOnline = inventoryChannelSplit(input.item) ? Math.max(0, onlineBefore - onlineAfter) : undefined;
+  await recordSale(input.item, sale, { origin: "shopify_quantity", fromOnline });
   await dropIfOrderAlreadyCounted(input.item, sale);
   if (plan.restore) {
     await dataStore.clearInventoryShopifySale(updated.id);
@@ -630,6 +664,7 @@ async function claimStockDropSale(input: {
   soldPrice: number;
   orderId: string;
   lineItemId: string;
+  side: SaleSide;
 }): Promise<SoldDetectionResult | null> {
   const { item } = input;
   if (!isCatalogImportItem(item)) return null;
@@ -659,7 +694,7 @@ async function claimStockDropSale(input: {
   );
   const soldOut = isInventorySold(item);
   await dataStore.saveInventoryItem({
-    ...item,
+    ...withDropMovedToCounter(item, drop.fromOnline ?? 0, input.side),
     shopifySoldLineItemIds: withSaleRef(item, ref),
     ...(soldOut
       ? { soldOrderId: input.orderId, soldLineItemId: input.lineItemId, soldPrice: input.soldPrice }
@@ -689,6 +724,14 @@ async function claimStockDropSale(input: {
   };
 }
 
+/** The stock drop took `quantity` copies off online; a point-of-sale order says they left the counter instead. */
+function withDropMovedToCounter(item: InventoryItem, quantity: number, side: SaleSide): InventoryItem {
+  const split = inventoryChannelSplit(item);
+  if (side !== "in_store" || !split) return item;
+  const moved = Math.min(Math.max(0, Math.trunc(quantity)), split.inStore);
+  return moved ? withStoredSplit(item, split.inStore - moved, split.online + moved) : item;
+}
+
 export async function processShopifyOrderPaid(input: {
   storeId: string;
   order: ShopifyOrderWebhookPayload;
@@ -699,6 +742,7 @@ export async function processShopifyOrderPaid(input: {
   const cardsById = new Map<string, ScannedCard>();
   const results: SoldDetectionResult[] = [];
   const orderId = normalizeShopifyId(input.order.id);
+  const side = shopifyOrderSaleSide(input.order);
 
   for (const lineItem of lineItems) {
     const qty = lineItem.quantity ?? 1;
@@ -741,6 +785,7 @@ export async function processShopifyOrderPaid(input: {
       soldPrice,
       orderId,
       lineItemId,
+      side,
     });
     if (claimed) {
       results.push(claimed);
@@ -766,6 +811,7 @@ export async function processShopifyOrderPaid(input: {
         quantitySold: qty,
         soldOrderId: orderId,
         soldLineItemId: lineItemId,
+        side,
         detectionSource: "orders_paid",
       }),
     );

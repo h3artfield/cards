@@ -127,8 +127,8 @@ async function flows() {
   };
   const drop = (n: number, available: number) =>
     processShopifyInventoryLevelUpdate({ storeId: STORE, payload: { inventory_item_id: 1000 + n, available } as never });
-  const order = (n: number, orderId: number, quantity = 1, price = "7.08") =>
-    processShopifyOrderPaid({ storeId: STORE, order: { id: orderId, line_items: [{ id: orderId * 10, variant_id: 2000 + n, price, quantity }] } });
+  const order = (n: number, orderId: number, quantity = 1, price = "7.08", source = "web") =>
+    processShopifyOrderPaid({ storeId: STORE, order: { id: orderId, source_name: source, line_items: [{ id: orderId * 10, variant_id: 2000 + n, price, quantity }] } });
   const stock = async (id: string) => inventoryEffectiveQuantity((await dataStore.getInventoryItem(id))!);
   const records = (id: string) => sales.listForItem(STORE, id);
 
@@ -224,7 +224,29 @@ async function flows() {
   assert((await stock(f)) === 4 && JSON.stringify(await savedSplit(f)) === JSON.stringify({ inStore: 1, online: 0 }), "a restock leaves the split for the shop to set");
   const g = await row(8, 3, { quantityInStore: 1, quantityOnline: 2 });
   await order(8, 9008);
-  assert(JSON.stringify(await savedSplit(g)) === JSON.stringify({ inStore: 0, online: 2 }), "with copies on both sides, the online count is kept and in store gives one up");
+  assert(JSON.stringify(await savedSplit(g)) === JSON.stringify({ inStore: 1, online: 1 }), "an online-shop order takes an online copy");
+  const pos = await row(10, 3, { quantityInStore: 1, quantityOnline: 2 });
+  await order(10, 9010, 1, "7.08", "pos");
+  assert(JSON.stringify(await savedSplit(pos)) === JSON.stringify({ inStore: 0, online: 2 }), "a point-of-sale order takes the in-store copy");
+  await order(10, 9011, 1, "7.08", "pos");
+  assert(JSON.stringify(await savedSplit(pos)) === JSON.stringify({ inStore: 0, online: 1 }), "with none left in store, it takes an online one");
+  const dropPos = await row(11, 3, { quantityInStore: 1, quantityOnline: 2 });
+  await drop(11, 2);
+  assert(JSON.stringify(await savedSplit(dropPos)) === JSON.stringify({ inStore: 1, online: 1 }), "a stock drop takes an online copy");
+  await order(11, 9012, 1, "7.08", "pos");
+  assert((await records(dropPos)).length === 1 && (await stock(dropPos)) === 2, "the point-of-sale order claims the drop, no second copy off");
+  assert(JSON.stringify(await savedSplit(dropPos)) === JSON.stringify({ inStore: 0, online: 2 }), "and moves it to the in-store side");
+  const dropPosNoOnline = await row(12, 2, { quantityInStore: 2, quantityOnline: 0 });
+  await drop(12, 1);
+  await order(12, 9013, 1, "7.08", "pos");
+  assert(JSON.stringify(await savedSplit(dropPosNoOnline)) === JSON.stringify({ inStore: 1, online: 0 }), "a drop that already came off in store isn't moved again");
+  const dropWeb = await row(13, 3, { quantityInStore: 1, quantityOnline: 2 });
+  await drop(13, 2);
+  await order(13, 9014);
+  assert(JSON.stringify(await savedSplit(dropWeb)) === JSON.stringify({ inStore: 1, online: 1 }), "an online order claiming the drop leaves it on the online side");
+  const { applySaleToQuantities } = await import("../src/lib/shopify/sold-detection");
+  const rung = applySaleToQuantities((await dataStore.getInventoryItem(await row(14, 3, { quantityInStore: 1, quantityOnline: 2 })))!, 1, "in_store").item;
+  assert(rung.quantityInStore === 0 && rung.quantityOnline === 2, "a register sale takes the in-store copy");
   const h = await row(9, 1, { quantityInStore: 3, quantityOnline: 0 });
   assert(JSON.stringify(await split(h)) === JSON.stringify({ inStore: 1, online: 0 }), "a split saved before this fix never shows more copies than are left");
   await drop(9, 0);
