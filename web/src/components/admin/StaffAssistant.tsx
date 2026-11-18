@@ -435,6 +435,27 @@ function StaffAssistantFor() {
           ) : null}
         </div>
       ) : null}
+      {chat.enabled && !chatOpen ? (
+        // Always within reach: the assistant's panel is on the right, and this opens it from any admin page.
+        // The conversation is kept while the panel is hidden, so the dot says there is one to come back to.
+        <button
+          type="button"
+          aria-label={chat.items.length > 0 ? "Open the store assistant (conversation in progress)" : "Open the store assistant"}
+          title="Store assistant"
+          className="fixed bottom-4 right-4 z-30 flex h-12 items-center gap-2 rounded-full border border-indigo-700 bg-indigo-600 pl-3 pr-4 text-sm font-medium text-white shadow-lg hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 print:hidden"
+          onClick={() => {
+            close();
+            setChatOpen(true);
+          }}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z" />
+            <path d="M8.5 8h7M8.5 11.5h4.5" />
+          </svg>
+          <span>Assistant</span>
+          {chat.items.length > 0 ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-300" /> : null}
+        </button>
+      ) : null}
       {chat.enabled ? (
         <ShopAgentDrawer
           open={chatOpen}
