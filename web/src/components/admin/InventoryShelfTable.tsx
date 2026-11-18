@@ -10,7 +10,8 @@ import {
   shelfCustomerName,
   type ShelfRowEdit,
 } from "@/lib/inventory/shelf-row-edit";
-import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "@/lib/inventory/status";
+import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem } from "@/lib/inventory/status";
+import { FixCopiesPanel } from "@/components/admin/FixCopiesPanel";
 import {
   inferInventoryFinish,
   inventoryFinishBadgeLabel,
@@ -66,12 +67,15 @@ export function InventoryShelfTable({
   items,
   thumbSrc,
   onSaved,
+  onReload,
   sort,
   onSort,
 }: {
   items: InventoryItem[];
   thumbSrc: (item: InventoryItem) => string | undefined;
   onSaved: (item: InventoryItem) => void;
+  /** Loads the sheet again, for changes that touch more than one row. */
+  onReload: () => void;
   /** The order the rows came in. Given with `onSort`, the Name, Location, Qty and Price headings become buttons. */
   sort?: ShelfSort;
   onSort?: (next: ShelfSort) => void;
@@ -103,6 +107,7 @@ export function InventoryShelfTable({
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [openHistory, setOpenHistory] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<InventoryItem | null>(null);
 
   function toggleColumn(id: ColumnId) {
     if (id === "name") return;
@@ -161,12 +166,16 @@ export function InventoryShelfTable({
         Name, location, condition, quantity, online copies, price, and notes save on this
         inventory, and every change is kept in the card&apos;s history. Search finds cards by
         name, location, or note. Shopify checkout still charges the last exported price.
-        Online is how many copies can ship; the rest are in-store only.
+        Online is how many copies can ship; the rest are in-store only. Edit fixes copies that
+        were entered as the wrong card: they move to the right card&apos;s line.
       </p>
       <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
         <table className="min-w-full border-collapse text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
+              <th className="px-2 py-2 font-medium">
+                <span className="sr-only">Edit</span>
+              </th>
               {show("image") ? <th className="px-2 py-2 font-medium"> </th> : null}
               {show("name") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("name")}>{heading("Name", "name")}</th> : null}
               {show("location") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("location")}>{heading("Location", "location")}</th> : null}
@@ -200,6 +209,19 @@ export function InventoryShelfTable({
               return (
                 <Fragment key={item.id}>
                 <tr className="border-t border-slate-100 align-middle">
+                  <td className="px-2 py-1.5">
+                    {isCatalogImportItem(item) && qty > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setFixing(fixing?.id === item.id ? null : item)}
+                        className="rounded border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        aria-expanded={fixing?.id === item.id}
+                        title="Fix copies entered as the wrong card"
+                      >
+                        Edit
+                      </button>
+                    ) : null}
+                  </td>
                   {show("image") ? (
                     <td className="px-2 py-1.5">
                       {src && !broken.has(item.id) ? (
@@ -377,9 +399,22 @@ export function InventoryShelfTable({
                     </td>
                   ) : null}
                 </tr>
+                {fixing?.id === item.id ? (
+                  <tr className="bg-slate-50">
+                    <td colSpan={COLUMNS.length + 1} className="px-4 py-2">
+                      <FixCopiesPanel
+                        item={fixing}
+                        onClose={(changed) => {
+                          setFixing(null);
+                          if (changed) onReload();
+                        }}
+                      />
+                    </td>
+                  </tr>
+                ) : null}
                 {historyOpen ? (
                   <tr className="bg-slate-50">
-                    <td colSpan={COLUMNS.length} className="px-4 py-2">
+                    <td colSpan={COLUMNS.length + 1} className="px-4 py-2">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                         Change history · {shelfCustomerName(item)}
                       </p>

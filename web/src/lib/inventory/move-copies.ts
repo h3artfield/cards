@@ -1,0 +1,149 @@
+import type { ConditionEstimate, InventoryItem } from "../types";
+import { isManualCardLinkKeyV1 } from "./card-link-key";
+import {
+  buildManualInventoryItem,
+  findManualMergeTarget,
+  ManualAddError,
+  manualConditionText,
+  mergeManualAdd,
+  type ManualFinish,
+} from "./manual-add";
+import { applyShelfRowEdit, SHELF_CONDITIONS, shelfConditionLabel, shelfCustomerName, withChangeEntries } from "./shelf-row-edit";
+import { inventoryEffectiveQuantity, isCatalogImportItem, isTcgplayerImportItem } from "./status";
+
+/**
+ * Fixing copies that were entered as the wrong card. A line of stock is one row
+ * with a count, so the copies are taken off that row and added to the right
+ * card's row (an existing one when the store already stocks it, a new one when
+ * not). Their QR stickers were printed for the old card and need reprinting.
+ */
+
+/** The printing picked as the right card, as the catalog describes it. */
+export type CopyMovePrinting = {
+  name: string;
+  setName?: string;
+  cardNumber?: string;
+  finish: ManualFinish;
+  tcgplayerProductId?: string;
+  rarity?: string;
+  imageUrl?: string;
+  scryfallId?: string;
+};
+
+export type CopyMoveInput = {
+  source: InventoryItem;
+  inventory: InventoryItem[];
+  quantity: number;
+  printing: CopyMovePrinting;
+  condition: ConditionEstimate;
+  /** Shelf price for a new row. Left out, the copies keep the price they had. An existing row keeps its own. */
+  price?: number;
+  movedBy?: string;
+  /** Caller-supplied so tests stay deterministic. */
+  id?: string;
+  now?: string;
+};
+
+export type CopyMove = {
+  source: InventoryItem;
+  target: InventoryItem;
+  /** True when the copies joined a row the store already had. */
+  merged: boolean;
+  quantity: number;
+  /** Said to the clerk when the old line also comes from TCGplayer, whose next import would put the copies back. */
+  warning?: string;
+};
+
+/** The condition a row was entered with, as one of the five grades; Near Mint when it can't be told. */
+export function rowConditionEstimate(item: InventoryItem): ConditionEstimate {
+  if (item.condition && SHELF_CONDITIONS.some((row) => row.condition === item.condition)) return item.condition;
+  const label = shelfConditionLabel(item).toLowerCase();
+  return SHELF_CONDITIONS.find((row) => label.startsWith(row.label.toLowerCase()))?.condition ?? "NM";
+}
+
+function lineLabel(item: Pick<InventoryItem, "displayName" | "productName" | "setName" | "cardNumber">): string {
+  const where = [item.setName, item.cardNumber ? `#${item.cardNumber}` : null].filter(Boolean).join(" ");
+  return where ? `${shelfCustomerName(item)} (${where})` : shelfCustomerName(item);
+}
+
+export function planCopyMove(input: CopyMoveInput): CopyMove {
+  const { source } = input;
+  if (!isCatalogImportItem(source)) {
+    throw new ManualAddError("Only a line with a copy count can be fixed this way", "source");
+  }
+  const copies = inventoryEffectiveQuantity(source);
+  if (!Number.isInteger(input.quantity) || input.quantity < 1) {
+    throw new ManualAddError("Move at least one copy", "quantity");
+  }
+  if (input.quantity > copies) {
+    throw new ManualAddError(`This line has only ${copies} ${copies === 1 ? "copy" : "copies"} to move`, "quantity");
+  }
+
+  const now = input.now ?? new Date().toISOString();
+  const price = input.price ?? source.listPrice ?? 0;
+  const built = buildManualInventoryItem({
+    storeId: source.storeId,
+    displayName: input.printing.name,
+    category: source.category ?? "magic",
+    setName: input.printing.setName,
+    cardNumber: input.printing.cardNumber,
+    condition: input.condition,
+    finish: input.printing.finish,
+    tcgplayerProductId: input.printing.tcgplayerProductId,
+    rarity: input.printing.rarity,
+    imageUrl: input.printing.imageUrl,
+    quantity: input.quantity,
+    price,
+    unitCost: source.purchasePrice,
+    addedBy: input.movedBy,
+    id: input.id,
+    now,
+  });
+
+  const sameKey = Boolean(built.cardLinkKey) && built.cardLinkKey === source.cardLinkKey && !isManualCardLinkKeyV1(built.cardLinkKey!);
+  const samePrinting =
+    Boolean(input.printing.scryfallId) &&
+    input.printing.scryfallId === source.catalogScryfallId &&
+    manualConditionText(input.condition, input.printing.finish).toLowerCase() === shelfConditionLabel(source).toLowerCase();
+  if (sameKey || samePrinting) {
+    throw new ManualAddError("That's the card this line already is. Pick the printing, condition or finish the copies really are.", "printing");
+  }
+
+  const left = applyShelfRowEdit(source, { quantity: copies - input.quantity }, now);
+  if (!left.ok) throw new ManualAddError(left.error, "quantity");
+
+  const others = input.inventory.filter((row) => row.id !== source.id);
+  const existing = findManualMergeTarget(others, built);
+  const fromLabel = lineLabel(source);
+  const toLabel = lineLabel(existing ?? built);
+  const n = input.quantity;
+
+  const nextSource = withChangeEntries(left.item, [
+    { at: now, field: "moved", from: "", to: `${n} moved to ${toLabel}` },
+  ]);
+
+  let target: InventoryItem;
+  if (existing) {
+    const before = inventoryEffectiveQuantity(existing);
+    const merged = mergeManualAdd(existing, built);
+    target = withChangeEntries(merged, [
+      { at: now, field: "quantity", from: String(before), to: String(inventoryEffectiveQuantity(merged)) },
+      { at: now, field: "moved", from: "", to: `${n} moved in from ${fromLabel}` },
+    ]);
+  } else {
+    target = withChangeEntries(
+      { ...built, shelfLocation: source.shelfLocation },
+      [{ at: now, field: "moved", from: "", to: `${n} moved in from ${fromLabel}` }],
+    );
+  }
+
+  return {
+    source: nextSource,
+    target,
+    merged: Boolean(existing),
+    quantity: n,
+    warning: isTcgplayerImportItem(source)
+      ? `${fromLabel} also comes from TCGplayer. Fix it there too, or the next TCGplayer import puts the ${n === 1 ? "copy" : "copies"} back on this line.`
+      : undefined,
+  };
+}

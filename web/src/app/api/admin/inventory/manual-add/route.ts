@@ -1,13 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
-import { deckBuilderStore } from "@/lib/deck-builder/deck-builder-store";
-import {
-  applyManualCatalogMatch,
-  ManualCatalogMatchError,
-} from "@/lib/deck-builder/manual-catalog-match";
 import { invalidateStoreInventoryCache } from "@/lib/deck-builder/store-inventory-cache";
 import { lookupScryfallPrintingById } from "@/lib/deck-builder/scryfall-printing-search";
+import { linkInventoryRowToPrinting } from "@/lib/inventory/link-printing";
 import {
   buildManualInventoryItem,
   findManualMergeTarget,
@@ -94,36 +90,9 @@ export async function POST(req: NextRequest) {
 
     await dataStore.saveInventoryItem(item);
 
-    let catalogWarning: string | undefined;
-    if (scryfallId) {
-      try {
-        const crosswalks = await deckBuilderStore.listCrosswalks(scope.storeId);
-        const crosswalkByItem = new Map(
-          crosswalks.map((cw) => [cw.inventoryItemId, cw]),
-        );
-        await applyManualCatalogMatch({
-          storeId: scope.storeId,
-          inventoryItemId: item.id,
-          scryfallId,
-          getInventoryItem: (id) => dataStore.getInventoryItem(id),
-          saveInventoryItem: (next) => dataStore.saveInventoryItem(next),
-          saveCatalogCard: (card) => deckBuilderStore.saveCatalogCard(card),
-          saveCatalogOracleCard: (oracle) =>
-            deckBuilderStore.saveCatalogOracleCard(oracle),
-          getCatalogOracleCard: (id) =>
-            deckBuilderStore.getCatalogOracleCard(id),
-          saveCrosswalk: (cw) => deckBuilderStore.saveCrosswalk(cw),
-          getExistingCrosswalk: async (_storeId, itemId) =>
-            crosswalkByItem.get(itemId) ?? null,
-        });
-      } catch (err) {
-        catalogWarning =
-          err instanceof ManualCatalogMatchError
-            ? err.message
-            : "Saved, but could not link the card to the catalog.";
-        console.error("[manual-add] catalog match failed:", err);
-      }
-    }
+    const catalogWarning = scryfallId
+      ? await linkInventoryRowToPrinting(scope.storeId, item.id, scryfallId, "manual-add")
+      : undefined;
 
     invalidateStoreInventoryCache(scope.storeId);
 

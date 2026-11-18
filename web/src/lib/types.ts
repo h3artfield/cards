@@ -427,7 +427,8 @@ export type InventoryStatus = "on_hand" | "listed" | "sold" | "withdrawn";
 /** Sales channel where inventory was sold or listed. */
 export interface InventoryChangeLogEntry {
   at: string;
-  field: "location" | "condition" | "online" | "quantity" | "price" | "name" | "note";
+  /** "moved": copies fixed onto another card's line; `to` says how many and where (or from where). */
+  field: "location" | "condition" | "online" | "quantity" | "price" | "name" | "note" | "moved";
   from: string;
   to: string;
 }

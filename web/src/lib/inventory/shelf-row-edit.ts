@@ -49,10 +49,12 @@ const CHANGE_FIELD_LABEL: Record<InventoryChangeLogEntry["field"], string> = {
   price: "Price",
   name: "Name",
   note: "Note",
+  moved: "Moved",
 };
 
 export function describeShelfChange(c: InventoryChangeLogEntry): string {
   if (c.field === "note") return c.to ? `Note: "${c.to}"` : "Note cleared";
+  if (c.field === "moved") return c.to;
   return `${CHANGE_FIELD_LABEL[c.field]}: ${c.from || "—"} → ${c.to || "—"}`;
 }
 
@@ -207,4 +209,10 @@ function withChangeLog(before: InventoryItem, after: InventoryItem, now: string)
   add("note", before.staffNote ?? "", after.staffNote ?? "");
   if (!changes.length) return after;
   return { ...after, changeLog: [...(before.changeLog ?? []), ...changes].slice(-MAX_CHANGE_LOG) };
+}
+
+/** Adds entries to a row's history, keeping the newest. */
+export function withChangeEntries(item: InventoryItem, entries: InventoryChangeLogEntry[]): InventoryItem {
+  if (!entries.length) return item;
+  return { ...item, changeLog: [...(item.changeLog ?? []), ...entries].slice(-MAX_CHANGE_LOG) };
 }
