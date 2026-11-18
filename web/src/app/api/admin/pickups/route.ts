@@ -5,6 +5,7 @@ import {
   syncPickupReservations,
   syncPickupReservationsIfStale,
 } from "@/lib/pickup/reservations";
+import { pickupShelfLocations } from "@/lib/pickup/shelf-locations";
 import { dataStore } from "@/lib/storage/data-store";
 
 /** Pickup orders for the store; `?sync=1` checks every open one against Shopify now. */
@@ -26,8 +27,12 @@ export async function GET(req: NextRequest) {
       dataStore.getPickupReservations(scope.storeId),
       dataStore.getSettings(scope.storeId),
     ]);
+    // Where each card to be pulled is on the shelf. Inventory is read only when something is waiting.
+    const waiting = reservations.some((r) => r.status === "active" || (r.payOnline === true && r.status === "completed" && !r.pickedUpAt));
+    const locations = waiting ? pickupShelfLocations(reservations, await dataStore.getInventory(scope.storeId), scope.storeId) : {};
     return jsonOk({
       reservations,
+      locations,
       sync,
       shopDomain: settings.shopifyIntegration?.shopDomain ?? null,
     });

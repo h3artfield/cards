@@ -57,6 +57,8 @@ export default function AdminPickupsPage() {
   const [error, setError] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [shopDomain, setShopDomain] = useState<string | undefined>();
+  /** Where each reserved card is on the shelf, by inventory row. */
+  const [locations, setLocations] = useState<Record<string, string>>({});
 
   const load = useCallback(async (sync: boolean) => {
     setError(null);
@@ -64,11 +66,13 @@ export default function AdminPickupsPage() {
     const data = (await res.json()) as {
       reservations?: PickupReservation[];
       shopDomain?: string | null;
+      locations?: Record<string, string>;
       error?: string;
     };
     if (!res.ok) throw new Error(data.error ?? "Could not load pickups");
     setReservations(data.reservations ?? []);
     setShopDomain(data.shopDomain ?? undefined);
+    setLocations(data.locations ?? {});
   }, []);
 
   useEffect(() => {
@@ -224,9 +228,17 @@ export default function AdminPickupsPage() {
                         key={line.inventoryItemId}
                         className="flex justify-between gap-3 px-3 py-2"
                       >
-                        <span className="min-w-0 truncate text-gray-900">
-                          {line.quantity > 1 ? `${line.quantity}× ` : ""}
-                          {line.displayName}
+                        <span className="min-w-0">
+                          <span className="block truncate text-gray-900">
+                            {line.quantity > 1 ? `${line.quantity}× ` : ""}
+                            {line.displayName}
+                          </span>
+                          {/* Only for orders still to be pulled: where the clerk finds the card. */}
+                          {r.status === "active" || readyForPickup(r) ? (
+                            <span className="block text-xs text-gray-600">
+                              {locations[line.inventoryItemId] ? `Shelf ${locations[line.inventoryItemId]}` : "No shelf location on file"}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="shrink-0 tabular-nums text-gray-700">
                           ${(line.unitPrice * line.quantity).toFixed(2)}
