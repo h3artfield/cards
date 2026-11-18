@@ -67,8 +67,6 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
   const [error, setError] = useState<string | null>(null);
   const [caching, setCaching] = useState(false);
   const [cacheStatus, setCacheStatus] = useState<string | null>(null);
-  const [pricingLow, setPricingLow] = useState(false);
-
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQ(q.trim()), 300);
     return () => clearTimeout(timer);
@@ -129,48 +127,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
     }
   }
 
-  async function refreshTcgLows(continueLoop = false) {
-    setPricingLow(true);
-    setCacheStatus("Fetching TCG lowest listing prices…");
-    let remaining = continueLoop ? (data?.tcgLowsPending ?? 1) : 1;
-    let totalUpdated = 0;
-    let batchNum = 0;
-
-    try {
-      while (remaining > 0) {
-        batchNum += 1;
-        setCacheStatus(
-          `TCG low batch ${batchNum} (${remaining.toLocaleString()} pending)…`,
-        );
-        const res = await adminFetch("/api/admin/inventory/backfill-tcg-lows", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ limit: 10 }),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error ?? "TCG low refresh failed");
-
-        const batch = body.batch as {
-          updated: number;
-          remaining: number;
-        };
-        totalUpdated += batch.updated;
-        remaining = batch.remaining;
-        setCacheStatus(
-          `TCG low batch ${batchNum} — ${totalUpdated.toLocaleString()} priced · ${remaining.toLocaleString()} left`,
-        );
-        if (!continueLoop || remaining <= 0) break;
-        if (batch.updated === 0) break;
-      }
-      load();
-    } catch (e) {
-      setCacheStatus(e instanceof Error ? e.message : "TCG low refresh failed");
-    } finally {
-      setPricingLow(false);
-    }
-  }
-
-  const working = caching || pricingLow;
+  const working = caching;
 
   async function backfillFromCatalog(continueLoop = false) {
     setCaching(true);
@@ -288,8 +245,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
           </p>
         </div>
         {(data?.imagesPending ?? 0) > 0 ||
-        (data?.imagesRetryable ?? 0) > 0 ||
-        (data?.tcgLowsPending ?? 0) > 0 ? (
+        (data?.imagesRetryable ?? 0) > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             {(data?.imagesPending ?? 0) > 0 ? (
               <p className="max-w-xs text-xs text-amber-700">
@@ -301,11 +257,6 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
                 {data?.imagesRetryable?.toLocaleString()} failed to save to storage
                 (TCGplayer blocks server fetches) — click Retry to re-run via
                 Scryfall/catalog
-              </p>
-            ) : null}
-            {(data?.tcgLowsPending ?? 0) > 0 ? (
-              <p className="max-w-xs text-xs text-slate-600">
-                {data?.tcgLowsPending?.toLocaleString()} rows need TCG low price
               </p>
             ) : null}
             {(data?.imagesPending ?? 0) > 0 ? (
@@ -336,16 +287,6 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
             >
               {caching ? "Working…" : "Save from catalog"}
             </Button>
-            {(data?.tcgLowsPending ?? 0) > 0 ? (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={working}
-                onClick={() => refreshTcgLows(true)}
-              >
-                {pricingLow ? "Pricing…" : "Refresh TCG lows"}
-              </Button>
-            ) : null}
           </div>
         ) : null}
       </div>
