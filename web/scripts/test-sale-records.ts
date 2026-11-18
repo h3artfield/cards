@@ -82,6 +82,8 @@ async function main() {
     },
     putIfMissing: async () => false,
     list: async () => [],
+    listForCustomer: async () => [],
+    listBetween: async () => [],
   };
   const warned: string[] = [];
   const realWarn = console.warn;

@@ -1,5 +1,13 @@
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { dataStore } from "@/lib/storage/data-store";
+import { countOrderCardsProcessed } from "@/lib/order-processing-progress";
+import { describeOrderPipeline } from "@/lib/processing/order-pipeline-status";
+import {
+  dispatchOrderProcessing,
+  newProcessingAttemptId,
+  newProcessingJobId,
+} from "@/lib/processing/invoke-order-processing-job";
+import { processOrderSubmission } from "@/lib/processing/process-order-submission";
 import {
   processOrderCards,
   resolveOrderStatus,
@@ -224,6 +232,40 @@ export async function PATCH(
         400,
       );
     }
+  } else if (action === "retry_processing") {
+    const cards = await dataStore.getCardsByOrder(id);
+    const pipeline = describeOrderPipeline({
+      order,
+      cardCount: cards.length,
+      cardsProcessedCount: countOrderCardsProcessed(cards),
+    });
+    // Only an order that stopped: retrying a running one would start a second worker on the same cards.
+    if (!pipeline.canRetry) {
+      return jsonError("This order isn't stuck, so there's nothing to retry.", 409);
+    }
+    const attemptId = newProcessingAttemptId();
+    const restarted = await dataStore.saveOrder({
+      ...order,
+      status: "processing",
+      processingJobId: newProcessingJobId(order),
+      processingAttemptId: attemptId,
+      processingHeartbeatAt: new Date().toISOString(),
+      lastCompletedStep: "staff_retry",
+    });
+    const worker = await dispatchOrderProcessing(id, attemptId);
+    if (worker === "after") {
+      after(async () => {
+        try {
+          await processOrderSubmission(id, { attemptId, workerMode: "after" });
+        } catch (err) {
+          console.error(`[retry_processing] order ${id}:`, err);
+        }
+      });
+    }
+    await dataStore.logAdminAction({ action: "retry_processing", orderId: id, worker });
+    // The worker now owns the order; saving the copy held here would undo what it writes.
+    const customer = await dataStore.getCustomer(order.customerId);
+    return jsonOk({ order: restarted, cards, customer });
   } else if (action === "offer_ready") {
     order.status = "offer_ready";
     order.reviewedAt = new Date().toISOString();

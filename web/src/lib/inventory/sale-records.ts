@@ -116,7 +116,15 @@ export type SaleRecordStore = {
    * YYYY-MM-DD, both included; the limit applies after them, so later sales can't crowd out a past period.
    */
   listForCustomer: (storeId: string, customerId: string, opts?: CustomerSalesOptions) => Promise<SaleRecord[]>;
+  /** One store's sales from `fromDay` to `toDay` (store days, both included), newest first. */
+  listBetween: (storeId: string, fromDay: string, toDay: string) => Promise<SaleRecord[]>;
 };
+
+function between(records: SaleRecord[], storeId: string, fromDay: string, toDay: string): SaleRecord[] {
+  return records
+    .filter((r) => r.storeId === storeId && r.shopDay >= fromDay && r.shopDay <= toDay)
+    .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
+}
 
 export type CustomerSalesOptions = { fromDay?: string; toDay?: string; limit?: number };
 
@@ -148,6 +156,7 @@ export function createMemorySaleRecordStore(map: Map<string, SaleRecord> = new M
     },
     list: async (storeId) => [...map.values()].filter((r) => r.storeId === storeId),
     listForCustomer: async (storeId, customerId, opts) => forCustomer([...map.values()], storeId, customerId, opts),
+    listBetween: async (storeId, fromDay, toDay) => between([...map.values()], storeId, fromDay, toDay),
   };
 }
 
@@ -174,6 +183,11 @@ export function createSaleRecordStore(): SaleRecordStore {
     listForCustomer: async (storeId, customerId, opts) => {
       const snap = await col.where("storeId", "==", storeId).where("customerId", "==", customerId).get();
       return forCustomer(snap.docs.map((d) => d.data() as SaleRecord), storeId, customerId, opts);
+    },
+    // A range on one field only, so the built-in index serves it; the store is checked here.
+    listBetween: async (storeId, fromDay, toDay) => {
+      const snap = await col.where("shopDay", ">=", fromDay).where("shopDay", "<=", toDay).get();
+      return between(snap.docs.map((d) => d.data() as SaleRecord), storeId, fromDay, toDay);
     },
   };
 }

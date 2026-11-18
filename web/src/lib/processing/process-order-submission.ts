@@ -23,6 +23,10 @@ import {
 import { runDeferredV1Enrichment } from "@/lib/processing/run-deferred-v1-enrichment";
 import type { BuybackOrder } from "@/lib/types";
 
+function isOrderClosed(order: BuybackOrder): boolean {
+  return order.status === "paid" || order.status === "cancelled";
+}
+
 export type ProcessOrderSubmissionOptions = {
   isFirstSubmit?: boolean;
   attemptId?: string;
@@ -46,7 +50,7 @@ function createOrderHeartbeatQueue(orderId: string) {
   return (step: string) => {
     chain = chain.then(async () => {
       const fresh = await dataStore.getOrder(orderId);
-      if (!fresh) return;
+      if (!fresh || isOrderClosed(fresh)) return;
       await touchOrderHeartbeat(fresh, step);
     });
     return chain;
@@ -63,7 +67,7 @@ export async function processOrderSubmission(
   const attemptId = options.attemptId ?? options.jobExecutionId;
 
   let order = await dataStore.getOrder(orderId);
-  if (!order) return;
+  if (!order || isOrderClosed(order)) return;
 
   let cards = await dataStore.getCardsByOrder(orderId);
   if (!cards.length) return;
@@ -147,6 +151,8 @@ export async function processOrderSubmission(
 
     cards = await dataStore.getCardsByOrder(orderId);
     const freshOrder = (await dataStore.getOrder(orderId)) ?? order;
+    // Staff cancelled (or paid) it while the cards were being worked on: leave it closed.
+    if (isOrderClosed(freshOrder)) return;
     const manualReviewCount = cards.filter(
       (c) => c.status === "manual_review" || c.status === "do_not_buy",
     ).length;
@@ -220,6 +226,7 @@ export async function processOrderSubmission(
   } catch (err) {
     console.error(`[processOrderSubmission] order ${orderId}:`, err);
     const failedOrder = (await dataStore.getOrder(orderId)) ?? order;
+    if (isOrderClosed(failedOrder)) throw err;
     await dataStore.saveOrder({
       ...failedOrder,
       status: "processing",
