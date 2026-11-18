@@ -176,6 +176,7 @@ export async function completeShopTicket(args: {
     const { item: decremented, remaining } = applySaleToQuantities(
       item,
       line.quantity,
+      "in_store",
     );
 
     const sale = {

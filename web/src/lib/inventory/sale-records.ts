@@ -48,6 +48,8 @@ export type SaleRecord = {
   customerId?: string;
   shopifyOrderId?: string;
   shopifyLineItemId?: string;
+  /** Stock drops only: copies taken off the row's online count, so a point-of-sale order that claims the drop can put them back. */
+  fromOnline?: number;
   recordedAt: string;
 };
 
@@ -57,6 +59,7 @@ export type SaleLinks = {
   customerId?: string;
   shopifyOrderId?: string;
   shopifyLineItemId?: string;
+  fromOnline?: number;
 };
 
 export function saleRecordId(storeId: string, inventoryItemId: string, at: string): string {
@@ -97,6 +100,7 @@ export function buildSaleRecord(
     customerId: links.customerId,
     shopifyOrderId: links.shopifyOrderId,
     shopifyLineItemId: links.shopifyLineItemId,
+    fromOnline: links.fromOnline,
     recordedAt,
   };
   // Firestore refuses undefined values.
