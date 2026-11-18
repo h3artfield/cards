@@ -122,7 +122,55 @@ export type SaleRecordStore = {
   listForCustomer: (storeId: string, customerId: string, opts?: CustomerSalesOptions) => Promise<SaleRecord[]>;
   /** One store's sales from `fromDay` to `toDay` (store days, both included), newest first. */
   listBetween: (storeId: string, fromDay: string, toDay: string) => Promise<SaleRecord[]>;
+  /** Every sale of one inventory row. */
+  listForItem: (storeId: string, inventoryItemId: string) => Promise<SaleRecord[]>;
 };
+
+/** How far apart a Shopify stock drop and the order behind it may be and still be one sale. */
+export const STOCK_DROP_MATCH_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The stock-drop sale an arriving Shopify order is really the same sale as, if any.
+ * When Shopify's count drops before the order webhook lands, the quantity sync has
+ * already recorded the sale with no order on it; the order must take that record
+ * over rather than add a second one. Same row, same quantity, no order yet, within
+ * a day of the order; the closest in time wins.
+ */
+export function findStockDropForOrder(
+  records: SaleRecord[],
+  order: { inventoryItemId: string; quantity: number; atMs: number },
+): SaleRecord | null {
+  let best: SaleRecord | null = null;
+  let bestGap = Infinity;
+  for (const r of records) {
+    if (r.origin !== "shopify_quantity" || !r.inferred || r.shopifyOrderId) continue;
+    if (r.inventoryItemId !== order.inventoryItemId || r.quantity !== order.quantity) continue;
+    const gap = Math.abs(order.atMs - Date.parse(r.at));
+    if (!(gap <= STOCK_DROP_MATCH_MS) || gap >= bestGap) continue;
+    best = r;
+    bestGap = gap;
+  }
+  return best;
+}
+
+/** The stock-drop record, now carrying its order. Same id and time, so it replaces the old one. */
+export function claimStockDropForOrder(
+  record: SaleRecord,
+  order: { shopifyOrderId: string; shopifyLineItemId?: string; unitPrice: number },
+  recordedAt = new Date().toISOString(),
+): SaleRecord {
+  const claimed: SaleRecord = {
+    ...record,
+    origin: "shopify_order",
+    inferred: false,
+    shopifyOrderId: order.shopifyOrderId,
+    shopifyLineItemId: order.shopifyLineItemId,
+    unitPrice: Number.isFinite(order.unitPrice) && order.unitPrice > 0 ? order.unitPrice : record.unitPrice,
+    recordedAt,
+  };
+  if (claimed.shopifyLineItemId === undefined) delete claimed.shopifyLineItemId;
+  return claimed;
+}
 
 function between(records: SaleRecord[], storeId: string, fromDay: string, toDay: string): SaleRecord[] {
   return records
@@ -161,6 +209,8 @@ export function createMemorySaleRecordStore(map: Map<string, SaleRecord> = new M
     list: async (storeId) => [...map.values()].filter((r) => r.storeId === storeId),
     listForCustomer: async (storeId, customerId, opts) => forCustomer([...map.values()], storeId, customerId, opts),
     listBetween: async (storeId, fromDay, toDay) => between([...map.values()], storeId, fromDay, toDay),
+    listForItem: async (storeId, inventoryItemId) =>
+      [...map.values()].filter((r) => r.storeId === storeId && r.inventoryItemId === inventoryItemId),
   };
 }
 
@@ -193,6 +243,11 @@ export function createSaleRecordStore(): SaleRecordStore {
       const snap = await col.where("shopDay", ">=", fromDay).where("shopDay", "<=", toDay).get();
       return between(snap.docs.map((d) => d.data() as SaleRecord), storeId, fromDay, toDay);
     },
+    // Two equality filters only, so no composite index is needed.
+    listForItem: async (storeId, inventoryItemId) =>
+      (await col.where("storeId", "==", storeId).where("inventoryItemId", "==", inventoryItemId).get()).docs.map(
+        (d) => d.data() as SaleRecord,
+      ),
   };
 }
 
