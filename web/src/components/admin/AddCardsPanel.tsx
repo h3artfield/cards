@@ -23,7 +23,7 @@ type PrintingHit = {
 };
 
 /** One card name from the search: step one of finding a card. */
-type NameHit = { name: string; typeLine?: string; imageNormal?: string };
+type NameHit = { name: string; typeLine?: string; imageNormal?: string; otherName?: string; viaOtherName?: boolean };
 
 type AddedRow = {
   /** One line per add, so adding the same card twice gives two lines. */
@@ -358,7 +358,14 @@ export function AddCardsPanel({
                   onClick={() => void showPrintings(hit.name)}
                   className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left hover:bg-slate-50"
                 >
-                  <span className="text-sm font-medium text-slate-900">{hit.name}</span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-slate-900">{hit.name}</span>
+                    {hit.viaOtherName ? (
+                      <span className="block text-xs text-slate-600">
+                        {hit.otherName ? `Also printed as ${hit.otherName}` : "Found under another name it was printed with"}
+                      </span>
+                    ) : null}
+                  </span>
                   {hit.typeLine ? (
                     <span className="shrink-0 text-xs text-slate-600">{hit.typeLine}</span>
                   ) : null}

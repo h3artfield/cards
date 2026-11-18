@@ -107,6 +107,43 @@ export interface CardNameHit {
   name: string;
   typeLine?: string;
   imageNormal?: string;
+  /**
+   * Why a card is in the list when its own name does not hold what was typed: Scryfall also matches the other
+   * names a card has been printed under. `otherName` is that name when the card Scryfall sent carries it;
+   * `viaOtherName` alone means it matched one but the printing sent does not say which.
+   */
+  otherName?: string;
+  viaOtherName?: true;
+}
+
+const plainName = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** The other names a card Scryfall sent says it has been printed under (whole card and each face). */
+function otherPrintedNames(raw: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  const take = (from: unknown) => {
+    if (!from || typeof from !== "object") return;
+    const row = from as Record<string, unknown>;
+    for (const key of ["flavor_name", "printed_name"]) {
+      const value = row[key];
+      if (typeof value === "string" && value.trim() && !out.includes(value.trim())) out.push(value.trim());
+    }
+  };
+  take(raw);
+  if (Array.isArray(raw.card_faces)) for (const face of raw.card_faces) take(face);
+  return out;
+}
+
+/**
+ * For a card whose own name lacks a typed word, the other name that explains the match, if the card carries one.
+ * A card whose own name holds every typed word gets nothing: it needs no explaining.
+ */
+export function cardNameMatchNote(raw: Record<string, unknown>, query: string): Pick<CardNameHit, "otherName" | "viaOtherName"> {
+  const name = typeof raw.name === "string" ? plainName(raw.name) : "";
+  const missing = cardNameWords(query).map(plainName).filter((word) => !name.includes(word));
+  if (!name || !missing.length) return {};
+  const other = otherPrintedNames(raw).find((alt) => plainName(alt) !== name && missing.every((word) => plainName(alt).includes(word)));
+  return other ? { otherName: other.slice(0, 140), viaOtherName: true } : { viaOtherName: true };
 }
 
 /** The words of a typed name, cut down to what a card name can hold, so nothing typed is read as search syntax. */
@@ -187,7 +224,7 @@ export async function searchScryfallCardNames(input: { query: string; fetcher?: 
       if (!name || seen.has(name)) continue;
       seen.add(name);
       const card = catalogCardFromScryfall(raw);
-      names.push({ name, typeLine: card?.typeLine ?? (typeof raw.type_line === "string" ? raw.type_line : undefined), imageNormal: card?.imageNormal });
+      names.push({ name, typeLine: card?.typeLine ?? (typeof raw.type_line === "string" ? raw.type_line : undefined), imageNormal: card?.imageNormal, ...cardNameMatchNote(raw, input.query) });
     }
     return { names: orderCardNames(names, input.query), total: Math.max(read.total, names.length), truncated: read.more, failed: read.failed };
   } catch {

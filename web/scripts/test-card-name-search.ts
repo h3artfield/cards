@@ -4,7 +4,7 @@
  *   npx tsx scripts/test-card-name-search.ts
  */
 import assert from "node:assert/strict";
-import { CARD_NAME_PAGES, cardNameQuery, cardNameWords, listScryfallPrintingsByName, orderCardNames, searchScryfallCardNames } from "../src/lib/deck-builder/scryfall-printing-search";
+import { CARD_NAME_PAGES, cardNameQuery, cardNameWords, cardNameMatchNote, listScryfallPrintingsByName, orderCardNames, searchScryfallCardNames } from "../src/lib/deck-builder/scryfall-printing-search";
 
 let n = 0;
 const card = (name: string, more: Record<string, unknown> = {}) => ({
@@ -43,6 +43,18 @@ async function main() {
   assert.ok(urls[0]!.includes("unique=cards") && urls[0]!.includes("order=name") && decodeURIComponent(urls[0]!).includes('q="lightning" game:paper'), urls[0]);
   assert.equal(found.names[0]!.typeLine, "Instant");
   assert.ok(found.names[0]!.imageNormal?.startsWith("https://img.test/"));
+
+  // A card found by another name it was printed under says so; a card whose own name matches says nothing.
+  assert.deepEqual(cardNameMatchNote({ name: "Lightning Bolt", flavor_name: "Storm Arrow" }, "lightning"), {}, "its own name holds the word: nothing to explain");
+  assert.deepEqual(cardNameMatchNote({ name: "Plain Soldier", flavor_name: "Lightning, Army of One" }, "lightning"), { otherName: "Lightning, Army of One", viaOtherName: true });
+  assert.deepEqual(cardNameMatchNote({ name: "Plain Soldier", printed_name: "Lightning Trooper" }, "LIGHTNING troop"), { otherName: "Lightning Trooper", viaOtherName: true }, "any letter case, part words");
+  assert.deepEqual(cardNameMatchNote({ name: "Two // Faces", card_faces: [{ name: "Two" }, { name: "Faces", flavor_name: "Lightning Face" }] }, "lightning"), { otherName: "Lightning Face", viaOtherName: true }, "a face's other name counts");
+  assert.deepEqual(cardNameMatchNote({ name: "Plain Soldier" }, "lightning"), { viaOtherName: true }, "matched, but this printing does not carry the other name: say so without inventing one");
+  assert.deepEqual(cardNameMatchNote({ name: "Plain Soldier", flavor_name: "Quiet Walker" }, "lightning"), { viaOtherName: true }, "an other name that does not hold the word is not offered as the reason");
+  assert.deepEqual(cardNameMatchNote({ name: "Jötun Grunt" }, "jotun"), {}, "accents do not make a name look unmatched");
+  assert.deepEqual(cardNameMatchNote({ name: "Plain Soldier", flavor_name: 42, card_faces: "x" } as Record<string, unknown>, "lightning"), { viaOtherName: true }, "odd shapes from outside are ignored");
+  const mixed = await searchScryfallCardNames({ query: "lightning", fetcher: async () => page([card("Lightning Bolt"), { ...card("Plain Soldier"), flavor_name: "Lightning, Army of One" }], 2) });
+  assert.deepEqual(mixed.names.map((c) => [c.name, c.otherName ?? null, c.viaOtherName ?? false]), [["Lightning Bolt", null, false], ["Plain Soldier", "Lightning, Army of One", true]]);
 
   // More names than fit: it stops after its pages and says so.
   let calls = 0;
