@@ -124,6 +124,8 @@ export type SaleRecordStore = {
   listBetween: (storeId: string, fromDay: string, toDay: string) => Promise<SaleRecord[]>;
   /** Every sale of one inventory row. */
   listForItem: (storeId: string, inventoryItemId: string) => Promise<SaleRecord[]>;
+  /** Deletes one record: only for a sale found to be recorded twice. */
+  remove: (id: string) => Promise<void>;
 };
 
 /** How far apart a Shopify stock drop and the order behind it may be and still be one sale. */
@@ -211,6 +213,9 @@ export function createMemorySaleRecordStore(map: Map<string, SaleRecord> = new M
     listBetween: async (storeId, fromDay, toDay) => between([...map.values()], storeId, fromDay, toDay),
     listForItem: async (storeId, inventoryItemId) =>
       [...map.values()].filter((r) => r.storeId === storeId && r.inventoryItemId === inventoryItemId),
+    remove: async (id) => {
+      map.delete(id);
+    },
   };
 }
 
@@ -248,6 +253,9 @@ export function createSaleRecordStore(): SaleRecordStore {
       (await col.where("storeId", "==", storeId).where("inventoryItemId", "==", inventoryItemId).get()).docs.map(
         (d) => d.data() as SaleRecord,
       ),
+    remove: async (id) => {
+      await col.doc(id).delete();
+    },
   };
 }
 

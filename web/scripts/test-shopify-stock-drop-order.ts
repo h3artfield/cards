@@ -61,6 +61,35 @@ async function pure() {
   assert(claimed.id === "a" && claimed.origin === "shopify_order" && claimed.inferred === false, "claimed: same record, now an order");
   assert(claimed.shopifyOrderId === "9001" && claimed.shopifyLineItemId === "55" && claimed.unitPrice === 7.08, "with the order's ids and real price");
   assert((claimStockDropForOrder(rec("a", 15), { shopifyOrderId: "9001", unitPrice: 0 }) as unknown as { unitPrice: number }).unitPrice === 7.5, "a $0 order price keeps the listed price");
+
+  console.log("finding pairs already stored twice");
+  const { findDuplicateStockDrops, saleLogWithoutDrop } = await import("../src/lib/inventory/duplicate-stock-drops");
+  const orderRec = (id: string, minutesAgo: number, extra: Record<string, unknown> = {}) =>
+    rec(id, minutesAgo, { origin: "shopify_order", inferred: false, shopifyOrderId: `o-${id}`, unitPrice: 7.08, ...extra });
+  const pairs = findDuplicateStockDrops([rec("d1", 30), orderRec("o1", 15)]);
+  assert(pairs.length === 1 && pairs[0]!.drop.id === "d1" && pairs[0]!.order.id === "o1", "a drop then its order is one pair; the drop is the half to remove");
+  assert(findDuplicateStockDrops([orderRec("o1", 30), rec("d1", 15)]).length === 0, "a drop 15 minutes after the order isn't its duplicate (the sync saw no change then)");
+  const raced = findDuplicateStockDrops([orderRec("o1", 10), rec("d1", 10 - 0.2 / 60)]);
+  assert(raced.length === 1 && raced[0]!.drop.id === "d1", "a drop a moment after its order (the two webhooks raced) is a pair");
+  assert(findDuplicateStockDrops([rec("d1", 30), orderRec("o1", 20), orderRec("o2", 10)]).length === 1, "one drop pairs with one order, never two");
+  assert(findDuplicateStockDrops([rec("d1", 40), rec("d2", 25), orderRec("o1", 20), orderRec("o2", 10)]).length === 2, "two drops and two orders: two pairs");
+  assert(findDuplicateStockDrops([rec("d1", 26 * 60), orderRec("o1", 10)]).length === 0, "more than a day apart: two real sales");
+  assert(findDuplicateStockDrops([rec("d1", 30, { quantity: 2 }), orderRec("o1", 10)]).length === 0, "different quantities: two real sales");
+  assert(findDuplicateStockDrops([rec("d1", 30), orderRec("o1", 10, { inventoryItemId: "row-2" })]).length === 0, "different rows: two real sales");
+  assert(findDuplicateStockDrops([rec("d1", 30), orderRec("o1", 10, { shopifyOrderId: "inventory_level:5" })]).length === 0, "a stock-level 'order' isn't a real order");
+  assert(findDuplicateStockDrops([rec("d1", 30, { storeId: "other" }), orderRec("o1", 10)]).length === 0, "different stores never pair");
+
+  const drop = rec("d1", 30) as unknown as { at: string; quantity: number };
+  const orderAt = { at: "2026-11-17T17:45:00.000Z", quantity: 1 };
+  const log = [
+    { at: drop.at, quantity: 1, unitPrice: 7.5, channel: "shopify" },
+    { at: orderAt.at, quantity: 1, unitPrice: 7.08, channel: "shopify" },
+  ] as never;
+  const trimmed = saleLogWithoutDrop(log, drop, orderAt);
+  assert(trimmed?.length === 1 && trimmed[0]!.unitPrice === 7.08, "the sale log loses the drop's entry and keeps the order's");
+  assert(saleLogWithoutDrop(log, { at: "2020-01-01T00:00:00.000Z", quantity: 1 }, orderAt) === null, "no drop entry: nothing to change");
+  const onlyDrop = [{ at: drop.at, quantity: 1, unitPrice: 7.5, channel: "shopify" }] as never;
+  assert(saleLogWithoutDrop(onlyDrop, drop, orderAt) === null, "a log that holds the sale once (raced saves) is left alone");
 }
 
 async function flows() {
@@ -130,6 +159,30 @@ async function flows() {
   const soldRecords = await records(c);
   assert(soldRecords.length === 1 && soldRecords[0]!.shopifyOrderId === "9003", "the order takes it over, no second sale");
   assert((await dataStore.getInventoryItem(c))!.soldOrderId === "9003", "the sold row now names its order");
+
+  console.log("order and stock drop handled at the same moment");
+  const r = await row(6, 3);
+  // The order's record is saved, but its stock change was lost to the drop's save, as when both run at once.
+  const raceAt = new Date(Date.now() - 200).toISOString();
+  await sales.put({
+    id: `${STORE}__${r}__${raceAt}`,
+    storeId: STORE,
+    inventoryItemId: r,
+    at: raceAt,
+    shopDay: raceAt.slice(0, 10),
+    quantity: 1,
+    unitPrice: 31.94,
+    channel: "shopify",
+    origin: "shopify_order",
+    inferred: false,
+    name: "Test Card 6",
+    shopifyOrderId: "9006",
+    recordedAt: raceAt,
+  });
+  await drop(6, 2);
+  const racedRecords = await records(r);
+  assert(racedRecords.length === 1 && racedRecords[0]!.shopifyOrderId === "9006", "the drop sees the order already counted it and keeps no record of its own");
+  assert((await stock(r)) === 2, "the stock still follows Shopify's count");
 
   console.log("real separate sales stay separate");
   const d = await row(4, 5);

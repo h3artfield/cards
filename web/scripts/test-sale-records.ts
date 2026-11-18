@@ -88,6 +88,7 @@ async function main() {
     listForCustomer: async () => [],
     listBetween: async () => [],
     listForItem: async () => [],
+    remove: async () => {},
   };
   const warned: string[] = [];
   const realWarn = console.warn;
