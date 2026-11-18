@@ -182,6 +182,9 @@ export function StoreInventoryApp({
   const [retryNonce, setRetryNonce] = useState(0);
   const [pasteListOpen, setPasteListOpen] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
+  // On a phone the detailed filters (text, type, colours, mana) start folded away, so the first
+  // screen is the store's name, the search box and cards. Wide screens always show them.
+  const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
 
   const apiBase = `/api/store/${encodeURIComponent(slug)}`;
 
@@ -429,6 +432,11 @@ export function StoreInventoryApp({
           <CustomerStoreNavV1 slug={slug} active="shop" loggedIn />
         </div>
       ) : null}
+      {/* A shopper who scanned a shelf label lands here on a phone: say whose store it is before anything else. */}
+      <header className="shrink-0 px-3 pt-3 lg:hidden">
+        <h1 className="text-lg font-semibold text-neutral-100">{storeName}</h1>
+        <p className="text-xs text-neutral-400">Singles in stock. Tap a card to add it to your cart.</p>
+      </header>
       <main
         className={`inventory-page-grid grid min-h-0 flex-1 grid-cols-1 gap-3 px-3 py-3 lg:overflow-hidden ${
           filtersCollapsed ? "inventory-filters-collapsed" : ""
@@ -568,6 +576,16 @@ export function StoreInventoryApp({
               onOpenChange={setPasteListOpen}
             />
 
+            <button
+              type="button"
+              aria-expanded={phoneFiltersOpen}
+              aria-controls="inventory-more-filters"
+              onClick={() => setPhoneFiltersOpen((open) => !open)}
+              className="w-full rounded-lg border border-neutral-700 px-3 py-2 text-sm font-medium text-neutral-200 hover:border-neutral-500 lg:hidden"
+            >
+              {phoneFiltersOpen ? "Hide filters" : "Filters: text, type, colour, mana"}
+            </button>
+            <div id="inventory-more-filters" className={phoneFiltersOpen ? "" : "hidden lg:block"}>
             <InventoryFilterBar
               slug={slug}
               filters={filters}
@@ -577,6 +595,7 @@ export function StoreInventoryApp({
               showSearch={false}
               showSortAndFinish={false}
             />
+            </div>
 
           </div>
         )}
@@ -592,7 +611,7 @@ export function StoreInventoryApp({
                 aria-expanded={!filtersCollapsed}
                 aria-controls="inventory-search-filters"
                 onClick={() => setFiltersCollapsed((collapsed) => !collapsed)}
-                className="shrink-0 rounded-lg border border-neutral-700 px-2.5 py-1.5 text-xs font-medium text-neutral-200 hover:border-neutral-500"
+                className="hidden shrink-0 rounded-lg border border-neutral-700 px-2.5 py-1.5 text-xs font-medium text-neutral-200 hover:border-neutral-500 lg:block"
               >
                 {filtersCollapsed ? "Show filters" : "Hide filters"}
               </button>

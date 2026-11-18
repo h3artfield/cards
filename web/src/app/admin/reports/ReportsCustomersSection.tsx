@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
+import { isTestCustomer, matchCustomers, pickerCustomers } from "@/lib/shop-tickets/customer-picker";
 import type {
   Customer,
   TradeCreditBalance,
@@ -109,6 +110,10 @@ export function ReportsCustomersSection({
   const [loadedStoreId, setLoadedStoreId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openCustomerId, setOpenCustomerId] = useState<string | null>(customerId);
+  const [find, setFind] = useState("");
+  const [sort, setSort] = useState<"name" | "newest">("name");
+  /** Accounts the app's own tests made are left out unless asked for. */
+  const [showTests, setShowTests] = useState(false);
 
   const storeId = activeStore?.id ?? null;
   // Switching stores puts the section back into its loading state on its own.
@@ -148,6 +153,15 @@ export function ReportsCustomersSection({
     };
   }, [authLoading, storeId]);
 
+  // What the list shows: real customers unless asked for the test accounts too, narrowed by what was typed,
+  // in the chosen order. A customer opened by a link from elsewhere is always in it.
+  const testCount = customers.filter(isTestCustomer).length;
+  const pool = showTests ? [...pickerCustomers(customers), ...customers.filter(isTestCustomer)] : pickerCustomers(customers);
+  const ordered = sort === "newest" ? [...pool].sort((a, b) => (Date.parse(b.createdAt ?? "") || 0) - (Date.parse(a.createdAt ?? "") || 0)) : pool;
+  const matched = matchCustomers(ordered, find);
+  const linked = customerId ? customers.find((c) => c.id === customerId) : undefined;
+  const shown = linked && !matched.some((c) => c.id === linked.id) ? [linked, ...matched] : matched;
+
   if (loading) return <p className="text-slate-500">Loading customer report…</p>;
   if (error) {
     return (
@@ -158,9 +172,43 @@ export function ReportsCustomersSection({
   return (
     <div>
       <p className="text-sm text-slate-600">
-        {customers.length} customer account{customers.length === 1 ? "" : "s"} at{" "}
+        {customers.length - testCount} customer account{customers.length - testCount === 1 ? "" : "s"} at{" "}
         {activeStore?.storeName}.
+        {find.trim() ? ` ${matched.length} match “${find.trim()}”.` : ""}
       </p>
+
+      {customers.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <input
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            placeholder="Find a customer by name or email"
+            aria-label="Find a customer"
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          />
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value === "newest" ? "newest" : "name")}
+            aria-label="Sort customers"
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          >
+            <option value="name">Name A–Z</option>
+            <option value="newest">Newest first</option>
+          </select>
+          {testCount > 0 ? (
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={showTests} onChange={(e) => setShowTests(e.target.checked)} />
+              Show {testCount} test account{testCount === 1 ? "" : "s"}
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+      {customers.length > 0 ? (
+        <p className="mt-2 text-xs text-slate-500">
+          For what a customer bought or sold to the store, ask the assistant: open the search box, choose &quot;About a
+          customer…&quot;, and ask.
+        </p>
+      ) : null}
 
       {customers.length === 0 ? (
         <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white px-8 py-12 text-center">
@@ -175,7 +223,12 @@ export function ReportsCustomersSection({
         </div>
       ) : (
         <ul className="mt-4 space-y-2">
-          {customers.map((c) => (
+          {shown.length === 0 ? (
+            <li className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-600">
+              No customer matches. Check the spelling, or clear the box to see everyone.
+            </li>
+          ) : null}
+          {shown.map((c) => (
             <li
               key={c.id}
               id={`customer-${c.id}`}
