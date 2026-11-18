@@ -11,6 +11,7 @@ import {
   type SaleRecord,
 } from "../inventory/sale-records";
 import { isRealOrder, STOCK_DROP_RACE_MS } from "../inventory/duplicate-stock-drops";
+import { inventoryChannelSplit } from "../inventory/status";
 import {
   inventoryEffectiveQuantity,
   inventoryEffectiveStatus,
@@ -95,13 +96,24 @@ export function applySaleToQuantities(
     value == null ? undefined : Math.max(0, value - sold);
 
   return {
-    item: {
+    item: withSplitFitted({
       ...item,
       quantity: decrement(item.quantity),
       quantityOnHand: decrement(item.quantityOnHand),
       quantityAvailable: decrement(item.quantityAvailable),
-    },
+    }),
     remaining,
+  };
+}
+
+/** After a sale, shrinks a stored in-store / online split to the copies left. */
+function withSplitFitted(item: InventoryItem): InventoryItem {
+  const split = inventoryChannelSplit(item);
+  if (!split) return item;
+  return {
+    ...item,
+    ...(item.quantityInStore != null ? { quantityInStore: split.inStore } : {}),
+    ...(item.quantityOnline != null ? { quantityOnline: split.online } : {}),
   };
 }
 
@@ -475,7 +487,7 @@ async function syncCatalogQuantityFromShopify(input: {
   const now = new Date().toISOString();
   const previous = inventoryEffectiveQuantity(input.item);
   const listing = input.item.shopifyListing;
-  const base: InventoryItem = {
+  const synced: InventoryItem = {
     ...input.item,
     quantity: plan.quantity,
     quantityOnHand: plan.quantity,
@@ -485,6 +497,7 @@ async function syncCatalogQuantityFromShopify(input: {
       ? { ...listing, syncedQuantity: plan.quantity, syncedAt: now }
       : undefined,
   };
+  const base = plan.quantity < previous ? withSplitFitted(synced) : synced;
 
   const sale = {
     at: now,

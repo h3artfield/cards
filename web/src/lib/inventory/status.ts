@@ -81,6 +81,20 @@ export function inventoryOnlineQuantity(item: InventoryItem): number {
   return total;
 }
 
+/**
+ * The stored in-store / online split, never adding up to more than the copies
+ * left: a sale lowers the total without saying which side it came from, so the
+ * stored figures can run ahead of it. The online count is kept as far as the
+ * total allows and in-store gets the rest. Null when the row has no split.
+ */
+export function inventoryChannelSplit(item: InventoryItem): { inStore: number; online: number } | null {
+  if (item.quantityInStore == null && item.quantityOnline == null) return null;
+  const total = inventoryEffectiveQuantity(item);
+  const online = inventoryOnlineQuantity(item);
+  const inStore = Math.min(total - online, Math.max(0, Math.trunc(item.quantityInStore ?? total)));
+  return { inStore, online };
+}
+
 export type InventoryChannelFilter = "all" | "online" | "instore";
 
 export function parseInventoryChannelFilter(raw: string | null | undefined): InventoryChannelFilter {

@@ -1,7 +1,7 @@
 import { classifyInventoryGame, unitValue } from "../inventory/analytics";
 import { sellPrice } from "../inventory/sell-price";
 import { SHELF_CONDITIONS, shelfConditionLabel, shelfConditionShort, shelfCustomerName } from "../inventory/shelf-row-edit";
-import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem, isInventoryAvailable } from "../inventory/status";
+import { inventoryChannelSplit, inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem, isInventoryAvailable } from "../inventory/status";
 import { STORE_TIME_ZONE, buildDailySales, saleEvents, storeDay, type DailySaleLine } from "../reports/daily-reports";
 import type { InventoryItem } from "../types";
 import { formatMoney, plural, shelfName, tidy } from "./format";
@@ -248,7 +248,7 @@ const STOCK: Source<StockQueryRow> = {
     in_store: {
       kind: "count",
       label: "In store",
-      get: (r) => r.item.quantityInStore ?? Math.max(0, r.copies - inventoryOnlineQuantity(r.item)),
+      get: (r) => inventoryChannelSplit(r.item)?.inStore ?? Math.max(0, r.copies - inventoryOnlineQuantity(r.item)),
     },
     online: { kind: "count", label: "Online", get: (r) => inventoryOnlineQuantity(r.item) },
     // What the store paid for one copy, where that was recorded. Open to all staff (owner decision, Nov 17).

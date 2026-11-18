@@ -105,8 +105,9 @@ async function flows() {
   const sales = createSaleRecordStore();
   const now = new Date().toISOString();
 
-  const row = async (n: number, quantity: number) => {
+  const row = async (n: number, quantity: number, split?: { quantityInStore: number; quantityOnline: number }) => {
     const item = {
+      ...split,
       id: `row-${n}`,
       storeId: STORE,
       source: "manual",
@@ -206,6 +207,28 @@ async function flows() {
   });
   await order(5, 9005);
   assert((await records(e)).length === 2 && (await stock(e)) === 4, "a drop 3 days ago isn't today's order: two sales, one copy off");
+
+  console.log("a row split between in store and online");
+  const { inventoryChannelSplit } = await import("../src/lib/inventory/status");
+  const split = async (id: string) => inventoryChannelSplit((await dataStore.getInventoryItem(id))!);
+  const savedSplit = async (id: string) => {
+    const item = (await dataStore.getInventoryItem(id))!;
+    return { inStore: item.quantityInStore, online: item.quantityOnline };
+  };
+  const f = await row(7, 3, { quantityInStore: 3, quantityOnline: 0 });
+  await order(7, 9007);
+  assert(JSON.stringify(await savedSplit(f)) === JSON.stringify({ inStore: 2, online: 0 }), "an order takes the copy off the in-store count too (3 in store becomes 2)");
+  await drop(7, 1);
+  assert(JSON.stringify(await savedSplit(f)) === JSON.stringify({ inStore: 1, online: 0 }), "so does a stock drop (2 becomes 1)");
+  await drop(7, 4);
+  assert((await stock(f)) === 4 && JSON.stringify(await savedSplit(f)) === JSON.stringify({ inStore: 1, online: 0 }), "a restock leaves the split for the shop to set");
+  const g = await row(8, 3, { quantityInStore: 1, quantityOnline: 2 });
+  await order(8, 9008);
+  assert(JSON.stringify(await savedSplit(g)) === JSON.stringify({ inStore: 0, online: 2 }), "with copies on both sides, the online count is kept and in store gives one up");
+  const h = await row(9, 1, { quantityInStore: 3, quantityOnline: 0 });
+  assert(JSON.stringify(await split(h)) === JSON.stringify({ inStore: 1, online: 0 }), "a split saved before this fix never shows more copies than are left");
+  await drop(9, 0);
+  assert(JSON.stringify(await split(h)) === JSON.stringify({ inStore: 0, online: 0 }), "and a sold-out row shows none");
 }
 
 async function main() {
