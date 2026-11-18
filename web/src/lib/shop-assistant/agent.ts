@@ -283,6 +283,7 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   valuable_stock: "Finding the most valuable cards…",
   stock_query: "Searching the stock…",
   sales_query: "Searching the sales…",
+  stuck_orders: "Checking the open buyback orders…",
   build_report: "Putting the report together…",
   draft_discord_post: "Drafting the post…",
   run_sql: "Working it out…",

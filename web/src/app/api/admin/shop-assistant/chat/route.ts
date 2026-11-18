@@ -26,6 +26,7 @@ import { getStaffContext } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
 import { customerSources } from "../customer/sources";
+import { openOrdersFor } from "../open-orders";
 
 const sales = createSaleRecordStore();
 
@@ -38,6 +39,8 @@ const loader = createShopDataLoader({
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),
   // The permanent sale records. The loader keeps only the fields a lookup may read.
   getSales: async (storeId) => (await sales.list(storeId)) as unknown as StoredSale[],
+  // Open buyback orders, for "what's stuck?". The loader keeps only the number, the status and the times.
+  getOpenOrders: openOrdersFor,
 });
 
 // Names are taken out of typed text before any model sees it.

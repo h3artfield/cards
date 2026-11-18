@@ -6,6 +6,7 @@ import {
   computeTicketTotals,
   normalizeTicketLines,
 } from "@/lib/shop-tickets/ticket-math";
+import { lineDetailsOf } from "@/lib/shop-tickets/line-finish";
 import { dataStore } from "@/lib/storage/data-store";
 import { getTradeCreditBalance } from "@/lib/trade-credit/trade-credit-ledger";
 import type { ShopTicket } from "@/lib/types";
@@ -58,6 +59,8 @@ export async function POST(req: NextRequest) {
           inventoryItemId: item.inventoryItemId,
           displayName: found?.displayName,
           setName: found?.setName,
+          // Read from the store's own row, never from what the browser sent.
+          ...(found ? lineDetailsOf(found) : {}),
           quantity: item.quantity,
           unitPrice:
             found?.listPrice ??

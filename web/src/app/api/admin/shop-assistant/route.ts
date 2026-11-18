@@ -17,6 +17,7 @@ import { createUsageStore } from "@/lib/shop-assistant/usage-store";
 import { getStaffContext } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
+import { openOrdersFor } from "./open-orders";
 
 // The store id is always passed explicitly: the data store's own default
 // store must never be what a question is answered from.
@@ -26,6 +27,7 @@ const loader = createShopDataLoader({
   getTradeCreditEntries: (storeId) => dataStore.getTradeCreditEntries(storeId),
   getSettings: (storeId) => dataStore.getSettings(storeId),
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),
+  getOpenOrders: openOrdersFor,
 });
 
 const usage = createUsageStore();

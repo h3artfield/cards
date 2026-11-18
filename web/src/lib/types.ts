@@ -345,6 +345,10 @@ export interface ShopTicketLine {
   inventoryItemId: string;
   displayName: string;
   setName?: string;
+  /** The shelf's condition text when the line was added ("Near Mint", "Lightly Played Foil"). Unset on older tickets. */
+  condition?: string;
+  /** The finish when the line was added, so a foil never reads as a non-foil. Unset on older tickets. */
+  finish?: "nonfoil" | "foil" | "etched";
   quantity: number;
   unitPrice: number;
 }

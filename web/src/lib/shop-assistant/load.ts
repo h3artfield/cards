@@ -1,5 +1,5 @@
 import type { Customer, InventoryItem, StoreRule, StoreSettings, TradeCreditEntry } from "../types";
-import { SHOP_SALE_CHANNELS, type ShopCustomerName, type ShopSaleRow, type ShopToolData, type ShopToolNeed } from "./types";
+import { SHOP_SALE_CHANNELS, type ShopCustomerName, type ShopOpenOrder, type ShopSaleRow, type ShopToolData, type ShopToolNeed } from "./types";
 
 /** A sale record as stored. Only the fields named in `saleRow` are ever read from it. */
 export type StoredSale = ShopSaleRow & Record<string, unknown>;
@@ -33,6 +33,35 @@ export function saleRow(record: StoredSale): ShopSaleRow | null {
   };
 }
 
+/** A buyback order as a route hands it over, with its card counts. Only the fields named in `openOrderRow` are read. */
+export type StoredOpenOrder = Record<string, unknown>;
+
+const ORDER_STATUSES: ReadonlyArray<ShopOpenOrder["status"]> = ["draft", "scanning", "submitted", "processing", "under_review", "offer_ready", "accepted", "declined", "paid", "cancelled"];
+
+/**
+ * The fields "what's stuck?" may read, copied one by one. The customer, the offer, the notes and the order's
+ * own id are not copied, so they cannot be cached or reach a tool whatever an order holds later. Paid and
+ * cancelled orders, and anything without a number or a known status, are left out.
+ */
+export function openOrderRow(record: StoredOpenOrder): ShopOpenOrder | null {
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 120) : undefined);
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0);
+  const orderNumber = text(record.orderNumber);
+  const status = ORDER_STATUSES.find((known) => known === record.status);
+  if (!orderNumber || !status || status === "paid" || status === "cancelled") return null;
+  return {
+    orderNumber,
+    status,
+    createdAt: text(record.createdAt) ?? "",
+    submittedAt: text(record.submittedAt),
+    processingStartedAt: text(record.processingStartedAt),
+    processingHeartbeatAt: text(record.processingHeartbeatAt),
+    lastCompletedStep: text(record.lastCompletedStep),
+    cardCount: count(record.cardCount),
+    cardsProcessedCount: count(record.cardsProcessedCount),
+  };
+}
+
 /**
  * Loads what a tool needs and nothing more, and keeps each kind of data per
  * store for a minute so a burst of questions does not re-read the database.
@@ -50,6 +79,8 @@ export type ShopDataSources = {
   getActiveRules(storeId: string): Promise<StoreRule[]>;
   /** The permanent sale records. Left out, there are none to read. */
   getSales?(storeId: string): Promise<StoredSale[]>;
+  /** This store's buyback orders with `cardCount` and `cardsProcessedCount`. Left out, there are none to read. */
+  getOpenOrders?(storeId: string): Promise<StoredOpenOrder[]>;
 };
 
 type Loaded = {
@@ -59,6 +90,7 @@ type Loaded = {
   creditEntries: TradeCreditEntry[];
   settings: StoreSettings;
   rules: StoreRule[];
+  openOrders: ShopOpenOrder[];
 };
 
 export type ShopDataLoader = {
@@ -88,6 +120,8 @@ export function createShopDataLoader(
     creditEntries: (storeId) => sources.getTradeCreditEntries(storeId),
     settings: (storeId) => sources.getSettings(storeId),
     rules: (storeId) => sources.getActiveRules(storeId),
+    openOrders: async (storeId) =>
+      ((await sources.getOpenOrders?.(storeId)) ?? []).map(openOrderRow).filter((row): row is ShopOpenOrder => row !== null),
   };
 
   function get<K extends ShopToolNeed>(storeId: string, kind: K): Promise<Loaded[K]> {
@@ -111,13 +145,14 @@ export function createShopDataLoader(
       const want = new Set(needs);
       const pick = <K extends ShopToolNeed>(kind: K): Promise<Loaded[K] | undefined> =>
         want.has(kind) ? get(storeId, kind) : Promise.resolve(undefined);
-      const [inventory, sales, customers, creditEntries, settings, rules] = await Promise.all([
+      const [inventory, sales, customers, creditEntries, settings, rules, openOrders] = await Promise.all([
         pick("inventory"),
         pick("sales"),
         pick("customers"),
         pick("creditEntries"),
         pick("settings"),
         pick("rules"),
+        pick("openOrders"),
       ]);
       return {
         storeId,
@@ -127,6 +162,7 @@ export function createShopDataLoader(
         creditEntries: creditEntries ?? [],
         settings: settings ?? null,
         rules: rules ?? [],
+        openOrders: openOrders ?? [],
       };
     },
     clear() {

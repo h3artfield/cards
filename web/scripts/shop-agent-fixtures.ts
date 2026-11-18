@@ -74,6 +74,26 @@ export function fixtureSaleRecords(inventory: InventoryItem[]): StoredSale[] {
   );
 }
 
+/**
+ * Buyback orders as a route would hand them over, customer and notes included, so tests can check those are
+ * dropped. At FIXTURE_NOW: BB-1001 is stuck (no heartbeat for 3 hours), BB-1002 stopped with an error,
+ * BB-1003 was submitted with no cards, BB-1004 is busy, BB-1005 waits for review, BB-1006 is a customer's
+ * draft, BB-1007 is paid.
+ */
+export function fixtureOpenOrders(): Array<Record<string, unknown>> {
+  const ago = (minutes: number) => new Date(FIXTURE_NOW.getTime() - minutes * 60_000).toISOString();
+  const who = { customerId: "c1", customer: { firstName: "Sam", lastName: "Carter", email: "sam.carter@example.test", phone: "555-0100" }, adminNotes: "Sam wants cash, do not show", totalCashOffer: 412.5 };
+  return [
+    { id: "o1", orderNumber: "BB-1001", status: "processing", createdAt: ago(300), submittedAt: ago(200), processingStartedAt: ago(199), processingHeartbeatAt: ago(180), lastCompletedStep: "card_complete:x", cardCount: 8, cardsProcessedCount: 3, ...who },
+    { id: "o2", orderNumber: "BB-1002", status: "processing", createdAt: ago(90), submittedAt: ago(60), processingHeartbeatAt: ago(2), lastCompletedStep: "job_failed", cardCount: 5, cardsProcessedCount: 1, ...who, customerId: "c2" },
+    { id: "o3", orderNumber: "BB-1003", status: "submitted", createdAt: ago(40), submittedAt: ago(30), cardCount: 0, cardsProcessedCount: 0, ...who },
+    { id: "o4", orderNumber: "BB-1004", status: "processing", createdAt: ago(20), submittedAt: ago(10), processingHeartbeatAt: ago(1), lastCompletedStep: "card_complete:y", cardCount: 6, cardsProcessedCount: 4, ...who },
+    { id: "o5", orderNumber: "BB-1005", status: "under_review", createdAt: ago(500), submittedAt: ago(480), cardCount: 12, cardsProcessedCount: 12, ...who },
+    { id: "o6", orderNumber: "BB-1006", status: "scanning", createdAt: ago(15), cardCount: 2, cardsProcessedCount: 0, ...who },
+    { id: "o7", orderNumber: "BB-1007", status: "paid", createdAt: ago(9000), submittedAt: ago(8990), cardCount: 3, cardsProcessedCount: 3, ...who },
+  ];
+}
+
 /** A loader over the fixture store that records which kinds of data were read. */
 export function fixtureLoader() {
   const reads: string[] = [];
@@ -84,6 +104,7 @@ export function fixtureLoader() {
     getSettings: async (storeId) => { reads.push(`settings:${storeId}`); return FIXTURE_SETTINGS; },
     getActiveRules: async (storeId) => { reads.push(`rules:${storeId}`); return []; },
     getSales: async (storeId) => { reads.push(`sales:${storeId}`); return fixtureSaleRecords(FIXTURE_INVENTORY); },
+    getOpenOrders: async (storeId) => { reads.push(`openOrders:${storeId}`); return fixtureOpenOrders(); },
   };
   const loader = createShopDataLoader(sources);
   return { loader, reads, redaction: createShopRedaction(loader, async () => FIXTURE_STAFF_NAMES) };

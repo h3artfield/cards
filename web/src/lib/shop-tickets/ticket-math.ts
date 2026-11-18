@@ -1,4 +1,5 @@
 import type { ShopTicketLine } from "../types";
+import { readLineCondition, readLineFinish } from "./line-finish";
 
 export function money(amount: number): number {
   return Math.round(amount * 100) / 100;
@@ -57,13 +58,19 @@ export function normalizeTicketLines(
       continue;
     }
 
-    merged.set(inventoryItemId, {
+    const kept: ShopTicketLine = {
       inventoryItemId,
       displayName: line.displayName?.trim() || "Card",
       setName: line.setName?.trim() || undefined,
       quantity,
       unitPrice,
-    });
+    };
+    // Only set when known, so nothing undefined is saved and older lines keep their shape.
+    const condition = readLineCondition(line.condition);
+    const finish = readLineFinish(line.finish);
+    if (condition) kept.condition = condition;
+    if (finish) kept.finish = finish;
+    merged.set(inventoryItemId, kept);
   }
 
   return [...merged.values()];
