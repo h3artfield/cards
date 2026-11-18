@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { adminFetch } from "@/lib/api-client";
 import type { CardLabelV1 } from "@/lib/inventory/card-label";
 import { MANUAL_FINISHES, MANUAL_FINISH_LABELS, type ManualFinish } from "@/lib/inventory/manual-add";
-import { rowConditionEstimate } from "@/lib/inventory/move-copies";
+import { catalogSearchName, rowConditionEstimate } from "@/lib/inventory/move-copies";
 import { SHELF_CONDITIONS, shelfConditionLabel, shelfCustomerName } from "@/lib/inventory/shelf-row-edit";
 import { inventoryEffectiveQuantity } from "@/lib/inventory/status";
 import type { ConditionEstimate, InventoryItem } from "@/lib/types";
@@ -29,6 +29,25 @@ function finishChoices(hit: PrintingHit | null): ManualFinish[] {
   return offered.length ? offered : [...MANUAL_FINISHES];
 }
 
+function CardPicture({ caption, src, title, detail }: { caption: string; src?: string; title: string; detail?: string }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <figure className="w-36">
+      <figcaption className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{caption}</figcaption>
+      {src && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" onError={() => setBroken(true)} className="mt-1 h-48 w-36 rounded-lg object-cover ring-1 ring-slate-200" />
+      ) : (
+        <div className="mt-1 flex h-48 w-36 items-center justify-center rounded-lg border border-dashed border-slate-300 px-2 text-center text-xs text-slate-500">
+          {src ? "No picture" : "—"}
+        </div>
+      )}
+      <p className="mt-1 text-xs font-medium text-slate-800">{title}</p>
+      {detail ? <p className="text-[11px] text-slate-500">{detail}</p> : null}
+    </figure>
+  );
+}
+
 function lineText(item: InventoryItem): string {
   const where = [item.setName, item.cardNumber ? `#${item.cardNumber}` : null].filter(Boolean).join(" ");
   return [shelfCustomerName(item), where, shelfConditionLabel(item)].filter(Boolean).join(" · ");
@@ -41,15 +60,18 @@ function lineText(item: InventoryItem): string {
  */
 export function FixCopiesPanel({
   item,
+  imageSrc,
   onClose,
 }: {
   item: InventoryItem;
+  /** The line's own picture, shown beside the card picked so the two can be compared. */
+  imageSrc?: string;
   /** `changed` is true once copies were moved: the sheet should load again. */
   onClose: (changed: boolean) => void;
 }) {
   const copies = inventoryEffectiveQuantity(item);
   const [count, setCount] = useState("1");
-  const [query, setQuery] = useState(shelfCustomerName(item));
+  const [query, setQuery] = useState(catalogSearchName(shelfCustomerName(item)));
   const [names, setNames] = useState<NameHit[]>([]);
   const [pickedName, setPickedName] = useState<string | null>(null);
   const [hits, setHits] = useState<PrintingHit[]>([]);
@@ -61,51 +83,72 @@ export function FixCopiesPanel({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Moved | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [searching, setSearching] = useState(false);
+  /** The printing under the pointer, shown on the right until one is picked. */
+  const [preview, setPreview] = useState<PrintingHit | null>(null);
+  // Typing starts a new search; an answer to an older one is dropped.
+  const searchSeq = useRef(0);
 
-  async function runSearch() {
-    const q = query.trim();
-    if (!q) return;
-    setBusy("search");
-    setError(null);
-    setSelected(null);
-    setHits([]);
-    setPickedName(null);
-    try {
-      const res = await adminFetch(`/api/admin/inventory/scryfall-search?names=1&q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Card search failed");
-      const found = (data.names ?? []) as NameHit[];
-      setNames(found);
-      if (data.failed) setError("The card database didn't answer. Try the search again.");
-      else if (!found.length) setError(`No card has “${q}” in its name.`);
-      else if (found.length === 1) await showPrintings(found[0]!.name);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Card search failed");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function showPrintings(name: string) {
+  const showPrintings = useCallback(async (name: string) => {
+    const mine = ++searchSeq.current;
     setPickedName(name);
     setHits([]);
-    setBusy("search");
+    setSearching(true);
     setError(null);
     try {
       const res = await adminFetch(`/api/admin/inventory/scryfall-search?name=${encodeURIComponent(name)}`);
       const data = await res.json();
+      if (mine !== searchSeq.current) return;
       if (!res.ok) throw new Error(data.error ?? "Could not load the printings");
       const found = (data.printings ?? []) as PrintingHit[];
       setHits(found);
       if (data.failed) setError("The card database didn't answer. Pick the card again.");
       else if (!found.length) setError(`No printings found for ${name}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load the printings");
+      if (mine === searchSeq.current) setError(err instanceof Error ? err.message : "Could not load the printings");
     } finally {
-      setBusy(null);
+      if (mine === searchSeq.current) setSearching(false);
     }
-  }
+  }, []);
+
+  const runSearch = useCallback(async (typed: string) => {
+    const mine = ++searchSeq.current;
+    setSearching(true);
+    setError(null);
+    setSelected(null);
+    setPreview(null);
+    setHits([]);
+    setPickedName(null);
+    const lookUp = async (q: string) => {
+      const res = await adminFetch(`/api/admin/inventory/scryfall-search?names=1&q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Card search failed");
+      return { found: (data.names ?? []) as NameHit[], failed: Boolean(data.failed) };
+    };
+    try {
+      let { found, failed } = await lookUp(typed);
+      const bare = catalogSearchName(typed);
+      if (!failed && !found.length && bare !== typed) ({ found, failed } = await lookUp(bare));
+      if (mine !== searchSeq.current) return;
+      setNames(found);
+      if (failed) setError("The card database didn't answer. Keep typing or try again.");
+      else if (!found.length) setError(`No card has “${typed}” in its name.`);
+      else if (found.length === 1) {
+        void showPrintings(found[0]!.name);
+        return;
+      }
+    } catch (err) {
+      if (mine === searchSeq.current) setError(err instanceof Error ? err.message : "Card search failed");
+    }
+    if (mine === searchSeq.current) setSearching(false);
+  }, [showPrintings]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const timer = setTimeout(() => void runSearch(q), 300);
+    return () => clearTimeout(timer);
+  }, [query, runSearch]);
 
   function choose(hit: PrintingHit) {
     setSelected(hit);
@@ -240,6 +283,28 @@ export function FixCopiesPanel({
         </button>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-start gap-4">
+        <CardPicture
+          caption="On this line now"
+          src={imageSrc}
+          title={shelfCustomerName(item)}
+          detail={[item.setName, item.cardNumber ? `#${item.cardNumber}` : null].filter(Boolean).join(" ")}
+        />
+        <span className="self-center text-2xl text-slate-400" aria-hidden="true">
+          →
+        </span>
+        {(selected ?? preview) ? (
+          <CardPicture
+            caption={selected ? "Change to" : "Pointing at"}
+            src={(selected ?? preview)!.imageNormal}
+            title={(selected ?? preview)!.name}
+            detail={`${(selected ?? preview)!.setName ?? (selected ?? preview)!.setCode.toUpperCase()} #${(selected ?? preview)!.collectorNumber}`}
+          />
+        ) : (
+          <CardPicture caption="Change to" title="Pick the right card below" />
+        )}
+      </div>
+
       <label className="mt-3 block text-xs font-medium text-slate-700">
         How many of these are really a different card?
         <input
@@ -254,24 +319,25 @@ export function FixCopiesPanel({
       </label>
 
       <p className="mt-3 text-xs font-medium text-slate-700">Which card are they?</p>
-      <div className="mt-1 flex flex-wrap gap-2">
+      <div className="mt-1 flex flex-wrap items-center gap-2">
         <input
-          ref={searchRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              void runSearch();
+              if (query.trim()) void runSearch(query.trim());
             }
           }}
-          placeholder="Card name"
+          placeholder="Start typing the card's name"
           aria-label="Card name"
           className="min-w-[14rem] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
         />
-        <Button variant="secondary" onClick={runSearch} disabled={busy !== null}>
-          {busy === "search" ? "Searching…" : "Search"}
-        </Button>
+        {searching ? (
+          <span className="text-xs text-slate-500" role="status">
+            Searching…
+          </span>
+        ) : null}
       </div>
 
       {names.length > 1 && !pickedName && !selected ? (
@@ -314,6 +380,8 @@ export function FixCopiesPanel({
                 <button
                   type="button"
                   onClick={() => choose(hit)}
+                  onMouseEnter={() => setPreview(hit)}
+                  onFocus={() => setPreview(hit)}
                   className="flex w-full items-center gap-3 rounded-lg border border-slate-200 p-1.5 text-left hover:bg-slate-50"
                 >
                   {hit.imageNormal ? (
@@ -338,17 +406,11 @@ export function FixCopiesPanel({
       {selected ? (
         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              {selected.imageNormal ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={selected.imageNormal} alt="" className="h-16 w-12 rounded object-cover" />
-              ) : null}
-              <div>
-                <p className="font-medium text-slate-900">{selected.name}</p>
-                <p className="text-xs text-slate-600">
-                  {selected.setName ?? selected.setCode.toUpperCase()} #{selected.collectorNumber}
-                </p>
-              </div>
+            <div>
+              <p className="font-medium text-slate-900">{selected.name}</p>
+              <p className="text-xs text-slate-600">
+                {selected.setName ?? selected.setCode.toUpperCase()} #{selected.collectorNumber}
+              </p>
             </div>
             <button type="button" onClick={() => setSelected(null)} className="text-xs font-medium text-slate-600 underline">
               Change card

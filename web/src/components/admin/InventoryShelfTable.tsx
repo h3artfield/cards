@@ -404,6 +404,7 @@ export function InventoryShelfTable({
                     <td colSpan={COLUMNS.length + 1} className="px-4 py-2">
                       <FixCopiesPanel
                         item={fixing}
+                        imageSrc={thumbSrc(fixing)}
                         onClose={(changed) => {
                           setFixing(null);
                           if (changed) onReload();

@@ -61,6 +61,20 @@ export function rowConditionEstimate(item: InventoryItem): ConditionEstimate {
   return SHELF_CONDITIONS.find((row) => label.startsWith(row.label.toLowerCase()))?.condition ?? "NM";
 }
 
+/**
+ * A shelf name as the card database spells it. TCGplayer adds the treatment to
+ * the name ("Aang and Katara (Borderless)", "Sol Ring [Foil Etched]"); Scryfall
+ * keeps it on the printing, so a search for the full shelf name finds nothing.
+ */
+export function catalogSearchName(name: string): string {
+  const bare = name
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s*\[[^\]]*\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return bare || name.trim();
+}
+
 function lineLabel(item: Pick<InventoryItem, "displayName" | "productName" | "setName" | "cardNumber">): string {
   const where = [item.setName, item.cardNumber ? `#${item.cardNumber}` : null].filter(Boolean).join(" ");
   return where ? `${shelfCustomerName(item)} (${where})` : shelfCustomerName(item);
