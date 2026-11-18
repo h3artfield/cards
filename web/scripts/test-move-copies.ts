@@ -1,6 +1,6 @@
 import { cardLinkKeyV1 } from "../src/lib/inventory/card-link-key";
 import { ManualAddError } from "../src/lib/inventory/manual-add";
-import { planCopyMove, rowConditionEstimate, type CopyMoveInput } from "../src/lib/inventory/move-copies";
+import { catalogSearchName, planCopyMove, rowConditionEstimate, type CopyMoveInput } from "../src/lib/inventory/move-copies";
 import { describeShelfChange } from "../src/lib/inventory/shelf-row-edit";
 import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "../src/lib/inventory/status";
 import type { InventoryItem } from "../src/lib/types";
@@ -121,6 +121,12 @@ console.log("a line from TCGplayer");
 console.log("condition of the line");
 assert(rowConditionEstimate(row({ condition: undefined, tcgplayerCondition: "Lightly Played Foil" })) === "LP", "Lightly Played Foil reads as LP");
 assert(rowConditionEstimate(row({ condition: undefined, tcgplayerCondition: "Odd wording" })) === "NM", "unknown wording falls back to NM");
+
+console.log("searching the card database for the line's name");
+assert(catalogSearchName("Aang and Katara (Borderless)") === "Aang and Katara", "drops TCGplayer's (Borderless)");
+assert(catalogSearchName("Sol Ring [Foil Etched] (Showcase)") === "Sol Ring", "drops brackets and several tags");
+assert(catalogSearchName("Lightning Bolt") === "Lightning Bolt", "a plain name stays the same");
+assert(catalogSearchName("(Borderless)") === "(Borderless)", "never searches for nothing");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
