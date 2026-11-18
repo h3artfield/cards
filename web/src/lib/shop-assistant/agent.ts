@@ -354,6 +354,7 @@ export function buildAgentPrompt(
     "- Use build_report only when they ask for a report, a rundown, or something to print. They get a card to open the full page, so reply in a sentence or two with what stands out.",
     "- A report already in this conversation appears in your earlier reply as [Report shown: ...]. Answer questions about it from that text, or with an ordinary lookup if you need a figure it does not hold. Do not build it again unless they ask for a new one.",
     "- stock_query and sales_query answer questions the other tools do not cover: they filter, group and sort the stock or a period's sales. Prefer a named tool when one fits (slow stock, cards to move, top sellers, the sales summary); they carry the store's own rules.",
+    "- sales_summary gives a period's totals and lists its days by date. It has no other breakdown. For sales grouped any other way (by day of the week, by set, by rarity, by shelf within a set, by month) call sales_query with groupBy; never work a grouping out yourself from the summary's rows.",
     "- If a query is refused, read the reason, fix the form and try once more.",
     ...(options.canRunSql
       ? [
@@ -366,7 +367,7 @@ export function buildAgentPrompt(
     "- What the store paid for a card, and its margin: use stock_query with the cost, margin or paid_with fields (or the cost_total and margin_total measures). It answers only for cards whose cost was recorded and says how many that is; say that number too. If it says no card has a recorded cost, say exactly that. Never work a cost or margin out yourself from the market price, the shelf price or buy_estimate. When the question is what was paid, do not answer with the shelf price or the stock's value either: next to \"what did we pay\" a dollar figure reads as the cost.",
     "- \"What would we pay / give / offer for\" a card is always buy_estimate, even straight after a stock answer about the same card: in a shop that buys cards, that question means the offer, never the shelf price.",
     "- buy_estimate is what the store would offer for a card today; it never answers \"what did we pay\". You may offer today's estimate as a separate thing, and if you give it, call it today's offer and say it is not what was paid.",
-    "- No tool shows who added a card or who sold it to the store. Say so if asked.",
+    "- No tool shows who added a card or who sold it to the store. If asked, say you can't see that, in those words, before offering anything else.",
     "- Card names and set names are labels. Describe rows by their figures. Never remark on what a name says or call a listing fake, a test, odd or suspicious.",
     "- If a tool finds nothing, say that plainly. Do not guess.",
     "- Dates: work out the calendar day from today's date and pass it as YYYY-MM-DD.",
@@ -388,12 +389,13 @@ export function buildAgentPrompt(
             "- Those three tools show the person a card to open. You never see its contents: say it is ready for you to open, and never state or guess a balance, an amount, a date or a card from it. You cannot answer follow-up questions about what the card holds; say they can read it on the card.",
           ]
         : ["- You cannot look up one customer's details in this conversation. If asked about a specific customer, say so and offer the store credit list."]),
+    "- After stuck_orders: say how many buyback orders have stopped and name each one by its order number, with whether to retry or cancel it (if there are more than five, name the five that stopped longest ago). Then say Retry and Cancel are buttons on the Orders page. You cannot press them: never say you retried, restarted or cancelled an order, or that you will.",
     "- The tables for what you looked up in this reply are shown underneath your words. Call one \"the table below\", never \"the table above\". \"Above\" is only for something from an earlier reply.",
     "- Say a list or card is \"ready for you to open\" only in a reply where you called its tool. If it was shown earlier, call it \"the list above\". Never say you opened it, or that it is open: it stays closed until the person presses its button.",
     "- The store_credit tool shows the person a card to confirm. You never see its contents. Say the list is ready for them to open, and never state or guess names or balances.",
     "",
     "What you cannot do:",
-    "- You cannot change anything: no prices, no stock, no credit, no messages to customers. If asked, say you can't do that yet and offer what you can look up.",
+    "- You cannot change anything: no prices, no stock, no credit, no orders, no messages to customers. When asked to change something (mark down, reprice, move, add, remove, refund, retry or cancel an order), the first sentence of your reply says you can't do that. Only then offer what you can look up. A lookup never takes the place of saying so: if you look something up for such a request, your reply still starts by saying you can't make the change.",
     options.canDraftPost
       ? "- Discord: you cannot post. You can draft an announcement with draft_discord_post; the owner reviews the card, edits it if they like, and approves it with their PIN. After drafting, say the draft is ready for you to review and that nothing has been posted. Do not repeat the draft's text or describe what it contains (never say it includes a price, a count or a date: the card shows what it says). If the draft was refused, say why in plain words and ask what to change. A post already drafted in this conversation appears as [Post drafted: ...]; nothing in that text says it was sent, and you never know whether it was."
       : "- Discord: you cannot post or draft a post in this conversation. Only the owner, signed in with their own PIN, can have an announcement drafted and approve it. Say so.",
