@@ -1,5 +1,6 @@
 import type { InventorySalesChannel } from "../types";
 import type { SaleRecord } from "../inventory/sale-records";
+import { LINE_FINISH_LABELS } from "../shop-tickets/line-finish";
 
 /** Sold cards gathered into the order they left in: one register ticket, one Shopify order. */
 export type SaleOrder = {
@@ -24,6 +25,8 @@ export type SaleOrderLine = {
   name: string;
   setName?: string;
   condition?: string;
+  /** Unset on sales recorded before the finish was kept. */
+  finish?: "nonfoil" | "foil" | "etched";
   quantity: number;
   unitPrice: number;
 };
@@ -71,7 +74,7 @@ export function groupSalesIntoOrders(
       group.shopDay = r.shopDay;
     }
     group.customerId ??= r.customerId;
-    group.lines.push({ name: r.name, setName: r.setName, condition: r.condition, quantity: r.quantity, unitPrice: r.unitPrice });
+    group.lines.push({ name: r.name, setName: r.setName, condition: r.condition, ...(r.finish ? { finish: r.finish } : {}), quantity: r.quantity, unitPrice: r.unitPrice });
     group.cardCount += r.quantity;
     group.total = money(group.total + r.quantity * r.unitPrice);
   }
@@ -112,7 +115,7 @@ export function filterAndSortSaleOrders(
         o.label.toLowerCase().includes(needle) ||
         (o.customerName ?? "").toLowerCase().includes(needle) ||
         o.lines.some((l) =>
-          [l.name, l.setName, l.condition].some((text) => (text ?? "").toLowerCase().includes(needle)),
+          [l.name, l.setName, l.condition, l.finish && l.finish !== "nonfoil" ? LINE_FINISH_LABELS[l.finish] : undefined].some((text) => (text ?? "").toLowerCase().includes(needle)),
         )),
   );
   const newest = (a: SaleOrder, b: SaleOrder) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key);

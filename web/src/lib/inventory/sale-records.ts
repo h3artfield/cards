@@ -2,6 +2,7 @@ import { getAdminFirestore } from "../firebase/admin";
 import { storeDay } from "../reports/daily-reports";
 import type { InventoryItem, InventorySaleLogEntry, InventorySalesChannel } from "../types";
 import { shelfConditionLabel } from "./shelf-row-edit";
+import { lineFinishOf } from "../shop-tickets/line-finish";
 
 /**
  * Every sale as its own permanent record, alongside the inventory row's
@@ -38,6 +39,8 @@ export type SaleRecord = {
   category?: string;
   rarity?: string;
   condition?: string;
+  /** The finish as it was when it sold. Unset on records written before this field existed. */
+  finish?: "nonfoil" | "foil" | "etched";
   itemType?: string;
   shelfLocation?: string;
   ticketId?: string;
@@ -87,6 +90,7 @@ export function buildSaleRecord(
     category: item.category,
     rarity: item.rarity,
     condition: shelfConditionLabel(item) || undefined,
+    finish: lineFinishOf(item),
     itemType: item.itemType,
     shelfLocation: (sale.location ?? item.shelfLocation)?.trim() || undefined,
     ticketId: links.ticketId,

@@ -50,6 +50,9 @@ async function main() {
   assert(record.ticketId === "t-1" && record.customerId === "c-7" && record.inferred === false, "links kept; a ticket sale is not inferred");
   assert(!("addedBy" in record) && !("staffNote" in record) && !JSON.stringify(record).includes("do not show"), "no staff fields copied");
   assert(Object.values(record).every((v) => v !== undefined), "no undefined values (Firestore refuses them)");
+  assert(record.finish === "foil", "the finish is kept as its own field");
+  assert(buildSaleRecord({ ...ITEM, tcgplayerCondition: "Near Mint" }, sale, { origin: "ticket" }, AT)!.finish === "nonfoil", "a non-foil says so");
+  assert(buildSaleRecord({ ...ITEM, tcgplayerCondition: "Lightly Played Etched Foil" }, sale, { origin: "ticket" }, AT)!.finish === "etched", "an etched foil is its own finish");
   assert(!("shopifyOrderId" in record), "absent links are left off, not written empty");
   assert(buildSaleRecord(ITEM, { ...sale, quantity: 0 }, { origin: "ticket" }) === null, "nothing sold, no record");
   assert(buildSaleRecord(ITEM, { ...sale, at: "not a date" }, { origin: "ticket" }) === null, "a bad time, no record");

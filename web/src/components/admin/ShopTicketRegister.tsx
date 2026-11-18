@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/Button";
 import { adminFetch } from "@/lib/api-client";
 import { inferInventoryFinish, inventoryFinishBadgeLabel } from "@/lib/inventory/inventory-finish-v1";
+import { lineDetailWords, lineDetailsOf } from "@/lib/shop-tickets/line-finish";
 import { sellPrice } from "@/lib/inventory/sell-price";
 import { customerLabel, matchCustomers, pickerCustomers, type PickerCustomer } from "@/lib/shop-tickets/customer-picker";
 import { computeTicketTotals } from "@/lib/shop-tickets/ticket-math";
@@ -180,6 +181,7 @@ export function ShopTicketRegister() {
           inventoryItemId: item.id,
           displayName: item.displayName,
           setName: item.setName,
+          ...lineDetailsOf(item),
           quantity: 1,
           unitPrice: sellPrice(item),
         },
@@ -478,9 +480,9 @@ export function ShopTicketRegister() {
                       <span className="block text-slate-900">
                         {l.displayName}
                       </span>
-                      {l.setName ? (
+                      {l.setName || lineDetailWords(l) ? (
                         <span className="block text-xs text-slate-500">
-                          {l.setName}
+                          {[l.setName, lineDetailWords(l)].filter(Boolean).join(" · ")}
                         </span>
                       ) : null}
                     </td>
