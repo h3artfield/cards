@@ -23,8 +23,14 @@ import {
 import { runDeferredV1Enrichment } from "@/lib/processing/run-deferred-v1-enrichment";
 import type { BuybackOrder } from "@/lib/types";
 
-function isOrderClosed(order: BuybackOrder): boolean {
-  return order.status === "paid" || order.status === "cancelled";
+/**
+ * True when this worker must stop writing: the order was paid or cancelled, or a
+ * newer attempt (a staff Retry) has claimed it. Only an attempt id the caller
+ * saved on the order counts; a job execution id is never on the order.
+ */
+function isSuperseded(order: BuybackOrder, claimedAttempt: string | undefined): boolean {
+  if (order.status === "paid" || order.status === "cancelled") return true;
+  return Boolean(claimedAttempt && order.processingAttemptId && order.processingAttemptId !== claimedAttempt);
 }
 
 export type ProcessOrderSubmissionOptions = {
@@ -45,12 +51,15 @@ async function touchOrderHeartbeat(
   });
 }
 
-function createOrderHeartbeatQueue(orderId: string) {
+function createOrderHeartbeatQueue(orderId: string, claimedAttempt: string | undefined, onSuperseded: () => void) {
   let chain = Promise.resolve();
   return (step: string) => {
     chain = chain.then(async () => {
       const fresh = await dataStore.getOrder(orderId);
-      if (!fresh || isOrderClosed(fresh)) return;
+      if (!fresh || isSuperseded(fresh, claimedAttempt)) {
+        onSuperseded();
+        return;
+      }
       await touchOrderHeartbeat(fresh, step);
     });
     return chain;
@@ -65,9 +74,11 @@ export async function processOrderSubmission(
   const workerMode = options.workerMode ?? getOrderProcessingWorker();
   const pipelineMode = getCardProcessingPipelineMode();
   const attemptId = options.attemptId ?? options.jobExecutionId;
+  const claimedAttempt = options.attemptId;
+  let superseded = false;
 
   let order = await dataStore.getOrder(orderId);
-  if (!order || isOrderClosed(order)) return;
+  if (!order || isSuperseded(order, claimedAttempt)) return;
 
   let cards = await dataStore.getCardsByOrder(orderId);
   if (!cards.length) return;
@@ -93,7 +104,9 @@ export async function processOrderSubmission(
       jobExecutionId: options.jobExecutionId,
     });
 
-  const queueOrderHeartbeat = createOrderHeartbeatQueue(orderId);
+  const queueOrderHeartbeat = createOrderHeartbeatQueue(orderId, claimedAttempt, () => {
+    superseded = true;
+  });
 
   order = await dataStore.saveOrder({
     ...order,
@@ -122,16 +135,19 @@ export async function processOrderSubmission(
         attemptId,
         skipFullAnalysis:
           pipelineMode === "v2_primary" && !isV1FullAnalysisOnSubmit(),
+        // Once superseded, nothing more is saved: the newer attempt owns the cards.
         onCardProcessing: async (card) => {
+          await queueOrderHeartbeat(`card_processing:${card.id}`);
+          if (superseded) return;
           await dataStore.saveCard({
             ...card,
             status: "processing",
             processingAttemptId: attemptId,
             lastCompletedStep: "card_processing_started",
           });
-          await queueOrderHeartbeat(`card_processing:${card.id}`);
         },
         onCardComplete: async (card) => {
+          if (superseded) return;
           await dataStore.saveCard(card);
           cardsProcessed++;
           await queueOrderHeartbeat(`card_complete:${card.id}`);
@@ -143,6 +159,7 @@ export async function processOrderSubmission(
           cardsFailed++;
         },
         onCardFailedSave: async (card) => {
+          if (superseded) return;
           await dataStore.saveCard(card);
           await queueOrderHeartbeat(`card_failed:${card.id}`);
         },
@@ -151,8 +168,8 @@ export async function processOrderSubmission(
 
     cards = await dataStore.getCardsByOrder(orderId);
     const freshOrder = (await dataStore.getOrder(orderId)) ?? order;
-    // Staff cancelled (or paid) it while the cards were being worked on: leave it closed.
-    if (isOrderClosed(freshOrder)) return;
+    // Cancelled, paid or retried while the cards were being worked on: leave it to that.
+    if (superseded || isSuperseded(freshOrder, claimedAttempt)) return;
     const manualReviewCount = cards.filter(
       (c) => c.status === "manual_review" || c.status === "do_not_buy",
     ).length;
@@ -226,7 +243,7 @@ export async function processOrderSubmission(
   } catch (err) {
     console.error(`[processOrderSubmission] order ${orderId}:`, err);
     const failedOrder = (await dataStore.getOrder(orderId)) ?? order;
-    if (isOrderClosed(failedOrder)) throw err;
+    if (isSuperseded(failedOrder, claimedAttempt)) throw err;
     await dataStore.saveOrder({
       ...failedOrder,
       status: "processing",

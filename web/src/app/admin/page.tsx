@@ -17,7 +17,7 @@ import {
   filterBoughtBuybacks,
   filterOpenBuybacks,
   isClosedBuyback,
-  localDayKey,
+  storeDayKey,
   openedAt,
   paidAmount,
   type BoughtResult,
@@ -55,7 +55,7 @@ function customerName(customer: Customer | null): string {
 }
 
 function daysAgoKey(days: number): string {
-  return localDayKey(new Date(Date.now() - days * 86_400_000).toISOString())!;
+  return storeDayKey(new Date(Date.now() - days * 86_400_000).toISOString())!;
 }
 
 function money(n: number): string {
@@ -191,6 +191,7 @@ const STATE_TONE: Record<OrderPipelineState, string> = {
   processing: "bg-sky-900/40 text-sky-200",
   stuck: "bg-amber-900/50 text-amber-200",
   failed: "bg-red-900/50 text-red-200",
+  no_cards: "bg-amber-900/50 text-amber-200",
   ready: "bg-emerald-900/40 text-emerald-200",
   declined: "bg-[var(--ink-750)] text-[var(--text)]",
   closed: "bg-[var(--ink-750)] text-[var(--text-lo)]",

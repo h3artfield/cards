@@ -111,7 +111,9 @@ export function filterAndSortSaleOrders(
       (!needle ||
         o.label.toLowerCase().includes(needle) ||
         (o.customerName ?? "").toLowerCase().includes(needle) ||
-        o.lines.some((l) => l.name.toLowerCase().includes(needle) || (l.setName ?? "").toLowerCase().includes(needle))),
+        o.lines.some((l) =>
+          [l.name, l.setName, l.condition].some((text) => (text ?? "").toLowerCase().includes(needle)),
+        )),
   );
   const newest = (a: SaleOrder, b: SaleOrder) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key);
   const byTotal = (dir: 1 | -1) => (a: SaleOrder, b: SaleOrder) => dir * (a.total - b.total) || newest(a, b);

@@ -10,6 +10,17 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_DAYS = 30;
 const MAX_DAYS = 366;
 
+/** YYYY-MM-DD and a day that exists: 2026-02-30 is not one. */
+function isRealDay(day: string): boolean {
+  if (!DAY.test(day)) return false;
+  const ms = Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day;
+}
+
+function shiftDay(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Sold cards grouped into orders, for the Orders page. Read only. */
 export async function GET(req: NextRequest) {
   try {
@@ -20,9 +31,9 @@ export async function GET(req: NextRequest) {
 
     const params = req.nextUrl.searchParams;
     const toDay = params.get("to") || storeDay(new Date().toISOString());
-    const fromDay =
-      params.get("from") || storeDay(new Date(Date.now() - (DEFAULT_DAYS - 1) * 86_400_000).toISOString());
-    if (!DAY.test(fromDay) || !DAY.test(toDay)) return jsonError("Dates must look like 2026-11-17.");
+    if (!isRealDay(toDay)) return jsonError("Dates must be real days, like 2026-11-17.");
+    const fromDay = params.get("from") || shiftDay(toDay, -(DEFAULT_DAYS - 1));
+    if (!isRealDay(fromDay)) return jsonError("Dates must be real days, like 2026-11-17.");
     if (fromDay > toDay) return jsonError("The start date is after the end date.");
     const spanDays = (Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)) / 86_400_000;
     if (spanDays >= MAX_DAYS) return jsonError("Pick a range of a year or less.");

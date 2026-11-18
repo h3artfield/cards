@@ -240,6 +240,9 @@ export async function PATCH(
       cardsProcessedCount: countOrderCardsProcessed(cards),
     });
     // Only an order that stopped: retrying a running one would start a second worker on the same cards.
+    if (!cards.length) {
+      return jsonError("This order has no cards, so there's nothing to process. Cancel it instead.", 409);
+    }
     if (!pipeline.canRetry) {
       return jsonError("This order isn't stuck, so there's nothing to retry.", 409);
     }
@@ -252,6 +255,11 @@ export async function PATCH(
       processingHeartbeatAt: new Date().toISOString(),
       lastCompletedStep: "staff_retry",
     });
+    // Two Retries at once: whichever saved last owns the order; the other starts nothing.
+    // If both get past this, the older worker sees the newer attempt id and stops.
+    if ((await dataStore.getOrder(id))?.processingAttemptId !== attemptId) {
+      return jsonError("Someone else just restarted this order.", 409);
+    }
     const worker = await dispatchOrderProcessing(id, attemptId);
     if (worker === "after") {
       after(async () => {
