@@ -78,6 +78,7 @@
     "test:staff-temp-pin": "npx --yes tsx scripts/test-staff-temp-pin.ts",
     "test:orders-page": "npx --yes tsx scripts/test-orders-page.ts",
     "test:shopify-stock-drop-order": "npx --yes tsx scripts/test-shopify-stock-drop-order.ts",
+    "test:move-copies": "npx --yes tsx scripts/test-move-copies.ts",
     "test:inventory-views": "npx --yes tsx scripts/test-inventory-views.ts",
     "test:card-name-search": "npx --yes tsx scripts/test-card-name-search.ts",
     "test:sale-records": "npx --yes tsx scripts/test-sale-records.ts",

@@ -437,6 +437,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
             thumbSrc={(item) => inventoryThumbSrc(item)}
             sort={sort}
             onSort={setSort}
+            onReload={load}
             onSaved={(item) =>
               setData((current) =>
                 current
