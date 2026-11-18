@@ -400,7 +400,11 @@ export function InventoryResultsToolbar({
   const inStockCount = facets?.games?.[filters.game] ?? 0;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+      {/*
+        On a phone the pills would wrap into five or six rows above the cards. There they sit on one
+        row that scrolls sideways (nothing wraps, nothing shrinks); from the sm width up they wrap as before.
+      */}
+      <div className="flex min-w-0 flex-1 basis-full flex-nowrap items-center gap-x-3 gap-y-2 overflow-x-auto pb-1 max-sm:[&>*]:shrink-0 max-sm:[&>div]:flex-nowrap max-sm:[&_button]:shrink-0 max-sm:[&_button]:whitespace-nowrap sm:basis-auto sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Narrow the cards shown">
         <BrowseSourcePills
           filters={filters}
           onChange={onChange}
@@ -416,9 +420,12 @@ export function InventoryResultsToolbar({
           </>
         ) : null}
         {typeof shown === "number" ? (
-          <span className="text-[11px] text-neutral-500">{shown.toLocaleString()} shown</span>
+          <span className="hidden text-[11px] text-neutral-500 sm:inline">{shown.toLocaleString()} shown</span>
         ) : null}
       </div>
+      {typeof shown === "number" ? (
+        <span className="text-[11px] text-neutral-500 sm:hidden">{shown.toLocaleString()} shown</span>
+      ) : null}
       <div className="ml-auto shrink-0">
         <InventorySortSelect filters={filters} onChange={onChange} />
       </div>
