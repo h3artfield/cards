@@ -7,8 +7,10 @@ import {
   createSaleRecordStore,
   findStockDropForOrder,
   recordSale,
+  saleRecordId,
   type SaleRecord,
 } from "../inventory/sale-records";
+import { isRealOrder, STOCK_DROP_RACE_MS } from "../inventory/duplicate-stock-drops";
 import {
   inventoryEffectiveQuantity,
   inventoryEffectiveStatus,
@@ -441,6 +443,27 @@ export async function processShopifyInventoryLevelUpdate(input: {
   });
 }
 
+/**
+ * The order webhook for this same sale can be handled at the same moment as the
+ * stock drop, each before the other is saved, so the order's check for a drop to
+ * take over finds none. Looked at once more after the drop is saved: an order
+ * record for the same row and quantity a moment away means the order already
+ * counts this sale, and the drop's record goes. Never throws.
+ */
+async function dropIfOrderAlreadyCounted(item: InventoryItem, sale: { at: string; quantity: number }): Promise<void> {
+  if (!(sale.quantity > 0)) return;
+  try {
+    const store = createSaleRecordStore();
+    const atMs = Date.parse(sale.at);
+    const counted = (await store.listForItem(item.storeId, item.id)).some(
+      (r) => isRealOrder(r) && r.quantity === sale.quantity && Math.abs(Date.parse(r.at) - atMs) <= STOCK_DROP_RACE_MS,
+    );
+    if (counted) await store.remove(saleRecordId(item.storeId, item.id, sale.at));
+  } catch {
+    // Left as recorded; scripts/fix-duplicate-shopify-sales.ts finds any pair that slips through.
+  }
+}
+
 async function syncCatalogQuantityFromShopify(input: {
   item: InventoryItem;
   card: ScannedCard | null;
@@ -484,6 +507,7 @@ async function syncCatalogQuantityFromShopify(input: {
 
   await dataStore.saveInventoryItem(updated);
   await recordSale(input.item, sale, { origin: "shopify_quantity" });
+  await dropIfOrderAlreadyCounted(input.item, sale);
   if (plan.restore) {
     await dataStore.clearInventoryShopifySale(updated.id);
   }
