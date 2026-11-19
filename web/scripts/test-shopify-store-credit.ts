@@ -374,6 +374,17 @@ async function main() {
     assert.equal(found.lastName, "Sample");
     assert.equal(found.storeId, STORE_ID);
   });
+  await check("displayName fills a missing first name so search finds them", () => {
+    const mapped = directory.directoryCustomer(STORE_ID, {
+      id: "gid://shopify/Customer/9001",
+      firstName: "",
+      lastName: "Towery",
+      displayName: "Aiden Towery",
+      createdAt: "2025-01-02T00:00:00Z",
+    });
+    assert.equal(mapped.firstName, "Aiden");
+    assert.equal(mapped.lastName, "Towery");
+  });
   await check("the list: app accounts not tied to Shopify, plus every Shopify customer", async () => {
     const { customers, shopify } = await credit.storeCustomerList(STORE_ID);
     assert.equal(shopify, true);
