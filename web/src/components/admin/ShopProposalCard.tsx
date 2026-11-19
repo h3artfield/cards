@@ -1,7 +1,16 @@
 "use client";
 
 import { useId, useState } from "react";
-import { NOTE_CARD_MAX_CHARS, NOTE_CARD_TOPICS, PROPOSAL_MAX_CHARS, type ChatProposal } from "@/lib/shop-assistant/chat-client";
+import {
+  EVENT_CARD_CATEGORIES,
+  EVENT_CARD_DESCRIPTION_MAX,
+  EVENT_CARD_TITLE_MAX,
+  NOTE_CARD_MAX_CHARS,
+  NOTE_CARD_TOPICS,
+  PROPOSAL_MAX_CHARS,
+  type ChatEventDraft,
+  type ChatProposal,
+} from "@/lib/shop-assistant/chat-client";
 
 type Kind = ChatProposal["kind"];
 
@@ -20,6 +29,38 @@ const WORDS: Record<Kind, { label: string; title: string; open: string; approve:
       expired: "This draft has expired. Ask for a new one.",
       failed: "Discord refused the post. Nothing was posted.",
       unknown: "This may or may not have gone out. Check the channel. It will not be sent again.",
+    },
+  },
+  calendar_event: {
+    label: "Calendar event to review",
+    title: "New calendar event: draft",
+    open: "Not on the calendar",
+    approve: "Approve and add",
+    sending: "Adding it and making flyers…",
+    decline: "Decline",
+    help: "It goes on the Shopify calendar and the Events tab with the store's Discord link, and portrait and landscape flyers are made. Times are the store's own.",
+    done: {
+      executed: "Added to the calendar.",
+      declined: "Declined. Nothing was added.",
+      expired: "This draft has expired. Ask for a new one.",
+      failed: "The calendar refused the event. Nothing was added.",
+      unknown: "This may or may not be on the calendar. Check the Events tab. It will not be added again.",
+    },
+  },
+  event_flyers: {
+    label: "Event flyers to approve",
+    title: "Make flyers for these events?",
+    open: "None made yet",
+    approve: "Approve and make flyers",
+    sending: "Making the flyers. This can take a few minutes…",
+    decline: "Decline",
+    help: "Each flyer is made by the picture service and saved on its event, replacing a flyer of the same shape if there is one.",
+    done: {
+      executed: "The flyers were made. They are on the Events tab.",
+      declined: "Declined. No flyers were made.",
+      expired: "This card has expired. Ask again.",
+      failed: "None of the flyers could be made. Nothing was saved.",
+      unknown: "Some flyers may have been made and some not. Check the Events tab. This card will not run again.",
     },
   },
   store_note: {
@@ -54,7 +95,7 @@ export function ShopProposalCard({
   onDecide,
 }: {
   proposal: ChatProposal;
-  onEdit: (text: string, topic?: string) => void;
+  onEdit: (text: string, topic?: string, event?: ChatEventDraft) => void;
   onDecide: (action: "approve" | "decline", pin?: string) => void;
 }) {
   const [pin, setPin] = useState("");
@@ -64,19 +105,44 @@ export function ShopProposalCard({
   const noteId = useId();
   const words = WORDS[proposal.kind];
   const isPost = proposal.kind === "discord_post";
+  const isEvent = proposal.kind === "calendar_event";
+  const isFlyers = proposal.kind === "event_flyers";
+  /** Everything that leaves the store or costs money takes the owner's PIN. A note does not. */
+  const needsPin = isPost || isEvent || isFlyers;
+  const event = proposal.event;
   const max = isPost ? PROPOSAL_MAX_CHARS : NOTE_CARD_MAX_CHARS;
   const open = proposal.status === "pending" || proposal.status === "sending";
   const sending = proposal.status === "sending";
-  const tooLong = proposal.text.length > max;
-  const ready = open && !sending && Boolean(proposal.text.trim()) && !tooLong;
-  const canApprove = isPost ? ready && proposal.connected && /^\d{4,6}$/.test(pin) : ready;
+  const tooLong = !isEvent && !isFlyers && proposal.text.length > max;
+  const eventReady =
+    !isEvent ||
+    Boolean(
+      event &&
+        event.title.trim() &&
+        event.title.length <= EVENT_CARD_TITLE_MAX &&
+        /^\d{4}-\d{2}-\d{2}$/.test(event.date) &&
+        /^\d{2}:\d{2}$/.test(event.startTime) &&
+        /^\d{2}:\d{2}$/.test(event.endTime) &&
+        event.endTime > event.startTime &&
+        event.description.length <= EVENT_CARD_DESCRIPTION_MAX,
+    );
+  const ready = open && !sending && Boolean(proposal.text.trim()) && !tooLong && eventReady;
+  const canApprove = needsPin ? ready && proposal.connected && /^\d{4,6}$/.test(pin) : ready;
+  const editEvent = (change: Partial<ChatEventDraft>) => {
+    if (event) onEdit(proposal.text, undefined, { ...event, ...change });
+  };
+  const fieldClass = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+  const flyerDay = (iso: string) => {
+    const at = new Date(iso);
+    return Number.isNaN(at.getTime()) ? "" : new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at);
+  };
   const topic = NOTE_CARD_TOPICS.some((entry) => entry.id === proposal.topic) ? proposal.topic! : "always";
 
   const approve = () => {
     if (!canApprove) return;
     const typed = pin;
     setPin("");
-    onDecide("approve", isPost ? typed : undefined);
+    onDecide("approve", needsPin ? typed : undefined);
   };
 
   return (
@@ -86,7 +152,81 @@ export function ShopProposalCard({
         <span className="text-xs text-slate-500">{open ? words.open : ""}</span>
       </div>
 
-      {open ? (
+      {isEvent && event ? (
+        open ? (
+          <div className="mt-2 space-y-2">
+            <div>
+              <label htmlFor={`${textId}-title`} className="block text-xs font-medium text-slate-700">
+                Event name
+              </label>
+              <input id={`${textId}-title`} type="text" className={fieldClass} value={event.title} maxLength={EVENT_CARD_TITLE_MAX} disabled={sending} onChange={(e) => editEvent({ title: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div>
+                <label htmlFor={`${textId}-date`} className="block text-xs font-medium text-slate-700">
+                  Day
+                </label>
+                <input id={`${textId}-date`} type="date" className={fieldClass} value={event.date} disabled={sending} onChange={(e) => editEvent({ date: e.target.value })} />
+              </div>
+              <div>
+                <label htmlFor={`${textId}-start`} className="block text-xs font-medium text-slate-700">
+                  Starts
+                </label>
+                <input id={`${textId}-start`} type="time" className={fieldClass} value={event.startTime} disabled={sending} onChange={(e) => editEvent({ startTime: e.target.value })} />
+              </div>
+              <div>
+                <label htmlFor={`${textId}-end`} className="block text-xs font-medium text-slate-700">
+                  Ends
+                </label>
+                <input id={`${textId}-end`} type="time" className={fieldClass} value={event.endTime} disabled={sending} onChange={(e) => editEvent({ endTime: e.target.value })} />
+              </div>
+            </div>
+            {event.endTime && event.startTime && event.endTime <= event.startTime ? (
+              <p className="text-xs font-medium text-slate-900">It has to end later the same day than it starts.</p>
+            ) : null}
+            <div>
+              <label htmlFor={`${textId}-category`} className="block text-xs font-medium text-slate-700">
+                Category
+              </label>
+              <select id={`${textId}-category`} className={fieldClass} value={event.category} disabled={sending} onChange={(e) => editEvent({ category: e.target.value })}>
+                {(EVENT_CARD_CATEGORIES.some((entry) => entry.id === event.category) ? EVENT_CARD_CATEGORIES : [...EVENT_CARD_CATEGORIES, { id: event.category, label: event.category }]).map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor={`${textId}-description`} className="block text-xs font-medium text-slate-700">
+                Description (optional)
+              </label>
+              <textarea id={`${textId}-description`} className={fieldClass} rows={3} value={event.description} disabled={sending} onChange={(e) => editEvent({ description: e.target.value })} />
+              <p className={`mt-1 text-xs ${event.description.length > EVENT_CARD_DESCRIPTION_MAX ? "font-medium text-slate-900" : "text-slate-500"}`}>
+                {event.description.length} of {EVENT_CARD_DESCRIPTION_MAX} characters.
+              </p>
+            </div>
+            <p className="text-xs text-slate-500">{words.help}</p>
+          </div>
+        ) : (
+          <p className="mt-2 whitespace-pre-wrap rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-800">{proposal.text}</p>
+        )
+      ) : isFlyers && proposal.flyers ? (
+        <div className="mt-2">
+          <p className="text-sm text-slate-800">
+            {proposal.flyers.orientations.length === 1 ? (proposal.flyers.orientations[0] === "landscape" ? "Landscape" : "Portrait") : "Portrait and landscape"} for {proposal.flyers.events.length}{" "}
+            {proposal.flyers.events.length === 1 ? "event" : "events"} ({proposal.flyers.events.length * Math.max(1, proposal.flyers.orientations.length)} pictures):
+          </p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-800">
+            {proposal.flyers.events.map((entry) => (
+              <li key={`${entry.title}-${entry.startAt}`}>
+                {entry.title}
+                {flyerDay(entry.startAt) ? <span className="text-slate-500"> · {flyerDay(entry.startAt)}</span> : null}
+              </li>
+            ))}
+          </ul>
+          {open ? <p className="mt-2 text-xs text-slate-500">{words.help}</p> : null}
+        </div>
+      ) : open ? (
         <>
           <label htmlFor={textId} className="sr-only">
             {isPost ? "The post" : "The note"}
@@ -136,9 +276,13 @@ export function ShopProposalCard({
         </ul>
       ) : null}
 
-      {open && isPost && !proposal.connected ? (
+      {open && needsPin && !proposal.connected ? (
         <p className="mt-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
-          Discord isn&apos;t connected, so this can&apos;t be posted yet.
+          {isPost
+            ? "Discord isn't connected, so this can't be posted yet."
+            : isEvent
+              ? "Shopify isn't connected for this store, so this can't be added to the calendar yet."
+              : "The picture service isn't set up, so flyers can't be made here yet. Use the Events tab."}
         </p>
       ) : null}
 
@@ -150,7 +294,7 @@ export function ShopProposalCard({
             approve();
           }}
         >
-          {isPost ? (
+          {needsPin ? (
             <div>
               <label htmlFor={pinId} className="block text-xs font-medium text-slate-700">
                 Owner PIN

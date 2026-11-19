@@ -94,6 +94,25 @@ export function fixtureOpenOrders(): Array<Record<string, unknown>> {
   ];
 }
 
+/**
+ * Calendar events as the app stores them, with fields the lookup must drop. FIXTURE_NOW is Monday
+ * Nov 16, 2026 at noon in the shop. "Next week" is Mon Nov 23 to Sun Nov 29: two Pokemon events
+ * (one with both flyers, one with none) and a Commander night. One Pokemon event this week, one
+ * unpublished draft, and one event that has already finished today.
+ */
+export function fixtureStoreEvents(): Array<Record<string, unknown>> {
+  const base = { storeId: FIXTURE_STORE, published: true, createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z", description: "PRIVATE-NOTE bring cash", cost: 5, capacity: 24, caleeSyncedAt: "2026-11-16T15:00:00.000Z" };
+  const flyer = { imageUrl: "https://img.example/f.png", prompt: "p", model: "m", createdAt: "2026-11-02T00:00:00.000Z" };
+  return [
+    { ...base, id: "calee-101", caleeEventId: 101, title: "Pokemon League", category: "pokemon", startAt: "2026-11-24T00:00:00.000Z", endAt: "2026-11-24T03:00:00.000Z", flyers: { portrait: flyer, landscape: flyer } },
+    { ...base, id: "calee-102", caleeEventId: 102, title: "Pokemon Trade Night", category: "pokemon", startAt: "2026-11-28T19:00:00.000Z", endAt: "2026-11-28T22:00:00.000Z" },
+    { ...base, id: "calee-103", caleeEventId: 103, title: "Commander Night", category: "commander", startAt: "2026-11-28T00:00:00.000Z", endAt: "2026-11-28T04:00:00.000Z", flyer },
+    { ...base, id: "calee-104", caleeEventId: 104, title: "Pokemon Casual", category: "pokemon", startAt: "2026-11-19T00:00:00.000Z", endAt: "2026-11-19T03:00:00.000Z" },
+    { ...base, id: "app-105", title: "Secret Draft Event", category: "magic", startAt: "2026-11-25T00:00:00.000Z", endAt: "2026-11-25T03:00:00.000Z", published: false },
+    { ...base, id: "calee-106", caleeEventId: 106, title: "Morning Standard", category: "standard", startAt: "2026-11-16T15:00:00.000Z", endAt: "2026-11-16T17:00:00.000Z" },
+  ];
+}
+
 /** A loader over the fixture store that records which kinds of data were read. */
 export function fixtureLoader() {
   const reads: string[] = [];
@@ -105,6 +124,7 @@ export function fixtureLoader() {
     getActiveRules: async (storeId) => { reads.push(`rules:${storeId}`); return []; },
     getSales: async (storeId) => { reads.push(`sales:${storeId}`); return fixtureSaleRecords(FIXTURE_INVENTORY); },
     getOpenOrders: async (storeId) => { reads.push(`openOrders:${storeId}`); return fixtureOpenOrders(); },
+    getStoreEvents: async (storeId) => { reads.push(`events:${storeId}`); return fixtureStoreEvents(); },
   };
   const loader = createShopDataLoader(sources);
   return { loader, reads, redaction: createShopRedaction(loader, async () => FIXTURE_STAFF_NAMES) };

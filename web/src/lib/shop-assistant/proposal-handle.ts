@@ -1,4 +1,19 @@
 import type { AdminSession } from "../types";
+import {
+  CALENDAR_EVENTS_PER_DAY,
+  FLYER_BATCHES_PER_DAY,
+  checkEventDraft,
+  checkFlyerRequest,
+  eventDraftSummary,
+  flyerResultMessage,
+  localToIso,
+  readEventDraft,
+  type EventContextSource,
+  type EventCreateResult,
+  type EventCreator,
+  type FlyerMakeResult,
+  type FlyerMaker,
+} from "./calendar-event";
 import { DISCORD_POSTS_PER_DAY, checkPostText, type DiscordSender } from "./discord-post";
 import { NOTES_MAX, checkNoteText, isNoteTopic, tidyNote, type NoteStore } from "./notes";
 import type { Proposal, ProposalStatus, ProposalStore } from "./proposals";
@@ -84,9 +99,23 @@ export type ProposalActionDeps = {
   dailyLimit?: number;
   /** Where an approved note is kept. Left out, a suggested note cannot be saved. */
   notes?: NoteStore;
+  /** Puts an approved event on the store's public calendar. Null or left out, the calendar is not connected. */
+  createEvent?: EventCreator | null;
+  /** The store's time zone and event categories. Needed to check a calendar event. */
+  eventContext?: EventContextSource;
+  eventDailyLimit?: number;
+  /** Makes and saves flyers for events already on the calendar. Null or left out, flyers cannot be made here. */
+  makeFlyers?: FlyerMaker | null;
+  /** The ids of the store's events as they are now, to check a flyer request against. */
+  currentEvents?: (storeId: string) => Promise<Array<{ id: string }>>;
 };
 
-export type ProposalView = Pick<Proposal, "id" | "kind" | "status" | "text" | "expiresAt" | "topic">;
+export const flyerDayKey = (day: string): string => `${day}-flyers`;
+
+/** The day's count for calendar events is kept apart from the count of Discord posts. */
+export const eventDayKey = (day: string): string => `${day}-events`;
+
+export type ProposalView = Pick<Proposal, "id" | "kind" | "status" | "text" | "expiresAt" | "topic" | "event" | "flyers">;
 
 export type ProposalActionResult =
   | { status: 200; body: { proposal: ProposalView; problems?: string[]; message?: string } }
@@ -99,6 +128,8 @@ const view = (proposal: Proposal): ProposalView => ({
   text: proposal.text,
   expiresAt: proposal.expiresAt,
   topic: proposal.topic,
+  event: proposal.event,
+  flyers: proposal.flyers,
 });
 
 const NOT_PENDING: Record<Exclude<ProposalStatus, "pending">, string> = {
@@ -108,6 +139,13 @@ const NOT_PENDING: Record<Exclude<ProposalStatus, "pending">, string> = {
   unknown: "This post may already have gone out. Check the channel. It will not be sent again.",
   declined: "This draft was declined.",
   expired: "This draft has expired. Ask for a new one.",
+};
+
+/** The same three states for a card that is not a post. */
+const NOT_PENDING_OTHER: Record<"executing" | "executed" | "unknown", string> = {
+  executing: "This is already being done.",
+  executed: "This has already been done.",
+  unknown: "This may already have been done. Check the Events tab. It will not run again.",
 };
 
 export async function handleProposalAction(input: ProposalActionInput, deps: ProposalActionDeps): Promise<ProposalActionResult> {
@@ -169,8 +207,128 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
     return done("executed", { status: 200, body: { proposal: view(finished), message: "Saved. You can change or remove it in Settings." } });
   };
 
+  /**
+   * A drafted calendar event. The calendar is public, so this is the same bar as a post: every check
+   * again on the fields as the owner left them, the owner's PIN, and "executing" in a transaction so
+   * it can be created only once.
+   */
+  const decideEvent = async (proposal: Proposal, act: "check" | "approve", body: Record<string, unknown>): Promise<ProposalActionResult> => {
+    if (!deps.eventContext) return done("error", { status: 500, body: { error: "Couldn't do that just now. Try again in a moment." } });
+    const context = await deps.eventContext(input.storeId);
+    const { draft } = readEventDraft(body.event && typeof body.event === "object" ? body.event : proposal.event);
+    const text = eventDraftSummary(draft, context.categories);
+    edited = JSON.stringify(draft) !== JSON.stringify(proposal.event ?? null) || text !== proposal.draftText;
+    const now = deps.now();
+    const problems = checkEventDraft(draft, { redactor: await deps.redactor(input.storeId), allowedHosts: deps.allowedHosts(), now, timeZone: context.timeZone, categories: context.categories });
+    if (act === "check") return done("checked", { status: 200, body: { proposal: { ...view(proposal), text, event: draft }, problems } });
+    if (problems.length) return done("text_problems", { status: 422, body: { error: "This event can't go on the calendar as written.", problems } });
+    if (!deps.createEvent) {
+      return done("not_connected", { status: 409, body: { error: "The store's calendar isn't connected, so nothing can be added yet. Ask Cursor to set it up." } });
+    }
+    const startAt = localToIso(draft.date, draft.startTime, context.timeZone);
+    const endAt = localToIso(draft.date, draft.endTime, context.timeZone);
+    if (!startAt || !endAt) return done("text_problems", { status: 422, body: { error: "This event can't go on the calendar as written.", problems: ["The date and time could not be worked out."] } });
+
+    const day = eventDayKey(deps.today(now));
+    const dailyLimit = deps.eventDailyLimit ?? CALENDAR_EVENTS_PER_DAY;
+    const limitMessage = `${dailyLimit} events have already been added through the assistant today, which is the limit. Add this one from the Events tab, or try again tomorrow.`;
+    // Asked before the PIN so a try is not used up on an event that could not be added anyway.
+    if ((await deps.store.postsToday(input.storeId, day)) >= dailyLimit) return done("daily_limit", { status: 429, body: { error: limitMessage } });
+
+    const pin = await deps.verifyPin({ storeId: input.storeId, proposalId: proposal.id, pin: body.pin });
+    if (!pin.ok) return done("pin_refused", { status: pin.code === "LOCKED" ? 429 : 403, body: { error: pin.message } });
+
+    const begun = await deps.store.begin({ storeId: input.storeId, id: proposal.id, staffId: pin.staffId, text, event: draft, day, dailyLimit });
+    if (!begun.ok) {
+      if (begun.reason === "daily_limit") return done("daily_limit", { status: 429, body: { error: limitMessage } });
+      if (begun.reason === "expired") return done("expired", { status: 409, body: { error: NOT_PENDING.expired } });
+      if (begun.reason === "not_found") return done("not_found", { status: 404, body: { error: "That draft isn't on file for this store." } });
+      return done("not_pending", { status: 409, body: { error: "This event was approved a moment ago and is already being added." } });
+    }
+
+    // From here the proposal is "executing". Whatever happens, the event is never created a second time.
+    let created: EventCreateResult;
+    try {
+      created = await deps.createEvent({ storeId: input.storeId, draft, startAt, endAt });
+    } catch {
+      created = { outcome: "unknown", code: "no_answer" };
+    }
+    const status = created.outcome === "ok" ? "executed" : created.outcome;
+    const finished =
+      (await deps.store.finish({ storeId: input.storeId, id: proposal.id, status, result: created.outcome === "ok" ? "ok" : created.code, day }).catch(() => null)) ??
+      { ...begun.proposal, status };
+
+    if (created.outcome === "ok") {
+      const missing = created.flyersMissing;
+      const flyers =
+        missing.length === 0
+          ? "Portrait and landscape flyers were made."
+          : missing.length === 2
+            ? "The flyers could not be made; make them from the Events tab."
+            : `The ${missing[0]} flyer could not be made; make it from the Events tab.`;
+      return done("executed", { status: 200, body: { proposal: view(finished), message: `Added to the Shopify calendar and the Events tab, with the Discord link. ${flyers}` } });
+    }
+    if (created.outcome === "failed") {
+      return done("failed", { status: 502, body: { error: "The calendar refused the event. Nothing was added. Ask for a new draft to try again.", proposal: view(finished) } });
+    }
+    return done("unknown", {
+      status: 200,
+      body: { proposal: view(finished), message: "The calendar didn't answer clearly, so the event may or may not have been added. Check the Events tab. It will not be added again." },
+    });
+  };
+
+  /**
+   * Flyers for events already on the calendar. The events were found by the server when the card was
+   * drafted; nothing in the request can add one. Each flyer is a paid picture saved on a public
+   * event, so this takes the owner's PIN and is done once.
+   */
+  const decideFlyers = async (proposal: Proposal, act: "check" | "approve"): Promise<ProposalActionResult> => {
+    const request = proposal.flyers;
+    if (!request || !deps.currentEvents) return done("error", { status: 500, body: { error: "Couldn't do that just now. Try again in a moment." } });
+    const problems = checkFlyerRequest(request, await deps.currentEvents(input.storeId));
+    if (act === "check") return done("checked", { status: 200, body: { proposal: view(proposal), problems } });
+    if (problems.length) return done("text_problems", { status: 422, body: { error: "These flyers can't be made as asked.", problems } });
+    if (!deps.makeFlyers) return done("not_connected", { status: 409, body: { error: "Flyers can't be made here yet. Ask Cursor to set it up, or make them from the Events tab." } });
+
+    const day = flyerDayKey(deps.today(deps.now()));
+    const dailyLimit = FLYER_BATCHES_PER_DAY;
+    const limitMessage = `${dailyLimit} sets of flyers have already been made through the assistant today, which is the limit. Make these from the Events tab, or try again tomorrow.`;
+    if ((await deps.store.postsToday(input.storeId, day)) >= dailyLimit) return done("daily_limit", { status: 429, body: { error: limitMessage } });
+
+    const pin = await deps.verifyPin({ storeId: input.storeId, proposalId: proposal.id, pin: bodyPin });
+    if (!pin.ok) return done("pin_refused", { status: pin.code === "LOCKED" ? 429 : 403, body: { error: pin.message } });
+
+    const begun = await deps.store.begin({ storeId: input.storeId, id: proposal.id, staffId: pin.staffId, text: proposal.text, day, dailyLimit });
+    if (!begun.ok) {
+      if (begun.reason === "daily_limit") return done("daily_limit", { status: 429, body: { error: limitMessage } });
+      if (begun.reason === "expired") return done("expired", { status: 409, body: { error: NOT_PENDING.expired } });
+      if (begun.reason === "not_found") return done("not_found", { status: 404, body: { error: "That draft isn't on file for this store." } });
+      return done("not_pending", { status: 409, body: { error: "These flyers were approved a moment ago and are already being made." } });
+    }
+
+    let made: FlyerMakeResult | null;
+    try {
+      made = await deps.makeFlyers({ storeId: input.storeId, request });
+    } catch {
+      made = null;
+    }
+    const status = made === null ? "unknown" : made.made > 0 ? "executed" : "failed";
+    const result = made === null ? "no_answer" : made.failed.length ? `made_${made.made}_failed_${made.failed.length}` : "ok";
+    const finished = (await deps.store.finish({ storeId: input.storeId, id: proposal.id, status, result, day }).catch(() => null)) ?? { ...begun.proposal, status };
+
+    if (made === null) {
+      return done("unknown", { status: 200, body: { proposal: view(finished), message: "Something went wrong part-way, so some flyers may have been made and some not. Check the Events tab. This card will not run again." } });
+    }
+    if (made.made === 0) {
+      return done("failed", { status: 502, body: { error: "None of the flyers could be made. Nothing was saved. Try from the Events tab, or ask again later.", proposal: view(finished) } });
+    }
+    return done("executed", { status: 200, body: { proposal: view(finished), message: flyerResultMessage(made) } });
+  };
+
+  let bodyPin: unknown;
   try {
     const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? (input.body as Record<string, unknown>) : {};
+    bodyPin = body.pin;
     action = body.action === "check" || body.action === "decline" || body.action === "approve" ? body.action : null;
     if (!proposalId || !action) return done("bad_request", { status: 400, body: { error: "That request isn't one I understand." } });
 
@@ -186,7 +344,8 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
     if (!proposal) return done("not_found", { status: 404, body: { error: "That draft isn't on file for this store." } });
     if (proposal.status !== "pending") {
       const outcome = proposal.status === "expired" ? "expired" : "not_pending";
-      return done(outcome, { status: 409, body: { error: NOT_PENDING[proposal.status], proposal: view(proposal) } });
+      const words = proposal.kind === "discord_post" || proposal.status === "declined" || proposal.status === "expired" || proposal.status === "failed" ? NOT_PENDING[proposal.status] : NOT_PENDING_OTHER[proposal.status];
+      return done(outcome, { status: 409, body: { error: words, proposal: view(proposal) } });
     }
 
     if (action === "decline") {
@@ -196,6 +355,8 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
     }
 
     if (proposal.kind === "store_note") return await decideNote(proposal, action, body);
+    if (proposal.kind === "calendar_event") return await decideEvent(proposal, action, body);
+    if (proposal.kind === "event_flyers") return await decideFlyers(proposal, action);
 
     // The text a person sends is the text that is checked and, if approved, posted: byte for byte.
     const text = typeof body.text === "string" ? body.text.replace(/\r\n/g, "\n") : proposal.text;

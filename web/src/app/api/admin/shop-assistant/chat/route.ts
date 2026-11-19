@@ -27,6 +27,7 @@ import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
 import { storeCustomerList } from "@/lib/trade-credit/shopify-credit";
 import { customerSources } from "../customer/sources";
+import { calendarConnected, calendarContextFor, flyersReady, storeEventsFor } from "../calendar-actions";
 import { openOrdersFor } from "../open-orders";
 
 const sales = createSaleRecordStore();
@@ -42,6 +43,8 @@ const loader = createShopDataLoader({
   getSales: async (storeId) => (await sales.list(storeId)) as unknown as StoredSale[],
   // Open buyback orders, for "what's stuck?". The loader keeps only the number, the status and the times.
   getOpenOrders: openOrdersFor,
+  // The store's event calendar as the app holds it. Reading it never syncs with Shopify.
+  getStoreEvents: storeEventsFor,
 });
 
 // Names are taken out of typed text before any model sees it.
@@ -103,6 +106,8 @@ export async function POST(req: NextRequest) {
         posts: { store: proposals, connected: () => Boolean(discordAnnounceWebhook()), allowedHosts: allowedPostHosts },
         // The owner's notes about the store; a suggested one waits as a proposal until the owner saves it.
         notes: { store: notes, proposals },
+        // Calendar events and flyers: drafted here as cards, done only by the proposal route after the owner's PIN.
+        calendar: { proposals, context: calendarContextFor, allowedHosts: allowedPostHosts, connected: calendarConnected, flyersReady },
         // One picked customer's credit, purchases and buybacks. Whether the model sees the figures is a constant in customer-lookups.ts.
         customers: { sources: customerSources },
         // SQL questions: off unless SHOP_AGENT_SQL=1, and then for the owner only (decided in the handler).

@@ -8,6 +8,7 @@ import {
   applyProposalReply,
   confirmsFor,
   createSseParser,
+  type ChatEventDraft,
   type ChatProposal,
   historyFor,
   readAgentReply,
@@ -33,7 +34,7 @@ export type ShopChat = {
   confirm: (itemId: number, tool: string, customer?: number, period?: Record<string, string>) => void;
   /** Stops a reply that is still arriving. */
   stop: () => void;
-  editProposal: (itemId: number, text: string, topic?: string) => void;
+  editProposal: (itemId: number, text: string, topic?: string, event?: ChatEventDraft) => void;
   decideProposal: (itemId: number, action: "approve" | "decline", pin?: string) => void;
   /** Hides every opened customer list again. */
   relock: () => void;
@@ -269,8 +270,8 @@ export function useShopChat(): ShopChat {
 
   /** The owner edits the draft. Earlier problems are cleared; the server checks again on approve. */
   const editProposal = useCallback(
-    (itemId: number, text: string, topic?: string) =>
-      setProposal(itemId, (card) => (card.status === "pending" ? { ...card, text, topic: topic ?? card.topic, problems: [], message: undefined } : card)),
+    (itemId: number, text: string, topic?: string, event?: ChatEventDraft) =>
+      setProposal(itemId, (card) => (card.status === "pending" ? { ...card, text, topic: topic ?? card.topic, event: event ?? card.event, problems: [], message: undefined } : card)),
     [setProposal],
   );
 
@@ -287,7 +288,11 @@ export function useShopChat(): ShopChat {
       setProposal(itemId, (current) => ({ ...current, status: "sending", message: undefined }));
       adminFetch(`/api/admin/shop-assistant/proposals/${card.id}`, {
         method: "POST",
-        body: JSON.stringify(action === "approve" ? { action, text: card.text, pin, topic: card.kind === "store_note" ? card.topic : undefined } : { action }),
+        body: JSON.stringify(
+          action === "approve"
+            ? { action, text: card.text, pin, topic: card.kind === "store_note" ? card.topic : undefined, event: card.kind === "calendar_event" ? card.event : undefined }
+            : { action },
+        ),
       })
         .then(async (res) => {
           const data: unknown = await res.json().catch(() => null);
@@ -303,6 +308,10 @@ export function useShopChat(): ShopChat {
                 ? "Couldn't reach the assistant. Try again in a moment."
                 : current.kind === "store_note"
                   ? "Lost the connection while saving, so it may or may not have been saved. Check the list in Settings."
+                  : current.kind === "calendar_event"
+                    ? "Lost the connection while adding it, so it may or may not be on the calendar. Check the Events tab. It will not be added again from this card."
+                    : current.kind === "event_flyers"
+                      ? "Lost the connection while the flyers were being made, so some may have been made and some not. Check the Events tab. This card will not run again."
                   : "Lost the connection while posting, so it may or may not have gone out. Check the channel. It will not be sent again from this card.",
           })),
         );

@@ -1,5 +1,7 @@
 import type { AdminSession } from "../types";
-import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type CustomerLookups, type AgentToolName, type AgentTurnResult, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
+import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type CustomerLookups, type AgentToolName, type AgentTurnResult, type EventDrafter, type FlyerDrafter, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
+import { checkEventDraft, checkFlyerRequest, eventDraftSummary, flyerRequestSummary, type EventContextSource, type FlyerRequest } from "./calendar-event";
+import { filterCalendarEvents } from "./tools/calendar-events";
 import { CUSTOMER_FIGURES_TO_MODEL, runCustomerLookup, type CustomerSources } from "./customer-lookups";
 import { NOTES_MAX, checkNoteText, notesForTurn, tidyNote, type NoteStore, type TurnNotes } from "./notes";
 import { buildSqlSnapshot, type SnapshotTable } from "./query";
@@ -100,6 +102,19 @@ export type ShopAgentPosts = {
   allowedHosts: () => string[];
 };
 
+/** What the calendar drafts need. Left out, nobody is offered them. */
+export type ShopAgentCalendar = {
+  /** Where a drafted event or flyer request waits for the owner. */
+  proposals: ProposalStore;
+  /** The store's time zone and event categories. */
+  context: EventContextSource;
+  allowedHosts: () => string[];
+  /** False when the Shopify calendar is not connected: the card is shown with Approve disabled. */
+  connected: (storeId: string) => Promise<boolean>;
+  /** Whether flyers can be made here at all (the picture service is set up). */
+  flyersReady: () => boolean;
+};
+
 /** What store notes need: where they are kept, and where a suggested one waits for the owner. */
 export type ShopAgentNotes = {
   store: NoteStore;
@@ -155,6 +170,8 @@ export type ShopAgentDeps = {
   sql?: ShopAgentSql;
   /** The owner's notes about the store. Left out, the assistant has none and can suggest none. */
   notes?: ShopAgentNotes;
+  /** Drafting calendar events and flyer requests for the owner. Left out, nobody is offered them. */
+  calendar?: ShopAgentCalendar;
   /** Lookups about one picked customer. Left out, nobody is offered them. */
   customers?: ShopAgentCustomers;
 };
@@ -325,6 +342,39 @@ export async function handleShopAgent(
           }
         : undefined;
 
+    // A calendar event or a set of flyers is the owner's to ask for, the same as a post. Each is a
+    // proposal until the owner approves it with their PIN; nothing here touches the calendar.
+    const calendar = deps.calendar;
+    const draftEvent: EventDrafter | undefined =
+      calendar && owner
+        ? async ({ draft }) => {
+            const context = await calendar.context(input.storeId);
+            const problems = checkEventDraft(draft, { redactor, allowedHosts: calendar.allowedHosts(), now: deps.now(), timeZone: context.timeZone, categories: context.categories });
+            if (problems.length) return { ok: false, problems };
+            const text = eventDraftSummary(draft, context.categories);
+            const proposal = await calendar.proposals.create({ storeId: input.storeId, staffId: owner.staffId, kind: "calendar_event", text, event: draft, turnKey: turnKey ? `event:${turnKey}` : "" });
+            if (proposal.status !== "pending") return { ok: false, problems: ["That event was already dealt with. Ask for a new one."] };
+            return { ok: true, proposal: { id: proposal.id, kind: "calendar_event", text: proposal.text, expiresAt: proposal.expiresAt, event: proposal.event ?? draft } };
+          }
+        : undefined;
+    const draftFlyers: FlyerDrafter | undefined =
+      calendar && owner
+        ? async ({ from, to, category, orientations }) => {
+            const context = await calendar.context(input.storeId);
+            // The server finds the events, with the same filter the lookup uses. The model names none.
+            const all = (await deps.loader.load(input.storeId, ["events"])).events;
+            const found = filterCalendarEvents(all, category ? { from, to, category } : { from, to }, context.timeZone).filter((event) => Date.parse(event.endAt) > deps.now().getTime());
+            if (!found.length) return { ok: false, problems: ["No upcoming events on the calendar match that. Nothing to make flyers for."] };
+            const request: FlyerRequest = { events: found.map((event) => ({ id: event.id, title: event.title, startAt: event.startAt })), orientations };
+            const problems = checkFlyerRequest(request, all);
+            if (problems.length) return { ok: false, problems };
+            const text = flyerRequestSummary(request, context.timeZone);
+            const proposal = await calendar.proposals.create({ storeId: input.storeId, staffId: owner.staffId, kind: "event_flyers", text, flyers: request, turnKey: turnKey ? `flyers:${turnKey}` : "" });
+            if (proposal.status !== "pending") return { ok: false, problems: ["Those flyers were already dealt with. Ask again for a new card."] };
+            return { ok: true, proposal: { id: proposal.id, kind: "event_flyers", text: proposal.text, expiresAt: proposal.expiresAt, flyers: proposal.flyers ?? request } };
+          }
+        : undefined;
+
     // The owner's notes about the store, for anyone who asks. Each is checked again now:
     // a customer or staff member may have been added since it was written.
     const noteDeps = deps.notes;
@@ -401,6 +451,8 @@ export async function handleShopAgent(
           onText: events.text,
           onTool: (tool) => ranSoFar.push(tool),
           draftPost,
+          draftEvent,
+          draftFlyers,
           runSql,
           notes,
           suggestNote,
@@ -440,7 +492,11 @@ export async function handleShopAgent(
             ? posts
               ? { ...turn.proposal, connected: posts.connected() }
               : undefined
-            : { ...turn.proposal, connected: true }
+            : turn.proposal.kind === "calendar_event"
+              ? { ...turn.proposal, connected: calendar ? await calendar.connected(input.storeId).catch(() => false) : false }
+              : turn.proposal.kind === "event_flyers"
+                ? { ...turn.proposal, connected: Boolean(calendar?.flyersReady()) }
+                : { ...turn.proposal, connected: true }
           : undefined,
         sent: attached.text,
         refs,

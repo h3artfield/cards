@@ -273,7 +273,7 @@ export function ShopAgentDrawer({
               {item.proposal ? (
                 <ShopProposalCard
                   proposal={item.proposal}
-                  onEdit={(text, topic) => chat.editProposal(item.id, text, topic)}
+                  onEdit={(text, topic, event) => chat.editProposal(item.id, text, topic, event)}
                   onDecide={(action, pin) => chat.decideProposal(item.id, action, pin)}
                 />
               ) : null}
