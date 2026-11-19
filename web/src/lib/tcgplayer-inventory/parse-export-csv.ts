@@ -112,6 +112,27 @@ function readMyStorePrice(
   return parseMoney(raw);
 }
 
+/**
+ * Binder / in-store scans that only carry id, condition, qty and a marketplace
+ * price — not a full TCGplayer kiosk export. Qty is physical shelf stock.
+ */
+export function isInStoreQuantityExportHeaders(headers: string[]): boolean {
+  const index = buildHeaderIndex(headers);
+  const hasAdd = index.has(normalizeHeader("Add to Quantity"));
+  const hasId =
+    index.has(normalizeHeader("TCGplayer Id")) ||
+    index.has(normalizeHeader("TCGplayer ID")) ||
+    index.has(normalizeHeader("TCGPlayer Id")) ||
+    index.has(normalizeHeader("Product Id"));
+  const hasName =
+    index.has(normalizeHeader("Product Name")) ||
+    index.has(normalizeHeader("ProductName")) ||
+    index.has(normalizeHeader("Title"));
+  const hasSplit =
+    index.has(normalizeHeader("In Store")) || index.has(normalizeHeader("Online"));
+  return hasAdd && hasId && !hasName && !hasSplit;
+}
+
 export function parseTcgplayerInventoryExportCsv(
   text: string,
 ): { rows: TcgplayerInventoryCsvRow[]; skipped: number } {
@@ -124,6 +145,7 @@ export function parseTcgplayerInventoryExportCsv(
   const hasOnline = index.has(normalizeHeader("Online"));
   // The store keeps its online count in Add to Quantity; Total Quantity is not its stock.
   const hasAddToQuantity = index.has(normalizeHeader("Add to Quantity"));
+  const inStoreQuantityExport = isInStoreQuantityExportHeaders(headers);
   const rows: TcgplayerInventoryCsvRow[] = [];
   let skipped = 0;
 
@@ -148,16 +170,30 @@ export function parseTcgplayerInventoryExportCsv(
       continue;
     }
 
-    const productLine = getCell(row, index, "Product Line", "ProductLine");
+    const productLine =
+      getCell(row, index, "Product Line", "ProductLine") ||
+      (inStoreQuantityExport ? "Magic: The Gathering" : "");
     const setName = getCell(row, index, "Set Name", "SetName", "Set");
     const productName = getCell(row, index, "Product Name", "ProductName");
     const title = getCell(row, index, "Title");
     const number = getCell(row, index, "Number", "Card Number", "CardNumber");
     const rarity = getCell(row, index, "Rarity");
     const condition = getCell(row, index, "Condition");
-    const tcgMarketPrice = parseMoney(
+    const tcgMarketplacePrice = parseMoney(
+      getCell(
+        row,
+        index,
+        "TCG Marketplace Price",
+        "TCGMarketplacePrice",
+        "Marketplace Price",
+        "Price",
+      ),
+    );
+    let tcgMarketPrice = parseMoney(
       getCell(row, index, "TCG Market Price", "TCGMarketPrice", "Market Price"),
     );
+    // Binder scans only carry marketplace price; use it for shelf rules until JustTCG fills in.
+    if (tcgMarketPrice <= 0 && tcgMarketplacePrice > 0) tcgMarketPrice = tcgMarketplacePrice;
     const tcgDirectLow = parseMoney(
       getCell(row, index, "TCG Direct Low", "TCGDirectLow"),
     );
@@ -178,10 +214,18 @@ export function parseTcgplayerInventoryExportCsv(
       tcgLowPrice,
       tcgLowPriceWithShipping,
     );
-    const quantityInStore = hasInStore ? parseIntQty(getCell(row, index, "In Store")) : undefined;
-    const quantityOnline = hasOnline ? parseIntQty(getCell(row, index, "Online")) : undefined;
+    const quantityInStore = hasInStore
+      ? parseIntQty(getCell(row, index, "In Store"))
+      : inStoreQuantityExport
+        ? parseIntQty(getCell(row, index, "Add to Quantity"))
+        : undefined;
+    const quantityOnline = hasOnline
+      ? parseIntQty(getCell(row, index, "Online"))
+      : inStoreQuantityExport
+        ? 0
+        : undefined;
     const totalQuantity =
-      hasInStore || hasOnline
+      hasInStore || hasOnline || inStoreQuantityExport
         ? (quantityInStore ?? 0) + (quantityOnline ?? 0)
         : hasAddToQuantity
           ? parseIntQty(getCell(row, index, "Add to Quantity"))
@@ -198,19 +242,12 @@ export function parseTcgplayerInventoryExportCsv(
         "Store Reserve Qty",
       ),
     );
-    const storePrice = readMyStorePrice(row, headers, index);
-    const tcgMarketplacePrice = parseMoney(
-      getCell(
-        row,
-        index,
-        "TCG Marketplace Price",
-        "TCGMarketplacePrice",
-        "Marketplace Price",
-      ),
-    );
+    const myStorePrice = readMyStorePrice(row, headers, index);
+    // Full kiosk exports: My Store Price only. Binder scans: marketplace price is the shelf cue.
+    const storePrice =
+      myStorePrice > 0 ? myStorePrice : inStoreQuantityExport && tcgMarketplacePrice > 0 ? tcgMarketplacePrice : 0;
 
     const quantities = resolveInventoryQuantities(storeReserveQty, totalQuantity);
-    /** Shelf price — column Q "My Store Price" only; never TCG Marketplace fallback. */
     const listPrice = storePrice;
     const listingKey = buildTcgplayerListingKey(tcgplayerProductId, condition);
     const category = mapProductLineToCategory(productLine);
@@ -244,7 +281,9 @@ export function parseTcgplayerInventoryExportCsv(
       tcgplayerReportedReserve: quantities.tcgplayerReportedReserve,
       quantityAvailable: quantities.quantityAvailable,
       listPrice,
-      ...(hasInStore || hasOnline ? { quantityInStore: quantityInStore ?? 0, quantityOnline: quantityOnline ?? 0 } : {}),
+      ...(hasInStore || hasOnline || inStoreQuantityExport
+        ? { quantityInStore: quantityInStore ?? 0, quantityOnline: quantityOnline ?? 0 }
+        : {}),
       ...(shelfLocation ? { shelfLocation } : {}),
       ...(Number.isFinite(ingestedMs) ? { ingestedAt: new Date(ingestedMs).toISOString() } : {}),
       raw,

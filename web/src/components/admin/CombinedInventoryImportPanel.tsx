@@ -151,8 +151,9 @@ export function CombinedInventoryImportPanel({
       <p className="mt-1 text-sm text-slate-600">
         Upload the TCGplayer kiosk export and the store inventory sheet. Either box takes several files at once (hold
         Ctrl to pick more than one) when a list is split up. Cards are matched on name, set, number and
-        condition. TCGplayer quantities become <strong>Online</strong> stock, and the sheet&apos;s{" "}
-        <strong>In Store</strong> and <strong>Online</strong> columns are added on top. Prices follow the shelf rule:
+        condition. Full kiosk exports become <strong>Online</strong> stock; binder scans (id + qty only) become{" "}
+        <strong>In Store</strong>. The sheet&apos;s <strong>In Store</strong> and <strong>Online</strong> columns are
+        added on top. Prices follow the shelf rule:
         $1 and up sells at TCG market, 60–99¢ becomes $1, 30–59¢ becomes 50¢, and under 30¢ becomes 25¢. Every card
         also gets its QR link. Then preview and apply the combined list in the TCGplayer import below.
       </p>
@@ -160,6 +161,11 @@ export function CombinedInventoryImportPanel({
         <strong>Adding a new batch later?</strong> Combine only the new cards, click <strong>Use in import below</strong>,
         then pick <strong>Add these cards to existing stock (new batch)</strong> in the import. Leave out the full
         TCGplayer export and anything already counted, or those copies get added twice.
+      </p>
+      <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+        <strong>Binder / in-store scans</strong> with only <code>TCGplayer Id</code>, <code>Condition</code>,{" "}
+        <code>Add to Quantity</code>, and <code>TCG Marketplace Price</code> go in the TCGplayer box — those quantities
+        count as <strong>In Store</strong>, not Online.
       </p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">

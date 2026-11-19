@@ -30,7 +30,11 @@ import {
   nearestJustTcgVariantV1,
   type JustTcgCardV1,
 } from "@/lib/pricing/justtcg-client";
-import { parseTcgplayerInventoryExportCsv } from "@/lib/tcgplayer-inventory/parse-export-csv";
+import {
+  isInStoreQuantityExportHeaders,
+  parseTcgplayerInventoryExportCsv,
+} from "@/lib/tcgplayer-inventory/parse-export-csv";
+import { parseCsv, stripUtf8Bom } from "@/lib/shipping/csv-utils";
 import { buildTcgplayerListingKey } from "@/lib/tcgplayer-inventory/listing-key";
 import { dataStore } from "@/lib/storage/data-store";
 
@@ -73,23 +77,32 @@ function setPrice(p: Prices, key: string, price: { market: number; note: string 
  */
 async function resolveSkusV1(tcgplayerFiles: InventoryCsvFileV1[], p: Prices) {
   const skuToProduct = new Map<string, string>();
+  const skuMeta = new Map<string, { name?: string; setName?: string; number?: string; productLine?: string }>();
   const rows = tcgplayerFiles.flatMap((f) => parseTcgplayerInventoryExportCsv(f.text).rows);
-  if (!rows.length || !justTcgConfiguredV1()) return { skuToProduct };
+  if (!rows.length || !justTcgConfiguredV1()) return { skuToProduct, skuMeta };
   try {
     const { bySku } = await justTcgBySkuV1(rows.map((r) => r.tcgplayerProductId));
     for (const r of rows) {
       const hit = bySku.get(r.tcgplayerProductId);
       if (!hit) continue;
       skuToProduct.set(r.tcgplayerProductId, hit.productId);
+      skuMeta.set(r.tcgplayerProductId, {
+        name: hit.card.name,
+        setName: hit.card.set_name ?? undefined,
+        number: hit.card.number != null ? String(hit.card.number) : undefined,
+        productLine: hit.card.game?.toLowerCase().includes("magic")
+          ? "Magic: The Gathering"
+          : hit.card.game || undefined,
+      });
       const condition = r.condition || "Near Mint";
       const exact = justTcgVariantPriceV1(hit.variant);
       const price =
         exact != null ? { market: exact, note: justTcgPriceNoteV1(hit.variant, condition) } : priceFromCard(hit.card, condition);
       if (price) setPrice(p, buildTcgplayerListingKey(hit.productId, condition), price);
     }
-    return { skuToProduct };
+    return { skuToProduct, skuMeta };
   } catch (err) {
-    return { skuToProduct, error: err instanceof Error ? err.message : String(err) };
+    return { skuToProduct, skuMeta, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -205,9 +218,14 @@ export async function POST(req: NextRequest) {
     if (!store) return jsonError("Store not found", 404);
 
     // Magic colours and card types decide shelf locations, and shelf-only rows need the catalog to find their id.
+    // Binder/in-store quantity scans default to Magic even when Product Line is missing on the file.
     const anyMagic =
       storeListNeedsCatalogV1(storeFiles) ||
-      tcgplayerFiles.some((f) => parseTcgplayerInventoryExportCsv(f.text).rows.some((r) => /magic/i.test(r.productLine)));
+      tcgplayerFiles.some((f) => {
+        const headers = parseCsv(stripUtf8Bom(f.text))[0] ?? [];
+        if (isInStoreQuantityExportHeaders(headers)) return true;
+        return parseTcgplayerInventoryExportCsv(f.text).rows.some((r) => /magic/i.test(r.productLine));
+      });
     let catalog: ScryfallBulkIndex | null = null;
     if (anyMagic) {
       catalog = await getScryfallBulkIndex().catch((err: unknown) => {
@@ -240,6 +258,7 @@ export async function POST(req: NextRequest) {
       catalog,
       known,
       skuToProduct: skus.skuToProduct,
+      skuMeta: skus.skuMeta,
       linkBaseUrl: cardLinkBaseUrlV1(),
       storeSlug: store.storeSlug,
     };

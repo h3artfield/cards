@@ -189,12 +189,13 @@ const HEADERS = [
 const money = (n: number | null) => (n != null && n > 0 ? n.toFixed(2) : "");
 
 /**
- * Joins the TCGplayer export (the online stock) and the store's shelf list
- * into one list keyed by TCGplayer product and condition. TCGplayer units
- * count as online; shelf rows keep their In Store / Online split. A shelf row
- * without a twin in the export is looked up in the Scryfall catalog (Magic)
- * by set and collector number; whatever still has no TCGplayer id is
- * returned for the store to fix by hand.
+ * Joins the TCGplayer export and the store's shelf list into one list keyed by
+ * TCGplayer product and condition. Full kiosk exports count as online; binder /
+ * in-store quantity scans (id + condition + qty only) count as in-store. Shelf
+ * rows keep their In Store / Online split. A shelf row without a twin in the
+ * export is looked up in the Scryfall catalog (Magic) by set and collector
+ * number; whatever still has no TCGplayer id is returned for the store to fix
+ * by hand.
  */
 export type InventoryCsvFileV1 = { name: string; text: string };
 
@@ -212,6 +213,8 @@ export function combineInventoryListsV1(input: {
   known?: Map<string, KnownListingV1>;
   /** Seller exports carry SKU ids (one per condition); JustTCG maps them to product ids. */
   skuToProduct?: Map<string, string>;
+  /** Names/sets from the SKU lookup so binder scans (id-only) get a readable row. */
+  skuMeta?: Map<string, { name?: string; setName?: string; number?: string; productLine?: string }>;
   /** JustTCG market prices by listing key; they win over the price in either upload. */
   justTcgPrices?: Map<string, number>;
   /** Why a JustTCG price is an estimate (another language, condition or printing), by listing key. */
@@ -235,25 +238,35 @@ export function combineInventoryListsV1(input: {
     const productId =
       input.skuToProduct?.get(r.tcgplayerProductId) ?? catalogProductIdV1(r, input.catalog) ?? r.tcgplayerProductId;
     const listingKey = buildTcgplayerListingKey(productId, condition);
+    const meta = input.skuMeta?.get(r.tcgplayerProductId);
+    const inStoreQty = r.quantityInStore != null ? r.quantityInStore : 0;
+    const onlineQty =
+      r.quantityInStore != null || r.quantityOnline != null
+        ? (r.quantityOnline ?? 0)
+        : r.totalQuantity;
     const prev = byListingKey.get(listingKey);
     if (prev) {
-      prev.online += r.totalQuantity;
+      prev.inStore += inStoreQty;
+      prev.online += onlineQty;
+      if (!prev.productName && (meta?.name || r.productName)) prev.productName = meta?.name || r.productName;
+      if (!prev.setName && (meta?.setName || r.setName)) prev.setName = meta?.setName || r.setName;
+      if (!prev.number && (meta?.number || r.number)) prev.number = meta?.number || r.number;
       continue;
     }
     const market = r.tcgMarketPrice > 0 ? r.tcgMarketPrice : null;
     byListingKey.set(listingKey, {
       tcgplayerProductId: productId,
-      productLine: r.productLine,
-      setName: r.setName,
-      productName: r.productName,
+      productLine: r.productLine || meta?.productLine || "Magic: The Gathering",
+      setName: r.setName || meta?.setName || "",
+      productName: r.productName || meta?.name || "",
       title: r.title,
-      number: r.number,
+      number: r.number || meta?.number || "",
       rarity: r.rarity,
       condition,
       tcgMarketPrice: market,
-      storePrice: shelfPriceFromMarketV1(market),
-      inStore: 0,
-      online: r.totalQuantity,
+      storePrice: r.storePrice > 0 ? r.storePrice : shelfPriceFromMarketV1(market),
+      inStore: inStoreQty,
+      online: onlineQty,
       location: r.shelfLocation ?? "",
       ingestedAt: "",
       lastSold: "",
