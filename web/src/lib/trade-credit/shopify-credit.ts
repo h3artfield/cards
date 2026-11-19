@@ -1,4 +1,10 @@
 import { dataStore } from "../storage/data-store";
+import {
+  cachedShopifyCustomerDirectory,
+  fetchShopifyDirectoryCustomer,
+  isShopifyCustomerId,
+  mergeCustomerLists,
+} from "../shopify/customer-directory";
 import { findOrCreateShopifyCustomer } from "../shopify/draft-orders";
 import { resolveShopifyAccessTokenForStore } from "../shopify/resolve-access-token";
 import {
@@ -133,12 +139,24 @@ export async function linkShopifyCustomer(
   return found;
 }
 
+/**
+ * The Shopify customer behind an id the admin lists hold: a Shopify customer
+ * id is that customer; an app account is its linked or matched one.
+ */
+async function shopifyCustomerFor(
+  conn: ShopifyCreditConn,
+  customerId: string,
+): Promise<{ shopifyCustomer: ShopifyCreditCustomer | null; customer: Customer | null }> {
+  if (isShopifyCustomerId(customerId)) return { shopifyCustomer: await getShopifyCustomer(conn, customerId), customer: null };
+  const customer = await dataStore.getCustomer(customerId);
+  return { shopifyCustomer: customer ? await linkShopifyCustomer(conn, customer) : null, customer };
+}
+
 export async function getCustomerStoreCredit(storeId: string, customerId: string): Promise<CustomerStoreCredit> {
   const conn = await storeCreditConn(storeId);
   if (!conn) return { source: "app", ...(await getTradeCreditLedger(storeId, customerId)) };
 
-  const customer = await dataStore.getCustomer(customerId);
-  const shopifyCustomer = customer ? await linkShopifyCustomer(conn, customer) : null;
+  const { shopifyCustomer, customer } = await shopifyCustomerFor(conn, customerId);
   if (!shopifyCustomer) {
     return { source: "shopify", balance: emptyTradeCreditBalance(storeId, customerId), entries: [], shopifyCustomer: null };
   }
@@ -147,9 +165,52 @@ export async function getCustomerStoreCredit(storeId: string, customerId: string
     source: "shopify",
     ...shopifyCreditLedger(storeId, customerId, credit),
     shopifyCustomer,
-    linkedBy: customer?.shopifyCustomerId === shopifyCustomer.id ? (customer.shopifyCustomerLinkedBy ?? "match") : "match",
+    ...(customer
+      ? { linkedBy: customer.shopifyCustomerId === shopifyCustomer.id ? (customer.shopifyCustomerLinkedBy ?? "match") : "match" }
+      : {}),
     more: credit.more,
   };
+}
+
+/**
+ * The customer lists the admin shows: the app's accounts, plus every Shopify
+ * customer when the store keeps credit in Shopify. `complete` is false when
+ * Shopify could not be read in full; the app's accounts are still there.
+ */
+export async function storeCustomerList(storeId: string): Promise<{ customers: Customer[]; shopify: boolean; complete: boolean }> {
+  const app = await dataStore.getCustomers(storeId);
+  let conn: ShopifyCreditConn | null = null;
+  try {
+    conn = await storeCreditConn(storeId);
+  } catch {
+    return { customers: app, shopify: true, complete: false };
+  }
+  if (!conn) return { customers: app, shopify: false, complete: true };
+  try {
+    const directory = await cachedShopifyCustomerDirectory(conn, storeId);
+    return { customers: mergeCustomerLists(app, directory.customers), shopify: true, complete: directory.complete };
+  } catch {
+    return { customers: app, shopify: true, complete: false };
+  }
+}
+
+/** One customer from either list, for the checks that a picked id belongs to this store. */
+export async function getStoreCustomer(storeId: string, customerId: string): Promise<Customer | null> {
+  if (!isShopifyCustomerId(customerId)) return dataStore.getCustomer(customerId);
+  const conn = await storeCreditConn(storeId);
+  if (!conn) return null;
+  const directory = await cachedShopifyCustomerDirectory(conn, storeId).catch(() => null);
+  return directory?.customers.find((c) => c.id === customerId) ?? (await fetchShopifyDirectoryCustomer(conn, storeId, customerId));
+}
+
+/** App accounts that stand for this Shopify customer: linked to it, or with its email. */
+export async function appAccountsFor(storeId: string, shopifyCustomerId: string): Promise<Customer[]> {
+  const shopifyCustomer = await getStoreCustomer(storeId, shopifyCustomerId);
+  if (!shopifyCustomer) return [];
+  const email = shopifyCustomer.email.trim().toLowerCase();
+  return (await dataStore.getCustomers(storeId)).filter(
+    (c) => c.shopifyCustomerId === shopifyCustomerId || (!c.shopifyCustomerId && email && c.email.trim().toLowerCase() === email),
+  );
 }
 
 export async function getCustomerStoreCreditBalance(storeId: string, customerId: string): Promise<number> {
@@ -263,8 +324,7 @@ export async function spendStoreCreditOnTicket(args: {
   const existing = await dataStore.getTradeCreditEntry(id);
   if (existing?.shopify?.status === "sent") return { ok: true, entry: existing, applied: Math.abs(existing.amount) };
 
-  const customer = await dataStore.getCustomer(args.customerId);
-  const shopifyCustomer = customer ? await linkShopifyCustomer(conn, customer) : null;
+  const { shopifyCustomer } = await shopifyCustomerFor(conn, args.customerId);
   if (!shopifyCustomer) {
     return {
       ok: false,

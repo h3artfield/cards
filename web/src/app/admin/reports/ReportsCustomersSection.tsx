@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
 import { isTestCustomer, matchCustomers, pickerCustomers } from "@/lib/shop-tickets/customer-picker";
+import { isShopifyCustomerId } from "@/lib/shopify/customer-id";
 import { askAssistantAbout, assistantIsListening, watchAssistantListening } from "@/lib/shop-assistant/open-request";
 import type {
   Customer,
@@ -67,6 +68,7 @@ function ShopifyCreditLink({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const base = `/api/admin/customers/${encodeURIComponent(customerId)}/shopify-customer`;
+  const fromShopify = isShopifyCustomerId(customerId);
 
   useEffect(() => {
     const query = q.trim();
@@ -106,6 +108,14 @@ function ShopifyCreditLink({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (fromShopify) {
+    return (
+      <p className="mb-2 text-xs text-slate-600">
+        {info.customer ? "Store credit from Shopify." : "This customer is no longer in Shopify."}
+      </p>
+    );
   }
 
   return (
@@ -253,6 +263,8 @@ function CustomerCreditHistory({ customerId }: { customerId: string }) {
   );
 }
 
+const SHOWN_CUSTOMERS_MAX = 100;
+
 export function ReportsCustomersSection({
   customerId = null,
 }: {
@@ -267,6 +279,8 @@ export function ReportsCustomersSection({
   const [sort, setSort] = useState<"name" | "newest">("name");
   /** Accounts the app's own tests made are left out unless asked for. */
   const [showTests, setShowTests] = useState(false);
+  /** Set when the list holds the store's Shopify customers; `complete` is false when Shopify could not be read in full. */
+  const [shopifyList, setShopifyList] = useState<{ complete: boolean } | null>(null);
 
   const storeId = activeStore?.id ?? null;
   // Switching stores puts the section back into its loading state on its own.
@@ -285,12 +299,13 @@ export function ReportsCustomersSection({
     if (authLoading || !storeId) return;
 
     let active = true;
-    adminFetch("/api/admin/customers")
+    adminFetch("/api/admin/customers?include=shopify")
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error ?? "Could not load customers");
         if (active) {
           setCustomers(d.customers ?? []);
+          setShopifyList(d.shopify ? { complete: d.complete !== false } : null);
           setError(null);
         }
       })
@@ -313,7 +328,9 @@ export function ReportsCustomersSection({
   const ordered = sort === "newest" ? [...pool].sort((a, b) => (Date.parse(b.createdAt ?? "") || 0) - (Date.parse(a.createdAt ?? "") || 0)) : pool;
   const matched = matchCustomers(ordered, find);
   const linked = customerId ? customers.find((c) => c.id === customerId) : undefined;
-  const shown = linked && !matched.some((c) => c.id === linked.id) ? [linked, ...matched] : matched;
+  const withLinked = linked && !matched.some((c) => c.id === linked.id) ? [linked, ...matched] : matched;
+  // A Shopify list runs to thousands; past this many, typing narrows it rather than the page growing.
+  const shown = withLinked.slice(0, SHOWN_CUSTOMERS_MAX);
 
   if (loading) return <p className="text-slate-500">Loading customer report…</p>;
   if (error) {
@@ -325,10 +342,16 @@ export function ReportsCustomersSection({
   return (
     <div>
       <p className="text-sm text-slate-600">
-        {customers.length - testCount} customer account{customers.length - testCount === 1 ? "" : "s"} at{" "}
-        {activeStore?.storeName}.
+        {customers.length - testCount} customer{customers.length - testCount === 1 ? "" : "s"} at {activeStore?.storeName}
+        {shopifyList ? ", from Shopify and the app" : ""}.
         {find.trim() ? ` ${matched.length} match “${find.trim()}”.` : ""}
+        {withLinked.length > shown.length ? ` Showing the first ${shown.length}; type a name to narrow it.` : ""}
       </p>
+      {shopifyList && !shopifyList.complete ? (
+        <p className="mt-1 text-xs text-amber-700">
+          Shopify&apos;s customer list could not be read in full just now, so some Shopify customers may be missing. Reload to try again.
+        </p>
+      ) : null}
 
       {customers.length > 0 ? (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -398,7 +421,10 @@ export function ReportsCustomersSection({
               <p className="mt-1 text-xs text-slate-500">
                 {c.phone}
                 {c.createdAt && (
-                  <> · Joined {new Date(c.createdAt).toLocaleDateString()}</>
+                  <>
+                    {c.phone ? " · " : ""}
+                    {isShopifyCustomerId(c.id) ? "Shopify customer since" : "Joined"} {new Date(c.createdAt).toLocaleDateString()}
+                  </>
                 )}
               </p>
               <button

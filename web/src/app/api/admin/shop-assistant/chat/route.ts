@@ -25,6 +25,7 @@ import { createUsageStore } from "@/lib/shop-assistant/usage-store";
 import { getStaffContext } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
+import { storeCustomerList } from "@/lib/trade-credit/shopify-credit";
 import { customerSources } from "../customer/sources";
 import { openOrdersFor } from "../open-orders";
 
@@ -33,7 +34,7 @@ const sales = createSaleRecordStore();
 // The store id is always passed explicitly, as in the question route.
 const loader = createShopDataLoader({
   getInventory: (storeId) => dataStore.getInventory(storeId),
-  getCustomers: (storeId) => dataStore.getCustomers(storeId),
+  getCustomers: async (storeId) => (await storeCustomerList(storeId)).customers,
   getTradeCreditEntries: (storeId) => dataStore.getTradeCreditEntries(storeId),
   getSettings: (storeId) => dataStore.getSettings(storeId),
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),
