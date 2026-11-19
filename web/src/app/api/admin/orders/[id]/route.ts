@@ -50,6 +50,8 @@ export async function PATCH(
 
   const body = await req.json();
   const { action, cardUpdates, cardDeleteIds, adminNotes, sendNotification } = body;
+  /** Store credit that could not be written to Shopify; staff must fix it there. */
+  const creditWarnings: string[] = [];
 
   if (cardDeleteIds?.length) {
     for (const cardId of cardDeleteIds as string[]) {
@@ -174,6 +176,7 @@ export async function PATCH(
         scope.storeId,
       );
       Object.assign(order, completed.order);
+      if (completed.tradeCreditWarning) creditWarnings.push(completed.tradeCreditWarning);
       await dataStore.logAdminAction({
         action: "complete_purchase",
         orderId: id,
@@ -225,7 +228,8 @@ export async function PATCH(
         employeeName,
         scope.storeId,
       );
-      Object.assign(order, reopened);
+      Object.assign(order, reopened.order);
+      creditWarnings.push(...reopened.creditWarnings);
     } catch (err) {
       return jsonError(
         err instanceof Error ? err.message : "Could not reopen order",
@@ -303,7 +307,7 @@ export async function PATCH(
 
   const cards = await dataStore.getCardsByOrder(id);
   const customer = await dataStore.getCustomer(order.customerId);
-  return jsonOk({ order, cards, customer });
+  return jsonOk({ order, cards, customer, ...(creditWarnings.length ? { creditWarnings } : {}) });
 }
 
 export async function POST(

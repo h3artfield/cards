@@ -40,12 +40,130 @@ function AskAssistantButton({ customerId }: { customerId: string }) {
   );
 }
 
+type ShopifyCreditCustomerView = { id: string; name: string; email?: string; phone?: string };
+type ShopifyCreditInfo = {
+  customer: ShopifyCreditCustomerView | null;
+  linkedBy?: "match" | "staff";
+  more: boolean;
+};
+
+function shopifyCustomerText(customer: ShopifyCreditCustomerView): string {
+  return [customer.name, customer.email, customer.phone].filter(Boolean).join(" · ");
+}
+
+/** Which Shopify customer the balance is read from, and a way to pick another. */
+function ShopifyCreditLink({
+  customerId,
+  info,
+  onLinked,
+}: {
+  customerId: string;
+  info: ShopifyCreditInfo;
+  onLinked: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<ShopifyCreditCustomerView[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const base = `/api/admin/customers/${encodeURIComponent(customerId)}/shopify-customer`;
+
+  useEffect(() => {
+    const query = q.trim();
+    if (!open || query.length < 2) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      adminFetch(`${base}?q=${encodeURIComponent(query)}`)
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "Shopify search failed");
+          if (active) {
+            setHits(data.customers ?? []);
+            setError(null);
+          }
+        })
+        .catch((err) => {
+          if (active) setError(err instanceof Error ? err.message : "Shopify search failed");
+        });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [open, q, base]);
+
+  async function pick(hit: ShopifyCreditCustomerView) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await adminFetch(base, { method: "PUT", body: JSON.stringify({ shopifyCustomerId: hit.id }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not link the customer");
+      setOpen(false);
+      onLinked();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not link the customer");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-2 text-xs text-slate-600">
+      {info.customer ? (
+        <p>
+          Store credit from Shopify: <span className="font-medium text-slate-800">{shopifyCustomerText(info.customer)}</span>
+          {info.linkedBy === "staff" ? " (picked by staff)" : " (matched by email or phone)"}
+        </p>
+      ) : (
+        <p className="text-amber-700">
+          No Shopify customer has this email or phone, so no store credit shows. Pick the right Shopify customer.
+        </p>
+      )}
+      <button type="button" className="mt-1 font-medium text-indigo-700 underline" onClick={() => setOpen((v) => !v)}>
+        {open ? "Cancel" : info.customer ? "Not the right customer?" : "Find in Shopify"}
+      </button>
+      {open ? (
+        <div className="mt-2">
+          <input
+            type="search"
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Shopify name, email, or phone"
+            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+          />
+          {error ? <p className="mt-1 text-red-600">{error}</p> : null}
+          {q.trim().length >= 2 && hits.length ? (
+            <ul className="mt-1 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+              {hits.map((hit) => (
+                <li key={hit.id}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void pick(hit)}
+                    className="w-full px-2 py-1.5 text-left hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {shopifyCustomerText(hit)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Staff view of one customer's credit, so the counter can answer questions. */
 function CustomerCreditHistory({ customerId }: { customerId: string }) {
   const [balance, setBalance] = useState<TradeCreditBalance | null>(null);
   const [entries, setEntries] = useState<TradeCreditEntry[]>([]);
+  const [shopify, setShopify] = useState<ShopifyCreditInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -56,8 +174,14 @@ function CustomerCreditHistory({ customerId }: { customerId: string }) {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Could not load credit");
         if (!active) return;
+        setError(null);
         setBalance(data.balance ?? null);
         setEntries((data.entries ?? []).slice().reverse());
+        setShopify(
+          data.source === "shopify"
+            ? { customer: data.shopifyCustomer ?? null, linkedBy: data.linkedBy, more: Boolean(data.more) }
+            : null,
+        );
       })
       .catch((err) => {
         if (active) {
@@ -71,7 +195,7 @@ function CustomerCreditHistory({ customerId }: { customerId: string }) {
     return () => {
       active = false;
     };
-  }, [customerId]);
+  }, [customerId, reload]);
 
   if (loading) {
     return <p className="mt-2 text-xs text-slate-400">Loading credit…</p>;
@@ -82,6 +206,9 @@ function CustomerCreditHistory({ customerId }: { customerId: string }) {
 
   return (
     <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+      {shopify ? (
+        <ShopifyCreditLink customerId={customerId} info={shopify} onLinked={() => setReload((n) => n + 1)} />
+      ) : null}
       <p className="text-sm">
         <span className="font-semibold text-slate-900">
           ${(balance?.balance ?? 0).toFixed(2)}
@@ -92,6 +219,11 @@ function CustomerCreditHistory({ customerId }: { customerId: string }) {
         </span>
       </p>
 
+      {shopify?.more ? (
+        <p className="mt-1 text-[11px] text-slate-500">
+          Issued and spent count the latest 100 entries; the balance is Shopify&apos;s full figure.
+        </p>
+      ) : null}
       {entries.length === 0 ? (
         <p className="mt-2 text-xs text-slate-500">No credit activity yet.</p>
       ) : (

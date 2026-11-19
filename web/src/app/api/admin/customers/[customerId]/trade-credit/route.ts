@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { dataStore } from "@/lib/storage/data-store";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
-import { getTradeCreditLedger } from "@/lib/trade-credit/trade-credit-ledger";
+import { ShopifyApiError } from "@/lib/shopify/client";
+import { getCustomerStoreCredit } from "@/lib/trade-credit/shopify-credit";
 
 export async function GET(
   req: NextRequest,
@@ -22,12 +23,14 @@ export async function GET(
       return jsonError("Customer belongs to another store", 403);
     }
 
-    const { balance, entries } = await getTradeCreditLedger(
-      scope.storeId,
-      customerId,
-    );
-
-    return jsonOk({ balance, entries });
+    try {
+      return jsonOk(await getCustomerStoreCredit(scope.storeId, customerId));
+    } catch (err) {
+      if (err instanceof ShopifyApiError) {
+        return jsonError(`Could not read store credit from Shopify: ${err.message}`, 502);
+      }
+      throw err;
+    }
   } catch (err) {
     return handleRouteError(err);
   }

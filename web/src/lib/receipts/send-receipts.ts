@@ -1,7 +1,7 @@
 import { getConfiguredAppUrl } from "../app-url";
 import { sendEmail } from "../processing/notifications";
 import { dataStore } from "../storage/data-store";
-import { getTradeCreditBalance } from "../trade-credit/trade-credit-ledger";
+import { getCustomerStoreCreditBalance } from "../trade-credit/shopify-credit";
 import type { ShopTicket, StoreSettings } from "../types";
 import {
   buybackCompletionReceipt,
@@ -27,7 +27,7 @@ async function sendQuietly(
 export async function sendShopTicketReceipt(input: {
   store: StoreSettings;
   ticket: ShopTicket;
-  creditRemaining: number;
+  creditRemaining?: number;
 }): Promise<boolean> {
   const { ticket } = input;
   if (!ticket.customerId) return false;
@@ -63,7 +63,7 @@ export async function sendBuybackCompletionReceipt(input: {
 
     const creditBalance =
       input.offerType === "trade"
-        ? (await getTradeCreditBalance(input.storeId, input.customerId)).balance
+        ? await getCustomerStoreCreditBalance(input.storeId, input.customerId).catch(() => undefined)
         : undefined;
 
     const email = buybackCompletionReceipt({

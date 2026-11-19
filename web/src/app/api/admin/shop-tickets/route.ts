@@ -8,7 +8,7 @@ import {
 } from "@/lib/shop-tickets/ticket-math";
 import { lineDetailsOf } from "@/lib/shop-tickets/line-finish";
 import { dataStore } from "@/lib/storage/data-store";
-import { getTradeCreditBalance } from "@/lib/trade-credit/trade-credit-ledger";
+import { getCustomerStoreCreditBalance } from "@/lib/trade-credit/shopify-credit";
 import type { ShopTicket } from "@/lib/types";
 
 const MAX_RECENT_TICKETS = 25;
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
     await dataStore.saveShopTicket(ticket);
 
     const creditBalance = customerId
-      ? (await getTradeCreditBalance(scope.storeId, customerId)).balance
+      ? await getCustomerStoreCreditBalance(scope.storeId, customerId).catch(() => 0)
       : 0;
 
     return jsonOk({ ticket, creditBalance });

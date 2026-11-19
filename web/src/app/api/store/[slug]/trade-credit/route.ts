@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jsonOk, handleRouteError } from "@/lib/api-utils";
 import { requireCustomerAtStore } from "@/lib/auth/customer-store-binding";
-import { getTradeCreditLedger } from "@/lib/trade-credit/trade-credit-ledger";
+import { getCustomerStoreCredit } from "@/lib/trade-credit/shopify-credit";
 
 export async function GET(
   req: NextRequest,
@@ -12,7 +12,7 @@ export async function GET(
     const context = await requireCustomerAtStore(req, slug);
     if (context instanceof NextResponse) return context;
 
-    const { balance, entries } = await getTradeCreditLedger(
+    const { balance, entries } = await getCustomerStoreCredit(
       context.store.id,
       context.customer.id,
     );

@@ -8,10 +8,8 @@ import type {
   ScannedCard,
   TradeCreditEntry,
 } from "../types";
-import {
-  issueTradeCreditForBuyback,
-  reverseTradeCreditForOrder,
-} from "../trade-credit/trade-credit-ledger";
+import { issueTradeCreditForBuyback } from "../trade-credit/trade-credit-ledger";
+import { reverseStoreCreditForOrder, sendIssuedCreditToShopify } from "../trade-credit/shopify-credit";
 import { cardDisplayName } from "./card-display-name";
 import { isCardIncludedInClerkOffer } from "./card-buy-decision";
 import { resolveClerkRunningOfferAmounts } from "../card-flow-v2/clerk-card-insights";
@@ -23,6 +21,8 @@ export interface CompleteBuybackResult {
   inventory: InventoryItem[];
   /** Set when the order was completed as trade. */
   tradeCredit?: TradeCreditEntry;
+  /** The credit was saved but could not be added in Shopify. */
+  tradeCreditWarning?: string;
 }
 
 function cardPurchasePrice(
@@ -127,12 +127,14 @@ export async function completeBuybackPurchase(
     transaction,
     storeId,
   });
+  const { warning } = tradeCredit ? await sendIssuedCreditToShopify(storeId, tradeCredit) : {};
 
   return {
     order: updatedOrder,
     transaction,
     inventory,
     ...(tradeCredit ? { tradeCredit } : {}),
+    ...(warning ? { tradeCreditWarning: warning } : {}),
   };
 }
 
@@ -178,7 +180,7 @@ export async function reopenBuybackOrder(
   cards: ScannedCard[],
   employeeName: string,
   storeId: string,
-): Promise<BuybackOrder> {
+): Promise<{ order: BuybackOrder; creditWarnings: string[] }> {
   if (!isOrderFinalized(order)) {
     throw new Error("Only finalized orders can be reopened");
   }
@@ -197,13 +199,18 @@ export async function reopenBuybackOrder(
     previousPurchaseAmount: order.purchaseAmount,
   };
 
+  let creditWarnings: string[] = [];
   if (order.status === "paid") {
     await dataStore.deleteInventoryByOrderId(order.id);
-    await reverseTradeCreditForOrder({
+    const reversed = await reverseStoreCreditForOrder({
       orderId: order.id,
       storeId,
       note: `Order reopened by ${name}`,
     });
+    creditWarnings = reversed.warnings;
+    for (const warning of creditWarnings) {
+      await dataStore.logAdminAction({ action: "store_credit_reversal_failed", orderId: order.id, storeId, warning });
+    }
   }
 
   const manualReviewCount = cards.filter(
@@ -230,5 +237,5 @@ export async function reopenBuybackOrder(
     previousStatus: record.previousStatus,
   });
 
-  return updatedOrder;
+  return { order: updatedOrder, creditWarnings };
 }

@@ -122,6 +122,9 @@ export default function AdminOrderDetailPage() {
         body: JSON.stringify(body),
       });
       if (!res.ok) return false;
+      const data = (await res.json().catch(() => ({}))) as { creditWarnings?: string[] };
+      // Shown before the page moves on: staff has to fix the credit in Shopify.
+      if (data.creditWarnings?.length) window.alert(data.creditWarnings.join("\n\n"));
       if (options?.redirectToOrders) {
         router.push("/admin");
         return true;
