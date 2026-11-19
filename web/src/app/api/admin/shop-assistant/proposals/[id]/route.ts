@@ -14,8 +14,12 @@ import { pinApprovalMessage, verifyStaffPinForApproval } from "@/lib/staff/pin-a
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
 import { storeCustomerList } from "@/lib/trade-credit/shopify-credit";
+import { calendarConnected, calendarContextFor, createCalendarEvent, flyersReady, makeEventFlyers } from "../../calendar-actions";
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+/** Approve can create an event then make up to 8 flyers (~1 min each). Leave headroom under Cloud Run. */
+export const maxDuration = 600;
 
 // Only the customer list is needed here, to check a post names nobody.
 const loader = createShopDataLoader({
@@ -65,6 +69,11 @@ export async function POST(req: NextRequest, context: RouteContext) {
         redactor: (storeId) => redaction.forStore(storeId),
         allowedHosts: allowedPostHosts,
         sender: webhook ? createDiscordSender(webhook) : null,
+        // The calendar: an approved event is created once, and approved flyers are made once.
+        createEvent: (await calendarConnected(scope.storeId).catch(() => false)) ? createCalendarEvent : null,
+        eventContext: calendarContextFor,
+        makeFlyers: flyersReady() ? makeEventFlyers : null,
+        currentEvents: async (storeId) => (await dataStore.listStoreEvents(storeId)).map((event) => ({ id: event.id })),
         now: () => new Date(),
         today: storeDay,
         allow: (key) => checkRateLimit(key, PROPOSAL_RATE_LIMIT, PROPOSAL_RATE_WINDOW_MS),

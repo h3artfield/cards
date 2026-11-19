@@ -20,6 +20,7 @@ import { valuableStockAnswer } from "./tools/valuable-stock";
 import { shelfPerformanceAnswer } from "./tools/shelf-performance";
 import { storeCreditAnswer } from "./tools/store-credit";
 import { stuckOrdersAnswer } from "./tools/stuck-orders";
+import { calendarEventsAnswer, readCalendarArgs } from "./tools/calendar-events";
 import type { ConditionEstimate } from "../types";
 import type {
   ShopAnswer,
@@ -316,6 +317,19 @@ const stuckOrdersTool: ShopTool<"stuck_orders"> = {
   run: (_args, data, ctx) => stuckOrdersAnswer(data.openOrders, ctx.now),
 };
 
+const calendarEventsTool: ShopTool<"calendar_events"> = {
+  id: "calendar_events",
+  describe:
+    "What is on the store's event calendar between two dates: each event's day, time, name and category, and whether it has portrait and landscape flyers. " +
+    'Args: from and to as dates in the form YYYY-MM-DD (both included, at most 62 days; work them out from today\'s date), and optionally category (pokemon, magic, standard, commander, prerelease, set_release, lorcana, warhammer, riftbound, other). ' +
+    "It only reads. It does not know how many people signed up.",
+  sensitive: false,
+  chatOnly: true,
+  needs: ["events"],
+  validateArgs: readCalendarArgs,
+  run: (args, data, ctx) => calendarEventsAnswer(data.events, args, ctx.now),
+};
+
 /** One member per tool id, each keeping its own argument type. */
 export type AnyShopTool = { [Id in ShopToolId]: ShopTool<Id> }[ShopToolId];
 
@@ -332,6 +346,7 @@ const SHOP_TOOLS: ReadonlyArray<AnyShopTool> = [
   slowStockTool,
   valuableStockTool,
   stuckOrdersTool,
+  calendarEventsTool,
   stockQueryTool,
   salesQueryTool,
 ];

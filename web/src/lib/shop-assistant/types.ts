@@ -29,6 +29,7 @@ export const SHOP_TOOL_IDS = [
   "stock_query",
   "sales_query",
   "stuck_orders",
+  "calendar_events",
 ] as const;
 
 export type ShopToolId = (typeof SHOP_TOOL_IDS)[number];
@@ -91,6 +92,7 @@ export type ShopToolArgs = {
   stock_query: ShopQueryArgs;
   sales_query: ShopPeriodArgs & ShopQueryArgs;
   stuck_orders: Record<string, never>;
+  calendar_events: ShopCalendarArgs;
 };
 
 /**
@@ -162,6 +164,27 @@ export type ShopOpenOrder = {
   cardsProcessedCount: number;
 };
 
+/** A stretch of the store's event calendar: shop-local days, both included, and optionally one category. */
+export type ShopCalendarArgs = { from: string; to: string; category?: string };
+
+/**
+ * A published event on the store's calendar, cut down to what is already public plus whether it has
+ * flyers. Descriptions, signups and prices are dropped when the events are loaded.
+ */
+export type ShopCalendarEvent = {
+  id: string;
+  title: string;
+  category: string;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+  hasPortraitFlyer: boolean;
+  hasLandscapeFlyer: boolean;
+  /** True when the event came from, or was put on, the Shopify calendar. */
+  onShopify: boolean;
+  syncedAt?: string;
+};
+
 /** Everything a tool may read. `load.ts` fills only what the tool asks for. */
 export type ShopToolData = {
   storeId: string;
@@ -176,6 +199,8 @@ export type ShopToolData = {
   rules: StoreRule[];
   /** Buyback orders that are not paid or cancelled. Empty when the route gives no way to read them. */
   openOrders: ShopOpenOrder[];
+  /** The store's published calendar events. Empty when the route gives no way to read them. */
+  events: ShopCalendarEvent[];
 };
 
 export type ShopToolNeed =
@@ -185,7 +210,8 @@ export type ShopToolNeed =
   | "creditEntries"
   | "settings"
   | "rules"
-  | "openOrders";
+  | "openOrders"
+  | "events";
 
 export type ShopToolContext = {
   /** Injected so tests are repeatable. */

@@ -287,7 +287,7 @@ async function main() {
     same(listShopTools().slice(-2).map((t) => [t.id, t.sensitive, t.chatOnly]), [["stock_query", false, true], ["sales_query", false, true]], "both are registered, not sensitive, conversation only");
     assert(agentToolDefinitions().some((t) => t.name === "stock_query") && agentToolDefinitions().some((t) => t.name === "sales_query"), "the conversation model is offered both");
     const prompt = buildChooserPrompt(NOW);
-    assert(!prompt.includes("stock_query") && !prompt.includes("sales_query") && listChooserTools().length === listShopTools().length - 2, "the search box's chooser is not");
+    assert(!prompt.includes("stock_query") && !prompt.includes("sales_query") && listChooserTools().length === listShopTools().filter((tool) => !tool.chatOnly).length && listChooserTools().every((tool) => tool.id !== "stock_query" && tool.id !== "sales_query"), "the search box's chooser is not");
     const def = agentToolDefinitions().find((t) => t.name === "sales_query")!;
     assert(JSON.stringify(def.parameters).includes('"required":["period"]') && !/purchase|addedBy|customer|staff/i.test(JSON.stringify(agentToolDefinitions().filter((t) => t.name.endsWith("_query")))), "the schema the model sees names no hidden field");
     assert(normText("  Pokémon: Scarlet & Violet—151 ") === "pokemon scarlet violet 151", "text is compared without case, accents or punctuation");

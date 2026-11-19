@@ -86,7 +86,7 @@ async function main() {
   for (const who of [SETUP, PLATFORM]) {
     same(await offered(who, true), { status: 200, tools: EVERYONE }, `${who.label}: may ask, but is offered nothing owner-only (an owner is a staff profile with that role, signed in)`);
   }
-  same(listChooserTools().map((tool) => tool.id), LOOKUPS.filter((id) => id !== "stock_query" && id !== "sales_query"), "the search box, for anyone: the ten fixed lookups only");
+  same(listChooserTools().map((tool) => tool.id), LOOKUPS.filter((id) => id !== "stock_query" && id !== "sales_query" && id !== "calendar_events"), "the search box, for anyone: the fixed lookups only (the two query tools and the calendar are conversation only)");
 
   console.log("\na tool that was not offered is refused when called anyway");
   {

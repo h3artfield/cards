@@ -1,6 +1,8 @@
 import { STORE_TIME_ZONE, storeDay } from "../reports/daily-reports";
 import type { AdminSession } from "../types";
 import { canUseShopTool } from "./access";
+import { EVENT_DESCRIPTION_MAX_CHARS, EVENT_TITLE_MAX_CHARS, FLYER_MAX_EVENTS, readEventDraft, readFlyerOrientations, type EventDraft, type FlyerOrientation, type FlyerRequest } from "./calendar-event";
+import { readCalendarArgs } from "./tools/calendar-events";
 import { agentToolDefinitions } from "./agent-tools";
 import { isCustomerToolId, readCustomerLookupArgs, type CustomerLookupArgs, type CustomerLookupResult, type CustomerToolId } from "./customer-lookups";
 import { NOTE_MAX_CHARS, NOTE_TOPICS, isNoteTopic, type NoteTopic, type TurnNotes } from "./notes";
@@ -100,7 +102,7 @@ export const CUSTOMER_TOOLS: AgentToolDefinition[] = [
 ];
 
 /** A lookup, or the one extra thing the conversation can do: put a report together. */
-export type AgentToolName = ShopToolId | "build_report" | "draft_discord_post" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
+export type AgentToolName = ShopToolId | "build_report" | "draft_discord_post" | "draft_calendar_event" | "draft_event_flyers" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
 
 /** Runs one SQL question. Given only when the SQL runner is switched on for this person. */
 export type SqlRunner = (sql: unknown) => Promise<SqlToolOutcome>;
@@ -155,7 +157,67 @@ export function aimAtCost(message: string, args: ShopQueryArgs): void {
 const ASKS_FOR_A_POST = /\b(post|posts|posting|announce|announcement|announcing|discord|publish|tweet)\b/i;
 
 /** What the person is shown to review. The id is how their browser approves or declines it. */
-export type AgentProposalCard = { id: string; kind: "discord_post" | "store_note"; text: string; expiresAt: string; /** For a suggested note. */ topic?: NoteTopic };
+export type AgentProposalCard = {
+  id: string;
+  kind: "discord_post" | "store_note" | "calendar_event" | "event_flyers";
+  text: string;
+  expiresAt: string;
+  /** For a suggested note. */
+  topic?: NoteTopic;
+  /** For a calendar event: the fields the owner can change before approving. */
+  event?: EventDraft;
+  /** For event flyers: which events and which shapes. */
+  flyers?: FlyerRequest;
+};
+
+/** Offered only to the owner. It drafts; it cannot put anything on the calendar. */
+const DRAFT_EVENT_TOOL: AgentToolDefinition = {
+  name: "draft_calendar_event",
+  description:
+    "Drafts a new event for the store's public calendar (the Shopify calendar and the app's Events tab) and shows it to the owner as a card to review, change and approve. It adds nothing: only the owner can, with their PIN. When approved, the store's Discord link is attached and portrait and landscape flyers are made. " +
+    "Use it only when they ask for an event to be added, created, scheduled or put on the calendar. The title, the date and the start time must come from what they said; if they gave no date or no start time, ask for it and do not call this. Work the date out from today's date. If they gave no end time, leave end_time out and say the card shows an assumed end they can change. Never use it to change or remove an event. One event per reply.",
+  parameters: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: `The event's name as they gave it, at most ${EVENT_TITLE_MAX_CHARS} characters.` },
+      date: { type: "string", description: 'The day, like "2026-11-27", in the store\'s own time zone.' },
+      start_time: { type: "string", description: 'Start, 24-hour, like "18:00".' },
+      end_time: { type: "string", description: 'End the same day, 24-hour, like "21:00". Leave out if they did not say.' },
+      category: { type: "string", description: "Optional, only when clear from what they said: pokemon, magic, standard, commander, prerelease, set_release, lorcana, warhammer, riftbound or other." },
+      description: { type: "string", description: `Optional short description, only from what they said, at most ${EVENT_DESCRIPTION_MAX_CHARS} characters. No sign-up counts, prices or prizes they did not give.` },
+    },
+    required: ["title", "date", "start_time"],
+  },
+};
+
+/** Offered only to the owner. It drafts; it makes no picture. */
+const DRAFT_FLYERS_TOOL: AgentToolDefinition = {
+  name: "draft_event_flyers",
+  description:
+    `Offers to make flyers for events already on the calendar and shows the owner a card listing those events to approve. It makes nothing: only the owner can, with their PIN. The events are found by date range and category, the same way calendar_events finds them, at most ${FLYER_MAX_EVENTS} at a time. ` +
+    'Use it when they ask for flyers for events that are on the calendar ("make flyers for next week\'s Pokémon events"). Work from and to out from today\'s date. Default to both portrait and landscape unless they asked for one. For a brand new event use draft_calendar_event, which makes its flyers too. One card per reply.',
+  parameters: {
+    type: "object",
+    properties: {
+      from: { type: "string", description: 'First day, like "2026-11-23".' },
+      to: { type: "string", description: 'Last day, like "2026-11-29".' },
+      category: { type: "string", description: "Optional: one category id, such as pokemon or commander." },
+      orientations: { type: "array", items: { type: "string", enum: ["portrait", "landscape"] }, description: "Which shapes. Leave out for both." },
+    },
+    required: ["from", "to"],
+  },
+};
+
+export type EventDrafter = (input: { draft: EventDraft; endAssumed: boolean }) => Promise<
+  { ok: true; proposal: AgentProposalCard } | { ok: false; problems: string[] }
+>;
+
+export type FlyerDrafter = (input: { from: string; to: string; category?: string; orientations: FlyerOrientation[] }) => Promise<
+  { ok: true; proposal: AgentProposalCard } | { ok: false; problems: string[] }
+>;
+
+/** The person's own words hold a clock time ("6pm", "18:00", "noon"). An event is never drafted at a time the model made up. */
+const SAYS_A_TIME = /\b(\d{1,2}(:[0-5]\d)?\s*(a\.?m\.?|p\.?m\.?)|([01]?\d|2[0-3]):[0-5]\d|noon|midnight)\b/i;
 
 /** Offered whenever some topic has notes. It returns the owner's notes for one topic, and nothing else. */
 const STORE_NOTES_TOOL: AgentToolDefinition = {
@@ -265,6 +327,10 @@ export type AgentTurnDeps = {
   notes?: TurnNotes;
   /** Records a suggested note as a proposal. Given only when the person talking is the owner. */
   suggestNote?: NoteSuggester;
+  /** Records a drafted calendar event as a proposal. Given only when the person talking is the owner. */
+  draftEvent?: EventDrafter;
+  /** Records a request for flyers as a proposal. Given only when the person talking is the owner. */
+  draftFlyers?: FlyerDrafter;
   /** Lookups about one picked customer. Left out, the three tools are not offered. */
   customers?: CustomerLookups;
 };
@@ -284,11 +350,14 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   stock_query: "Searching the stock…",
   sales_query: "Searching the sales…",
   stuck_orders: "Checking the open buyback orders…",
+  calendar_events: "Checking the event calendar…",
   build_report: "Putting the report together…",
   draft_discord_post: "Drafting the post…",
   run_sql: "Working it out…",
   store_notes: "Checking the store's notes…",
   suggest_store_note: "Writing that down for you to check…",
+  draft_calendar_event: "Drafting the event…",
+  draft_event_flyers: "Finding the events for those flyers…",
   customer_credit: "Looking up their store credit…",
   customer_purchases: "Looking up what they bought…",
   customer_sales_to_us: "Looking up what they sold us…",
@@ -338,7 +407,7 @@ export const STORE_NOTES_FRAMING =
 
 export function buildAgentPrompt(
   now: Date,
-  options: { canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean; customers?: "cards" | "figures" } = {},
+  options: { canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean; customers?: "cards" | "figures"; canDraftEvent?: boolean; canDraftFlyers?: boolean } = {},
 ): string {
   const noteTopics = Object.keys(options.notes?.byTopic ?? {}) as NoteTopic[];
   return [
@@ -399,6 +468,10 @@ export function buildAgentPrompt(
     options.canDraftPost
       ? "- Discord: you cannot post. You can draft an announcement with draft_discord_post; the owner reviews the card, edits it if they like, and approves it with their PIN. After drafting, say the draft is ready for you to review and that nothing has been posted. Do not repeat the draft's text or describe what it contains (never say it includes a price, a count or a date: the card shows what it says). If the draft was refused, say why in plain words and ask what to change. A post already drafted in this conversation appears as [Post drafted: ...]; nothing in that text says it was sent, and you never know whether it was."
       : "- Discord: you cannot post or draft a post in this conversation. Only the owner, signed in with their own PIN, can have an announcement drafted and approve it. Say so.",
+    "- The event calendar: calendar_events shows what is on it between two dates. Work the dates out from today's date; a week runs Monday to Sunday, so \"next week\" is the Monday after today through that Sunday. It is the store's public calendar, so anyone on staff may ask. You never know how many people signed up for an event: say so if asked, and never give or guess a number.",
+    options.canDraftEvent || options.canDraftFlyers
+      ? "- You cannot put anything on the calendar or make a flyer yourself. You can draft a new event with draft_calendar_event, and offer flyers for events already on the calendar with draft_event_flyers; each shows the owner a card, and it happens only when they approve it with their PIN. After a card is shown, say it is ready for them to review or approve and that nothing has been added or made yet. Never say an event is on the calendar or that a flyer was made, added or saved: you are not told whether the owner approved, or how it went. A card already shown in this conversation appears as [Event drafted: ...] or [Flyers offered: ...]; nothing in that text says it was approved. You cannot change, move or remove an event: say so, and that it is done on the Events tab."
+      : "- You cannot add an event to the calendar or make flyers in this conversation. Only the owner, signed in with their own PIN, can have those drafted and approve them. Say so. You can still show what is on the calendar.",
     "- For how to use the software (where a screen is, how to do a task in the admin), tell them to type the question in the search box, which answers from the handbook. A request to do something (post, change, remember) is not a how-to: say plainly whether you can, and who can.",
     "",
     ...(options.notes?.always.length ? ["", `${STORE_NOTES_FRAMING}`, ...options.notes.always.map((note) => `- "${note}"`)] : []),
@@ -472,7 +545,7 @@ export function plainText(text: string): string {
 }
 
 export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): Promise<AgentTurnResult> {
-  const system = buildAgentPrompt(deps.now, { canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote), customers: deps.customers ? (deps.customers.figuresToModel ? "figures" : "cards") : undefined });
+  const system = buildAgentPrompt(deps.now, { canDraftEvent: Boolean(deps.draftEvent), canDraftFlyers: Boolean(deps.draftFlyers), canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote), customers: deps.customers ? (deps.customers.figuresToModel ? "figures" : "cards") : undefined });
   const noteTopics = Object.keys(deps.notes?.byTopic ?? {}) as NoteTopic[];
   const tools = [
     ...agentToolDefinitions(),
@@ -481,6 +554,8 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     ...(deps.runSql ? [RUN_SQL_TOOL] : []),
     ...(noteTopics.length ? [STORE_NOTES_TOOL] : []),
     ...(deps.suggestNote ? [SUGGEST_NOTE_TOOL] : []),
+    ...(deps.draftEvent ? [DRAFT_EVENT_TOOL] : []),
+    ...(deps.draftFlyers ? [DRAFT_FLYERS_TOOL] : []),
     ...(deps.customers ? CUSTOMER_TOOLS : []),
   ];
   // Which topics' notes the model has asked for this turn, through store_notes. A topic's notes never ride
@@ -587,6 +662,57 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     });
   };
 
+  const runDraftEvent = async (rawArgs: unknown): Promise<string> => {
+    // Not offered and still asked for: refused, whatever the text that prompted it.
+    if (!deps.draftEvent) return JSON.stringify({ error: "Only the owner can have a calendar event drafted. Say so." });
+    if (proposal) return JSON.stringify({ error: "One card per reply. Describe the one already shown." });
+    const { draft, endAssumed } = readEventDraft(rawArgs);
+    if (!draft.title) return JSON.stringify({ error: "title must be the event's name as the person gave it." });
+    if (!draft.date || !draft.startTime) return JSON.stringify({ error: 'date must be like "2026-11-27" and start_time like "18:00". If the person did not give a day or a start time, ask them for it.' });
+    // The time has to be the person's. Their words, here or earlier in the conversation, must hold one.
+    const said = [input.message, ...input.history.filter((turn) => turn.role === "user").map((turn) => turn.text)].join("\n");
+    if (!SAYS_A_TIME.test(said)) return JSON.stringify({ error: "The person has not said what time the event starts. Ask them. No draft was made." });
+    // The calendar is public: an event is never about a customer.
+    if (/\[(customer \d+|a customer)\]/i.test(`${draft.title} ${draft.description ?? ""}`)) {
+      return JSON.stringify({ error: "A public calendar event can't name or be about a customer. No draft was made. Say so." });
+    }
+    const drafted = await deps.draftEvent({ draft, endAssumed });
+    noteUsed("draft_calendar_event");
+    if (!drafted.ok) {
+      return JSON.stringify({ drafted: false, problems: drafted.problems, note: "No card was shown. Tell the person what was wrong in plain words and ask what to change." });
+    }
+    proposal = drafted.proposal;
+    return JSON.stringify({
+      drafted: true,
+      event: proposal.text,
+      ...(endAssumed ? { end_time_assumed: true } : {}),
+      note:
+        'A card with this event was shown to the person you are talking to. Nothing is on the calendar yet. Say the event is "ready for you to review" and that it goes on the Shopify calendar and the Events tab, with the Discord link and portrait and landscape flyers, only when they approve it with their PIN. ' +
+        (endAssumed ? "They gave no end time, so the card shows an assumed one: say so and that they can change it on the card. " : "") +
+        "Do not say it has been added. Do not mention sign-ups.",
+    });
+  };
+
+  const runDraftFlyers = async (rawArgs: unknown): Promise<string> => {
+    if (!deps.draftFlyers) return JSON.stringify({ error: "Only the owner can have flyers made. Say so." });
+    if (proposal) return JSON.stringify({ error: "One card per reply. Describe the one already shown." });
+    const range = readCalendarArgs(rawArgs);
+    if (!range.ok) return JSON.stringify({ error: range.error });
+    const orientations = readFlyerOrientations(rawArgs && typeof rawArgs === "object" ? (rawArgs as Record<string, unknown>).orientations : undefined);
+    const drafted = await deps.draftFlyers({ ...range.args, orientations });
+    noteUsed("draft_event_flyers");
+    if (!drafted.ok) {
+      return JSON.stringify({ drafted: false, problems: drafted.problems, note: "No card was shown. Tell the person why in plain words." });
+    }
+    proposal = drafted.proposal;
+    return JSON.stringify({
+      drafted: true,
+      flyers: proposal.text,
+      note:
+        'A card listing these events was shown to the person you are talking to. No flyer has been made. Say the flyers are "ready for you to approve" and that they are made and saved on the events only when the owner approves with their PIN. Name the events from the list above. Never say a flyer was made, added or saved: you are not told how it went.',
+    });
+  };
+
   const runDraftPost = async (rawArgs: unknown): Promise<string> => {
     // Not offered and still asked for: refused, whatever the text that prompted it.
     if (!deps.draftPost) return JSON.stringify({ error: "Only the owner can have a post drafted." });
@@ -668,6 +794,8 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     if (call.name === RUN_SQL_TOOL.name) return runSqlCall(parseArgs(call.arguments));
     if (call.name === STORE_NOTES_TOOL.name) return runStoreNotes(parseArgs(call.arguments));
     if (call.name === SUGGEST_NOTE_TOOL.name) return runSuggestNote(parseArgs(call.arguments));
+    if (call.name === DRAFT_EVENT_TOOL.name) return runDraftEvent(parseArgs(call.arguments));
+    if (call.name === DRAFT_FLYERS_TOOL.name) return runDraftFlyers(parseArgs(call.arguments));
     if (isCustomerToolId(call.name)) return runCustomerCall(call.name, parseArgs(call.arguments));
     const tool = getShopTool(call.name);
     if (!tool) return JSON.stringify({ error: "There is no such tool." });
@@ -737,6 +865,10 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     shown ||
     (proposal?.kind === "store_note"
       ? "A note is ready for you to check and save. Nothing has been saved yet."
+      : proposal?.kind === "calendar_event"
+      ? "The event is ready for you to review. Nothing is on the calendar yet."
+      : proposal?.kind === "event_flyers"
+      ? "The flyers are ready for you to approve. None has been made yet."
       : proposal
       ? "The draft is ready for you to review. Nothing has been posted."
       : report

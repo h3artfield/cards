@@ -1,5 +1,5 @@
 import type { Customer, InventoryItem, StoreRule, StoreSettings, TradeCreditEntry } from "../types";
-import { SHOP_SALE_CHANNELS, type ShopCustomerName, type ShopOpenOrder, type ShopSaleRow, type ShopToolData, type ShopToolNeed } from "./types";
+import { SHOP_SALE_CHANNELS, type ShopCustomerName, type ShopCalendarEvent, type ShopOpenOrder, type ShopSaleRow, type ShopToolData, type ShopToolNeed } from "./types";
 
 /** A sale record as stored. Only the fields named in `saleRow` are ever read from it. */
 export type StoredSale = ShopSaleRow & Record<string, unknown>;
@@ -62,6 +62,38 @@ export function openOrderRow(record: StoredOpenOrder): ShopOpenOrder | null {
   };
 }
 
+/** A calendar event as a route hands it over. Only the fields named in `calendarEventRow` are read. */
+export type StoredCalendarEvent = Record<string, unknown>;
+
+/**
+ * What the calendar lookup may read of an event: what is already on the public calendar, and whether
+ * it has flyers. The description, the price, the capacity and every signup are not copied. Unpublished
+ * events and anything without a title or a start are left out.
+ */
+export function calendarEventRow(record: StoredCalendarEvent): ShopCalendarEvent | null {
+  const text = (value: unknown, max = 120) => (typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  const id = text(record.id, 200);
+  const title = text(record.title);
+  const startAt = text(record.startAt, 40);
+  if (!id || !title || !startAt || Number.isNaN(Date.parse(startAt)) || record.published === false) return null;
+  const endAt = text(record.endAt, 40);
+  const flyers = record.flyers && typeof record.flyers === "object" ? (record.flyers as Record<string, unknown>) : {};
+  const row: ShopCalendarEvent = {
+    id,
+    title,
+    category: text(record.category, 40).toLowerCase() || "other",
+    startAt,
+    endAt: endAt && !Number.isNaN(Date.parse(endAt)) ? endAt : startAt,
+    allDay: record.allDay === true,
+    hasPortraitFlyer: Boolean(flyers.portrait) || Boolean(record.flyer),
+    hasLandscapeFlyer: Boolean(flyers.landscape),
+    onShopify: typeof record.caleeEventId === "number",
+  };
+  const syncedAt = text(record.caleeSyncedAt, 40);
+  if (syncedAt && !Number.isNaN(Date.parse(syncedAt))) row.syncedAt = syncedAt;
+  return row;
+}
+
 /**
  * Loads what a tool needs and nothing more, and keeps each kind of data per
  * store for a minute so a burst of questions does not re-read the database.
@@ -81,6 +113,8 @@ export type ShopDataSources = {
   getSales?(storeId: string): Promise<StoredSale[]>;
   /** This store's buyback orders with `cardCount` and `cardsProcessedCount`. Left out, there are none to read. */
   getOpenOrders?(storeId: string): Promise<StoredOpenOrder[]>;
+  /** This store's calendar events. Left out, there are none to read. */
+  getStoreEvents?(storeId: string): Promise<StoredCalendarEvent[]>;
 };
 
 type Loaded = {
@@ -91,6 +125,7 @@ type Loaded = {
   settings: StoreSettings;
   rules: StoreRule[];
   openOrders: ShopOpenOrder[];
+  events: ShopCalendarEvent[];
 };
 
 export type ShopDataLoader = {
@@ -122,6 +157,8 @@ export function createShopDataLoader(
     rules: (storeId) => sources.getActiveRules(storeId),
     openOrders: async (storeId) =>
       ((await sources.getOpenOrders?.(storeId)) ?? []).map(openOrderRow).filter((row): row is ShopOpenOrder => row !== null),
+    events: async (storeId) =>
+      ((await sources.getStoreEvents?.(storeId)) ?? []).map(calendarEventRow).filter((row): row is ShopCalendarEvent => row !== null),
   };
 
   function get<K extends ShopToolNeed>(storeId: string, kind: K): Promise<Loaded[K]> {
@@ -145,7 +182,7 @@ export function createShopDataLoader(
       const want = new Set(needs);
       const pick = <K extends ShopToolNeed>(kind: K): Promise<Loaded[K] | undefined> =>
         want.has(kind) ? get(storeId, kind) : Promise.resolve(undefined);
-      const [inventory, sales, customers, creditEntries, settings, rules, openOrders] = await Promise.all([
+      const [inventory, sales, customers, creditEntries, settings, rules, openOrders, events] = await Promise.all([
         pick("inventory"),
         pick("sales"),
         pick("customers"),
@@ -153,6 +190,7 @@ export function createShopDataLoader(
         pick("settings"),
         pick("rules"),
         pick("openOrders"),
+        pick("events"),
       ]);
       return {
         storeId,
@@ -163,6 +201,7 @@ export function createShopDataLoader(
         settings: settings ?? null,
         rules: rules ?? [],
         openOrders: openOrders ?? [],
+        events: events ?? [],
       };
     },
     clear() {

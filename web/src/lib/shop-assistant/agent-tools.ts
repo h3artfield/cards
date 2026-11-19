@@ -45,6 +45,15 @@ function queryForm(fields: string[], measures: string[]): Record<string, unknown
 
 const PARAMETERS: Record<ShopToolId, Record<string, unknown>> = {
   stuck_orders: { type: "object", properties: {} },
+  calendar_events: {
+    type: "object",
+    properties: {
+      from: { type: "string", description: 'First day, like "2026-11-23".' },
+      to: { type: "string", description: 'Last day, like "2026-11-29".' },
+      category: { type: "string", description: "Optional: one category id, such as pokemon or commander." },
+    },
+    required: ["from", "to"],
+  },
   stock_query: { type: "object", properties: queryForm(STOCK_QUERY_FIELDS, STOCK_QUERY_MEASURES) },
   sales_query: {
     type: "object",

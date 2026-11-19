@@ -157,9 +157,13 @@ export function showCustomerNames(
 export type ChatProposal = {
   id: string;
   /** A Discord post to approve with the owner's PIN, or a note about the store to save. */
-  kind: "discord_post" | "store_note";
+  kind: "discord_post" | "store_note" | "calendar_event" | "event_flyers";
   /** For a note: what it is about. */
   topic?: string;
+  /** For a calendar event: the fields the owner can change before approving. All in the shop's own time. */
+  event?: ChatEventDraft;
+  /** For event flyers: the events the server found, and which shapes. Not editable. */
+  flyers?: { events: Array<{ title: string; startAt: string }>; orientations: string[] };
   text: string;
   /** False when Discord is not set up: the draft can be read, not posted. */
   connected: boolean;
@@ -169,6 +173,44 @@ export type ChatProposal = {
   /** A sentence about the last thing that happened ("Wrong PIN.", "Posted to Discord."). */
   message?: string;
 };
+
+export type ChatEventDraft = { title: string; date: string; startTime: string; endTime: string; category: string; description: string };
+
+export const EVENT_CARD_TITLE_MAX = 80;
+export const EVENT_CARD_DESCRIPTION_MAX = 600;
+/** The built-in event categories, with the words shown for each. The server checks against the store's full list. */
+export const EVENT_CARD_CATEGORIES: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "", label: "No category" },
+  { id: "pokemon", label: "Pokemon" },
+  { id: "magic", label: "Magic" },
+  { id: "standard", label: "Standard" },
+  { id: "commander", label: "Commander" },
+  { id: "prerelease", label: "Prerelease" },
+  { id: "set_release", label: "Set Release" },
+  { id: "lorcana", label: "Lorcana" },
+  { id: "warhammer", label: "Warhammer" },
+  { id: "riftbound", label: "Riftbound" },
+  { id: "other", label: "Other" },
+];
+
+function readChatEvent(raw: unknown): ChatEventDraft | undefined {
+  const from = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  if (!from) return undefined;
+  const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+  return { title: text(from.title, 200), date: text(from.date, 10), startTime: text(from.startTime, 5), endTime: text(from.endTime, 5), category: text(from.category, 40), description: text(from.description, 1500) };
+}
+
+function readChatFlyers(raw: unknown): ChatProposal["flyers"] {
+  const from = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  if (!from || !Array.isArray(from.events)) return undefined;
+  const events = from.events
+    .filter((event): event is Record<string, unknown> => Boolean(event) && typeof event === "object")
+    .map((event) => ({ title: typeof event.title === "string" ? event.title.slice(0, 120) : "", startAt: typeof event.startAt === "string" ? event.startAt.slice(0, 40) : "" }))
+    .filter((event) => event.title)
+    .slice(0, 12);
+  const orientations = (Array.isArray(from.orientations) ? from.orientations : []).filter((value): value is string => value === "portrait" || value === "landscape");
+  return { events, orientations };
+}
 
 export const PROPOSAL_MAX_CHARS = 2000;
 export const NOTE_CARD_MAX_CHARS = 240;
@@ -187,10 +229,17 @@ export const NOTE_CARD_TOPICS: ReadonlyArray<{ id: string; label: string }> = [
 export function readChatProposal(raw: unknown): ChatProposal | null {
   const input = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   if (!input || typeof input.id !== "string" || !/^[a-f0-9]{32}$/.test(input.id) || typeof input.text !== "string") return null;
-  const kind = input.kind === "store_note" ? "store_note" : "discord_post";
+  const kind: ChatProposal["kind"] =
+    input.kind === "store_note" ? "store_note" : input.kind === "calendar_event" ? "calendar_event" : input.kind === "event_flyers" ? "event_flyers" : "discord_post";
+  const event = kind === "calendar_event" ? readChatEvent(input.event) : undefined;
+  const flyers = kind === "event_flyers" ? readChatFlyers(input.flyers) : undefined;
+  // A calendar card with no fields, or a flyer card with no events, is not a card.
+  if ((kind === "calendar_event" && !event) || (kind === "event_flyers" && !flyers?.events.length)) return null;
   return {
     id: input.id,
     kind,
+    ...(event ? { event } : {}),
+    ...(flyers ? { flyers } : {}),
     topic: kind === "store_note" && typeof input.topic === "string" && /^[a-z]{1,20}$/.test(input.topic) ? input.topic : undefined,
     text: input.text.slice(0, PROPOSAL_MAX_CHARS * 2),
     connected: input.connected === true,
@@ -221,6 +270,8 @@ export function applyProposalReply(card: ChatProposal, ok: boolean, data: unknow
 export function proposalDigest(proposal: Pick<ChatProposal, "text"> & { kind?: ChatProposal["kind"] }): string {
   const words = proposal.text.replace(/\s+/g, " ").trim().slice(0, 600);
   // Never whether it was sent or saved: the assistant does not know, and must not be led to say.
+  if (proposal.kind === "calendar_event") return `[Event drafted: ${words}]`;
+  if (proposal.kind === "event_flyers") return `[Flyers offered: ${words}]`;
   return proposal.kind === "store_note" ? `[Note suggested: ${words}]` : `[Post drafted: ${words}]`;
 }
 
