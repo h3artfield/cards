@@ -76,6 +76,10 @@ export interface StoreEvent {
   flyer?: StoreEventFlyer;
   /** Portrait and landscape flyers for in-store TV displays. */
   flyers?: StoreEventFlyers;
+  /** Id on the Shopify Calee calendar, when this row was copied from there. */
+  caleeEventId?: number;
+  /** When this row was last pulled from Calee. */
+  caleeSyncedAt?: string;
 }
 
 /**
@@ -134,6 +138,10 @@ export interface CalendarSettings {
   customCategories?: CalendarCustomCategory[];
   /** Manually uploaded display flyers (portrait and landscape). */
   displayGallery?: DisplayGalleryFlyer[];
+  /** Discord invite shown on Calee events (e.g. discord.gg/…). */
+  discordInviteUrl?: string;
+  /** Calee calendar id on the Shopify storefront widget (usually "1"). */
+  caleeCalendarId?: string;
 }
 
 export const DEFAULT_CALENDAR_SETTINGS: CalendarSettings = {
@@ -143,4 +151,6 @@ export const DEFAULT_CALENDAR_SETTINGS: CalendarSettings = {
   embedEnabled: true,
   headline: "Click on an Event to Sign Up!",
   customCategories: [],
+  discordInviteUrl: "https://discord.gg/mxWCCqkrxH",
+  caleeCalendarId: "1",
 };

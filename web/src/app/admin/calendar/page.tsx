@@ -44,15 +44,25 @@ export default function AdminCalendarPage() {
     emptyEventForm(),
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { forceSync?: boolean }) => {
+    const syncQuery = opts?.forceSync ? "?sync=1" : "";
     const [settingsRes, eventsRes] = await Promise.all([
       adminFetch("/api/admin/settings"),
-      adminFetch("/api/admin/store-events"),
+      adminFetch(`/api/admin/store-events${syncQuery}`),
     ]);
     const settingsData = await settingsRes.json();
     const eventsData = await eventsRes.json();
     if (settingsData.settings) setSettings(settingsData.settings);
     if (eventsData.events) setEvents(eventsData.events);
+    if (eventsData.syncError) {
+      setMessage(`Shopify calendar sync: ${eventsData.syncError}`);
+    } else if (eventsData.sync) {
+      setMessage(
+        `Synced ${eventsData.sync.totalFromCalee} events from the Shopify calendar` +
+          (eventsData.sync.removed ? ` (removed ${eventsData.sync.removed} outdated)` : "") +
+          ".",
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -132,13 +142,30 @@ export default function AdminCalendarPage() {
         ?.slice(0, 5);
     }
 
+    // New one-off events go to Shopify Calee and the app; weekly series stay app-only for now.
+    const createOnCalee = editorMode === "create" && !form.repeatWeekly;
     const res = await adminFetch(
       editorMode === "edit" && editingEvent
         ? `/api/admin/store-events/${encodeURIComponent(editingEvent.id)}`
-        : "/api/admin/store-events",
+        : createOnCalee
+          ? "/api/admin/calendar/events"
+          : "/api/admin/store-events",
       {
         method: editorMode === "edit" ? "PATCH" : "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify(
+          createOnCalee
+            ? {
+                ...payload,
+                discordUrl:
+                  form.signupUrl.trim() ||
+                  settings?.calendarSettings?.discordInviteUrl ||
+                  DEFAULT_CALENDAR_SETTINGS.discordInviteUrl,
+                location: "The Game Lodge",
+                generateFlyers: true,
+                orientations: ["portrait", "landscape"],
+              }
+            : payload,
+        ),
       },
     );
     const data = await res.json();
@@ -148,9 +175,17 @@ export default function AdminCalendarPage() {
       return;
     }
     closeEditor();
-    await load();
+    await load({ forceSync: createOnCalee });
     if (data.count && data.count > 1) {
       setMessage(`Created ${data.count} weekly events.`);
+      return;
+    }
+    if (createOnCalee) {
+      const flyerNote =
+        Array.isArray(data.flyerErrors) && data.flyerErrors.length
+          ? ` Flyers: ${data.flyerErrors.join("; ")}`
+          : " Portrait and landscape flyers generated.";
+      setMessage(`Event posted to the Shopify calendar and the app.${flyerNote}`);
       return;
     }
     setMessage(editorMode === "edit" ? "Event updated." : "Event saved.");
@@ -245,8 +280,9 @@ export default function AdminCalendarPage() {
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Event calendar</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Click any day to add an event. Open an event and choose the Signups tab to see
-            who registered and which Commander decks they are bringing.
+            This list mirrors the Shopify Calendar &amp; Events page. New one-off events are
+            posted there too (with the Discord join link and portrait/landscape flyers). Click
+            a day to add one, or Sync from Shopify to refresh.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -268,6 +304,17 @@ export default function AdminCalendarPage() {
                 onClick={() => setSettingsOpen((v) => !v)}
               >
                 {settingsOpen ? "Hide settings" : "Settings & embed"}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="!py-2 !text-xs"
+                onClick={() => {
+                  setMessage("Syncing from the Shopify calendar…");
+                  void load({ forceSync: true });
+                }}
+              >
+                Sync from Shopify
               </Button>
               <Button
                 type="button"

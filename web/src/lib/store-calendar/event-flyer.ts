@@ -37,10 +37,20 @@ type FlyerContext = {
   orientation?: FlyerOrientation;
 };
 
+const DEFAULT_IMAGE_MODEL = "gpt-image-2.5-sunburst";
+const RETIRED_IMAGE_MODELS = new Set(["gpt-image-1", "gpt-image-1-mini"]);
+
+function resolveImageModel(): string {
+  const configured = process.env.OPENAI_IMAGE_MODEL?.trim();
+  if (!configured || RETIRED_IMAGE_MODELS.has(configured)) return DEFAULT_IMAGE_MODEL;
+  return configured;
+}
+
 function openAiImageConfig(orientation: FlyerOrientation = "portrait") {
   return {
     apiKey: process.env.OPENAI_API_KEY?.trim(),
-    model: process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-1",
+    // gpt-image-1 shut down Oct 2026; sunburst is the precision image model.
+    model: resolveImageModel(),
     quality: process.env.OPENAI_IMAGE_QUALITY?.trim() || "medium",
     size: flyerImageSize(orientation),
   };

@@ -15,9 +15,11 @@ export function tokenCreatorConfigV1() {
     /** The higher-quality option. */
     modelHq: process.env.TOKEN_CREATOR_IMAGE_MODEL_HQ?.trim() || "gpt-image-2.5-sunburst",
     /** Tried in order when the configured model is unavailable to this API key. */
-    fallbackModels: [process.env.OPENAI_IMAGE_MODEL?.trim(), "gpt-image-1"].filter(
-      (m): m is string => Boolean(m),
-    ),
+    fallbackModels: [
+      process.env.OPENAI_IMAGE_MODEL?.trim(),
+      "gpt-image-2.5-sunburst",
+      "gpt-image-2.5-flare",
+    ].filter((m): m is string => Boolean(m)),
     quality: process.env.TOKEN_CREATOR_IMAGE_QUALITY?.trim() || "medium",
     size: process.env.TOKEN_CREATOR_IMAGE_SIZE?.trim() || "1024x1536",
     requestTimeoutMs: intEnv("TOKEN_CREATOR_IMAGE_TIMEOUT_MS", 180_000),
