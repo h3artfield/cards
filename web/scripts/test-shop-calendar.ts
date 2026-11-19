@@ -123,6 +123,8 @@ async function main() {
     same(filterCalendarEvents(rows, { from: "2026-11-23", to: "2026-11-29", category: "pokemon" }, TZ).map((e) => e.title), ["Pokemon League", "Pokemon Trade Night"], "next week's Pokemon events, soonest first");
     same(filterCalendarEvents(rows, { from: "2026-11-23", to: "2026-11-29" }, TZ).map((e) => e.title), ["Pokemon League", "Commander Night", "Pokemon Trade Night"], "all of next week");
     same(filterCalendarEvents(rows, { from: "2026-11-23", to: "2026-11-23" }, TZ).map((e) => e.title), ["Pokemon League"], "the day is the shop's day");
+    same(filterCalendarEvents(rows, { from: "2026-11-20", to: "2026-11-20", category: "magic" }, TZ).map((e) => e.title), ["Friday Night Magic/Prize Supported Commander"], "magic matches FNM even when the stored category is commander");
+    same(filterCalendarEvents(rows, { from: "2026-11-20", to: "2026-11-20", category: "commander" }, TZ).map((e) => e.title), ["Friday Night Magic/Prize Supported Commander"], "the stored category still matches");
 
     const answer = calendarEventsAnswer(rows, { from: "2026-11-23", to: "2026-11-29", category: "pokemon" }, NOW, TZ);
     same(answer.lines, ["2 pokemon events on the calendar for Nov 23, 2026 to Nov 29, 2026."], "the count and the range");
@@ -242,7 +244,7 @@ async function main() {
     same(one.status === 200 && one.body.proposal?.flyers?.orientations, ["landscape"], "one shape when one is asked for");
     const empty = scripted([{ text: null, toolCalls: [call("draft_event_flyers", { from: "2026-12-07", to: "2026-12-13", category: "lorcana" })] }, { text: "There are no Lorcana events that week.", toolCalls: [] }]);
     const e = await ask(empty.model, owner, "flyers for lorcana the week of dec 7", "turn-flyers-0003");
-    assert(e.status === 200 && e.body.proposal === undefined && /No upcoming events on the calendar match/.test(JSON.stringify(empty.requests[1]!.messages)), "no matching events: no card");
+    assert(e.status === 200 && e.body.proposal === undefined && /No upcoming .*events on the calendar match/.test(JSON.stringify(empty.requests[1]!.messages)), "no matching events: no card");
     const gone = scripted([{ text: null, toolCalls: [call("draft_event_flyers", { from: "2026-11-16", to: "2026-11-16" })] }, { text: "Nothing upcoming today.", toolCalls: [] }]);
     const g = await ask(gone.model, owner, "flyers for today's events", "turn-flyers-0004");
     assert(g.status === 200 && g.body.proposal === undefined, "an event that has already finished gets no flyer");

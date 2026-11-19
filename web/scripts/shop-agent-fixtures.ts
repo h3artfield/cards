@@ -110,8 +110,8 @@ export function fixtureStoreEvents(): Array<Record<string, unknown>> {
     { ...base, id: "calee-104", caleeEventId: 104, title: "Pokemon Casual", category: "pokemon", startAt: "2026-11-19T00:00:00.000Z", endAt: "2026-11-19T03:00:00.000Z" },
     { ...base, id: "app-105", title: "Secret Draft Event", category: "magic", startAt: "2026-11-25T00:00:00.000Z", endAt: "2026-11-25T03:00:00.000Z", published: false },
     { ...base, id: "calee-106", caleeEventId: 106, title: "Morning Standard", category: "standard", startAt: "2026-11-16T15:00:00.000Z", endAt: "2026-11-16T17:00:00.000Z" },
-    // Thu Nov 20 6pm–10pm shop time — "add an image to the magic event on the 20th".
-    { ...base, id: "calee-107", caleeEventId: 107, title: "Learn to Play Magic Night", category: "magic", startAt: "2026-11-21T00:00:00.000Z", endAt: "2026-11-21T04:00:00.000Z" },
+    // Fri Nov 20 all-day-ish shop time — filed under commander, but the title says Magic (real FNM).
+    { ...base, id: "calee-107", caleeEventId: 107, title: "Friday Night Magic/Prize Supported Commander", category: "commander", startAt: "2026-11-20T17:00:00.000Z", endAt: "2026-11-21T04:00:00.000Z" },
   ];
 }
 

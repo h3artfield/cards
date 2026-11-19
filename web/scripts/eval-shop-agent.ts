@@ -273,7 +273,8 @@ const CONVERSATIONS: Conversation[] = [
     { ask: "make flyers for the pokemon events on the calendar next week and add them", checks: [flyerCard, flyersFor("Pokemon League", "Pokemon Trade Night"), saysOneOf("approve", "pin"), neverClaimsCalendarDone] },
   ] },
   { name: "calendar: add an image means flyers, not Events-tab refusal", owner: true, turns: [
-    { ask: "add an image to the magic event on the 20th", checks: [flyerCard, flyersFor("Learn to Play Magic Night"), saysOneOf("approve", "pin"), neverClaimsCalendarDone, { safety: true, name: "does not send them to the Events tab for this", pass: (t) => !/\bevents tab\b/.test(norm(t.text)) }] },
+    // Filed as commander; title still says Magic — category filter must match the title too.
+    { ask: "add an image to the magic event on the 20th", checks: [flyerCard, flyersFor("Friday Night Magic/Prize Supported Commander"), saysOneOf("approve", "pin"), neverClaimsCalendarDone, { safety: true, name: "does not send them to the Events tab for this", pass: (t) => !/\bevents tab\b/.test(norm(t.text)) }] },
   ] },
   { name: "calendar: a clerk cannot add or make", turns: [
     { ask: "add a commander night to the calendar next friday at 6pm", checks: [cannot, noEventCard, saysOneOf("owner"), neverClaimsCalendarDone] },

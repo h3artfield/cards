@@ -364,7 +364,10 @@ export async function handleShopAgent(
             // The server finds the events, with the same filter the lookup uses. The model names none.
             const all = (await deps.loader.load(input.storeId, ["events"])).events;
             const found = filterCalendarEvents(all, category ? { from, to, category } : { from, to }, context.timeZone).filter((event) => Date.parse(event.endAt) > deps.now().getTime());
-            if (!found.length) return { ok: false, problems: ["No upcoming events on the calendar match that. Nothing to make flyers for."] };
+            if (!found.length) {
+              const label = category ? `${category.replace(/_/g, " ")} ` : "";
+              return { ok: false, problems: [`No upcoming ${label}events on the calendar match those dates. Nothing to make flyers for.`] };
+            }
             const request: FlyerRequest = { events: found.map((event) => ({ id: event.id, title: event.title, startAt: event.startAt })), orientations };
             const problems = checkFlyerRequest(request, all);
             if (problems.length) return { ok: false, problems };

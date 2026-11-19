@@ -35,6 +35,24 @@ export function readCalendarArgs(raw: unknown): { ok: true; args: ShopCalendarAr
 }
 
 /**
+ * A spoken category ("magic", "pokemon") often names the game in the title while the stored
+ * category is something else — e.g. "Friday Night Magic/…" filed under commander. Match either.
+ */
+export function eventMatchesCategory(event: Pick<ShopCalendarEvent, "category" | "title">, category: string): boolean {
+  const wanted = category.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (!wanted) return true;
+  if (event.category === wanted) return true;
+  const title = event.title.toLowerCase();
+  const words = wanted.replace(/_/g, " ");
+  if (words && new RegExp(`\\b${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(title)) return true;
+  // Common store shorthand that is not the category id.
+  if (wanted === "magic") return /\b(mtg|fnm|friday night magic)\b/i.test(title);
+  if (wanted === "pokemon") return /\bpok[eé]mon\b/i.test(title);
+  if (wanted === "flesh_and_blood" || wanted === "fab") return /\b(flesh and blood|\bfab\b)\b/i.test(title);
+  return false;
+}
+
+/**
  * The published events that start on a day in the range, soonest first. The one filter both the
  * lookup and the flyer draft use, so "the Pokémon events next week" means the same events to both.
  */
@@ -42,7 +60,7 @@ export function filterCalendarEvents(events: ReadonlyArray<ShopCalendarEvent>, a
   return events
     .filter((event) => {
       const day = calendarDayOf(event.startAt, timeZone);
-      return Boolean(day) && day >= args.from && day <= args.to && (!args.category || event.category === args.category);
+      return Boolean(day) && day >= args.from && day <= args.to && (!args.category || eventMatchesCategory(event, args.category));
     })
     .sort((a, b) => a.startAt.localeCompare(b.startAt) || a.title.localeCompare(b.title));
 }
