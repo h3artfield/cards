@@ -40,10 +40,14 @@ type CustomerNode = {
 export function directoryCustomer(storeId: string, node: CustomerNode): ShopifyDirectoryCustomer {
   let firstName = node.firstName?.trim() ?? "";
   let lastName = node.lastName?.trim() ?? "";
-  if (!firstName && !lastName && node.displayName?.trim()) {
-    const [first, ...rest] = node.displayName.trim().split(/\s+/);
-    firstName = first ?? "";
-    lastName = rest.join(" ");
+  // Shopify often fills only one side, or neither, and puts the full name in
+  // displayName. Without this, "Aiden Towery" with an empty first name searches
+  // as "Towery" only, and typing "aiden" never finds them.
+  const display = node.displayName?.trim() ?? "";
+  if (display && (!firstName || !lastName)) {
+    const [first, ...rest] = display.split(/\s+/);
+    if (!firstName) firstName = first ?? "";
+    if (!lastName) lastName = rest.join(" ");
   }
   const orders = Number(node.numberOfOrders);
   const spent = Number(node.amountSpent?.amount);
