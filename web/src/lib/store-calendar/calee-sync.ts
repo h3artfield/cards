@@ -2,6 +2,7 @@ import { dataStore } from "@/lib/storage/data-store";
 import { categoryMeta, slugifyCategoryId } from "./categories";
 import {
   createCaleeEvent,
+  expandCaleeEventsForSync,
   fetchCaleeFrontEvents,
   type CaleeEvent,
   type CaleeTag,
@@ -97,8 +98,12 @@ export function caleeEventToStoreEvent(
     capacityRaw != null && String(capacityRaw).trim() !== "" && Number(capacityRaw) > 0
       ? Math.trunc(Number(capacityRaw))
       : undefined;
+  const occurrenceDate = event.occurrenceDate?.trim();
+  const id = occurrenceDate
+    ? `calee-${event.event_id}-${occurrenceDate}`
+    : existing?.id ?? `calee-${event.event_id}`;
   return {
-    id: existing?.id ?? `calee-${event.event_id}`,
+    id,
     storeId,
     title: event.event_title.trim() || "Untitled event",
     description: event.event_details?.trim() || undefined,
@@ -111,7 +116,7 @@ export function caleeEventToStoreEvent(
     requiredBracket: existing?.requiredBracket,
     signupUrl: externalSignupUrl(event) ?? existing?.signupUrl,
     published: true,
-    seriesId: existing?.seriesId,
+    seriesId: Number(event.is_recurring) === 1 ? `calee-series-${event.event_id}` : existing?.seriesId,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     flyer: existing?.flyer,
@@ -124,14 +129,25 @@ export function caleeEventToStoreEvent(
 export type CaleeSyncResult = {
   upserted: number;
   removed: number;
+  /** Published app-only rows cleared so the tab matches Shopify (seed leftovers, etc.). */
+  removedAppOnly: number;
   totalFromCalee: number;
+  /** Rows after expanding weekly series (what Shopify's month view shows). */
+  totalOccurrences: number;
   timeZone: string;
 };
 
+function storeIdForCaleeOccurrence(event: CaleeEvent): string {
+  return event.occurrenceDate
+    ? `calee-${event.event_id}-${event.occurrenceDate}`
+    : `calee-${event.event_id}`;
+}
+
 /**
- * Copies every published Calee event into the app calendar. App-only events
- * (no caleeEventId) are left alone. Rows that were from Calee but are gone
- * there are deleted so the tab matches the Shopify calendar.
+ * Copies every published Calee event into the app calendar, expanding weekly
+ * series the same way Shopify's calendar UI does. Rows from Calee that are gone
+ * (or old unexpanded anchors) are deleted. Published app-only leftovers are
+ * removed too so the Events tab matches Shopify; unpublished drafts are kept.
  */
 export async function syncCaleeEventsIntoStore(storeId: string): Promise<CaleeSyncResult> {
   const settings = await dataStore.getSettings(storeId);
@@ -143,31 +159,58 @@ export async function syncCaleeEventsIntoStore(storeId: string): Promise<CaleeSy
     DEFAULT_CALENDAR_SETTINGS.caleeCalendarId ||
     "1";
   const { events, tags, timeZone } = await fetchCaleeFrontEvents({ shopDomain, calendarId: calendar });
+  const occurrences = expandCaleeEventsForSync(events);
 
   const existing = await dataStore.listStoreEvents(storeId);
-  const byCaleeId = new Map<number, StoreEvent>();
+  const byId = new Map(existing.map((row) => [row.id, row]));
+  // Prefer a same-day occurrence when migrating flyers off an old unexpanded row.
+  const byCaleeDay = new Map<string, StoreEvent>();
   for (const row of existing) {
-    if (row.caleeEventId) byCaleeId.set(row.caleeEventId, row);
+    if (!row.caleeEventId) continue;
+    const day = row.startAt.slice(0, 10);
+    byCaleeDay.set(`${row.caleeEventId}:${day}`, row);
   }
 
-  const seen = new Set<number>();
+  const keepIds = new Set<string>();
   let upserted = 0;
-  for (const remote of events) {
-    seen.add(remote.event_id);
-    const next = caleeEventToStoreEvent(storeId, remote, tags, timeZone, byCaleeId.get(remote.event_id));
+  for (const remote of occurrences) {
+    const id = storeIdForCaleeOccurrence(remote);
+    keepIds.add(id);
+    const day = remote.occurrenceDate ?? remote.start_date_time.slice(0, 10);
+    const existingRow =
+      byId.get(id) ??
+      byCaleeDay.get(`${remote.event_id}:${day}`) ??
+      byId.get(`calee-${remote.event_id}`);
+    const next = caleeEventToStoreEvent(storeId, remote, tags, timeZone, existingRow);
     await dataStore.saveStoreEvent(next);
     upserted += 1;
   }
 
   let removed = 0;
+  let removedAppOnly = 0;
   for (const row of existing) {
-    if (!row.caleeEventId) continue;
-    if (seen.has(row.caleeEventId)) continue;
-    await dataStore.deleteStoreEvent(row.id);
-    removed += 1;
+    if (row.caleeEventId) {
+      if (keepIds.has(row.id)) continue;
+      await dataStore.deleteStoreEvent(row.id);
+      removed += 1;
+      continue;
+    }
+    // Published rows with no Calee id are almost always old seed/manual copies.
+    // Leaving them makes the tab look wrong next to Shopify.
+    if (row.published) {
+      await dataStore.deleteStoreEvent(row.id);
+      removedAppOnly += 1;
+    }
   }
 
-  return { upserted, removed, totalFromCalee: events.length, timeZone };
+  return {
+    upserted,
+    removed,
+    removedAppOnly,
+    totalFromCalee: events.length,
+    totalOccurrences: occurrences.length,
+    timeZone,
+  };
 }
 
 export type CreateStoreAndCaleeEventInput = {

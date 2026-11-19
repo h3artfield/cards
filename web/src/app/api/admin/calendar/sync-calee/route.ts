@@ -17,7 +17,9 @@ export async function POST(request: NextRequest) {
       action: "sync_calee_calendar",
       upserted: result.upserted,
       removed: result.removed,
+      removedAppOnly: result.removedAppOnly,
       totalFromCalee: result.totalFromCalee,
+      totalOccurrences: result.totalOccurrences,
     });
     return jsonOk(result);
   } catch (err) {

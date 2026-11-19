@@ -22,6 +22,13 @@ export type CaleeEvent = {
   register_max_count?: number | string | null;
   iana_timezone?: string | null;
   is_recurring?: number | null;
+  recurrence_type?: string | null;
+  repeat_interval?: number | string | null;
+  days_of_week?: string | number | null;
+  end_recurring_event?: string | null;
+  hide_recurring_exdates?: string | null;
+  /** Set when we expand a weekly series into dated occurrences for the app calendar. */
+  occurrenceDate?: string;
 };
 
 export type CaleeFrontPayload = {
@@ -81,6 +88,93 @@ export async function fetchCaleeFrontEvents(input: {
     tags: data.tags ?? [],
     timeZone: data.iana_timezone?.trim() || events[0]?.iana_timezone?.trim() || "America/Chicago",
   };
+}
+
+const WALL = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/;
+
+function wallParts(local: string): { date: string; time: string } | null {
+  const m = WALL.exec(local.trim());
+  if (!m) return null;
+  return {
+    date: `${m[1]}-${m[2]}-${m[3]}`,
+    time: `${m[4]}:${m[5]}:${m[6] ?? "00"}`,
+  };
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  const [y, mo, d] = ymd.split("-").map(Number);
+  const utc = Date.UTC(y!, mo! - 1, d! + days);
+  const dt = new Date(utc);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function parseExdates(raw: string | null | undefined): Set<string> {
+  if (!raw?.trim()) return new Set();
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.map((v) => String(v).slice(0, 10)).filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)));
+    }
+  } catch {
+    // comma-separated fallback
+  }
+  return new Set(
+    raw
+      .split(/[,\s]+/)
+      .map((v) => v.trim().slice(0, 10))
+      .filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)),
+  );
+}
+
+/**
+ * Shopify's Calee UI expands weekly series across the month. The front API only
+ * returns each series once (anchor start + end_recurring_event). Expand those
+ * here so the app calendar matches what staff see on Shopify.
+ */
+export function expandCaleeEventsForSync(events: CaleeEvent[]): CaleeEvent[] {
+  const out: CaleeEvent[] = [];
+  for (const event of events) {
+    const recurring = Number(event.is_recurring) === 1;
+    const weekly = (event.recurrence_type ?? "weekly").toLowerCase() === "weekly";
+    if (!recurring || !weekly) {
+      out.push(event);
+      continue;
+    }
+    const start = wallParts(event.start_date_time);
+    const end = wallParts(event.end_date_time) ?? start;
+    if (!start || !end) {
+      out.push(event);
+      continue;
+    }
+    const untilRaw = wallParts(event.end_recurring_event ?? "")?.date ?? addDaysYmd(start.date, 365);
+    const until = untilRaw < start.date ? start.date : untilRaw;
+    const interval = Math.max(1, Math.trunc(Number(event.repeat_interval) || 1));
+    const skip = parseExdates(event.hide_recurring_exdates);
+    let cursor = start.date;
+    let guard = 0;
+    while (cursor <= until && guard < 120) {
+      if (!skip.has(cursor)) {
+        // Same-day end even when end clock equals start (Shopify shows start only).
+        out.push({
+          ...event,
+          start_date_time: `${cursor} ${start.time}`,
+          end_date_time: `${cursor} ${end.time}`,
+          occurrenceDate: cursor,
+        });
+      }
+      cursor = addDaysYmd(cursor, 7 * interval);
+      guard += 1;
+    }
+  }
+  // Overlapping series (e.g. several "Pokemon League Night" masters) can land on
+  // the same day; keep the newest Calee id so the month is not doubled.
+  const byKey = new Map<string, CaleeEvent>();
+  for (const event of out) {
+    const key = `${event.event_title.trim().toLowerCase()}|${event.start_date_time}`;
+    const prev = byKey.get(key);
+    if (!prev || event.event_id >= prev.event_id) byKey.set(key, event);
+  }
+  return [...byKey.values()].sort((a, b) => a.start_date_time.localeCompare(b.start_date_time) || a.event_id - b.event_id);
 }
 
 export type CreateCaleeEventInput = {
