@@ -10,6 +10,7 @@ import { resolveShopifyAccessTokenForStore } from "../shopify/resolve-access-tok
 import {
   adjustShopifyStoreCredit,
   findShopifyCustomerByContact,
+  findShopifyCustomerByName,
   getShopifyCustomer,
   hasShopifyStoreCreditScopes,
   readShopifyStoreCredit,
@@ -118,7 +119,9 @@ export async function linkShopifyCustomer(
     if (linked) return linked;
     if (customer.shopifyCustomerLinkedBy === "staff") return null;
   }
-  let found = await findShopifyCustomerByContact(conn, { email: customer.email, phone: customer.phone });
+  let found =
+    (await findShopifyCustomerByContact(conn, { email: customer.email, phone: customer.phone })) ??
+    (await findShopifyCustomerByName(conn, customer));
   if (!found && opts.create) {
     const id = await findOrCreateShopifyCustomer(conn, {
       firstName: customer.firstName,

@@ -258,6 +258,25 @@ async function main() {
     assert.equal(result.balance.balance, 0);
   });
 
+  const named = shopifyCustomer(21, "named-elsewhere@example.test", undefined, 88);
+  named.displayName = "Casey Unique";
+  await dataStore.upsertCustomer(customer("casey-app", { firstName: "Casey", lastName: "Unique", email: "casey@store.example" }));
+  await check("matched by full name when email and phone do not", async () => {
+    const result = await credit.getCustomerStoreCredit(STORE_ID, "casey-app");
+    assert.equal(result.shopifyCustomer?.id, named.id);
+    assert.equal(result.balance.balance, 88);
+    assert.equal((await dataStore.getCustomer("casey-app"))?.shopifyCustomerId, named.id);
+  });
+  const twin = shopifyCustomer(22, "twin-a@example.test");
+  twin.displayName = "Jordan Twin";
+  const twin2 = shopifyCustomer(23, "twin-b@example.test");
+  twin2.displayName = "Jordan Twin";
+  await dataStore.upsertCustomer(customer("jordan-app", { firstName: "Jordan", lastName: "Twin", email: "jordan@store.example" }));
+  await check("two Shopify customers with the same name: no match", async () => {
+    const result = await credit.getCustomerStoreCredit(STORE_ID, "jordan-app");
+    assert.equal(result.shopifyCustomer, null);
+  });
+
   const picked = shopifyCustomer(3, "pick@example.test", undefined, 12.5);
   await dataStore.upsertCustomer(customer("alex2", { email: "alex@example.test", shopifyCustomerId: picked.id, shopifyCustomerLinkedBy: "staff" }));
   await check("a staff pick wins over an email match", async () => {
@@ -361,6 +380,8 @@ async function main() {
     const ids = customers.map((c) => c.id);
     assert.ok(ids.includes(aiden.id));
     assert.ok(!ids.includes("alex"), "alex is linked to a Shopify customer, who stands for him");
+    assert.ok(!ids.includes("casey-app"), "Casey Unique is only the Shopify customer");
+    assert.ok(ids.includes("jordan-app"), "two Shopify Jordans: the app account stays");
     assert.ok(ids.includes("nobody"));
   });
   await check("the list is read once, then cached", async () => {

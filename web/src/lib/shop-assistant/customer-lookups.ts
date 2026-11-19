@@ -135,6 +135,12 @@ function creditAnswer(ledger: { balance: { balance: number }; entries: TradeCred
   const base = { title: "Store credit", asOf: now.toISOString() };
   const entries = [...ledger.entries].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   if (!entries.length) {
+    // A balance with no listed entries still answers: Shopify can hold a figure
+    // whose older lines were not read. Zero with nothing listed is "none on file".
+    if (ledger.balance.balance !== 0) {
+      const lines = [`Balance: ${signed(ledger.balance.balance)}.`, "No credit entries were returned to list."];
+      return { answer: { ...base, lines }, forModel: { ...base, lines } };
+    }
     const none = { ...base, lines: ["No store credit on file for this customer."] };
     return { answer: none, forModel: none };
   }
