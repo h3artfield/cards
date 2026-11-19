@@ -60,6 +60,9 @@ function changeDate(iso: string): string {
 
 type ColumnId = (typeof COLUMNS)[number]["id"];
 
+const PREVIEW_WIDTH = 224;
+const PREVIEW_HEIGHT = 312;
+
 /** How the sheet is ordered. "newest" has no column of its own; it is chosen from the Sort menu. */
 export type ShelfSort = { key: "name" | "location" | "qty" | "price" | "newest"; dir: "asc" | "desc" };
 
@@ -108,6 +111,32 @@ export function InventoryShelfTable({
   const [saving, setSaving] = useState<string | null>(null);
   const [openHistory, setOpenHistory] = useState<string | null>(null);
   const [fixing, setFixing] = useState<InventoryItem | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<{ item: InventoryItem; left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    if (!hovered) return;
+    const clear = () => setHovered(null);
+    window.addEventListener("scroll", clear, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", clear, { capture: true });
+  }, [hovered]);
+
+  function hoverRow(item: InventoryItem, row: HTMLTableRowElement) {
+    const sheet = sheetRef.current?.getBoundingClientRect();
+    if (!sheet) return;
+    // The picture sits in the page margin left of the sheet; skip it when the margin is too narrow.
+    const left = sheet.left - PREVIEW_WIDTH - 40;
+    if (left < 8) {
+      setHovered(null);
+      return;
+    }
+    const rowRect = row.getBoundingClientRect();
+    const top = Math.min(
+      Math.max(8, rowRect.top + rowRect.height / 2 - PREVIEW_HEIGHT / 2),
+      window.innerHeight - PREVIEW_HEIGHT - 48,
+    );
+    setHovered({ item, left, top });
+  }
 
   function toggleColumn(id: ColumnId) {
     if (id === "name") return;
@@ -169,7 +198,11 @@ export function InventoryShelfTable({
         Online is how many copies can ship; the rest are in-store only. Edit fixes copies that
         were entered as the wrong card: they move to the right card&apos;s line.
       </p>
-      <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+      <div
+        ref={sheetRef}
+        onMouseLeave={() => setHovered(null)}
+        className="mt-3 overflow-x-auto rounded-lg border border-slate-200"
+      >
         <table className="min-w-full border-collapse text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
@@ -208,7 +241,10 @@ export function InventoryShelfTable({
               const historyOpen = openHistory === item.id;
               return (
                 <Fragment key={item.id}>
-                <tr className="border-t border-slate-100 align-middle">
+                <tr
+                  className="border-t border-slate-100 align-middle"
+                  onMouseEnter={(event) => hoverRow(item, event.currentTarget)}
+                >
                   <td className="px-2 py-1.5">
                     {isCatalogImportItem(item) && qty > 0 ? (
                       <button
@@ -436,6 +472,39 @@ export function InventoryShelfTable({
           </tbody>
         </table>
       </div>
+      {hovered ? <RowPreview key={hovered.item.id} item={hovered.item} src={thumbSrc(hovered.item)} left={hovered.left} top={hovered.top} /> : null}
+    </div>
+  );
+}
+
+function RowPreview({ item, src, left, top }: { item: InventoryItem; src?: string; left: number; top: number }) {
+  const [broken, setBroken] = useState(false);
+  const detail = [item.setName, item.cardNumber ? `#${item.cardNumber}` : null].filter(Boolean).join(" ");
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed z-40 rounded-xl bg-white p-2 shadow-lg ring-1 ring-slate-200"
+      style={{ left, top, width: PREVIEW_WIDTH }}
+    >
+      {src && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          onError={() => setBroken(true)}
+          className="w-full max-w-none rounded-lg object-cover"
+          style={{ height: PREVIEW_HEIGHT - 64 }}
+        />
+      ) : (
+        <div
+          className="flex w-full items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500"
+          style={{ height: PREVIEW_HEIGHT - 64 }}
+        >
+          No picture
+        </div>
+      )}
+      <p className="mt-1.5 truncate text-xs font-medium text-slate-800">{shelfCustomerName(item)}</p>
+      {detail ? <p className="truncate text-[11px] text-slate-500">{detail}</p> : null}
     </div>
   );
 }
