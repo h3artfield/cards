@@ -140,13 +140,37 @@ export function clearShopifyCustomerDirectoryCache(): void {
   cache.clear();
 }
 
+function foldPersonName(customer: { firstName?: string; lastName?: string }): string {
+  return `${customer.firstName ?? ""} ${customer.lastName ?? ""}`
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
  * The app's accounts plus the Shopify customers. An app account already linked
  * to a Shopify customer is left out: the Shopify entry stands for that person.
+ * An app account whose full name matches exactly one Shopify customer is left
+ * out the same way, so the list does not offer two people with one name.
  */
 export function mergeCustomerLists<T extends Customer>(app: T[], shopify: ShopifyDirectoryCustomer[]): Array<T | ShopifyDirectoryCustomer> {
   const inShopify = new Set(shopify.map((c) => c.id));
-  return [...app.filter((c) => !c.shopifyCustomerId || !inShopify.has(c.shopifyCustomerId)), ...shopify];
+  const byName = new Map<string, number>();
+  for (const c of shopify) {
+    const key = foldPersonName(c);
+    if (!key.includes(" ")) continue;
+    byName.set(key, (byName.get(key) ?? 0) + 1);
+  }
+  return [
+    ...app.filter((c) => {
+      if (c.shopifyCustomerId && inShopify.has(c.shopifyCustomerId)) return false;
+      const key = foldPersonName(c);
+      return !(key.includes(" ") && byName.get(key) === 1);
+    }),
+    ...shopify,
+  ];
 }
 
 /** One line of a Shopify order, in the shape the app's sale records use. */

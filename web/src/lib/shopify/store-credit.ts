@@ -133,6 +133,26 @@ export async function findShopifyCustomerByContact(
   return null;
 }
 
+function foldName(value: string): string {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The one Shopify customer with this full name. Two people sharing a name is
+ * never a match: staff must pick. Used when the app account's email or phone
+ * does not reach Shopify (a store-made address, for example).
+ */
+export async function findShopifyCustomerByName(
+  conn: ShopifyCreditConn,
+  name: { firstName?: string; lastName?: string },
+): Promise<ShopifyCreditCustomer | null> {
+  const wanted = foldName(`${name.firstName ?? ""} ${name.lastName ?? ""}`);
+  if (!wanted.includes(" ")) return null;
+  const hits = await searchShopifyCustomers(conn, wanted, 10);
+  const exact = hits.filter((hit) => foldName(hit.name) === wanted);
+  return exact.length === 1 ? exact[0]! : null;
+}
+
 type TransactionNode = {
   __typename?: string;
   amount: { amount: string };
