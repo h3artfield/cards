@@ -1,5 +1,5 @@
 import { groupStoreEvents, type GroupStoreEventsOptions } from "./event-list-groups";
-import { getEventFlyer, type FlyerOrientation } from "./flyer-orientation";
+import { getFlyerFromEvents, type FlyerOrientation } from "./flyer-orientation";
 import type { DisplayGalleryFlyer, DisplayGalleryMediaType, StoreEvent } from "./types";
 
 export type FlyerDisplaySource = "event" | "gallery";
@@ -27,23 +27,25 @@ export function listStoreFlyersForDisplay(
   const orientation = options?.orientation ?? "portrait";
   const groups = groupStoreEvents(events, options);
 
+  const byId = new Map(events.map((event) => [event.id, event]));
   const fromEvents = groups
-    .filter((g) => getEventFlyer(g.representativeEvent, orientation)?.imageUrl)
     .map((g) => {
-      const flyer = getEventFlyer(g.representativeEvent, orientation)!;
-      const eventId = g.representativeEvent.id;
+      const members = g.eventIds.map((id) => byId.get(id)).filter((event): event is StoreEvent => Boolean(event));
+      const found = getFlyerFromEvents(members.length ? members : [g.representativeEvent], orientation);
+      if (!found) return null;
       return {
-        id: eventId,
+        id: found.event.id,
         source: "event" as const,
-        eventId,
+        eventId: found.event.id,
         title: g.title,
-        imageUrl: flyer.imageUrl,
+        imageUrl: found.flyer.imageUrl,
         mediaType: "image" as const,
         scheduleLabel: g.scheduleLabel,
-        updatedAt: flyer.updatedAt,
+        updatedAt: found.flyer.updatedAt,
         orientation,
       };
-    });
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   const fromGallery = (options?.gallery ?? [])
     .filter((flyer) => flyer.orientation === orientation)

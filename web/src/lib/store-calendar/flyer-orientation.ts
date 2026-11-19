@@ -22,6 +22,26 @@ export function getEventFlyer(
   return event.flyers?.portrait ?? event.flyer;
 }
 
+/**
+ * Recurring series group flyers by the first occurrence, but the assistant (and
+ * one-off generates) may save on a later date. Prefer the newest flyer on any
+ * of the given events so the Events list and TV display still show it.
+ */
+export function getFlyerFromEvents(
+  events: ReadonlyArray<StoreEvent>,
+  orientation: FlyerOrientation,
+): { event: StoreEvent; flyer: StoreEventFlyer } | undefined {
+  let best: { event: StoreEvent; flyer: StoreEventFlyer } | undefined;
+  for (const event of events) {
+    const flyer = getEventFlyer(event, orientation);
+    if (!flyer?.imageUrl) continue;
+    if (!best || flyer.updatedAt > best.flyer.updatedAt) {
+      best = { event, flyer };
+    }
+  }
+  return best;
+}
+
 export function withEventFlyer(
   event: StoreEvent,
   orientation: FlyerOrientation,
@@ -34,6 +54,21 @@ export function withEventFlyer(
   }
   flyers.landscape = flyer;
   return { ...event, flyers };
+}
+
+/** Other dates in the same recurring series (same store), for copying a flyer onto the whole series. */
+export function seriesSiblings(
+  event: StoreEvent,
+  all: ReadonlyArray<StoreEvent>,
+): StoreEvent[] {
+  const seriesId = event.seriesId?.trim();
+  if (!seriesId) return [];
+  return all.filter(
+    (row) =>
+      row.id !== event.id &&
+      row.storeId === event.storeId &&
+      row.seriesId?.trim() === seriesId,
+  );
 }
 
 export function withoutEventFlyer(

@@ -10,7 +10,7 @@ import {
 } from "@/lib/store-calendar/event-list-groups";
 import { formatEventTimeRange } from "@/lib/store-calendar/date-utils";
 import {
-  getEventFlyer,
+  getFlyerFromEvents,
   type FlyerOrientation,
 } from "@/lib/store-calendar/flyer-orientation";
 import type { StoreEvent, StoreEventFlyer } from "@/lib/store-calendar/types";
@@ -151,18 +151,20 @@ function FlyerPreviewModal({
 
 function FlyerOrientationActions({
   group,
+  members,
   orientation,
   loading,
   onView,
   onCreate,
 }: {
   group: EventListGroup;
+  members: StoreEvent[];
   orientation: FlyerOrientation;
   loading: boolean;
   onView: () => void;
   onCreate: () => void;
 }) {
-  const saved = getEventFlyer(group.representativeEvent, orientation);
+  const saved = getFlyerFromEvents(members.length ? members : [group.representativeEvent], orientation)?.flyer;
   const shortLabel = orientation === "portrait" ? "Portrait" : "Landscape";
 
   return (
@@ -251,12 +253,17 @@ export function AdminEventList({
     }
   }
 
+  const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events]);
+  const membersOf = (group: EventListGroup) =>
+    group.eventIds.map((id) => eventsById.get(id)).filter((event): event is StoreEvent => Boolean(event));
+
   function openFlyerPreview(
     group: EventListGroup,
     orientation: FlyerOrientation,
   ) {
-    const saved = getEventFlyer(group.representativeEvent, orientation);
-    if (!saved) return;
+    const found = getFlyerFromEvents(membersOf(group).length ? membersOf(group) : [group.representativeEvent], orientation);
+    if (!found) return;
+    const saved = found.flyer;
     setChangePrompt("");
     setFlyerPreview({
       group,
@@ -352,6 +359,7 @@ export function AdminEventList({
                   </Button>
                   <FlyerOrientationActions
                     group={group}
+                    members={membersOf(group)}
                     orientation="portrait"
                     loading={flyerLoadingKey === `${group.key}:portrait`}
                     onView={() => openFlyerPreview(group, "portrait")}
@@ -359,6 +367,7 @@ export function AdminEventList({
                   />
                   <FlyerOrientationActions
                     group={group}
+                    members={membersOf(group)}
                     orientation="landscape"
                     loading={flyerLoadingKey === `${group.key}:landscape`}
                     onView={() => openFlyerPreview(group, "landscape")}

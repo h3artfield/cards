@@ -3,7 +3,7 @@ import type { StoredCalendarEvent } from "@/lib/shop-assistant/load";
 import { createStoreAndCaleeEvent } from "@/lib/store-calendar/calee-sync";
 import { resolveStoreEventCategories } from "@/lib/store-calendar/categories";
 import { buildStoredEventFlyer, generateEventFlyerImage } from "@/lib/store-calendar/event-flyer";
-import { withEventFlyer } from "@/lib/store-calendar/flyer-orientation";
+import { seriesSiblings, withEventFlyer } from "@/lib/store-calendar/flyer-orientation";
 import { DEFAULT_CALENDAR_SETTINGS, type StoreEvent } from "@/lib/store-calendar/types";
 import { dataStore } from "@/lib/storage/data-store";
 import { persistEventFlyerImage } from "@/lib/storage/event-flyer-image";
@@ -54,7 +54,17 @@ async function makeAndSaveFlyer(storeId: string, event: StoreEvent, orientation:
     // Read again before saving: another flyer for the same event may have been saved meanwhile.
     const latest = (await dataStore.getStoreEvent(event.id)) ?? event;
     if (latest.storeId !== storeId) return null;
-    return await dataStore.saveStoreEvent(withEventFlyer({ ...latest, updatedAt: new Date().toISOString() }, orientation, flyer));
+    const saved = await dataStore.saveStoreEvent(withEventFlyer({ ...latest, updatedAt: new Date().toISOString() }, orientation, flyer));
+    // Events list / TV display key off the series group — copy onto siblings so View is not empty.
+    const now = new Date().toISOString();
+    await Promise.all(
+      seriesSiblings(saved, allEvents).map(async (sibling) => {
+        const current = (await dataStore.getStoreEvent(sibling.id).catch(() => null)) ?? sibling;
+        if (current.storeId !== storeId) return;
+        await dataStore.saveStoreEvent(withEventFlyer({ ...current, updatedAt: now }, orientation, flyer));
+      }),
+    );
+    return saved;
   } catch {
     // The reason stays in the server; the owner is told which flyer is missing.
     console.warn(`[shop-agent-calendar] ${orientation} flyer could not be made for one event`);

@@ -15,6 +15,7 @@ import { findEventListGroup } from "@/lib/store-calendar/event-list-groups";
 import {
   getEventFlyer,
   parseFlyerOrientation,
+  seriesSiblings,
   withEventFlyer,
 } from "@/lib/store-calendar/flyer-orientation";
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
@@ -130,15 +131,15 @@ export async function POST(
       orientation,
     );
 
-    const updatedEvent = withEventFlyer(
-      {
-        ...event,
-        updatedAt: new Date().toISOString(),
-      },
-      orientation,
-      flyer,
-    );
+    const now = new Date().toISOString();
+    const updatedEvent = withEventFlyer({ ...event, updatedAt: now }, orientation, flyer);
     await dataStore.saveStoreEvent(updatedEvent);
+    // Keep series siblings in sync so the Events list (which keys off the group) always sees View.
+    await Promise.all(
+      seriesSiblings(updatedEvent, allEvents).map((sibling) =>
+        dataStore.saveStoreEvent(withEventFlyer({ ...sibling, updatedAt: now }, orientation, flyer)),
+      ),
+    );
 
     await dataStore.logAdminAction({
       action: "generate_event_flyer",
