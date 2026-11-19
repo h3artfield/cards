@@ -5,7 +5,7 @@ import { applySaleToQuantities } from "../shopify/sold-detection";
 import { sendShopTicketReceipt } from "../receipts/send-receipts";
 import { pushShopifyLevelsAfterImport } from "../shopify/sync-inventory-levels";
 import { dataStore } from "../storage/data-store";
-import { getTradeCreditBalance, spendTradeCreditOnTicket } from "../trade-credit/trade-credit-ledger";
+import { getCustomerStoreCreditBalance, spendStoreCreditOnTicket } from "../trade-credit/shopify-credit";
 import type { InventoryItem, ShopTicket, ShopTicketLine, StoreSettings } from "../types";
 import { computeTicketTotals, money } from "./ticket-math";
 
@@ -21,7 +21,8 @@ export type CompleteTicketResult =
       ok: true;
       ticket: ShopTicket;
       creditApplied: number;
-      creditRemaining: number;
+      /** Undefined when the balance could not be read after the sale. */
+      creditRemaining?: number;
       soldItemIds: string[];
     }
   | { ok: false; error: string; problems?: TicketLineProblem[] };
@@ -135,9 +136,17 @@ export async function completeShopTicket(args: {
     };
   }
 
-  const balance = ticket.customerId
-    ? (await getTradeCreditBalance(store.id, ticket.customerId)).balance
-    : 0;
+  let balance = 0;
+  if (creditRequested > 0 && ticket.customerId) {
+    try {
+      balance = await getCustomerStoreCreditBalance(store.id, ticket.customerId);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Could not read the customer's store credit: ${err instanceof Error ? err.message : "Shopify did not answer"}`,
+      };
+    }
+  }
   const totals = computeTicketTotals({
     lines: ticket.lines,
     creditRequested,
@@ -155,7 +164,7 @@ export async function completeShopTicket(args: {
   }
 
   if (totals.tradeCreditApplied > 0 && ticket.customerId) {
-    const spend = await spendTradeCreditOnTicket({
+    const spend = await spendStoreCreditOnTicket({
       storeId: store.id,
       customerId: ticket.customerId,
       ticketId: ticket.id,
@@ -246,7 +255,7 @@ export async function completeShopTicket(args: {
   }
 
   const creditRemaining = ticket.customerId
-    ? (await getTradeCreditBalance(store.id, ticket.customerId)).balance
+    ? await getCustomerStoreCreditBalance(store.id, ticket.customerId).catch(() => undefined)
     : 0;
 
   await sendShopTicketReceipt({ store, ticket: completed, creditRemaining });

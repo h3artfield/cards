@@ -35,6 +35,7 @@
     "test:directive-012-shopify-export": "npx --yes tsx scripts/test-directive-012-shopify-export.ts",
     "test:store-calendar": "npx --yes tsx scripts/test-store-calendar.ts",
     "test:trade-credit-ledger": "npx --yes tsx scripts/test-trade-credit-ledger.ts",
+    "test:shopify-store-credit": "npx --yes tsx scripts/test-shopify-store-credit.ts",
     "test:collection-scans": "npx --yes tsx scripts/test-collection-scans.ts",
     "test:customer-session": "npx --yes tsx src/lib/auth/customer-session.selftest.ts",
     "test:collection-catalog": "npx --yes tsx src/lib/collection/collection-catalog.selftest.ts",

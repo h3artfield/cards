@@ -1,7 +1,7 @@
 import { createSaleRecordStore } from "@/lib/inventory/sale-records";
 import type { CustomerSources } from "@/lib/shop-assistant/customer-lookups";
 import { dataStore } from "@/lib/storage/data-store";
-import { getTradeCreditLedger } from "@/lib/trade-credit/trade-credit-ledger";
+import { getCustomerStoreCredit } from "@/lib/trade-credit/shopify-credit";
 
 const sales = createSaleRecordStore();
 
@@ -16,7 +16,10 @@ export const customerSources: CustomerSources = {
     return customer ? { id: customer.id, storeId: customer.storeId } : null;
   },
   // The same call the Customer report's route makes, so the balance matches it to the cent.
-  getLedger: (storeId, customerId) => getTradeCreditLedger(storeId, customerId),
+  getLedger: async (storeId, customerId) => {
+    const { balance, entries } = await getCustomerStoreCredit(storeId, customerId);
+    return { balance, entries };
+  },
   salesForCustomer: async (storeId, customerId, opts) =>
     (await sales.listForCustomer(storeId, customerId, opts)) as unknown as Array<Record<string, unknown>>,
   ordersForCustomer: (customerId) => dataStore.getOrdersByCustomer(customerId),

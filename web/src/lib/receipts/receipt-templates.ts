@@ -35,7 +35,8 @@ function lineRow(label: string, value: string, strong = false): string {
 export function shopTicketReceipt(input: {
   storeName: string;
   ticket: ShopTicket;
-  creditRemaining: number;
+  /** Left out of the receipt when the balance could not be read. */
+  creditRemaining?: number;
   customerFirstName?: string;
 }): ReceiptEmail {
   const { ticket } = input;
@@ -61,7 +62,7 @@ export function shopTicketReceipt(input: {
     .join("\n");
 
   const creditNote =
-    ticket.tradeCreditApplied > 0 || input.creditRemaining > 0
+    input.creditRemaining != null && (ticket.tradeCreditApplied > 0 || input.creditRemaining > 0)
       ? `<p>Trade credit remaining: <strong>${money(input.creditRemaining)}</strong></p>`
       : "";
 

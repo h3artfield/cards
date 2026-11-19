@@ -92,6 +92,10 @@ export interface Customer {
   challengerDisplayNameKey?: string;
   challengerConsentAt?: string;
   challengerAgeConfirmedAt?: string;
+  /** The Shopify customer whose store credit is this customer's credit. */
+  shopifyCustomerId?: string;
+  /** "match": found by email or phone. "staff": picked by hand, so never re-matched. */
+  shopifyCustomerLinkedBy?: "match" | "staff";
   /** Server-only — never returned to clients */
   passwordHash?: string;
   emailVerificationTokenHash?: string;
@@ -277,6 +281,13 @@ export interface TradeCreditEntry {
   createdByAdminId?: string;
   createdByName?: string;
   createdAt: string;
+  /** Whether this change reached the customer's Shopify store credit. */
+  shopify?: {
+    status: "sent" | "failed";
+    at: string;
+    customerId?: string;
+    error?: string;
+  };
 }
 
 /** Derived view of a customer's trade credit at one store. */

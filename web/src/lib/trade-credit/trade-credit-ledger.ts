@@ -18,7 +18,7 @@ function reversalEntryId(transactionId: string): string {
   return `tc-reversal-${transactionId}`;
 }
 
-function spentEntryId(ticketId: string): string {
+export function spentEntryId(ticketId: string): string {
   return `tc-spent-${ticketId}`;
 }
 
