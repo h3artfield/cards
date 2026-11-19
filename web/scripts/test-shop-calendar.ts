@@ -107,7 +107,7 @@ async function main() {
   console.log("\nwhat the lookup may read of an event");
   const rows = fixtureStoreEvents().map(calendarEventRow).filter((row): row is ShopCalendarEvent => row !== null);
   {
-    same(rows.map((row) => row.id), ["calee-101", "calee-102", "calee-103", "calee-104", "calee-106"], "published events only: the unpublished draft is left out");
+    same(rows.map((row) => row.id), ["calee-101", "calee-102", "calee-103", "calee-104", "calee-106", "calee-107"], "published events only: the unpublished draft is left out");
     same(Object.keys(rows[0]!).sort(), ["allDay", "category", "endAt", "hasLandscapeFlyer", "hasPortraitFlyer", "id", "onShopify", "startAt", "syncedAt", "title"], "the public facts and whether it has flyers, nothing else");
     assert(!/PRIVATE-NOTE|bring cash|"cost"|capacity|img\.example/.test(JSON.stringify(rows)), "no description, price, capacity or picture address");
     same([rows[0]!.hasPortraitFlyer, rows[0]!.hasLandscapeFlyer, rows[1]!.hasPortraitFlyer, rows[2]!.hasPortraitFlyer, rows[2]!.hasLandscapeFlyer], [true, true, false, true, false], "flyers: both, none, and an older record's single flyer counts as portrait");
