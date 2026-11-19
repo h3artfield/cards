@@ -229,7 +229,7 @@ export function InventoryShelfTable({
                         <img
                           src={src}
                           alt=""
-                          className="h-12 w-9 rounded object-cover ring-1 ring-slate-200"
+                          className="h-12 w-9 max-w-none rounded object-cover ring-1 ring-slate-200"
                           onError={() => setBroken((current) => new Set(current).add(item.id))}
                         />
                       ) : (
