@@ -102,6 +102,18 @@ export function normalizeCalendarSettings(
     displayGallery: normalizeDisplayGallery(
       raw.displayGallery ?? raw.display_gallery,
     ),
+    discordInviteUrl:
+      raw.discordInviteUrl != null
+        ? String(raw.discordInviteUrl)
+        : raw.discord_invite_url != null
+          ? String(raw.discord_invite_url)
+          : DEFAULT_CALENDAR_SETTINGS.discordInviteUrl,
+    caleeCalendarId:
+      raw.caleeCalendarId != null
+        ? String(raw.caleeCalendarId)
+        : raw.calee_calendar_id != null
+          ? String(raw.calee_calendar_id)
+          : DEFAULT_CALENDAR_SETTINGS.caleeCalendarId,
   };
 }
 
@@ -205,7 +217,20 @@ export function normalizeStoreEvent(
     updatedAt: String(raw.updatedAt ?? raw.updated_at ?? now),
     flyer: normalizeStoreEventFlyer(raw.flyer),
     flyers: normalizeStoreEventFlyers(raw.flyers, normalizeStoreEventFlyer(raw.flyer)),
+    caleeEventId: parseCaleeEventId(raw.caleeEventId ?? raw.calee_event_id),
+    caleeSyncedAt:
+      raw.caleeSyncedAt != null
+        ? String(raw.caleeSyncedAt)
+        : raw.calee_synced_at != null
+          ? String(raw.calee_synced_at)
+          : undefined,
   };
+}
+
+function parseCaleeEventId(raw: unknown): number | undefined {
+  if (raw == null || raw === "") return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : undefined;
 }
 
 export function normalizeStoreEventInput(
@@ -247,6 +272,13 @@ export function normalizeStoreEventInput(
           : undefined,
     createdAt: context.createdAt ?? String(raw.createdAt ?? raw.created_at ?? now),
     updatedAt: now,
+    caleeEventId: parseCaleeEventId(raw.caleeEventId ?? raw.calee_event_id),
+    caleeSyncedAt:
+      raw.caleeSyncedAt != null
+        ? String(raw.caleeSyncedAt)
+        : raw.calee_synced_at != null
+          ? String(raw.calee_synced_at)
+          : undefined,
   };
 }
 
