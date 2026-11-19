@@ -13,13 +13,14 @@ import { getStaffContext } from "@/lib/staff/owner-access";
 import { pinApprovalMessage, verifyStaffPinForApproval } from "@/lib/staff/pin-approval";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
+import { storeCustomerList } from "@/lib/trade-credit/shopify-credit";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 // Only the customer list is needed here, to check a post names nobody.
 const loader = createShopDataLoader({
   getInventory: (storeId) => dataStore.getInventory(storeId),
-  getCustomers: (storeId) => dataStore.getCustomers(storeId),
+  getCustomers: async (storeId) => (await storeCustomerList(storeId)).customers,
   getTradeCreditEntries: (storeId) => dataStore.getTradeCreditEntries(storeId),
   getSettings: (storeId) => dataStore.getSettings(storeId),
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),

@@ -71,12 +71,12 @@ export function customerSale(record: Record<string, unknown>): CustomerSale | nu
 
 export type CustomerSources = {
   /** The customer record, for the store check only. Null when there is none. */
-  getCustomer: (customerId: string) => Promise<{ id: string; storeId?: string } | null>;
+  getCustomer: (customerId: string, storeId: string) => Promise<{ id: string; storeId?: string } | null>;
   /** The same ledger the Customer report reads, so the balance matches it to the cent. */
   getLedger: (storeId: string, customerId: string) => Promise<{ balance: { balance: number }; entries: TradeCreditEntry[] }>;
   /** Sale records for this customer. Null when the store of sale records cannot answer by customer yet. */
   salesForCustomer: (storeId: string, customerId: string, opts?: { fromDay?: string; toDay?: string; limit?: number }) => Promise<Array<Record<string, unknown>> | null>;
-  ordersForCustomer: (customerId: string) => Promise<BuybackOrder[]>;
+  ordersForCustomer: (customerId: string, storeId: string) => Promise<BuybackOrder[]>;
   /** How many cards were on a buyback order. */
   cardCountForOrder: (orderId: string) => Promise<number>;
 };
@@ -209,7 +209,7 @@ export async function runCustomerLookup(
 ): Promise<CustomerLookupResult> {
   const { storeId, customerId } = input;
   if (!storeId || typeof customerId !== "string" || !customerId || customerId.length > CUSTOMER_ID_MAX_CHARS) return { ok: false, reason: "not_this_store" };
-  const customer = await sources.getCustomer(customerId);
+  const customer = await sources.getCustomer(customerId, storeId);
   if (!customer || customer.id !== customerId || customer.storeId !== storeId) return { ok: false, reason: "not_this_store" };
 
   if (tool === "customer_credit") {
@@ -238,7 +238,7 @@ export async function runCustomerLookup(
     return { ok: true, answer, forModel: answer };
   }
 
-  const paid = (await sources.ordersForCustomer(customerId))
+  const paid = (await sources.ordersForCustomer(customerId, storeId))
     .filter((order) => order.customerId === customerId && order.storeId === storeId && order.status === "paid" && Boolean(order.completedAt) && Number.isFinite(Date.parse(order.completedAt!)) && (order.offerType === "cash" || order.offerType === "trade"))
     .sort((a, b) => Date.parse(b.completedAt!) - Date.parse(a.completedAt!));
   const shown = paid.slice(0, CUSTOMER_BUYBACK_ROWS);

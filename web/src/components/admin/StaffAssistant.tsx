@@ -111,7 +111,7 @@ function StaffAssistantFor() {
     // the tokens the model writes, and lets the person pick one.
     if ((!open && !chatOpen) || customers) return;
     let cancelled = false;
-    adminFetch("/api/admin/customers")
+    adminFetch("/api/admin/customers?include=shopify")
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Could not load customers");

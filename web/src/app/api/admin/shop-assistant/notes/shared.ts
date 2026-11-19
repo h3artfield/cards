@@ -11,11 +11,12 @@ import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
 import { getStaffContext, ownerAccessAllowed } from "@/lib/staff/owner-access";
 import { listStaffMembers } from "@/lib/staff/staff-members";
 import { dataStore } from "@/lib/storage/data-store";
+import { storeCustomerList } from "@/lib/trade-credit/shopify-credit";
 
 // Only the customer and staff names are needed here, to check a note names nobody.
 const loader = createShopDataLoader({
   getInventory: (storeId) => dataStore.getInventory(storeId),
-  getCustomers: (storeId) => dataStore.getCustomers(storeId),
+  getCustomers: async (storeId) => (await storeCustomerList(storeId)).customers,
   getTradeCreditEntries: (storeId) => dataStore.getTradeCreditEntries(storeId),
   getSettings: (storeId) => dataStore.getSettings(storeId),
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),

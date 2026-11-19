@@ -69,7 +69,40 @@ function adjust(id: string, amount: number) {
   return { storeCreditAccountTransaction: { account: { balance: { amount: c.balance.toFixed(2) } } }, userErrors: [] };
 }
 
+const FAKE_PAGE = 2;
+const fakeOrders: Array<{ customerId: string; processedAt: string; cancelledAt?: string; lines: Array<[string, string | null, number, string]> }> = [];
+
+function directoryNode(c: FakeCustomer) {
+  return { ...fakeCustomerNode(c), createdAt: "2025-01-02T00:00:00Z", numberOfOrders: "3", amountSpent: { amount: "12.00" } };
+}
+
 function answer(query: string, v: Record<string, any>): unknown {
+  // Shopify pages by `first`; the fake pages by two so paging is exercised with a short list.
+  if (query.includes("CustomerDirectory")) {
+    const start = v.after ? Number(v.after) : 0;
+    const page = shop.customers.slice(start, start + FAKE_PAGE);
+    const next = start + FAKE_PAGE < shop.customers.length;
+    return { customers: { nodes: page.map(directoryNode), pageInfo: { hasNextPage: next, endCursor: next ? String(start + FAKE_PAGE) : null } } };
+  }
+  if (query.includes("DirectoryCustomer(")) {
+    const c = shop.customers.find((x) => x.id === v.id);
+    return { customer: c ? directoryNode(c) : null };
+  }
+  if (query.includes("CustomerOrders")) {
+    const id = `gid://shopify/Customer/${String(v.query).match(/customer_id:(\d+)/)?.[1]}`;
+    return {
+      orders: {
+        nodes: fakeOrders
+          .filter((o) => o.customerId === id)
+          .map((o) => ({
+            processedAt: o.processedAt,
+            cancelledAt: o.cancelledAt ?? null,
+            lineItems: { nodes: o.lines.map(([title, variantTitle, currentQuantity, price]) => ({ title, variantTitle, currentQuantity, originalUnitPriceSet: { shopMoney: { amount: price } } })) },
+          })),
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
+    };
+  }
   if (query.includes("CreditCustomers")) return { customers: { nodes: search(v.query).slice(0, v.first).map(fakeCustomerNode) } };
   if (query.includes("CreditCustomer(")) {
     const c = shop.customers.find((x) => x.id === v.id);
@@ -302,6 +335,88 @@ async function main() {
     const r = await credit.spendStoreCreditOnTicket({ storeId: STORE_ID, customerId: "nobody", ticketId: "k3", amount: 1 });
     assert.equal(r.ok, false);
     assert.match(!r.ok ? r.error : "", /Link them/);
+  });
+
+  console.log("Shopify's customers are the customer list");
+  const directory = await import("../src/lib/shopify/customer-directory");
+  const { runCustomerLookup } = await import("../src/lib/shop-assistant/customer-lookups");
+  const { customerSources } = await import("../src/app/api/admin/shop-assistant/customer/sources");
+  directory.clearShopifyCustomerDirectoryCache();
+  const aiden = shopifyCustomer(50, "aiden@example.test", undefined, 0);
+  aiden.displayName = "Aiden Sample";
+  adjust(aiden.id, 120);
+  await check("every Shopify customer is read, page by page", async () => {
+    const conn = await credit.storeCreditConn(STORE_ID);
+    const { customers, complete } = await directory.fetchShopifyCustomerDirectory(conn!, STORE_ID);
+    assert.equal(complete, true);
+    assert.equal(customers.length, shop.customers.length);
+    const found = customers.find((c) => c.id === aiden.id)!;
+    assert.equal(found.firstName, "Aiden");
+    assert.equal(found.lastName, "Sample");
+    assert.equal(found.storeId, STORE_ID);
+  });
+  await check("the list: app accounts not tied to Shopify, plus every Shopify customer", async () => {
+    const { customers, shopify } = await credit.storeCustomerList(STORE_ID);
+    assert.equal(shopify, true);
+    const ids = customers.map((c) => c.id);
+    assert.ok(ids.includes(aiden.id));
+    assert.ok(!ids.includes("alex"), "alex is linked to a Shopify customer, who stands for him");
+    assert.ok(ids.includes("nobody"));
+  });
+  await check("the list is read once, then cached", async () => {
+    const before = shop.calls.filter((c) => c === "CustomerDirectory").length;
+    await credit.storeCustomerList(STORE_ID);
+    assert.equal(shop.calls.filter((c) => c === "CustomerDirectory").length, before);
+  });
+  await check("Shopify down: the app's accounts still list, marked incomplete", async () => {
+    directory.clearShopifyCustomerDirectoryCache();
+    shop.down = true;
+    const { customers, complete } = await credit.storeCustomerList(STORE_ID);
+    shop.down = false;
+    directory.clearShopifyCustomerDirectoryCache();
+    assert.equal(complete, false);
+    assert.ok(customers.some((c) => c.id === "nobody"));
+    assert.ok(!customers.some((c) => c.id === aiden.id));
+  });
+  await check("a Shopify customer's credit is read straight from Shopify", async () => {
+    const result = await credit.getCustomerStoreCredit(STORE_ID, aiden.id);
+    assert.equal(result.balance.balance, 120);
+    assert.equal(result.shopifyCustomer?.id, aiden.id);
+    assert.equal(result.linkedBy, undefined);
+    assert.ok(result.entries.every((e) => e.customerId === aiden.id));
+  });
+  await check("a Shopify id is only a customer when Shopify has it", async () => {
+    assert.equal((await credit.getStoreCustomer(STORE_ID, aiden.id))?.storeId, STORE_ID);
+    assert.equal(await credit.getStoreCustomer(STORE_ID, "gid://shopify/Customer/999999"), null);
+    assert.equal(directory.isShopifyCustomerId("gid://shopify/Customer/12x"), false);
+  });
+  await check("the assistant answers credit for a Shopify customer", async () => {
+    const r = await runCustomerLookup("customer_credit", { storeId: STORE_ID, customerId: aiden.id }, customerSources, new Date());
+    assert.equal(r.ok, true);
+    assert.match(r.ok ? r.answer.lines?.join(" ") ?? "" : "", /\$120\.00/);
+  });
+  await check("and refuses it for another store", async () => {
+    const r = await runCustomerLookup("customer_credit", { storeId: "other-store", customerId: aiden.id }, customerSources, new Date());
+    assert.equal(r.ok, false);
+  });
+  fakeOrders.push(
+    { customerId: aiden.id, processedAt: "2026-11-10T18:00:00Z", lines: [["Black Lotus", "Alpha", 1, "9.50"], ["Sleeves", "Default Title", 2, "4.00"], ["Returned card", null, 0, "3.00"]] },
+    { customerId: aiden.id, processedAt: "2026-11-11T18:00:00Z", cancelledAt: "2026-11-11T19:00:00Z", lines: [["Cancelled card", null, 1, "50.00"]] },
+  );
+  await check("the assistant answers purchases from Shopify orders", async () => {
+    const r = await runCustomerLookup("customer_purchases", { storeId: STORE_ID, customerId: aiden.id }, customerSources, new Date("2026-11-18T12:00:00Z"));
+    assert.equal(r.ok, true);
+    const rows = r.ok ? r.answer.rows ?? [] : [];
+    assert.equal(rows.length, 2, "returned and cancelled lines are left out");
+    assert.deepEqual(rows.map((row) => row[1]).sort(), ["Black Lotus", "Sleeves"]);
+    assert.match(r.ok ? r.answer.lines?.join(" ") ?? "" : "", /3 cards.*\$17\.50/);
+  });
+  await dataStore.upsertCustomer(customer("aiden-app", { email: "aiden@example.test" }));
+  await dataStore.saveOrder({ ...order("o9", "aiden-app"), offerType: "trade", purchaseAmount: 20, completedAt: now } as BuybackOrder);
+  await check("buybacks come from the app accounts that stand for the Shopify customer", async () => {
+    const r = await runCustomerLookup("customer_sales_to_us", { storeId: STORE_ID, customerId: aiden.id }, customerSources, new Date());
+    assert.equal(r.ok, true);
+    assert.equal(r.ok ? r.answer.rows?.length : 0, 1);
   });
 
   console.log("a store without the Shopify scopes");
