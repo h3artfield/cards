@@ -354,7 +354,7 @@ export function CartPanel({
               </button>
             ) : (
               <Link
-                href={`/sign-in?store=${encodeURIComponent(slug)}&return=1`}
+                href={`/sign-in?store=${encodeURIComponent(slug)}&return=1&redirect=${encodeURIComponent(`/s/${slug}/inventory`)}`}
                 className="block w-full rounded-lg border border-neutral-600 px-3 py-2 text-center text-[12px] font-semibold uppercase tracking-wide text-white transition hover:border-[var(--accent)] hover:text-[var(--accent-hi)]"
               >
                 Sign in to reserve — pay in store
@@ -371,7 +371,7 @@ export function CartPanel({
               <p className="text-[10px] leading-relaxed text-neutral-500">
                 No account needed to buy.{" "}
                 <Link
-                  href={`/sign-in?store=${encodeURIComponent(slug)}&return=1`}
+                  href={`/sign-in?store=${encodeURIComponent(slug)}&return=1&redirect=${encodeURIComponent(`/s/${slug}/inventory`)}`}
                   className="underline hover:text-neutral-300"
                 >
                   Sign in

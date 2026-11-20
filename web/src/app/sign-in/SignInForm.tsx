@@ -408,7 +408,12 @@ export function SignInForm() {
             ) : redirectPath ? (
               <>
                 <p className={authSubtext}>
-                  You&apos;re signed in. Continue to deck building.
+                  You&apos;re signed in.{" "}
+                  {/\/inventory\/?$/.test(redirectPath)
+                    ? "Continue to your cart to reserve or check out."
+                    : /\/inventory\/professor/.test(redirectPath)
+                      ? "Continue to deck building."
+                      : "Continue where you left off."}
                 </p>
                 <button
                   type="button"
@@ -416,7 +421,11 @@ export function SignInForm() {
                   disabled={loading}
                   onClick={() => router.push(redirectPath)}
                 >
-                  Continue to deck builder
+                  {/\/inventory\/?$/.test(redirectPath)
+                    ? "Back to singles cart"
+                    : /\/inventory\/professor/.test(redirectPath)
+                      ? "Continue to deck builder"
+                      : "Continue"}
                 </button>
                 <button
                   type="button"
