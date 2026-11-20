@@ -5,8 +5,11 @@ import {
   CARD_W,
   tokenFontFamilyV1,
   tokenLayerOrderV1,
+  tokenSubtitleBoxV1,
+  tokenSubtitleV1,
   TOKEN_FONTS_STYLESHEET_V1,
   type TokenStackLayerV1,
+  type TokenSubtitleStyleV1,
   type TokenAlignV1,
   type TokenBoxV1,
   type TokenCardV1,
@@ -660,6 +663,114 @@ function drawLineLayer(
     s,
     accent,
   });
+  ctx.restore();
+}
+
+// --- the second name line ----------------------------------------------------
+
+/** The outline of the plate the second name line sits on. `tuck` is how much of its top hides behind the name bar. */
+function subtitlePath(style: TokenSubtitleStyleV1, b: TokenBoxV1, s: number): Path2D {
+  const p = new Path2D();
+  const x = b.x * s;
+  const y = b.y * s;
+  const w = b.w * s;
+  const h = b.h * s;
+  if (style === "tab") {
+    const r = Math.min(h * 0.55, w * 0.2);
+    p.moveTo(x, y);
+    p.lineTo(x + w, y);
+    p.lineTo(x + w, y + h - r);
+    p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    p.lineTo(x + r, y + h);
+    p.quadraticCurveTo(x, y + h, x, y + h - r);
+    p.closePath();
+  } else if (style === "ribbon") {
+    // Forked tails at both ends.
+    const fork = h * 0.42;
+    p.moveTo(x - fork * 0.2, y);
+    p.lineTo(x + w + fork * 0.2, y);
+    p.lineTo(x + w - fork * 0.55, y + h * 0.5);
+    p.lineTo(x + w + fork * 0.2, y + h);
+    p.lineTo(x - fork * 0.2, y + h);
+    p.lineTo(x + fork * 0.55, y + h * 0.5);
+    p.closePath();
+  } else {
+    // Banner: straight top, sides that lean in, a shallow point on the bottom edge at each end.
+    const lean = h * 0.34;
+    const lift = h * 0.22;
+    p.moveTo(x, y);
+    p.lineTo(x + w, y);
+    p.lineTo(x + w - lean, y + h - lift);
+    p.lineTo(x + w - lean * 1.5, y + h);
+    p.lineTo(x + lean * 1.5, y + h);
+    p.lineTo(x + lean, y + h - lift);
+    p.closePath();
+  }
+  return p;
+}
+
+/**
+ * The second name line, drawn before the name bar so the bar overlaps its top edge: it reads as one
+ * piece of frame, hung from the name, and not as a caption. Colours follow the name bar unless the
+ * card sets its own.
+ */
+function drawSubtitle(ctx: Ctx, card: TokenCardV1, s: number, texture: PanelTexture) {
+  const b = tokenSubtitleBoxV1(card);
+  const words = card.subtitle?.trim();
+  if (!b || !words) return;
+  const sub = tokenSubtitleV1(card);
+  const bar = card.title;
+  const plain = sub.style === "plain";
+  const tuck = plain ? 0 : Math.round(bar.box.h * 0.16);
+  // Lettering with no plate sits on the artwork, so it is light unless the card says otherwise.
+  const ink = sub.color ?? (plain ? "#f6f1e4" : bar.color);
+
+  if (!plain) {
+    const base = sub.plateColor ?? shade(bar.plateColor, -0.22);
+    const path = subtitlePath(sub.style, b, s);
+    ctx.save();
+    ctx.globalAlpha *= Math.max(0.35, bar.plateOpacity);
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 7 * s;
+    ctx.shadowOffsetY = 3 * s;
+    const fill = ctx.createLinearGradient(0, b.y * s, 0, (b.y + b.h) * s);
+    fill.addColorStop(0, shade(base, -0.18));
+    fill.addColorStop(0.35, base);
+    fill.addColorStop(1, shade(base, -0.12));
+    ctx.fillStyle = fill;
+    ctx.fill(path);
+    ctx.shadowColor = "transparent";
+    if (texture) drawTextureInto(ctx, path, b, s, texture);
+    ctx.lineWidth = 2 * s;
+    ctx.strokeStyle = bar.plateEdge ?? shade(card.frame.accent, -0.2);
+    ctx.stroke(path);
+    // A fine inner line, so it reads as a made thing.
+    ctx.save();
+    ctx.clip(path);
+    ctx.lineWidth = 1 * s;
+    ctx.strokeStyle = rgba(shade(base, 0.45), 0.55);
+    ctx.translate(0, -2.5 * s);
+    ctx.stroke(path);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  const pad = plain ? 4 : b.h * (sub.style === "tab" ? 0.32 : sub.style === "ribbon" ? 0.62 : 0.7);
+  const size = fitSingleLine(ctx, words, sub.font, sub.size * s, 400, Math.max(10, (b.w - pad * 2) * s), 0, false);
+  ctx.save();
+  ctx.font = fontString(sub.font, size, 400, sub.italic, false);
+  ctx.textAlign = plain ? bar.align : "center";
+  ctx.textBaseline = "middle";
+  const x = plain ? alignX(bar.align, b, s, pad) : (b.x + b.w / 2) * s;
+  const y = (b.y + tuck + (b.h - tuck) / 2) * s - (sub.style === "banner" ? b.h * 0.04 * s : 0);
+  if (plain) {
+    // Lettering alone has to hold up over any artwork.
+    ctx.shadowColor = "rgba(0,0,0,0.85)";
+    ctx.shadowBlur = 6 * s;
+    ctx.shadowOffsetY = 1.5 * s;
+  }
+  ctx.fillStyle = ink;
+  ctx.fillText(words, x, y);
   ctx.restore();
 }
 
@@ -1644,6 +1755,8 @@ export function drawTokenFrontV1(ctx: Ctx, card: TokenCardV1, opts: TokenRenderO
   const drawLayer: Record<TokenStackLayerV1, () => void> = {
     title: () => {
       if (card.title.show) {
+        // First, so the name bar overlaps the top of it.
+        drawSubtitle(ctx, card, s, panelTextureFor(card, opts, "title"));
         drawLineLayer(ctx, card.name, card.title, s, card.frame.accent, seed + 1, panelTextureFor(card, opts, "title"));
       }
     },

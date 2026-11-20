@@ -167,6 +167,13 @@ export type TokenCardV1 = {
   kindId: string;
   familyId: string;
   name: string;
+  /**
+   * A second name line under the name, for a card that plays as another card: the new name goes in
+   * `name` and the card's real name here. Empty or missing on a card that has only one name.
+   */
+  subtitle?: string;
+  /** How the second name line looks. Missing means the look's own default. */
+  sub?: TokenSubtitleV1 | null;
   typeLine: string;
   rulesText: string;
   flavorText: string;
@@ -196,6 +203,76 @@ export type TokenCardV1 = {
   /** 0…1 per layer, on top of the layer's own plate opacity. */
   layerOpacity?: Partial<Record<TokenStackLayerV1, number>>;
 };
+
+/**
+ * How the second name line is drawn. It is part of the name plate's design, not a line of text floating
+ * under it: a banner, tab or ribbon hangs from the name bar and is tucked behind it. "plain" is lettering
+ * alone, for looks with no name plate. "none" hides the line even when there are words for it.
+ */
+export type TokenSubtitleStyleV1 = "banner" | "tab" | "ribbon" | "plain" | "none";
+export const TOKEN_SUBTITLE_STYLES_V1: ReadonlyArray<{ id: TokenSubtitleStyleV1; label: string }> = [
+  { id: "banner", label: "Banner under the name bar" },
+  { id: "tab", label: "Rounded tab" },
+  { id: "ribbon", label: "Ribbon" },
+  { id: "plain", label: "Lettering only" },
+  { id: "none", label: "Hidden" },
+];
+
+/**
+ * The second name line's look. Its place is worked out from the name bar, so it moves with the name and
+ * every look can give it its own shape. Missing colours follow the name bar's.
+ */
+export type TokenSubtitleV1 = {
+  style: TokenSubtitleStyleV1;
+  /** Its width as a share of the name bar's, 0.35 to 1. */
+  width: number;
+  /** Lettering size in card units. */
+  size: number;
+  font: TokenFontIdV1;
+  italic: boolean;
+  color?: string | null;
+  plateColor?: string | null;
+};
+
+export const TOKEN_SUBTITLE_MAX_CHARS = 60;
+
+/** The shape a look gives the second name line when the customer has not picked one. */
+export function defaultSubtitleV1(card: Pick<TokenCardV1, "frame" | "title">): TokenSubtitleV1 {
+  const plate = card.title.plate;
+  const style: TokenSubtitleStyleV1 =
+    plate === "none" || card.title.plateOpacity <= 0.05
+      ? "plain"
+      : plate === "scroll" || plate === "torn" || plate === "curved_metal"
+        ? "ribbon"
+        : plate === "pill" || plate === "nameplate" || plate === "stone" || plate === "runic"
+          ? "tab"
+          : "banner";
+  return { style, width: style === "tab" ? 0.6 : 0.72, size: Math.max(16, Math.round(card.title.size * 0.66)), font: card.title.font, italic: true };
+}
+
+export function tokenSubtitleV1(card: TokenCardV1): TokenSubtitleV1 {
+  return card.sub ?? defaultSubtitleV1(card);
+}
+
+/** True when the card has words for a second name line and a look that shows them. */
+export function tokenHasSubtitleV1(card: TokenCardV1): boolean {
+  return card.title.show && Boolean(card.subtitle?.trim()) && tokenSubtitleV1(card).style !== "none";
+}
+
+/**
+ * Where the second name line sits: hung from the name bar, a little of it tucked behind the bar, lined
+ * up the way the name is. Null when there is nothing to draw.
+ */
+export function tokenSubtitleBoxV1(card: TokenCardV1): TokenBoxV1 | null {
+  if (!tokenHasSubtitleV1(card)) return null;
+  const sub = tokenSubtitleV1(card);
+  const bar = card.title.box;
+  const h = Math.round(Math.max(sub.size * 1.5, bar.h * 0.62));
+  const w = Math.round(bar.w * Math.min(1, Math.max(0.35, sub.width)));
+  const x = card.title.align === "left" ? bar.x + bar.h * 0.35 : card.title.align === "right" ? bar.x + bar.w - w - bar.h * 0.35 : bar.x + (bar.w - w) / 2;
+  const tuck = sub.style === "plain" ? 0 : Math.round(bar.h * 0.16);
+  return { x: Math.round(x), y: bar.y + bar.h - tuck, w, h: h + tuck };
+}
 
 export type TokenStackLayerV1 = "title" | "type" | "rules" | "pt" | "symbol";
 export const TOKEN_STACK_LAYERS_V1: readonly TokenStackLayerV1[] = ["rules", "type", "pt", "title", "symbol"];
@@ -327,6 +404,7 @@ export function sanitizeTokenCardV1(raw: unknown, fallback: TokenCardV1): TokenC
     kindId: str(r.kindId, 40, f.kindId) || f.kindId,
     familyId: str(r.familyId, 40, f.familyId) || f.familyId,
     name: str(r.name, 60, f.name),
+    ...sanitizeSubtitle(r, f),
     typeLine: str(r.typeLine, 80, f.typeLine),
     rulesText: str(r.rulesText, 600, f.rulesText),
     flavorText: str(r.flavorText, 240, f.flavorText),
@@ -420,6 +498,29 @@ export function sanitizeTokenCardV1(raw: unknown, fallback: TokenCardV1): TokenC
       : f.layerOrder,
     layerOpacity: sanitizeLayerOpacity(r.layerOpacity === undefined ? f.layerOpacity : r.layerOpacity),
   };
+}
+
+const SUBTITLE_STYLES = TOKEN_SUBTITLE_STYLES_V1.map((style) => style.id);
+
+/** The second name line and its look. Neither key is written for a card without one, so old designs keep their shape. */
+function sanitizeSubtitle(r: Partial<TokenCardV1>, f: TokenCardV1): Pick<TokenCardV1, "subtitle" | "sub"> {
+  const out: Pick<TokenCardV1, "subtitle" | "sub"> = {};
+  const words = str(r.subtitle === undefined ? f.subtitle : r.subtitle, TOKEN_SUBTITLE_MAX_CHARS, "").replace(/\s+/g, " ").trim();
+  if (words) out.subtitle = words;
+  const raw = r.sub === undefined ? f.sub : r.sub;
+  if (raw && typeof raw === "object") {
+    const s = raw as Partial<TokenSubtitleV1>;
+    out.sub = {
+      style: pick(s.style, SUBTITLE_STYLES, "banner"),
+      width: clamp(s.width, 0.35, 1, 0.72),
+      size: clamp(s.size, 10, 48, 20),
+      font: pick(s.font, FONT_IDS, f.title.font),
+      italic: typeof s.italic === "boolean" ? s.italic : true,
+      ...(typeof s.color === "string" ? { color: color(s.color, f.title.color) } : {}),
+      ...(typeof s.plateColor === "string" ? { plateColor: color(s.plateColor, f.title.plateColor) } : {}),
+    };
+  }
+  return out;
 }
 
 function sanitizeSymbol(raw: unknown): TokenSymbolV1 | null {

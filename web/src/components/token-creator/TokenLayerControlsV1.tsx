@@ -15,6 +15,10 @@ import {
   type TokenPlateShapeV1,
   type TokenTextEffectV1,
   type TokenTreatmentV1,
+  TOKEN_SUBTITLE_MAX_CHARS,
+  TOKEN_SUBTITLE_STYLES_V1,
+  tokenSubtitleV1,
+  type TokenSubtitleStyleV1,
 } from "@/lib/token-creator/design-v1";
 import { tokenKindByIdV1 } from "@/lib/token-creator/templates-v1";
 import { TokenSymbolPickerV1 } from "./TokenSymbolPickerV1";
@@ -248,6 +252,23 @@ export function TokenLayerControlsV1({
             <Field label="Token name">
               <input className="token-input" value={card.name} maxLength={60} onChange={(e) => set("name", e.target.value)} />
             </Field>
+            <Field label="Second name line (optional)" hint="For a card that plays as another card: its real name goes here, under your new name.">
+              <input
+                className="token-input"
+                value={card.subtitle ?? ""}
+                maxLength={TOKEN_SUBTITLE_MAX_CHARS}
+                onChange={(e) => onChange({ ...card, subtitle: e.target.value })}
+              />
+            </Field>
+            {card.subtitle?.trim() ? (
+              <Field label="Second line style" hint="Each look has its own. Change it here, or hide the line.">
+                <Select
+                  value={tokenSubtitleV1(card).style}
+                  options={TOKEN_SUBTITLE_STYLES_V1.map((style) => [style.id, style.label] as [TokenSubtitleStyleV1, string])}
+                  onChange={(style) => onChange({ ...card, sub: { ...tokenSubtitleV1(card), style } })}
+                />
+              </Field>
+            ) : null}
             <Field label="Type line" hint="For example: Token Creature — Zombie">
               <input className="token-input" value={card.typeLine} maxLength={80} onChange={(e) => set("typeLine", e.target.value)} />
             </Field>
