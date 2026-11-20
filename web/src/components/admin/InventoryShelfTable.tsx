@@ -12,6 +12,7 @@ import {
 } from "@/lib/inventory/shelf-row-edit";
 import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem } from "@/lib/inventory/status";
 import { FixCopiesPanel } from "@/components/admin/FixCopiesPanel";
+import type { CardLabelV1 } from "@/lib/inventory/card-label";
 import {
   inferInventoryFinish,
   inventoryFinishBadgeLabel,
@@ -108,7 +109,9 @@ export function InventoryShelfTable({
   );
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const [rowError, setRowError] = useState<Record<string, string>>({});
+  const [rowNote, setRowNote] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
+  const [printing, setPrinting] = useState<string | null>(null);
   const [openHistory, setOpenHistory] = useState<string | null>(null);
   const [fixing, setFixing] = useState<InventoryItem | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -146,6 +149,51 @@ export function InventoryShelfTable({
       else next.add(id);
       return next;
     });
+  }
+
+  /** One DYMO QR sticker sheet for this row (one label per copy on hand). */
+  async function printQrStickers(item: InventoryItem) {
+    setPrinting(item.id);
+    setRowError((current) => {
+      const next = { ...current };
+      delete next[item.id];
+      return next;
+    });
+    setRowNote((current) => {
+      const next = { ...current };
+      delete next[item.id];
+      return next;
+    });
+    try {
+      const res = await adminFetch("/api/admin/inventory/labels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [item.id] }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not load the label");
+      const labels = ((data.labels ?? []) as CardLabelV1[]).filter(
+        (label) => label.inventoryItemId === item.id,
+      );
+      if (!labels.length) {
+        throw new Error("No QR label for this card (needs a TCGplayer id, and stock on hand).");
+      }
+      const { buildCardLabelPdfV1 } = await import("@/lib/inventory/card-label-pdf");
+      const blob = await buildCardLabelPdfV1(labels, { perCopy: true });
+      window.open(URL.createObjectURL(blob), "_blank", "noopener");
+      const stickers = labels.reduce((n, label) => n + Math.max(1, label.copies), 0);
+      setRowNote((current) => ({
+        ...current,
+        [item.id]: `${stickers} ${stickers === 1 ? "sticker" : "stickers"} ready. Print at 100% (actual size) to the LabelWriter.`,
+      }));
+    } catch (err) {
+      setRowError((current) => ({
+        ...current,
+        [item.id]: err instanceof Error ? err.message : "Could not make the sticker",
+      }));
+    } finally {
+      setPrinting(null);
+    }
   }
 
   async function save(item: InventoryItem, edit: ShelfRowEdit) {
@@ -196,7 +244,8 @@ export function InventoryShelfTable({
         inventory, and every change is kept in the card&apos;s history. Search finds cards by
         name, location, or note. Shopify checkout still charges the last exported price.
         Online is how many copies can ship; the rest are in-store only. Edit fixes copies that
-        were entered as the wrong card: they move to the right card&apos;s line.
+        were entered as the wrong card: they move to the right card&apos;s line. QR reprints that
+        card&apos;s stickers for the LabelWriter (one per copy on hand).
       </p>
       <div
         ref={sheetRef}
@@ -207,7 +256,7 @@ export function InventoryShelfTable({
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-2 py-2 font-medium">
-                <span className="sr-only">Edit</span>
+                <span className="sr-only">Actions</span>
               </th>
               {show("image") ? <th className="px-2 py-2 font-medium">Image</th> : null}
               {show("name") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("name")}>{heading("Name", "name")}</th> : null}
@@ -247,15 +296,26 @@ export function InventoryShelfTable({
                 >
                   <td className="px-2 py-1.5">
                     {isCatalogImportItem(item) && qty > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setFixing(fixing?.id === item.id ? null : item)}
-                        className="rounded border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        aria-expanded={fixing?.id === item.id}
-                        title="Fix copies entered as the wrong card"
-                      >
-                        Edit
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setFixing(fixing?.id === item.id ? null : item)}
+                          className="rounded border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          aria-expanded={fixing?.id === item.id}
+                          title="Fix copies entered as the wrong card"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void printQrStickers(item)}
+                          disabled={printing === item.id || busy}
+                          className="rounded border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                          title="Reprint QR stickers for this card (one per copy on hand)"
+                        >
+                          {printing === item.id ? "QR…" : "QR"}
+                        </button>
+                      </div>
                     ) : null}
                   </td>
                   {show("image") ? (
@@ -285,6 +345,11 @@ export function InventoryShelfTable({
                       />
                       {rowError[item.id] ? (
                         <p className="mt-0.5 text-[11px] text-red-600">{rowError[item.id]}</p>
+                      ) : null}
+                      {rowNote[item.id] ? (
+                        <p className="mt-0.5 text-[11px] text-emerald-700" role="status">
+                          {rowNote[item.id]}
+                        </p>
                       ) : null}
                     </td>
                   ) : null}
