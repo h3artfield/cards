@@ -1,5 +1,6 @@
 "use client";
 
+import { useDeferredValue } from "react";
 import type { TokenCardV1 } from "@/lib/token-creator/design-v1";
 import { deckTokenLabelV1 } from "@/lib/deck-tokens/deck-tokens-v1";
 import {
@@ -69,8 +70,8 @@ export function TokenTemplatePickerV1({
           </button>
         ))}
       </nav>
-      {step === 0 || blank ? <TokenPickStep slug={slug} card={card} onChange={onChange} /> : null}
-      {step === 1 && !blank ? <TokenLookStep card={card} onChange={onChange} /> : null}
+      {step === 0 || blank ? <TokenPickStepV1 slug={slug} card={card} onChange={onChange} /> : null}
+      {step === 1 && !blank ? <TokenLookStepV1 card={card} onChange={onChange} /> : null}
       {step === 2 && !blank ? <TokenQuickStyleV1 card={card} onChange={onChange} uploadApi={uploadApi} /> : null}
       <div className="mt-6 flex justify-between gap-2">
         {step > 0 && !blank ? (
@@ -90,7 +91,18 @@ export function TokenTemplatePickerV1({
   );
 }
 
-function TokenPickStep({ slug, card, onChange }: { slug: string; card: TokenCardV1; onChange: (card: TokenCardV1) => void }) {
+export function TokenPickStepV1({
+  slug,
+  card,
+  onChange,
+  compact = false,
+}: {
+  slug: string;
+  card: TokenCardV1;
+  onChange: (card: TokenCardV1) => void;
+  /** On the one-page creator: the popular tokens and blank starts are two menus, not grids of buttons. */
+  compact?: boolean;
+}) {
   const fromScratch = (kindId: string) => {
     const blank = tokenKindByIdV1(kindId).layout === "blank";
     const set = blank ? null : tokenSetIndexEntryV1(card.setCode);
@@ -101,6 +113,59 @@ function TokenPickStep({ slug, card, onChange }: { slug: string; card: TokenCard
     onChange(set ? applyTokenSetTemplateV1(next, set) : next);
   };
   const popularPicked = POPULAR_TOKENS_V1.some((t) => isTokenPickV1(card, t));
+
+  if (compact) {
+    const popularId = POPULAR_TOKENS_V1.find((t) => isTokenPickV1(card, t))?.id ?? "";
+    const scratchId = popularId ? "" : SCRATCH.find((s) => card.kindId === s.kindId && (s.kindId !== "creature" || card.name === "Creature"))?.kindId ?? "";
+    return (
+      <div>
+        <h3 className="token-section-title">What are you making?</h3>
+        <div className="token-compact-row">
+          <div className="token-compact-row__grow">
+            <TokenSearchV1 slug={slug} onPick={(hit) => onChange(withTokenV1(card, hit))} />
+          </div>
+          <select
+            className="token-input token-select"
+            aria-label="Popular tokens"
+            value={popularId}
+            onChange={(e) => {
+              const token = POPULAR_TOKENS_V1.find((t) => t.id === e.target.value);
+              if (token) onChange(withTokenV1(card, token));
+            }}
+          >
+            <option value="">Popular tokens…</option>
+            {POPULAR_TOKENS_V1.map((token) => (
+              <option key={token.id} value={token.id}>
+                {token.name}
+                {token.power ? ` (${deckTokenLabelV1({ ...token, kind: "token" })})` : ""}
+              </option>
+            ))}
+          </select>
+          <select
+            className="token-input token-select"
+            aria-label="Start from scratch"
+            value={scratchId}
+            onChange={(e) => {
+              if (e.target.value) fromScratch(e.target.value);
+            }}
+          >
+            <option value="">Start from scratch…</option>
+            {SCRATCH.map((s) => (
+              <option key={s.kindId} value={s.kindId}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {card.kindId !== "blank" && card.name ? (
+          <p className="professor-mtg-muted mt-2 text-[12px]">
+            Making: <strong className="text-[var(--text-hi,#f3eee6)]">{card.name}</strong> · {card.typeLine}
+            {card.power || card.toughness ? ` · ${card.power}/${card.toughness}` : ""}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -159,19 +224,58 @@ function TokenPickStep({ slug, card, onChange }: { slug: string; card: TokenCard
   );
 }
 
-function TokenLookStep({ card, onChange }: { card: TokenCardV1; onChange: (card: TokenCardV1) => void }) {
+export function TokenLookStepV1({
+  card,
+  onChange,
+  compact = false,
+}: {
+  card: TokenCardV1;
+  onChange: (card: TokenCardV1) => void;
+  /** On the one-page creator: set tiles stay folded away and the looks sit in a scrolling tray. */
+  compact?: boolean;
+}) {
+  // Forty small cards redraw on every keystroke; let typing win and the tray catch up.
+  const shown = useDeferredValue(card);
+  if (compact) {
+    return (
+      <div>
+        <h3 className="token-section-title">Look</h3>
+        <div className="token-compact-row token-compact-row--top">
+          <div className="token-compact-row__grow">
+            <TokenSetPickerV1 card={card} onChange={onChange} tiles="folded" bare />
+          </div>
+          <select
+            className="token-input token-select"
+            aria-label="Original look"
+            value={card.setCode ? "" : card.familyId}
+            onChange={(e) => {
+              const fam = TOKEN_FAMILIES_V1.find((f) => f.id === e.target.value);
+              if (fam) onChange(fam.apply(card));
+            }}
+          >
+            <option value="">Or one of our {TOKEN_FAMILIES_V1.length} looks…</option>
+            {TOKEN_FAMILIES_V1.map((fam) => (
+              <option key={fam.id} value={fam.id}>
+                {fam.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-y-6">
-      <TokenSetPickerV1 card={card} onChange={onChange} />
+      <TokenSetPickerV1 card={card} onChange={onChange} tiles={compact ? "folded" : "open"} />
 
       <section>
         <h3 className="token-section-title">Or pick an original look</h3>
         <p className="professor-mtg-muted mb-3 text-[12px]">
           Each look sets the frame, name plate, rules box and lettering. You can change any part of it next.
         </p>
-        <div className="token-family-grid">
+        <div className={`token-family-grid${compact ? " token-family-grid--tray" : ""}`}>
           {TOKEN_FAMILIES_V1.map((fam) => {
-            const sample = fam.apply(card);
+            const sample = fam.apply(shown);
             const on = card.familyId === fam.id;
             return (
               <button
@@ -179,7 +283,7 @@ function TokenLookStep({ card, onChange }: { card: TokenCardV1; onChange: (card:
                 type="button"
                 className={`token-family${on ? " token-family--on" : ""}`}
                 aria-pressed={on}
-                onClick={() => onChange(sample)}
+                onClick={() => onChange(fam.apply(card))}
               >
                 <TokenCardCanvasV1 card={sample} width={120} label={`${fam.label} template`} />
                 <span className="token-family__label">{fam.label}</span>

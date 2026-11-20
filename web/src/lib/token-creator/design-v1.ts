@@ -22,6 +22,14 @@ export type TokenFrameStyleV1 =
   | "stone"
   | "metal"
   | "parchment"
+  /** Planked timber with carved rosettes at the corners. */
+  | "wood"
+  /** Cut crystal: facets, shards at the corners, a cold glow. */
+  | "crystal"
+  /** Overlapping scales with talons at the corners. */
+  | "scales"
+  /** Dark board with lit traces and nodes. */
+  | "circuit"
   | "borderless"
   | "full_art"
   /** Modern token layout: thin black border, art to the edges, plates over the art. */
@@ -174,6 +182,11 @@ export type TokenCardV1 = {
   subtitle?: string;
   /** How the second name line looks. Missing means the look's own default. */
   sub?: TokenSubtitleV1 | null;
+  /**
+   * The cost in the top right of a full card, as symbols in braces: "{2}{B}{B}". Tokens have none,
+   * so it is missing on them and on every design saved before full cards existed.
+   */
+  manaCost?: string;
   typeLine: string;
   rulesText: string;
   flavorText: string;
@@ -363,7 +376,7 @@ const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const color = (value: unknown, fallback: string): string =>
   typeof value === "string" && COLOR_RE.test(value) ? value : fallback;
 
-const FRAME_STYLES: TokenFrameStyleV1[] = ["classic", "ornate", "stone", "metal", "parchment", "borderless", "full_art", "token_2015", "token_2003", "none"];
+const FRAME_STYLES: TokenFrameStyleV1[] = ["classic", "ornate", "stone", "metal", "parchment", "wood", "crystal", "scales", "circuit", "borderless", "full_art", "token_2015", "token_2003", "none"];
 const PLATES: TokenPlateShapeV1[] = ["bar", "pill", "nameplate", "engraved", "stone", "scroll", "curved_metal", "torn", "runic", "none"];
 const PANELS: TokenPanelStyleV1[] = ["box", "token_box", "parchment", "tablet", "glass", "translucent", "gothic", "plaque", "leather", "glow", "integrated", "none"];
 const TREATMENTS: TokenTreatmentV1[] = ["flat", "gold", "silver", "stone", "wood", "ink", "parchment", "magic"];
@@ -405,6 +418,7 @@ export function sanitizeTokenCardV1(raw: unknown, fallback: TokenCardV1): TokenC
     familyId: str(r.familyId, 40, f.familyId) || f.familyId,
     name: str(r.name, 60, f.name),
     ...sanitizeSubtitle(r, f),
+    ...sanitizeManaCost(r, f),
     typeLine: str(r.typeLine, 80, f.typeLine),
     rulesText: str(r.rulesText, 600, f.rulesText),
     flavorText: str(r.flavorText, 240, f.flavorText),
@@ -498,6 +512,48 @@ export function sanitizeTokenCardV1(raw: unknown, fallback: TokenCardV1): TokenC
       : f.layerOrder,
     layerOpacity: sanitizeLayerOpacity(r.layerOpacity === undefined ? f.layerOpacity : r.layerOpacity),
   };
+}
+
+/** The most symbols a cost can hold; the longest real costs are well under this. */
+export const TOKEN_MANA_COST_MAX_SYMBOLS = 10;
+
+const MANA_ONE = /^(?:[WUBRGCXYZS]|[0-9]|1[0-9]|20)$/;
+/** One symbol's code: a colour, colourless, snow, X, a number to 20, or a two-part hybrid such as W/U or 2/B. */
+function manaCode(code: string): string | null {
+  const c = code.trim().toUpperCase();
+  if (MANA_ONE.test(c)) return c;
+  const halves = c.split("/");
+  if (halves.length === 2 && halves.every((h) => /^(?:[WUBRGC2P])$/.test(h)) && halves[0] !== halves[1]) return c;
+  return null;
+}
+
+/**
+ * The symbols of a cost, in order. Reads the braced form ("{2}{B}{B}") and the way people type it
+ * ("2BB", "1 w u", "x r r"); anything that is not a mana symbol is dropped.
+ */
+export function tokenManaSymbolsV1(cost: string | null | undefined): string[] {
+  const text = typeof cost === "string" ? cost.slice(0, 120) : "";
+  const out: string[] = [];
+  const re = /\{([^}]{1,5})\}|(1[0-9]|20|[0-9])|([WUBRGCXYZSwubrgcxyzs])/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) && out.length < TOKEN_MANA_COST_MAX_SYMBOLS) {
+    const code = manaCode(m[1] ?? m[2] ?? m[3] ?? "");
+    if (code) out.push(code);
+  }
+  return out;
+}
+
+/** A cost in its stored form, "{2}{B}{B}", or "" when there is none. */
+export function tokenManaCostV1(cost: string | null | undefined): string {
+  return tokenManaSymbolsV1(cost)
+    .map((code) => `{${code}}`)
+    .join("");
+}
+
+/** Not written for a card without a cost, so tokens and old designs keep their shape. */
+function sanitizeManaCost(r: Partial<TokenCardV1>, f: TokenCardV1): Pick<TokenCardV1, "manaCost"> {
+  const cost = tokenManaCostV1(r.manaCost === undefined ? f.manaCost : r.manaCost);
+  return cost ? { manaCost: cost } : {};
 }
 
 const SUBTITLE_STYLES = TOKEN_SUBTITLE_STYLES_V1.map((style) => style.id);

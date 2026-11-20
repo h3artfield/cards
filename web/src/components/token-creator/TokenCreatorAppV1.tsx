@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { ProfessorMtgPageShell } from "@/components/professor/ProfessorMtgPageShell";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/token-creator/styles-v1";
 import { tokenSetIndexEntryV1 } from "@/lib/token-creator/set-index-v1";
 import { applyTokenSetTemplateV1, syncTokenSetCardV1 } from "@/lib/token-creator/set-templates-v1";
+import { remixArtPromptV1, remixCardFromSourceV1 } from "@/lib/token-creator/remix-card-v1";
 import { cardFromDeckTokenV1, defaultSubjectForCardV1, defaultTokenCardV1 } from "@/lib/token-creator/templates-v1";
 import type { TokenGalleryViewV1 } from "@/lib/token-creator/gallery-v1";
 import type { TokenReferenceV1, TokenStyleModeV1 } from "@/lib/token-creator/types-v1";
@@ -41,7 +42,9 @@ import { TokenPanelStylerV1 } from "./TokenPanelStylerV1";
 import { TokenReferenceUploadV1 } from "./TokenReferenceUploadV1";
 import { TokenStyleSelectV1 } from "./TokenStyleSelectV1";
 import { rememberTokenStyleV1, TokenStyleWheelV1 } from "./TokenStyleWheelV1";
-import { TokenTemplatePickerV1, type TokenStartStepV1 } from "./TokenTemplatePickerV1";
+import { TokenQuickStyleV1 } from "./TokenQuickStyleV1";
+import { TokenRemixV1 } from "./TokenRemixV1";
+import { TokenLookStepV1, TokenPickStepV1 } from "./TokenTemplatePickerV1";
 import { TokenAssetUrlContextV1 } from "./useTokenAssetsV1";
 import { TokenSetBlankV1 } from "./TokenSetBlankV1";
 import { useTokenSetSampleV1 } from "./useTokenSetSampleV1";
@@ -53,12 +56,36 @@ type Source = { deckId?: string; tokenName?: string } | null;
 const UNIT_PRICE = 5;
 const POLL_MS = 2500;
 
-const STAGES: Array<[Stage, string]> = [
-  ["template", "Template"],
-  ["design", "Customize"],
-  ["art", "Artwork"],
-  ["order", "Order"],
+/** The page's sections, top to bottom. Everything is on one page; these are places to jump to. */
+const SECTIONS: Array<[id: string, label: string]> = [
+  ["token-pick", "Token"],
+  ["token-look", "Look"],
+  ["token-design", "Name & text"],
+  ["token-art", "Artwork"],
+  ["token-order", "Print"],
 ];
+const STAGE_SECTION: Record<Stage, string> = { template: "token-pick", design: "token-design", art: "token-art", order: "token-order" };
+
+/**
+ * The card is the centre of the page: as tall as the window allows, up to 560 wide. The side
+ * columns need about 20rem each on a wide screen; on a phone the card takes the width.
+ */
+function previewWidthNow(): number {
+  const w = window.innerWidth;
+  const byHeight = ((window.innerHeight - 300) * 630) / 880;
+  const byWidth = w >= 1280 ? Math.min(w, 1400) - 2 * 340 - 110 : w >= 1024 ? w * 0.46 : w - 40;
+  return Math.round(Math.max(240, Math.min(560, byHeight, byWidth)));
+}
+function onResize(run: () => void) {
+  window.addEventListener("resize", run);
+  return () => window.removeEventListener("resize", run);
+}
+
+function scrollToSection(id: string) {
+  if (typeof document === "undefined") return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+}
 
 function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) =>
@@ -130,8 +157,9 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
   const [activeGenId, setActiveGenId] = useState<string | null>(null);
   const [slotView, setSlotView] = useState<Record<string, string>>({});
 
-  const [startStep, setStartStep] = useState<TokenStartStepV1>(0);
   const [buildView, setBuildView] = useState(false);
+  const [wheelOpen, setWheelOpen] = useState(false);
+  const [remix, setRemix] = useState<{ name: string; change: string } | null>(null);
   const [tab, setTab] = useState<TokenControlsTabV1>("text");
   const [selectedLayer, setSelectedLayer] = useState<TokenLayerIdV1 | null>(null);
   const [busy, setBusy] = useState<null | "saving" | "generating" | "loading" | "cart">(null);
@@ -595,6 +623,45 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
   const generationsLeft = remaining === null ? null : Math.floor(remaining / 4);
   const expandedVersion = expanded ? versions[expanded] : undefined;
 
+  // One page: opening a design or moving on jumps to that section rather than swapping screens.
+  const firstStage = useRef(true);
+  useEffect(() => {
+    if (firstStage.current) {
+      firstStage.current = false;
+      if (stage === "template") return;
+    }
+    scrollToSection(STAGE_SECTION[stage]);
+  }, [stage]);
+  const goTo = (next: Stage) => {
+    setStage(next);
+    scrollToSection(STAGE_SECTION[next]);
+  };
+  const [inView, setInView] = useState("token-pick");
+  const [previewSeen, setPreviewSeen] = useState(true);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setInView(e.target.id);
+      },
+      { rootMargin: "-25% 0px -65% 0px" },
+    );
+    for (const [id] of SECTIONS) {
+      const el = document.getElementById(id);
+      if (el) seen.observe(el);
+    }
+    // The small floating card is only for when the real one has scrolled away.
+    const big = document.getElementById("token-preview");
+    const bigSeen = new IntersectionObserver((entries) => setPreviewSeen(entries.some((e) => e.isIntersecting)), { threshold: 0.15 });
+    if (big) bigSeen.observe(big);
+    return () => {
+      seen.disconnect();
+      bigSeen.disconnect();
+    };
+  }, [card.kindId]);
+  const blankKind = card.kindId === "blank";
+  const previewW = useSyncExternalStore(onResize, previewWidthNow, () => 320);
+
   const moveLayer = (layer: "title" | "type" | "rules" | "pt", box: TokenBoxV1) =>
     setCard((c) => ({ ...c, [layer]: { ...c[layer], box } }));
   const selectLayer = (layer: TokenLayerIdV1) => {
@@ -691,18 +758,17 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
           </p>
         ) : null}
 
-        <nav className="token-stepper mt-5" aria-label="Token Creator steps">
-          {STAGES.map(([id, label], i) => (
+        <nav className="token-stepper token-jump mt-5" aria-label="Jump to a section">
+          {SECTIONS.filter(([id]) => !(blankKind && id === "token-look")).map(([id, label]) => (
             <button
               key={id}
               type="button"
-              className={`token-step${stage === id ? " token-step--on" : ""}`}
-              aria-current={stage === id ? "step" : undefined}
-              onClick={() => setStage(id)}
+              className={`token-step${inView === id ? " token-step--on" : ""}`}
+              aria-current={inView === id ? "location" : undefined}
+              onClick={() => scrollToSection(id)}
             >
-              <span className="token-step__n">{i + 1}</span>
               {label}
-              {id === "order" && orderCount ? <span className="token-step__badge">{orderCount}</span> : null}
+              {id === "token-order" && orderCount ? <span className="token-step__badge">{orderCount}</span> : null}
             </button>
           ))}
         </nav>
@@ -711,52 +777,54 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
         {notice ? <p className="token-notice mt-4">{notice}</p> : null}
         {busy === "loading" ? <p className="professor-mtg-muted mt-4 text-sm italic">Opening design…</p> : null}
 
-        {stage === "template" ? (
-          <div className="token-layout mt-6">
-            <div className="professor-mtg-card min-w-0 p-5">
-              <TokenTemplatePickerV1
+        <div className="token-layout token-workbench mt-6">
+          <div className="token-work-left">
+            <section id="token-pick" className="professor-mtg-card token-section p-5">
+              <TokenPickStepV1
                 slug={slug}
                 card={card}
-                onChange={setCard}
-                step={startStep}
-                onStep={setStartStep}
-                uploadApi={api}
+                onChange={(next) => {
+                  setRemix(null);
+                  setCard(next);
+                }}
+                compact
               />
-            </div>
-            <aside className="token-preview-col">
-              <TokenCardCanvasV1 card={card} width={300} />
-              {matchedSet ? (
-                <>
-                  <p className="token-set-note mt-3">
-                    Your token in the <strong>{matchedSet.name}</strong> design
-                    {matchedSet.effect === "fullart" ? " (full art)" : ""}. This is the card you&apos;ll customize and print.
-                    {matchedSet.setting ? ` Your art will be painted in its style: ${matchedSet.setting}.` : ""}
-                  </p>
-                  {setSample ? (
-                    <figure className="token-set-ref mt-3">
-                      <TokenSetBlankV1 set={matchedSet} sample={setSample} width={96} className="token-set-ref__card" />
-                      <figcaption>
-                        The design you picked, from a real {matchedSet.name} token with its art removed. Your token uses
-                        its frame and colours with your own name and text.
-                      </figcaption>
-                    </figure>
-                  ) : null}
-                </>
-              ) : null}
-              <button type="button" className="professor-mtg-btn mt-4 w-full px-4 py-2 text-xs" onClick={() => setStage("design")}>
-                Next: customize
-              </button>
-            </aside>
-          </div>
-        ) : null}
+              <div className="mt-3">
+                <TokenRemixV1
+                  picked={remix && remix.name === card.name ? remix.name : null}
+                  change={remix?.change ?? ""}
+                  onPick={(found) => {
+                    const next = remixCardFromSourceV1(card, found);
+                    if (!next) return setError("That card has nothing to remix.");
+                    setError(null);
+                    setSource(null);
+                    setCard((prev) => syncTokenSetCardV1(prev, next));
+                    setRemix({ name: next.name, change: "" });
+                    setPrompt(remixArtPromptV1(next, ""));
+                  }}
+                  onChange={(change) => {
+                    setRemix((r) => (r ? { ...r, change } : r));
+                    setPrompt(remixArtPromptV1(card, change));
+                  }}
+                />
+              </div>
+            </section>
 
-        {stage === "design" ? (
-          <div className="token-layout mt-6">
-            <div className="professor-mtg-card min-w-0 p-5">
+            {!blankKind ? (
+              <section id="token-look" className="professor-mtg-card token-section p-5">
+                <TokenLookStepV1 card={card} onChange={setCard} compact />
+                <div className="mt-4">
+                  <TokenQuickStyleV1 card={card} onChange={setCard} uploadApi={api} compact />
+                </div>
+              </section>
+            ) : null}
+
+            <section id="token-design" className="professor-mtg-card token-section p-5">
+              <h3 className="token-section-title">Name, text and layout</h3>
               {matchedSet ? (
                 <p className="token-set-note mb-4">
                   Styled like <strong>{matchedSet.name}</strong> tokens.{" "}
-                  <button type="button" className="token-link" onClick={() => setStage("template")}>
+                  <button type="button" className="token-link" onClick={() => scrollToSection("token-look")}>
                     Change set or look
                   </button>
                 </p>
@@ -768,8 +836,10 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                 onTab={setTab}
                 uploadApi={api}
               />
-            </div>
-            <aside className="token-preview-col">
+            </section>
+
+          </div>
+            <aside className="token-preview-col" id="token-preview" style={{ width: previewW, maxWidth: "100%" }}>
               <div className="mb-2 flex gap-1" role="group" aria-label="Preview">
                 <button
                   type="button"
@@ -789,11 +859,11 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                 </button>
               </div>
               {buildView ? (
-                <TokenExplodedViewV1 card={card} width={230} selected={selectedLayer} onSelect={selectLayer} />
+                <TokenExplodedViewV1 card={card} width={Math.round(previewW * 0.72)} selected={selectedLayer} onSelect={selectLayer} />
               ) : (
                 <TokenCardCanvasV1
                   card={card}
-                  width={320}
+                  width={previewW}
                   guides
                   selectedLayer={selectedLayer}
                   onSelectLayer={(layer) => {
@@ -806,14 +876,8 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
               <p className="professor-mtg-muted mt-2 text-[11px] leading-snug">
                 {buildView
                   ? "Your card pulled apart into its layers, bottom to top. Click a label to edit that layer."
-                  : "Drag the name, type line, rules box or P/T to move them. The dashed line is the safe margin — keep text inside it. The art placeholder is replaced by your artwork in the next step."}
+                  : "Drag the name, type line, rules box or P/T to move them. The dashed line is the safe margin — keep text inside it. The grey area is where your artwork goes."}
               </p>
-              <TokenLayerListV1
-                card={card}
-                onChange={(next) => setCard((prev) => syncTokenSetCardV1(prev, next))}
-                selected={selectedLayer}
-                onSelect={selectLayer}
-              />
               {warnings.length ? (
                 <ul className="token-warnings mt-2">
                   {warnings.map((w, i) => (
@@ -823,21 +887,35 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                   ))}
                 </ul>
               ) : null}
+              {matchedSet ? (
+                <>
+                  <p className="token-set-note mt-3">
+                    Your token in the <strong>{matchedSet.name}</strong> design
+                    {matchedSet.effect === "fullart" ? " (full art)" : ""}. This is the card you&apos;ll customize and print.
+                    {matchedSet.setting ? ` Your art will be painted in its style: ${matchedSet.setting}.` : ""}
+                  </p>
+                  {setSample ? (
+                    <figure className="token-set-ref mt-3">
+                      <TokenSetBlankV1 set={matchedSet} sample={setSample} width={96} className="token-set-ref__card" />
+                      <figcaption>
+                        The design you picked, from a real {matchedSet.name} token with its art removed. Your token uses
+                        its frame and colours with your own name and text.
+                      </figcaption>
+                    </figure>
+                  ) : null}
+                </>
+              ) : null}
               <div className="mt-4 flex gap-2">
                 <button type="button" className="deck-toolbar-chip" disabled={busy !== null} onClick={() => void save()}>
                   {busy === "saving" ? "Saving…" : "Save design"}
                 </button>
-                <button type="button" className="professor-mtg-btn flex-1 px-4 py-2 text-xs" onClick={() => setStage("art")}>
-                  Next: artwork
+                <button type="button" className="professor-mtg-btn flex-1 px-4 py-2 text-xs" onClick={() => goTo("art")}>
+                  Go to artwork
                 </button>
               </div>
             </aside>
-          </div>
-        ) : null}
-
-        {stage === "art" ? (
-          <div className="mt-6 space-y-6">
-            <div className="professor-mtg-card p-5">
+          <div className="token-work-right">
+            <section id="token-art" className="professor-mtg-card token-section p-5">
               <label className="token-field">
                 <span className="token-section-title">Describe the artwork</span>
                 <textarea
@@ -945,6 +1023,23 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                 </div>
               ) : null}
 
+              <div className="token-compact-row mt-3">
+                <div className="token-compact-row__grow">
+                  <TokenStyleSelectV1
+                    label={styleMode === "mixed" ? `Style for image ${batchSlot + 1}` : "Art style"}
+                    value={styleMode === "mixed" ? batchStyleIds[batchSlot] ?? null : styleId}
+                    emptyLabel="No style: use my prompt only"
+                    onChange={(next) => {
+                      if (styleMode === "mixed") setBatchStyleIds((prev) => prev.map((x, j) => (j === batchSlot ? next : x)));
+                      else setStyleId(next);
+                    }}
+                  />
+                </div>
+                <button type="button" className="deck-toolbar-chip" aria-expanded={wheelOpen} onClick={() => setWheelOpen((v) => !v)}>
+                  {wheelOpen ? "Hide the style wheel" : "Browse on the style wheel"}
+                </button>
+              </div>
+              {wheelOpen ? (
               <TokenStyleWheelV1
                 value={styleMode === "mixed" ? batchStyleIds[batchSlot] ?? null : styleId}
                 onChange={(next) => {
@@ -952,6 +1047,7 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                   else setStyleId(next);
                 }}
               />
+              ) : null}
 
               {styleMode === "single" ? (
                 <div className="token-blend mt-4">
@@ -1044,8 +1140,24 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                       : "You've used today's generations. They reset at midnight UTC."}
                 </p>
               </div>
-            </div>
+            </section>
+            <details className="professor-mtg-card token-section token-fold p-5">
+              <summary className="token-section-title">Layers: show, hide, reorder</summary>
+              <TokenLayerListV1
+                card={card}
+                onChange={(next) => setCard((prev) => syncTokenSetCardV1(prev, next))}
+                selected={selectedLayer}
+                onSelect={selectLayer}
+              />
+            </details>
+          </div>
+        </div>
 
+        <button type="button" className="token-mini-preview" hidden={previewSeen} onClick={() => scrollToSection("token-preview")} aria-label="Show the card preview">
+          <TokenCardCanvasV1 card={card} width={84} />
+        </button>
+
+        <div className="mt-6 space-y-6">
             {activeGen ? (
               <section>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -1167,7 +1279,7 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                 </div>
                 {Object.keys(order).length ? (
                   <div className="mt-4 flex justify-end">
-                    <button type="button" className="professor-mtg-btn px-5 py-2 text-xs" onClick={() => setStage("order")}>
+                    <button type="button" className="professor-mtg-btn px-5 py-2 text-xs" onClick={() => goTo("order")}>
                       Next: order {orderCount} card{orderCount === 1 ? "" : "s"}
                     </button>
                   </div>
@@ -1201,11 +1313,9 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
                 </p>
               ) : null}
             </div>
-          </div>
-        ) : null}
+        </div>
 
-        {stage === "order" ? (
-          <div className="professor-mtg-card mt-6 p-5">
+        <div id="token-order" className="professor-mtg-card token-section mt-6 p-5">
             <h3 className="token-section-title">Choose what to print</h3>
             <p className="professor-mtg-muted mb-4 text-[12px]">
               Tick the designs you want and how many of each. UV-printed on a standard 63×88 mm card with the feel of a real
@@ -1276,8 +1386,7 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
             <p className="professor-mtg-muted mt-2 text-[11px]">
               Shipping or pickup is chosen at checkout. Printing starts once payment goes through.
             </p>
-          </div>
-        ) : null}
+        </div>
       </div>
 
       {expandedVersion ? (

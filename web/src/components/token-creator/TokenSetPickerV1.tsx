@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { TokenCardV1 } from "@/lib/token-creator/design-v1";
 import { TOKEN_SET_INDEX_V1 } from "@/lib/token-creator/set-index-v1";
+import { searchTokenSetsV1 } from "@/lib/token-creator/set-search-v1";
 import { applyTokenSetTemplateV1, type TokenSetIndexEntryV1 } from "@/lib/token-creator/set-templates-v1";
 import { TokenCardCanvasV1 } from "./TokenCardCanvasV1";
 import { TokenSetBlankV1 } from "./TokenSetBlankV1";
+import { TokenSetComboV1 } from "./TokenSetComboV1";
 import { useTokenSetSampleV1 } from "./useTokenSetSampleV1";
 
 const ERA_LABEL: Record<string, string> = {
@@ -54,34 +56,78 @@ function SetTile({
 }
 
 /**
+ * A set picked from the list is applied at once; when its real token's colours arrive, the
+ * bars are recoloured to match, once, the same as picking its tile.
+ */
+function SetColours({ set, card, onChange }: { set: TokenSetIndexEntryV1; card: TokenCardV1; onChange: (card: TokenCardV1) => void }) {
+  const sample = useTokenSetSampleV1(set.code, card);
+  const colours = sample?.colors ?? null;
+  const key = colours ? colours.join("") : null;
+  const has = (card as { frameColors?: string[] | null }).frameColors;
+  useEffect(() => {
+    if (key === null || !colours || card.setCode !== set.code) return;
+    if (has !== null && has !== undefined) return;
+    onChange(applyTokenSetTemplateV1({ ...card, frameColors: colours }, set));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, set.code, card.setCode, has === null || has === undefined]);
+  return null;
+}
+
+/**
  * Styles the card after a Magic set's tokens, so a custom token can sit next to
  * the cards that make it: the set's frame era, layout and art direction.
  */
-export function TokenSetPickerV1({ card, onChange }: { card: TokenCardV1; onChange: (card: TokenCardV1) => void }) {
+export function TokenSetPickerV1({
+  card,
+  onChange,
+  tiles = "open",
+  bare = false,
+}: {
+  card: TokenCardV1;
+  onChange: (card: TokenCardV1) => void;
+  /** "folded" keeps the sample tiles (and their Scryfall lookups) behind a click. */
+  tiles?: "open" | "folded";
+  /** Just the set box: no heading, blurb or footnote. */
+  bare?: boolean;
+}) {
+  const [unfolded, setUnfolded] = useState(false);
+  const showTiles = tiles === "open" || unfolded;
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
   const current = card.setCode ? TOKEN_SET_INDEX_V1.find((s) => s.code === card.setCode) : undefined;
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return TOKEN_SET_INDEX_V1;
-    return TOKEN_SET_INDEX_V1.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.code.includes(q) ||
-        s.code.slice(1) === q ||
-        s.released.startsWith(q) ||
-        (s.setting ?? "").toLowerCase().includes(q),
-    );
-  }, [query]);
+  const matches = useMemo(() => (query.trim() ? searchTokenSetsV1(query) : TOKEN_SET_INDEX_V1), [query]);
   const shown = all || query.trim() ? matches : matches.slice(0, FIRST_ROWS);
+
+  if (bare) {
+    return (
+      <>
+      <div>
+        <TokenSetComboV1
+          value={current ?? null}
+          onQuery={setQuery}
+          preview={(set) => (
+            <TokenCardCanvasV1
+              card={applyTokenSetTemplateV1({ ...card, frameColors: null }, set)}
+              width={168}
+              label={`Your token in the ${set.name} template`}
+            />
+          )}
+          onPick={(set) => onChange(applyTokenSetTemplateV1({ ...card, frameColors: null }, set))}
+        />
+      </div>
+      {current ? <SetColours set={current} card={card} onChange={onChange} /> : null}
+      </>
+    );
+  }
 
   return (
     <section>
       <h3 className="token-section-title">Pick a set&apos;s design</h3>
       <p className="professor-mtg-muted mb-3 text-[12px]">
-        Any set works for any token. Each tile shows a real token from that set with its art removed, so you can see
-        its frame: the name bar, type line, rules box and P/T. Pick one and your token is built in that design.
+        Any set works for any token. Type a set&apos;s name or open the list to see every set; pick one and your token
+        is built in that design.
+        {showTiles ? " Each tile shows a real token from that set with its art removed, so you can see its frame." : ""}
         {current ? (
           <>
             {" "}
@@ -89,14 +135,23 @@ export function TokenSetPickerV1({ card, onChange }: { card: TokenCardV1; onChan
           </>
         ) : null}
       </p>
-      <input
-        className="token-input token-input--sm mb-3"
-        type="search"
-        placeholder="Search sets: Bloomburrow, Duskmourn, 2019, FDN…"
-        aria-label="Search Magic sets"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <div className="mb-3">
+        <TokenSetComboV1
+          value={current ?? null}
+          onQuery={setQuery}
+          preview={(set) => (
+            <TokenCardCanvasV1
+              card={applyTokenSetTemplateV1({ ...card, frameColors: null }, set)}
+              width={168}
+              label={`Your token in the ${set.name} template`}
+            />
+          )}
+          onPick={(set) => onChange(applyTokenSetTemplateV1({ ...card, frameColors: null }, set))}
+        />
+      </div>
+      {current ? <SetColours set={current} card={card} onChange={onChange} /> : null}
+      {showTiles ? (
+        <>
       <div className="token-set-grid">
         {shown.map((set) => (
           <SetTile key={set.code} set={set} card={card} on={card.setCode === set.code} onChange={onChange} />
@@ -108,6 +163,12 @@ export function TokenSetPickerV1({ card, onChange }: { card: TokenCardV1; onChan
           Show all {matches.length} sets
         </button>
       ) : null}
+        </>
+      ) : (
+        <button type="button" className="token-link" onClick={() => setUnfolded(true)}>
+          Browse sets as sample cards
+        </button>
+      )}
       <p className="professor-mtg-muted mt-2 text-[10px]">
         Real tokens from Scryfall, shown for reference only. Your printed card is drawn by us in the same layout; no
         Wizards of the Coast artwork, set symbols or logos are printed.

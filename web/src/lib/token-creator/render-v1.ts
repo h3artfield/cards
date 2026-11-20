@@ -5,6 +5,7 @@ import {
   CARD_W,
   tokenFontFamilyV1,
   tokenLayerOrderV1,
+  tokenManaSymbolsV1,
   tokenSubtitleBoxV1,
   tokenSubtitleV1,
   TOKEN_FONTS_STYLESHEET_V1,
@@ -20,7 +21,6 @@ import {
   type TokenTreatmentV1,
 } from "./design-v1";
 import { tokenIconPathV1 } from "./icons-v1";
-import { tokenSetIndexEntryV1 } from "./set-index-v1";
 
 /**
  * Draws a token card onto a 2D canvas.
@@ -471,11 +471,19 @@ function drawPlate(
   ctx.lineWidth = 2.5 * s;
   ctx.strokeStyle = shape === "torn" ? rgba("#3a2a16", 0.35) : shape === "nameplate" ? shade(color, -0.5) : shade(accent, -0.25);
   ctx.stroke(path);
-  if (shape === "engraved" || shape === "curved_metal" || shape === "runic" || shape === "nameplate") {
+  if (shape !== "torn" && shape !== "stone") {
+    // Lit from above: a soft sheen across the top half and a bright line just inside the upper edge.
     ctx.save();
     ctx.clip(path);
+    const sheen = ctx.createLinearGradient(0, b.y * s, 0, (b.y + b.h) * s);
+    sheen.addColorStop(0, "rgba(255,255,255,0.3)");
+    sheen.addColorStop(0.45, "rgba(255,255,255,0.04)");
+    sheen.addColorStop(0.55, "rgba(0,0,0,0.04)");
+    sheen.addColorStop(1, "rgba(0,0,0,0.26)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect((b.x - 40) * s, (b.y - 10) * s, (b.w + 80) * s, (b.h + 20) * s);
     ctx.lineWidth = 1.5 * s;
-    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.strokeStyle = "rgba(255,255,255,0.5)";
     ctx.translate(0, 2 * s);
     ctx.stroke(path);
     ctx.restore();
@@ -1028,6 +1036,75 @@ function drawSymbol(ctx: Ctx, code: string, x: number, baseline: number, size: n
   return r * 2 + size * 0.08;
 }
 
+const HYBRID_FILL: Record<string, string> = { ...SYMBOL_FILL, "2": "#d3cdc7", P: "#d9c2c2" };
+
+/** A cost symbol: a pip with a drop shadow, as on a printed card. Hybrids are split corner to corner. */
+function drawManaPip(ctx: Ctx, code: string, cx: number, cy: number, r: number) {
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.75)";
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.06, cy + r * 0.16, r, 0, Math.PI * 2);
+  ctx.fill();
+  const halves = code.split("/");
+  if (halves.length === 2) {
+    for (const [i, half] of halves.entries()) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 1.5, cy + r * 1.5);
+      ctx.lineTo(cx + r * 1.5, cy - r * 1.5);
+      ctx.lineTo(i === 0 ? cx - r * 1.5 : cx + r * 1.5, i === 0 ? cy - r * 1.5 : cy + r * 1.5);
+      ctx.closePath();
+      ctx.clip();
+      ctx.fillStyle = HYBRID_FILL[half] ?? "#d3cdc7";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = "#111";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${r * 0.78}px Inter, Arial, sans-serif`;
+    ctx.fillText(halves[0]!, cx - r * 0.36, cy - r * 0.3);
+    ctx.fillText(halves[1]!, cx + r * 0.36, cy + r * 0.38);
+  } else {
+    const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r);
+    const base = SYMBOL_FILL[code] ?? "#cfc9c3";
+    g.addColorStop(0, shade(base, 0.35));
+    g.addColorStop(1, shade(base, -0.08));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#111";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${r * (code.length > 1 ? 1.1 : 1.36)}px Inter, Arial, sans-serif`;
+    ctx.fillText(code, cx, cy + r * 0.06);
+  }
+  ctx.restore();
+}
+
+function manaPipRadius(bar: TokenBoxV1): number {
+  return Math.min(bar.h * 0.33, 17);
+}
+
+/** How much of the name bar's right end a cost of `count` symbols takes, in card units. */
+function manaCostWidth(bar: TokenBoxV1, count: number): number {
+  const r = manaPipRadius(bar);
+  return count * r * 2.16 + bar.h * 0.34;
+}
+
+function drawManaCost(ctx: Ctx, cost: string[], bar: TokenBoxV1, s: number) {
+  const r = manaPipRadius(bar);
+  let cx = bar.x + bar.w - bar.h * 0.3 - r;
+  const cy = bar.y + bar.h / 2;
+  for (let i = cost.length - 1; i >= 0; i -= 1) {
+    drawManaPip(ctx, cost[i]!, cx * s, cy * s, r * s);
+    cx -= r * 2.16;
+  }
+}
+
 type LaidLine = { items: Array<{ piece: Piece; width: number }>; width: number };
 
 function layoutParagraphs(ctx: Ctx, paragraphs: Piece[][], size: number, maxWidth: number): LaidLine[][] {
@@ -1305,7 +1382,7 @@ function drawArtInto(ctx: Ctx, opts: TokenRenderOptionsV1, card: TokenCardV1, ta
   const tw = target.w * s;
   const th = target.h * s;
   if (!opts.art) {
-    drawPlaceholderArt(ctx, card, tx, ty, tw, th, s);
+    drawPlaceholderArt(ctx, tx, ty, tw, th);
     return;
   }
   const sw = opts.artWidth ?? (opts.art as { width?: number }).width ?? 1024;
@@ -1338,41 +1415,18 @@ export function drawTokenArtBlankV1(ctx: Ctx, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function drawPlaceholderArt(ctx: Ctx, card: TokenCardV1, x: number, y: number, w: number, h: number, s: number) {
-  if (card.setCode && (card.frame.style === "token_2015" || card.frame.style === "token_2003")) {
-    const top = card.title.box.y + card.title.box.h;
-    drawTokenArtBlankV1(ctx, x, y, w, h, ((top + card.type.box.y) / 2) * s, s);
-    return;
-  }
-  const palette = tokenSetIndexEntryV1(card.setCode)?.palette;
-  const base = palette?.[0] ?? card.frame.color;
-  const mid = palette?.[1] ?? card.frame.accent;
-  const glow = palette?.[3] ?? palette?.[2] ?? card.frame.accent;
-  const g = ctx.createLinearGradient(x, y, x + w, y + h);
-  g.addColorStop(0, palette ? base : shade(base, -0.55));
-  g.addColorStop(0.55, palette ? mid : shade(mid, -0.35));
-  g.addColorStop(1, palette ? shade(base, -0.4) : shade(base, -0.7));
-  ctx.fillStyle = g;
-  ctx.fillRect(x, y, w, h);
-  const rand = seeded(hashString(card.name + card.kindId));
-  for (let i = 0; i < 7; i += 1) {
-    const r = (0.15 + rand() * 0.35) * Math.min(w, h);
-    const rg = ctx.createRadialGradient(x + rand() * w, y + rand() * h, 0, x + rand() * w, y + rand() * h, r);
-    rg.addColorStop(0, rgba(glow, palette ? 0.45 : 0.28));
-    rg.addColorStop(1, rgba(glow, 0));
-    ctx.fillStyle = rg;
-    ctx.fillRect(x, y, w, h);
-  }
+/** The plain light grey of an art area with no artwork in it yet. */
+const EMPTY_ART_GREY = "#c9ccd2";
+
+/**
+ * A card with no artwork yet. The art area is left empty, a flat light grey, and the image
+ * generator's picture fills it later. Nothing is painted there as a stand-in.
+ * (A printed card always has its artwork, so this is only ever seen on screen.)
+ */
+function drawPlaceholderArt(ctx: Ctx, x: number, y: number, w: number, h: number) {
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.beginPath();
-  ctx.ellipse(x + w / 2, y + h * 0.95, w * 0.42, h * 0.12, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.beginPath();
-  ctx.ellipse(x + w / 2, y + h * 0.42, w * 0.16, h * 0.2, 0, 0, Math.PI * 2);
-  ctx.ellipse(x + w / 2, y + h * 0.78, w * 0.26, h * 0.22, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle = EMPTY_ART_GREY;
+  ctx.fillRect(x, y, w, h);
   ctx.restore();
 }
 
@@ -1413,6 +1467,30 @@ function frameFill(ctx: Ctx, card: TokenCardV1, s: number): CanvasPattern | Canv
       g.addColorStop(0.5, shade(c, 0.25));
       g.addColorStop(0.75, shade(c, -0.25));
       g.addColorStop(1, shade(c, 0.2));
+      return g;
+    }
+    case "wood": {
+      const g = ctx.createLinearGradient(0, 0, CARD_W * s, 0);
+      g.addColorStop(0, shade(c, -0.3));
+      g.addColorStop(0.18, shade(c, 0.12));
+      g.addColorStop(0.5, shade(c, -0.12));
+      g.addColorStop(0.82, shade(c, 0.14));
+      g.addColorStop(1, shade(c, -0.34));
+      return g;
+    }
+    case "crystal": {
+      const g = ctx.createLinearGradient(0, 0, CARD_W * s, CARD_H * s);
+      g.addColorStop(0, shade(c, 0.45));
+      g.addColorStop(0.35, shade(c, -0.25));
+      g.addColorStop(0.6, shade(c, 0.2));
+      g.addColorStop(1, shade(c, -0.5));
+      return g;
+    }
+    case "scales":
+    case "circuit": {
+      const g = ctx.createLinearGradient(0, 0, 0, CARD_H * s);
+      g.addColorStop(0, shade(c, 0.08));
+      g.addColorStop(1, shade(c, -0.4));
       return g;
     }
     case "ornate": {
@@ -1471,13 +1549,632 @@ function drawFramedBody(ctx: Ctx, card: TokenCardV1, s: number) {
       ctx.fill();
     }
   }
-  ctx.lineWidth = 4 * s;
-  ctx.strokeStyle = shade(card.frame.accent, -0.1);
-  ctx.strokeRect(14 * s, 14 * s, (CARD_W - 28) * s, (CARD_H - 28) * s);
-  if (card.frame.style === "ornate") {
-    drawCornerFlourishes(ctx, card, s, 14, 14, CARD_W - 28, CARD_H - 28);
+  ctx.restore();
+  drawFrameDepth(ctx, card, s);
+}
+
+// --- frame depth: grain, bevelled border, corner work -------------------------
+
+/** A stroke that reads as a raised metal edge: dark seat, lit body, bright ridge. */
+function metalStroke(ctx: Ctx, path: Path2D, width: number, color: string, s: number, box: TokenBoxV1) {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = (width + 2.4) * s;
+  ctx.strokeStyle = shade(color, -0.72);
+  ctx.stroke(path);
+  const g = ctx.createLinearGradient(box.x * s, box.y * s, (box.x + box.w) * s, (box.y + box.h) * s);
+  g.addColorStop(0, shade(color, 0.62));
+  g.addColorStop(0.22, shade(color, 0.05));
+  g.addColorStop(0.45, shade(color, -0.42));
+  g.addColorStop(0.62, shade(color, 0.38));
+  g.addColorStop(0.82, shade(color, -0.3));
+  g.addColorStop(1, shade(color, 0.5));
+  ctx.lineWidth = width * s;
+  ctx.strokeStyle = g;
+  ctx.stroke(path);
+  ctx.lineWidth = Math.max(0.6, width * 0.2) * s;
+  ctx.strokeStyle = "rgba(255,255,255,0.42)";
+  ctx.stroke(path);
+  ctx.restore();
+}
+
+/** A faceted stone set into the frame, with a hot spot. */
+function drawGem(ctx: Ctx, cx: number, cy: number, r: number, color: string, s: number) {
+  const x = cx * s;
+  const y = cy * s;
+  const R = r * s;
+  const cut = new Path2D();
+  cut.moveTo(x, y - R);
+  cut.lineTo(x + R, y);
+  cut.lineTo(x, y + R);
+  cut.lineTo(x - R, y);
+  cut.closePath();
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 5 * s;
+  ctx.shadowOffsetY = 1.5 * s;
+  const body = ctx.createRadialGradient(x - R * 0.3, y - R * 0.35, R * 0.05, x, y, R * 1.1);
+  body.addColorStop(0, shade(color, 0.75));
+  body.addColorStop(0.35, color);
+  body.addColorStop(1, shade(color, -0.7));
+  ctx.fillStyle = body;
+  ctx.fill(cut);
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 1.1 * s;
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.beginPath();
+  ctx.moveTo(x - R, y);
+  ctx.lineTo(x + R, y);
+  ctx.moveTo(x, y - R);
+  ctx.lineTo(x, y + R);
+  ctx.stroke();
+  ctx.lineWidth = 1.4 * s;
+  ctx.strokeStyle = shade(color, -0.75);
+  ctx.stroke(cut);
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.beginPath();
+  ctx.arc(x - R * 0.28, y - R * 0.32, R * 0.14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Surface grain, so a frame reads as a material and not as a flat colour. Same every time for one card. */
+function drawFrameGrain(ctx: Ctx, card: TokenCardV1, s: number) {
+  const style = card.frame.style;
+  const rand = seeded(9173);
+  const x0 = -CARD_BLEED;
+  const y0 = -CARD_BLEED;
+  const W = CARD_W + CARD_BLEED * 2;
+  const H = CARD_H + CARD_BLEED * 2;
+  ctx.save();
+  if (style === "metal") {
+    // Brushed: long fine streaks along the grain.
+    for (let i = 0; i < 520; i += 1) {
+      const y = y0 + rand() * H;
+      const x = x0 + rand() * W;
+      const len = 30 + rand() * 170;
+      ctx.strokeStyle = rand() > 0.5 ? `rgba(255,255,255,${0.03 + rand() * 0.07})` : `rgba(0,0,0,${0.03 + rand() * 0.08})`;
+      ctx.lineWidth = (0.4 + rand() * 0.9) * s;
+      ctx.beginPath();
+      ctx.moveTo(x * s, y * s);
+      ctx.lineTo((x + len) * s, (y + (rand() - 0.5) * 1.2) * s);
+      ctx.stroke();
+    }
+  } else if (style === "ornate") {
+    // Damask: a fine diamond lattice with a bead where the lines cross.
+    const step = 26;
+    ctx.strokeStyle = rgba(card.frame.accent, 0.11);
+    ctx.lineWidth = 0.9 * s;
+    ctx.beginPath();
+    for (let d = -H; d < W + H; d += step) {
+      ctx.moveTo((x0 + d) * s, y0 * s);
+      ctx.lineTo((x0 + d + H) * s, (y0 + H) * s);
+      ctx.moveTo((x0 + d) * s, y0 * s);
+      ctx.lineTo((x0 + d - H) * s, (y0 + H) * s);
+    }
+    ctx.stroke();
+    ctx.fillStyle = rgba(card.frame.accent, 0.2);
+    for (let yy = y0; yy < y0 + H; yy += step / 2) {
+      for (let xx = x0 + ((Math.round((yy - y0) / (step / 2)) % 2) * step) / 2; xx < x0 + W; xx += step) {
+        ctx.beginPath();
+        ctx.arc(xx * s, yy * s, 1.1 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (style === "stone") {
+    // Cracks, each with a lit edge beside it.
+    for (let i = 0; i < 9; i += 1) {
+      let x = x0 + rand() * W;
+      let y = y0 + rand() * H;
+      const pts: Array<[number, number]> = [[x, y]];
+      const turns = 5 + Math.floor(rand() * 6);
+      let angle = rand() * Math.PI * 2;
+      for (let t = 0; t < turns; t += 1) {
+        angle += (rand() - 0.5) * 1.3;
+        const len = 14 + rand() * 34;
+        x += Math.cos(angle) * len;
+        y += Math.sin(angle) * len;
+        pts.push([x, y]);
+      }
+      for (const [dx, colour, lw] of [[0, "rgba(0,0,0,0.55)", 1.6], [1.2, "rgba(255,255,255,0.22)", 0.8]] as const) {
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = lw * s;
+        ctx.beginPath();
+        pts.forEach(([px, py], k) => (k ? ctx.lineTo((px + dx) * s, (py + dx) * s) : ctx.moveTo((px + dx) * s, (py + dx) * s)));
+        ctx.stroke();
+      }
+    }
+    for (let i = 0; i < 700; i += 1) {
+      ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${rand() * 0.09})` : `rgba(0,0,0,${rand() * 0.14})`;
+      const r = (0.5 + rand() * 1.8) * s;
+      ctx.fillRect((x0 + rand() * W) * s, (y0 + rand() * H) * s, r, r);
+    }
+  } else if (style === "wood") {
+    // Grain running the length of the card, wandering a little, with a few knots.
+    for (let i = 0; i < 150; i += 1) {
+      let x = x0 + rand() * W;
+      ctx.strokeStyle = rand() > 0.45 ? `rgba(0,0,0,${0.08 + rand() * 0.16})` : `rgba(255,236,200,${0.04 + rand() * 0.09})`;
+      ctx.lineWidth = (0.5 + rand() * 1.3) * s;
+      ctx.beginPath();
+      ctx.moveTo(x * s, y0 * s);
+      for (let y = y0; y <= y0 + H; y += 34) {
+        x += (rand() - 0.5) * 7;
+        ctx.lineTo(x * s, y * s);
+      }
+      ctx.stroke();
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const kx = x0 + (i % 2 ? W - 6 - rand() * 22 : 6 + rand() * 22);
+      const ky = y0 + 120 + rand() * (H - 240);
+      for (let r = 2; r < 15; r += 2.6) {
+        ctx.strokeStyle = `rgba(0,0,0,${0.3 - r * 0.014})`;
+        ctx.lineWidth = 0.9 * s;
+        ctx.beginPath();
+        ctx.ellipse(kx * s, ky * s, r * 0.62 * s, r * s, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  } else if (style === "crystal") {
+    // Facets: flat triangles catching or losing the light, and a scatter of glints.
+    for (let i = 0; i < 150; i += 1) {
+      const x = x0 + rand() * W;
+      const y = y0 + rand() * H;
+      const r = 16 + rand() * 54;
+      const a = rand() * Math.PI * 2;
+      ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${0.03 + rand() * 0.12})` : `rgba(0,0,0,${0.03 + rand() * 0.14})`;
+      ctx.beginPath();
+      ctx.moveTo((x + Math.cos(a) * r) * s, (y + Math.sin(a) * r) * s);
+      ctx.lineTo((x + Math.cos(a + 2.2) * r * 0.8) * s, (y + Math.sin(a + 2.2) * r * 0.8) * s);
+      ctx.lineTo((x + Math.cos(a + 4.1) * r * 0.7) * s, (y + Math.sin(a + 4.1) * r * 0.7) * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineCap = "round";
+    for (let i = 0; i < 26; i += 1) {
+      const x = (x0 + rand() * W) * s;
+      const y = (y0 + rand() * H) * s;
+      const r = (1.5 + rand() * 4.5) * s;
+      ctx.lineWidth = 0.8 * s;
+      ctx.beginPath();
+      ctx.moveTo(x - r, y);
+      ctx.lineTo(x + r, y);
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x, y + r);
+      ctx.stroke();
+    }
+  } else if (style === "scales") {
+    // Rows of overlapping scales, each lit along its lower rim.
+    const sw = 30;
+    const sh = 22;
+    let row = 0;
+    for (let y = y0 - sh; y < y0 + H + sh; y += sh * 0.72, row += 1) {
+      for (let x = x0 - sw + (row % 2 ? sw / 2 : 0); x < x0 + W + sw; x += sw) {
+        const g = ctx.createLinearGradient(0, y * s, 0, (y + sh) * s);
+        g.addColorStop(0, "rgba(0,0,0,0.3)");
+        g.addColorStop(0.7, "rgba(0,0,0,0)");
+        g.addColorStop(1, rgba(card.frame.accent, 0.22));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x * s, y * s);
+        ctx.quadraticCurveTo(x * s, (y + sh) * s, (x + sw / 2) * s, (y + sh) * s);
+        ctx.quadraticCurveTo((x + sw) * s, (y + sh) * s, (x + sw) * s, y * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.42)";
+        ctx.lineWidth = 0.9 * s;
+        ctx.stroke();
+      }
+    }
+  } else if (style === "circuit") {
+    // Traces that run straight, turn square, and end in a lit node.
+    ctx.lineCap = "square";
+    for (let i = 0; i < 46; i += 1) {
+      let x = Math.round((x0 + rand() * W) / 12) * 12;
+      let y = Math.round((y0 + rand() * H) / 12) * 12;
+      const lit = rand() > 0.6;
+      ctx.strokeStyle = lit ? rgba(card.frame.accent, 0.75) : rgba(card.frame.accent, 0.22);
+      ctx.lineWidth = (lit ? 1.5 : 1.1) * s;
+      ctx.save();
+      if (lit) {
+        ctx.shadowColor = card.frame.accent;
+        ctx.shadowBlur = 6 * s;
+      }
+      ctx.beginPath();
+      ctx.moveTo(x * s, y * s);
+      let horizontal = rand() > 0.5;
+      for (let leg = 0; leg < 3; leg += 1) {
+        const len = (2 + Math.floor(rand() * 7)) * 12 * (rand() > 0.5 ? 1 : -1);
+        if (horizontal) x += len;
+        else y += len;
+        ctx.lineTo(x * s, y * s);
+        horizontal = !horizontal;
+      }
+      ctx.stroke();
+      ctx.fillStyle = lit ? shade(card.frame.accent, 0.4) : rgba(card.frame.accent, 0.4);
+      ctx.beginPath();
+      ctx.arc(x * s, y * s, 2.6 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (style === "parchment") {
+    // Fibres and a few foxed patches.
+    for (let i = 0; i < 620; i += 1) {
+      const x = x0 + rand() * W;
+      const y = y0 + rand() * H;
+      const a = rand() * Math.PI;
+      const len = 4 + rand() * 16;
+      ctx.strokeStyle = `rgba(74,48,20,${0.04 + rand() * 0.1})`;
+      ctx.lineWidth = (0.4 + rand() * 0.6) * s;
+      ctx.beginPath();
+      ctx.moveTo(x * s, y * s);
+      ctx.lineTo((x + Math.cos(a) * len) * s, (y + Math.sin(a) * len) * s);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 9; i += 1) {
+      const x = (x0 + rand() * W) * s;
+      const y = (y0 + rand() * H) * s;
+      const r = (18 + rand() * 46) * s;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(96,60,24,0.2)");
+      g.addColorStop(1, "rgba(96,60,24,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  } else {
+    for (let i = 0; i < 900; i += 1) {
+      ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${rand() * 0.05})` : `rgba(0,0,0,${rand() * 0.09})`;
+      const r = (0.5 + rand() * 1.4) * s;
+      ctx.fillRect((x0 + rand() * W) * s, (y0 + rand() * H) * s, r, r);
+    }
   }
   ctx.restore();
+}
+
+/** One corner's ornament, drawn as if at the top left; the caller mirrors it into the other three. */
+function drawCornerOrnament(ctx: Ctx, card: TokenCardV1, s: number) {
+  const accent = card.frame.accent;
+  const style = card.frame.style;
+  const u = (n: number) => n * s;
+  if (style === "ornate") {
+    const scroll = new Path2D();
+    scroll.moveTo(u(4), u(74));
+    scroll.bezierCurveTo(u(4), u(26), u(26), u(4), u(74), u(4));
+    scroll.bezierCurveTo(u(94), u(4), u(98), u(26), u(82), u(28));
+    scroll.bezierCurveTo(u(72), u(29), u(70), u(17), u(79), u(16));
+    scroll.moveTo(u(4), u(74));
+    scroll.bezierCurveTo(u(4), u(94), u(26), u(98), u(28), u(82));
+    scroll.bezierCurveTo(u(29), u(72), u(17), u(70), u(16), u(79));
+    metalStroke(ctx, scroll, 3.2, accent, s, { x: 0, y: 0, w: 100, h: 100 });
+    // A leaf springing from the bend, and a second finer scroll inside it.
+    const leaf = new Path2D();
+    leaf.moveTo(u(24), u(24));
+    leaf.quadraticCurveTo(u(52), u(20), u(60), u(40));
+    leaf.quadraticCurveTo(u(38), u(40), u(24), u(24));
+    leaf.moveTo(u(24), u(24));
+    leaf.quadraticCurveTo(u(20), u(52), u(40), u(60));
+    leaf.quadraticCurveTo(u(40), u(38), u(24), u(24));
+    const leafFill = ctx.createLinearGradient(u(20), u(20), u(60), u(60));
+    leafFill.addColorStop(0, shade(accent, 0.5));
+    leafFill.addColorStop(1, shade(accent, -0.5));
+    ctx.fillStyle = leafFill;
+    ctx.fill(leaf);
+    ctx.lineWidth = u(0.8);
+    ctx.strokeStyle = shade(accent, -0.7);
+    ctx.stroke(leaf);
+    drawGem(ctx, 13, 13, 8.5, shade(accent, 0.1), s);
+  } else if (style === "metal") {
+    const plate = new Path2D();
+    plate.moveTo(u(-4), u(-4));
+    plate.lineTo(u(92), u(-4));
+    plate.lineTo(u(92), u(12));
+    plate.lineTo(u(34), u(20));
+    plate.quadraticCurveTo(u(20), u(20), u(20), u(34));
+    plate.lineTo(u(12), u(92));
+    plate.lineTo(u(-4), u(92));
+    plate.closePath();
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = u(6);
+    ctx.shadowOffsetY = u(2);
+    const g = ctx.createLinearGradient(0, 0, u(92), u(92));
+    g.addColorStop(0, shade(accent, 0.55));
+    g.addColorStop(0.4, shade(accent, -0.25));
+    g.addColorStop(0.6, shade(accent, 0.2));
+    g.addColorStop(1, shade(accent, -0.55));
+    ctx.fillStyle = g;
+    ctx.fill(plate);
+    ctx.restore();
+    ctx.lineWidth = u(1.4);
+    ctx.strokeStyle = shade(accent, -0.75);
+    ctx.stroke(plate);
+    ctx.lineWidth = u(0.8);
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.beginPath();
+    ctx.moveTo(u(2), u(86));
+    ctx.lineTo(u(2), u(2));
+    ctx.lineTo(u(86), u(2));
+    ctx.stroke();
+    for (const [rx, ry] of [[9, 9], [70, 5], [5, 70]] as const) {
+      const rivet = ctx.createRadialGradient(u(rx - 1.2), u(ry - 1.2), u(0.3), u(rx), u(ry), u(4.2));
+      rivet.addColorStop(0, shade(accent, 0.8));
+      rivet.addColorStop(0.6, shade(accent, -0.2));
+      rivet.addColorStop(1, shade(accent, -0.8));
+      ctx.fillStyle = rivet;
+      ctx.beginPath();
+      ctx.arc(u(rx), u(ry), u(3.8), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (style === "stone") {
+    // A chiselled corner block with three glowing marks cut into it.
+    const block = new Path2D();
+    block.moveTo(u(0), u(0));
+    block.lineTo(u(66), u(0));
+    block.lineTo(u(54), u(14));
+    block.lineTo(u(14), u(14));
+    block.lineTo(u(14), u(54));
+    block.lineTo(u(0), u(66));
+    block.closePath();
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.fill(block);
+    ctx.lineWidth = u(1.2);
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.stroke(block);
+    ctx.save();
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = u(7);
+    ctx.strokeStyle = shade(accent, 0.35);
+    ctx.lineWidth = u(1.7);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(u(22), u(4));
+    ctx.lineTo(u(22), u(11));
+    ctx.moveTo(u(30), u(4));
+    ctx.lineTo(u(36), u(11));
+    ctx.lineTo(u(42), u(4));
+    ctx.moveTo(u(4), u(24));
+    ctx.lineTo(u(11), u(28));
+    ctx.lineTo(u(4), u(34));
+    ctx.moveTo(u(4), u(42));
+    ctx.lineTo(u(11), u(42));
+    ctx.stroke();
+    ctx.restore();
+  } else if (style === "wood") {
+    // A carved rosette: rings cut into the timber, lit from above, and a brass pin.
+    for (let r = 30; r > 5; r -= 6) {
+      ctx.lineWidth = u(2.2);
+      ctx.strokeStyle = "rgba(0,0,0,0.5)";
+      ctx.beginPath();
+      ctx.arc(u(26), u(26), u(r), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = u(0.9);
+      ctx.strokeStyle = "rgba(255,236,200,0.3)";
+      ctx.beginPath();
+      ctx.arc(u(26), u(27.4), u(r), 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2;
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.beginPath();
+      ctx.ellipse(u(26 + Math.cos(a) * 15), u(26 + Math.sin(a) * 15), u(6.5), u(2.6), a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawGem(ctx, 26, 26, 4.2, accent, s);
+  } else if (style === "crystal") {
+    // A cluster of shards growing out of the corner.
+    const shards: Array<[number, number, number, number]> = [[0, 0, 86, 0.2], [0, 0, 64, 0.62], [0, 0, 74, 1.0], [0, 0, 48, 1.36], [0, 0, 44, -0.06]];
+    for (const [ox, oy, len, angle] of shards) {
+      const tipX = ox + Math.cos(angle) * len;
+      const tipY = oy + Math.sin(angle) * len;
+      const nx = Math.cos(angle + Math.PI / 2) * len * 0.13;
+      const ny = Math.sin(angle + Math.PI / 2) * len * 0.13;
+      for (const [side, light] of [[1, 0.7], [-1, -0.45]] as const) {
+        ctx.fillStyle = shade(accent, light);
+        ctx.beginPath();
+        ctx.moveTo(u(ox), u(oy));
+        ctx.lineTo(u(ox + Math.cos(angle) * len * 0.55 + nx * side), u(oy + Math.sin(angle) * len * 0.55 + ny * side));
+        ctx.lineTo(u(tipX), u(tipY));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = u(0.7);
+      ctx.beginPath();
+      ctx.moveTo(u(ox), u(oy));
+      ctx.lineTo(u(tipX), u(tipY));
+      ctx.stroke();
+    }
+  } else if (style === "scales") {
+    // Three talons curling in from the corner.
+    for (const [len, bend, wide] of [[78, 0.16, 11], [62, 0.5, 10], [78, 0.84, 11]] as const) {
+      const a = bend * (Math.PI / 2);
+      const tx = Math.cos(a) * len;
+      const ty = Math.sin(a) * len;
+      const claw = new Path2D();
+      claw.moveTo(u(-2), u(-2));
+      claw.quadraticCurveTo(u(tx * 0.5 - Math.sin(a) * wide), u(ty * 0.5 + Math.cos(a) * wide), u(tx), u(ty));
+      claw.quadraticCurveTo(u(tx * 0.5 + Math.sin(a) * wide * 0.3), u(ty * 0.5 - Math.cos(a) * wide * 0.3), u(-2), u(-2));
+      const g = ctx.createLinearGradient(0, 0, u(tx), u(ty));
+      g.addColorStop(0, shade(accent, -0.55));
+      g.addColorStop(0.6, shade(accent, 0.1));
+      g.addColorStop(1, shade(accent, 0.75));
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.6)";
+      ctx.shadowBlur = u(5);
+      ctx.fillStyle = g;
+      ctx.fill(claw);
+      ctx.restore();
+      ctx.lineWidth = u(0.9);
+      ctx.strokeStyle = shade(accent, -0.75);
+      ctx.stroke(claw);
+    }
+  } else if (style === "circuit") {
+    // A lit bracket with three nodes.
+    ctx.save();
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = u(9);
+    ctx.strokeStyle = shade(accent, 0.35);
+    ctx.lineWidth = u(2.2);
+    ctx.lineCap = "square";
+    ctx.beginPath();
+    ctx.moveTo(u(2), u(66));
+    ctx.lineTo(u(2), u(18));
+    ctx.lineTo(u(18), u(2));
+    ctx.lineTo(u(66), u(2));
+    ctx.moveTo(u(12), u(46));
+    ctx.lineTo(u(12), u(24));
+    ctx.lineTo(u(24), u(12));
+    ctx.lineTo(u(46), u(12));
+    ctx.stroke();
+    ctx.fillStyle = shade(accent, 0.6);
+    for (const [nx, ny] of [[66, 2], [2, 66], [46, 12], [12, 46]] as const) {
+      ctx.beginPath();
+      ctx.arc(u(nx), u(ny), u(3.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (style === "parchment") {
+    // Ink: a doubled bracket and a small three-petalled flower.
+    ctx.save();
+    ctx.strokeStyle = rgba(shade(accent, -0.35).startsWith("rgb") ? "#3a2412" : accent, 0.8);
+    ctx.lineCap = "round";
+    for (const [inset, lw] of [[2, 1.8], [8, 0.9]] as const) {
+      ctx.lineWidth = u(lw);
+      ctx.beginPath();
+      ctx.moveTo(u(inset), u(70));
+      ctx.lineTo(u(inset), u(inset + 10));
+      ctx.quadraticCurveTo(u(inset), u(inset), u(inset + 10), u(inset));
+      ctx.lineTo(u(70), u(inset));
+      ctx.stroke();
+    }
+    ctx.fillStyle = rgba(accent, 0.85);
+    for (const a of [Math.PI * 0.25, Math.PI * 0.0, Math.PI * 0.5]) {
+      ctx.beginPath();
+      ctx.ellipse(u(18 + Math.cos(a) * 9), u(18 + Math.sin(a) * 9), u(6), u(2.6), a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(u(18), u(18), u(2.4), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    // Classic: stepped lines and a small set stone.
+    const lines = new Path2D();
+    for (const inset of [0, 7, 14]) {
+      lines.moveTo(u(inset), u(60 - inset * 2));
+      lines.lineTo(u(inset), u(inset));
+      lines.lineTo(u(60 - inset * 2), u(inset));
+    }
+    metalStroke(ctx, lines, 1.8, accent, s, { x: 0, y: 0, w: 60, h: 60 });
+    drawGem(ctx, 22, 22, 4.5, accent, s);
+  }
+}
+
+/** Everything that lifts the frame off the card: grain, a darkened edge, a raised border and worked corners. */
+function drawFrameDepth(ctx: Ctx, card: TokenCardV1, s: number) {
+  const style = card.frame.style;
+  drawFrameGrain(ctx, card, s);
+
+  // The frame falls away toward the trim.
+  ctx.save();
+  const fade = ctx.createRadialGradient((CARD_W / 2) * s, (CARD_H / 2) * s, CARD_W * 0.35 * s, (CARD_W / 2) * s, (CARD_H / 2) * s, CARD_H * 0.72 * s);
+  fade.addColorStop(0, "rgba(0,0,0,0)");
+  fade.addColorStop(1, "rgba(0,0,0,0.42)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(-CARD_BLEED * s, -CARD_BLEED * s, (CARD_W + CARD_BLEED * 2) * s, (CARD_H + CARD_BLEED * 2) * s);
+  ctx.restore();
+
+  const inset = 13;
+  const box = { x: inset, y: inset, w: CARD_W - inset * 2, h: CARD_H - inset * 2 };
+  const border = new Path2D();
+  roundedRect(border, box.x * s, box.y * s, box.w * s, box.h * s, (style === "stone" ? 2 : 9) * s);
+  if (style === "parchment") {
+    ctx.save();
+    ctx.lineWidth = 1.6 * s;
+    ctx.strokeStyle = "rgba(58,36,18,0.75)";
+    ctx.stroke(border);
+    const inner = new Path2D();
+    roundedRect(inner, (box.x + 6) * s, (box.y + 6) * s, (box.w - 12) * s, (box.h - 12) * s, 5 * s);
+    ctx.lineWidth = 0.8 * s;
+    ctx.stroke(inner);
+    ctx.restore();
+  } else if (style === "circuit") {
+    ctx.save();
+    ctx.shadowColor = card.frame.accent;
+    ctx.shadowBlur = 10 * s;
+    ctx.lineWidth = 1.8 * s;
+    ctx.strokeStyle = shade(card.frame.accent, 0.3);
+    ctx.stroke(border);
+    ctx.restore();
+  } else if (style === "stone" || style === "wood") {
+    // Cut into the stone: a dark groove with a lit lower edge.
+    ctx.save();
+    ctx.lineWidth = 5 * s;
+    ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    ctx.stroke(border);
+    ctx.translate(1.4 * s, 1.4 * s);
+    ctx.lineWidth = 1.2 * s;
+    ctx.strokeStyle = "rgba(255,255,255,0.25)";
+    ctx.stroke(border);
+    ctx.restore();
+  } else {
+    metalStroke(ctx, border, style === "metal" ? 6.5 : 4.2, card.frame.accent, s, box);
+    if (style === "ornate") {
+      const fine = new Path2D();
+      roundedRect(fine, (box.x + 8) * s, (box.y + 8) * s, (box.w - 16) * s, (box.h - 16) * s, 5 * s);
+      ctx.save();
+      ctx.lineWidth = 1 * s;
+      ctx.strokeStyle = rgba(card.frame.accent, 0.6);
+      ctx.stroke(fine);
+      ctx.restore();
+    }
+  }
+
+  // The four corners, mirrored from one drawing.
+  const corners: Array<[number, number, number, number]> = [
+    [box.x, box.y, 1, 1],
+    [box.x + box.w, box.y, -1, 1],
+    [box.x, box.y + box.h, 1, -1],
+    [box.x + box.w, box.y + box.h, -1, -1],
+  ];
+  for (const [cx, cy, dx, dy] of corners) {
+    ctx.save();
+    ctx.translate(cx * s, cy * s);
+    ctx.scale(dx, dy);
+    drawCornerOrnament(ctx, card, s);
+    ctx.restore();
+  }
+
+  // A jewel at the head and foot of an ornate frame; studs down the sides of a metal one.
+  if (style === "ornate") {
+    for (const y of [box.y, box.y + box.h]) {
+      const wings = new Path2D();
+      wings.moveTo((CARD_W / 2 - 46) * s, y * s);
+      wings.quadraticCurveTo((CARD_W / 2 - 20) * s, (y - 7) * s, (CARD_W / 2 - 9) * s, y * s);
+      wings.moveTo((CARD_W / 2 + 46) * s, y * s);
+      wings.quadraticCurveTo((CARD_W / 2 + 20) * s, (y - 7) * s, (CARD_W / 2 + 9) * s, y * s);
+      wings.moveTo((CARD_W / 2 - 46) * s, y * s);
+      wings.quadraticCurveTo((CARD_W / 2 - 20) * s, (y + 7) * s, (CARD_W / 2 - 9) * s, y * s);
+      wings.moveTo((CARD_W / 2 + 46) * s, y * s);
+      wings.quadraticCurveTo((CARD_W / 2 + 20) * s, (y + 7) * s, (CARD_W / 2 + 9) * s, y * s);
+      metalStroke(ctx, wings, 1.6, card.frame.accent, s, { x: CARD_W / 2 - 46, y: y - 7, w: 92, h: 14 });
+      drawGem(ctx, CARD_W / 2, y, 7, card.frame.accent, s);
+    }
+  } else if (style === "metal") {
+    for (const x of [box.x, box.x + box.w]) {
+      for (let y = 150; y < CARD_H - 120; y += 96) {
+        const rivet = ctx.createRadialGradient((x - 1) * s, (y - 1) * s, 0.3 * s, x * s, y * s, 4.4 * s);
+        rivet.addColorStop(0, shade(card.frame.accent, 0.8));
+        rivet.addColorStop(0.6, shade(card.frame.accent, -0.2));
+        rivet.addColorStop(1, shade(card.frame.accent, -0.8));
+        ctx.fillStyle = rivet;
+        ctx.beginPath();
+        ctx.arc(x * s, y * s, 4 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
 }
 
 function windowBox(card: TokenCardV1): TokenBoxV1 {
@@ -1621,16 +2318,39 @@ function drawArtLayer(ctx: Ctx, card: TokenCardV1, opts: TokenRenderOptionsV1, s
     drawArtInto(ctx, opts, card, w, s);
     ctx.restore();
     if (card.art.mode === "window") {
+      // The picture sits down inside the frame: a shadow falls on it from the lip above.
       ctx.save();
-      ctx.lineWidth = 4 * s;
-      ctx.strokeStyle = shade(card.frame.accent, -0.2);
-      ctx.stroke(clip);
-      ctx.shadowColor = "rgba(0,0,0,0.6)";
-      ctx.shadowBlur = 12 * s;
-      ctx.lineWidth = 2 * s;
-      ctx.strokeStyle = "rgba(0,0,0,0.5)";
-      ctx.stroke(clip);
+      ctx.clip(clip);
+      ctx.shadowColor = "rgba(0,0,0,0.85)";
+      ctx.shadowBlur = 22 * s;
+      ctx.shadowOffsetY = 6 * s;
+      ctx.lineWidth = 10 * s;
+      ctx.strokeStyle = "rgba(0,0,0,0.9)";
+      const lip = new Path2D();
+      roundedRect(lip, (w.x - 5) * s, (w.y - 5) * s, (w.w + 10) * s, (w.h + 10) * s, 9 * s);
+      ctx.stroke(lip);
       ctx.restore();
+      if (card.frame.style === "circuit") {
+        ctx.save();
+        ctx.shadowColor = card.frame.accent;
+        ctx.shadowBlur = 12 * s;
+        ctx.lineWidth = 2.2 * s;
+        ctx.strokeStyle = shade(card.frame.accent, 0.35);
+        ctx.stroke(clip);
+        ctx.restore();
+      } else if (card.frame.style === "stone" || card.frame.style === "parchment" || card.frame.style === "wood") {
+        ctx.save();
+        ctx.lineWidth = 3.5 * s;
+        ctx.strokeStyle = card.frame.style === "stone" ? "rgba(0,0,0,0.6)" : "rgba(58,36,18,0.8)";
+        ctx.stroke(clip);
+        ctx.translate(1.2 * s, 1.2 * s);
+        ctx.lineWidth = 1 * s;
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.stroke(clip);
+        ctx.restore();
+      } else {
+        metalStroke(ctx, clip, 4.6, card.frame.accent, s, w);
+      }
     }
     return;
   }
@@ -1757,7 +2477,15 @@ export function drawTokenFrontV1(ctx: Ctx, card: TokenCardV1, opts: TokenRenderO
       if (card.title.show) {
         // First, so the name bar overlaps the top of it.
         drawSubtitle(ctx, card, s, panelTextureFor(card, opts, "title"));
-        drawLineLayer(ctx, card.name, card.title, s, card.frame.accent, seed + 1, panelTextureFor(card, opts, "title"));
+        const cost = tokenManaSymbolsV1(card.manaCost);
+        const costW = cost.length ? manaCostWidth(card.title.box, cost.length) : 0;
+        // The cost takes the right end of the bar; the name gets what is left and shrinks to fit it.
+        const title =
+          costW > 0 && card.title.align !== "right"
+            ? { ...card.title, textBox: { ...card.title.box, w: Math.max(card.title.box.w * 0.4, card.title.box.w - costW) } }
+            : card.title;
+        drawLineLayer(ctx, card.name, title, s, card.frame.accent, seed + 1, panelTextureFor(card, opts, "title"));
+        if (cost.length) drawManaCost(ctx, cost, card.title.box, s);
       }
     },
     type: () => {

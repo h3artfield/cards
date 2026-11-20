@@ -28,19 +28,22 @@ export function TokenQuickStyleV1({
   card,
   onChange,
   uploadApi,
+  compact = false,
 }: {
   card: TokenCardV1;
   onChange: (card: TokenCardV1) => void;
   uploadApi?: string;
+  /** On the one-page creator: one tight block, the finish as a menu. */
+  compact?: boolean;
 }) {
   const setLook = Boolean(card.setCode);
   const update = (next: TokenCardV1) => onChange(syncTokenSetCardV1(card, next));
 
   return (
-    <div className="space-y-6">
+    <div className={compact ? "token-quick token-quick--compact" : "space-y-6"}>
       <section>
         <h3 className="token-section-title">Colours</h3>
-        <p className="professor-mtg-muted mb-3 text-[12px]">
+        <p className="professor-mtg-muted mb-3 text-[12px]" hidden={compact}>
           {setLook
             ? "The name bar, type line and P/T box take these colours, the way the set's real tokens do."
             : "The frame takes these colours. Fine-tune each part later."}
@@ -93,7 +96,21 @@ export function TokenQuickStyleV1({
 
       <section>
         <h3 className="token-section-title">Finish</h3>
-        <div className="flex flex-wrap gap-2">
+        {compact ? (
+          <select
+            className="token-input token-select"
+            aria-label="Finish"
+            value={card.finish}
+            onChange={(e) => update({ ...card, finish: e.target.value as TokenFinishV1 })}
+          >
+            {FINISHES.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <div className="flex flex-wrap gap-2" hidden={compact}>
           {FINISHES.map(([id, label]) => (
             <button
               key={id}

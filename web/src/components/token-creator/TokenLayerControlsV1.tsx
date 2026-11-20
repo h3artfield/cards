@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   themeForColorsV1,
   TOKEN_FONTS_V1,
@@ -17,6 +17,7 @@ import {
   type TokenTreatmentV1,
   TOKEN_SUBTITLE_MAX_CHARS,
   TOKEN_SUBTITLE_STYLES_V1,
+  tokenManaCostV1,
   tokenSubtitleV1,
   type TokenSubtitleStyleV1,
 } from "@/lib/token-creator/design-v1";
@@ -29,6 +30,10 @@ const FRAMES: Array<[TokenFrameStyleV1, string]> = [
   ["classic", "Classic border"],
   ["ornate", "Ornate"],
   ["stone", "Carved stone"],
+  ["wood", "Carved wood"],
+  ["crystal", "Cut crystal"],
+  ["scales", "Dragon scale"],
+  ["circuit", "Lit circuit"],
   ["metal", "Metal"],
   ["parchment", "Parchment"],
   ["borderless", "Borderless"],
@@ -201,6 +206,34 @@ const TABS: Array<[TokenControlsTabV1, string]> = [
 ];
 
 /**
+ * The cost of a full card. People type "2BB" or "{W/U}{W/U}"; what they typed stays in the box
+ * while they type, and the card keeps the tidy form.
+ */
+function ManaCostField({ card, onChange }: { card: TokenCardV1; onChange: (card: TokenCardV1) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Field label="Mana cost (optional)" hint="For a full card. Type it the short way: 2BB, 1WU, XRR. Hybrid: {W/U}. Leave empty for a token.">
+      <input
+        className="token-input"
+        value={draft ?? card.manaCost ?? ""}
+        maxLength={60}
+        spellCheck={false}
+        autoCapitalize="characters"
+        placeholder="e.g. 2BB"
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const rest = { ...card };
+          delete rest.manaCost;
+          const cost = tokenManaCostV1(e.target.value);
+          onChange(cost ? { ...rest, manaCost: cost } : rest);
+        }}
+        onBlur={() => setDraft(null)}
+      />
+    </Field>
+  );
+}
+
+/**
  * Every editable part of a card, one tab per layer. The frame, name plate,
  * rules box and art are independent, so any frame works with any name style
  * or rules panel.
@@ -252,6 +285,7 @@ export function TokenLayerControlsV1({
             <Field label="Token name">
               <input className="token-input" value={card.name} maxLength={60} onChange={(e) => set("name", e.target.value)} />
             </Field>
+            <ManaCostField card={card} onChange={onChange} />
             <Field label="Second name line (optional)" hint="For a card that plays as another card: its real name goes here, under your new name.">
               <input
                 className="token-input"

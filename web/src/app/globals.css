@@ -4713,6 +4713,84 @@ body.professor-mtg-grabbing {
 .token-family .token-card-canvas { border-radius: 7px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
 .token-family__label { font-size: 11px; font-weight: 600; text-align: center; color: var(--text-mid, #cfc8bd); }
 
+/* One-page creator */
+.token-section { scroll-margin-top: 4.5rem; }
+.token-jump { position: sticky; top: 0; z-index: 20; padding: 0.5rem 0; background: var(--page-bg, rgba(15, 13, 11, 0.92)); backdrop-filter: blur(6px); }
+.token-family-grid--tray { max-height: 31rem; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem; border-radius: 10px; background: rgba(0, 0, 0, 0.18); }
+.token-workbench .token-preview-col { top: 4rem; scroll-margin-top: 4.5rem; }
+.token-work-left, .token-work-right { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
+.token-work-left > *, .token-work-right > * { margin-top: 0 !important; }
+.token-work-left select, .token-work-right select, .token-work-left .token-input, .token-work-right .token-input { max-width: 100%; }
+.token-compact-row__grow select { width: 100%; }
+.token-work-left .token-select { flex: 1 1 10rem; }
+.token-mini-preview[hidden] { display: none !important; }
+.token-workbench .token-preview-col { justify-self: center; }
+.token-fold > summary { cursor: pointer; margin-bottom: 0; }
+.token-fold[open] > summary { margin-bottom: 0.6rem; }
+@media (min-width: 1024px) {
+  .token-workbench { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "left card" "right card"; align-items: start; }
+  .token-work-left { grid-area: left; }
+  .token-work-right { grid-area: right; }
+  .token-workbench .token-preview-col { grid-area: card; }
+}
+@media (min-width: 1280px) {
+  .token-workbench { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "left card right"; }
+}
+.token-compact-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.token-compact-row--top { align-items: flex-start; }
+.token-compact-row__grow { flex: 1 1 16rem; min-width: 0; }
+.token-compact-row__grow .token-set-combo { max-width: none; }
+.token-select { width: auto; flex: 0 1 13rem; min-width: 10rem; }
+.token-workbench .token-section { padding: 1rem 1.1rem; }
+.token-quick--compact { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1.75rem; }
+.token-quick--compact .token-section-title { margin-bottom: 0.35rem; font-size: 11px; }
+.token-mini-preview { display: none; }
+@media (max-width: 1023px) {
+  .token-workbench .token-preview-col { order: -1; position: static; }
+  .token-jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; }
+  .token-jump .token-step { flex: none; padding: 0.4rem 0.8rem; }
+  .token-mini-preview {
+    display: block; position: fixed; right: 0.75rem; bottom: 0.75rem; z-index: 25; padding: 0; border: 0; background: none;
+    border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6); cursor: pointer;
+  }
+  .token-mini-preview canvas { display: block; border-radius: 6px; box-shadow: none; }
+}
+.token-set-combo { position: relative; max-width: 42rem; }
+.token-set-combo__box { position: relative; }
+.token-set-combo__box .token-input { width: 100%; padding-right: 2.6rem; }
+.token-set-combo__toggle {
+  position: absolute; inset: 0 0 0 auto; width: 2.6rem; display: grid; place-items: center;
+  color: var(--text-lo, #9c958b); background: none; border: 0; cursor: pointer;
+}
+.token-set-combo__toggle:hover { color: var(--mtg-gold, #c9a227); }
+.token-set-combo__drop {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); display: flex; align-items: stretch;
+  background: var(--surface-2, #1b1a17); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); overflow: hidden;
+}
+.token-set-combo__list {
+  flex: 1; min-width: 0; max-height: min(22rem, 60vh); overflow-y: auto; overscroll-behavior: contain;
+  margin: 0; padding: 0.25rem; list-style: none;
+}
+.token-set-combo__item {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.6rem;
+  min-height: 2.5rem; padding: 0.3rem 0.65rem; border-radius: 6px; font-size: 13px; cursor: pointer;
+}
+.token-set-combo__item--at { background: rgba(255, 255, 255, 0.08); }
+.token-set-combo__item--on .token-set-combo__name { color: var(--mtg-gold, #c9a227); font-weight: 600; }
+.token-set-combo__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-set-combo__meta { font-size: 11px; color: var(--text-lo, #9c958b); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.token-set-combo__preview {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem;
+  padding: 0.75rem; border-left: 1px solid rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.25);
+  font-size: 11px; color: var(--text-lo, #9c958b); text-align: center; max-width: 12.5rem;
+}
+.token-set-combo__preview canvas { display: block; border-radius: 7px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); }
+@media (max-width: 560px) {
+  .token-set-combo__preview { padding: 0.5rem; max-width: 7.5rem; }
+  .token-set-combo__preview canvas { width: 104px !important; height: auto !important; }
+}
+.token-set-combo__none { padding: 0.6rem; font-size: 12px; color: var(--text-lo, #9c958b); }
 .token-set-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr)); }
 .token-set {
   display: flex;
