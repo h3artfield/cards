@@ -92,6 +92,8 @@ export function AddCardsPanel({
   }
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
+  const [priceNote, setPriceNote] = useState<string | null>(null);
+  const [pricing, setPricing] = useState(false);
   const [unitCost, setUnitCost] = useState("");
 
   const [saving, setSaving] = useState(false);
@@ -213,15 +215,72 @@ export function AddCardsPanel({
     setQuery("");
     setQuantity("1");
     setPrice("");
+    setPriceNote(null);
     setUnitCost("");
     searchRef.current?.focus();
   }
+
+  /** Fill Price each from JustTCG → shelf rules whenever the printing, condition or finish changes. */
+  useEffect(() => {
+    if (!selected) {
+      setPrice("");
+      setPriceNote(null);
+      return;
+    }
+    let active = true;
+    setPricing(true);
+    setPriceNote(null);
+    void adminFetch("/api/admin/inventory/manual-add/price", {
+      method: "POST",
+      body: JSON.stringify({
+        scryfallId: selected.scryfallId,
+        condition,
+        finish,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!active) return;
+        if (!res.ok) throw new Error(data.error ?? "Could not price this card");
+        const quote = data.quote as
+          | { shelfPrice: number; market: number; note?: string }
+          | null
+          | undefined;
+        if (!quote) {
+          setPrice("");
+          setPriceNote(
+            data.reason === "no_tcgplayer_id"
+              ? "No TCGplayer id — enter a price by hand."
+              : "No market price found — enter a price by hand.",
+          );
+          return;
+        }
+        setPrice(quote.shelfPrice.toFixed(2));
+        setPriceNote(
+          quote.note
+            ? `${quote.note} · market $${quote.market.toFixed(2)}`
+            : `From market $${quote.market.toFixed(2)}`,
+        );
+      })
+      .catch((err) => {
+        if (!active) return;
+        setPrice("");
+        setPriceNote(err instanceof Error ? err.message : "Could not price this card");
+      })
+      .finally(() => {
+        if (active) setPricing(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selected, condition, finish]);
 
   async function submit() {
     if (!selected) return;
     setSaving(true);
     setError(null);
     try {
+      const typed = price.trim() ? Number(price) : 0;
       const res = await adminFetch("/api/admin/inventory/manual-add", {
         method: "POST",
         body: JSON.stringify({
@@ -232,7 +291,8 @@ export function AddCardsPanel({
           condition,
           finish,
           quantity: Number(quantity),
-          price: Number(price),
+          // Omit / zero lets the server price from JustTCG when the field is empty.
+          ...(typed > 0 ? { price: typed } : {}),
           unitCost: unitCost.trim() ? Number(unitCost) : undefined,
           scryfallId: selected.scryfallId,
           imageUrl: selected.imageNormal,
@@ -297,8 +357,8 @@ export function AddCardsPanel({
         <div>
           <h3 className="text-sm font-semibold text-slate-900">Add cards</h3>
           <p className="text-xs text-slate-600">
-            Scan with the live camera or search by name, set the condition and
-            price, then add.
+            Scan with the live camera or search by name. Price is filled from
+            our market feed (same shelf rules as import); you can still edit it.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -520,10 +580,21 @@ export function AddCardsPanel({
                 min={0}
                 step="0.01"
                 value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="0.00"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"
+                onChange={(e) => {
+                  setPrice(e.target.value);
+                  setPriceNote("Edited by hand");
+                }}
+                placeholder={pricing ? "Looking up…" : "0.00"}
+                disabled={pricing}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm disabled:bg-slate-50"
               />
+              {priceNote ? (
+                <span className="mt-0.5 block text-[11px] font-normal text-slate-500">{priceNote}</span>
+              ) : (
+                <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
+                  Filled from our market price (same shelf rules as import).
+                </span>
+              )}
             </label>
 
             <label className="text-xs font-medium text-slate-700">
@@ -541,8 +612,8 @@ export function AddCardsPanel({
           </div>
 
           <div className="mt-3">
-            <Button onClick={submit} disabled={saving || !price.trim()}>
-              {saving ? "Adding…" : "Add to inventory"}
+            <Button onClick={submit} disabled={saving || pricing || !price.trim()}>
+              {saving ? "Adding…" : pricing ? "Pricing…" : "Add to inventory"}
             </Button>
           </div>
         </div>

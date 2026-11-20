@@ -8,11 +8,13 @@ import {
   buildManualInventoryItem,
   findManualMergeTarget,
   ManualAddError,
+  manualConditionText,
   manualMergeNotice,
   mergeManualAdd,
   resolveManualPrinting,
   type ManualFinish,
 } from "@/lib/inventory/manual-add";
+import { quoteManualAddShelfPriceV1 } from "@/lib/inventory/manual-add-price";
 import { dataStore } from "@/lib/storage/data-store";
 import type { CardCategory, ConditionEstimate } from "@/lib/types";
 
@@ -47,6 +49,34 @@ export async function POST(req: NextRequest) {
     const scryfallId = body.scryfallId?.trim();
     const printing = scryfallId ? await lookupScryfallPrintingById(scryfallId) : null;
     const resolved = resolveManualPrinting(body.finish, printing);
+    const condition = body.condition ?? "NM";
+
+    let price = Number(body.price ?? 0);
+    let marketPrice: number | undefined;
+    // Empty / zero price: price from JustTCG the same way combined import does.
+    if (!Number.isFinite(price) || price <= 0) {
+      const productId = resolved.tcgplayerProductId;
+      if (!productId) {
+        return jsonError(
+          "No TCGplayer id on this printing — enter a price by hand.",
+          400,
+          { field: "price" },
+        );
+      }
+      const quote = await quoteManualAddShelfPriceV1({
+        tcgplayerProductId: productId,
+        conditionText: manualConditionText(condition, resolved.finish),
+      });
+      if (!quote) {
+        return jsonError(
+          "Could not look up a market price for this card — enter a price by hand.",
+          400,
+          { field: "price" },
+        );
+      }
+      price = quote.shelfPrice;
+      marketPrice = quote.market;
+    }
 
     const item = buildManualInventoryItem({
       storeId: scope.storeId,
@@ -54,12 +84,13 @@ export async function POST(req: NextRequest) {
       setName: body.setName,
       cardNumber: body.cardNumber,
       category: body.category,
-      condition: body.condition ?? "NM",
+      condition,
       finish: resolved.finish,
       tcgplayerProductId: resolved.tcgplayerProductId,
       rarity: resolved.rarity,
       quantity: Number(body.quantity ?? 1),
-      price: Number(body.price ?? 0),
+      price,
+      marketPrice,
       unitCost: body.unitCost == null ? undefined : Number(body.unitCost),
       imageUrl: body.imageUrl,
       addedBy: auth.email,

@@ -26,6 +26,8 @@ export type ManualAddInput = {
   quantity: number;
   /** Shelf price per copy. */
   price: number;
+  /** Market figure the shelf price came from, when priced by JustTCG. */
+  marketPrice?: number;
   /** What we paid per copy, when it came from a trade rather than a pack. */
   unitCost?: number;
   /** Paper finish. Left out, the card is non-foil. */
@@ -155,6 +157,12 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
     quantityOnHand: quantity,
     quantityAvailable: quantity,
     listPrice: price,
+    ...(input.marketPrice != null && input.marketPrice > 0
+      ? {
+          tcgMarketPrice: Math.round(input.marketPrice * 100) / 100,
+          marketPrice: Math.round(input.marketPrice * 100) / 100,
+        }
+      : {}),
     purchasePrice:
       input.unitCost == null
         ? undefined
