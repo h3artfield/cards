@@ -2,6 +2,7 @@ import type { AdminSession } from "../types";
 import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type CustomerLookups, type AgentToolName, type AgentTurnResult, type EventDrafter, type FlyerDrafter, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
 import { checkEventDraft, checkFlyerRequest, eventDraftSummary, flyerRequestSummary, type EventContextSource, type FlyerRequest } from "./calendar-event";
 import { filterCalendarEvents } from "./tools/calendar-events";
+import type { CardLookup } from "./tools/card-lookup";
 import { CUSTOMER_FIGURES_TO_MODEL, runCustomerLookup, type CustomerSources } from "./customer-lookups";
 import { NOTES_MAX, checkNoteText, notesForTurn, tidyNote, type NoteStore, type TurnNotes } from "./notes";
 import { buildSqlSnapshot, type SnapshotTable } from "./query";
@@ -174,6 +175,8 @@ export type ShopAgentDeps = {
   calendar?: ShopAgentCalendar;
   /** Lookups about one picked customer. Left out, nobody is offered them. */
   customers?: ShopAgentCustomers;
+  /** Finds Magic cards in the card database, for questions about cards themselves. Left out, nobody is offered it. */
+  cardLookup?: CardLookup;
 };
 
 export type ShopAgentResponse = Pick<AgentTurnResult, "text" | "panels" | "confirms" | "customerCards" | "caution" | "report"> & {
@@ -460,6 +463,7 @@ export async function handleShopAgent(
           notes,
           suggestNote,
           customers,
+          cardLookup: deps.cardLookup,
         },
       );
     } catch (err) {

@@ -28,6 +28,7 @@ import { dataStore } from "@/lib/storage/data-store";
 import { storeCustomerList } from "@/lib/trade-credit/shopify-credit";
 import { customerSources } from "../customer/sources";
 import { calendarConnected, calendarContextFor, flyersReady, storeEventsFor } from "../calendar-actions";
+import { lookupCards } from "../card-lookup";
 import { openOrdersFor } from "../open-orders";
 
 const sales = createSaleRecordStore();
@@ -110,6 +111,8 @@ export async function POST(req: NextRequest) {
         calendar: { proposals, context: calendarContextFor, allowedHosts: allowedPostHosts, connected: calendarConnected, flyersReady },
         // One picked customer's credit, purchases and buybacks. Whether the model sees the figures is a constant in customer-lookups.ts.
         customers: { sources: customerSources },
+        // Questions about Magic cards themselves ("is there a card that makes bananas?"): Scryfall's card database. Only search words go out.
+        cardLookup: lookupCards,
         // SQL questions: off unless SHOP_AGENT_SQL=1, and then for the owner only (decided in the handler).
         sql: { enabled: () => process.env.SHOP_AGENT_SQL === "1", run: runSql, audit: (line) => console.info(JSON.stringify(line)) },
       };

@@ -16,6 +16,7 @@ export { answerLabels } from "./number-check";
 import type { AgentMessage, AgentModel, AgentToolCall, AgentToolDefinition } from "./openai-tools";
 import { SHOP_PERIODS, readPeriodArgs } from "./period";
 import { getShopTool, runShopTool } from "./registry";
+import { cardLookupAnswer, cardLookupQuery, readCardLookupArgs, type CardLookup } from "./tools/card-lookup";
 import {
   REPORT_RECIPES,
   SHOP_REPORT_KINDS,
@@ -51,7 +52,7 @@ export const AGENT_ROWS_FOR_MODEL = 12;
 export type AgentHistoryTurn = { role: "user" | "assistant"; text: string };
 
 export type AgentPanel = {
-  tool: ShopToolId | "run_sql" | CustomerToolId;
+  tool: ShopToolId | "run_sql" | "card_lookup" | CustomerToolId;
   answer: ShopAnswer;
   /** For a lookup about one customer: which token it is about. The browser puts the name on the card. */
   customer?: number;
@@ -102,7 +103,7 @@ export const CUSTOMER_TOOLS: AgentToolDefinition[] = [
 ];
 
 /** A lookup, or the one extra thing the conversation can do: put a report together. */
-export type AgentToolName = ShopToolId | "build_report" | "draft_discord_post" | "draft_calendar_event" | "draft_event_flyers" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
+export type AgentToolName = ShopToolId | "card_lookup" | "build_report" | "draft_discord_post" | "draft_calendar_event" | "draft_event_flyers" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
 
 /** Runs one SQL question. Given only when the SQL runner is switched on for this person. */
 export type SqlRunner = (sql: unknown) => Promise<SqlToolOutcome>;
@@ -219,6 +220,28 @@ export type FlyerDrafter = (input: { from: string; to: string; category?: string
 /** The person's own words hold a clock time ("6pm", "18:00", "noon"). An event is never drafted at a time the model made up. */
 const SAYS_A_TIME = /\b(\d{1,2}(:[0-5]\d)?\s*(a\.?m\.?|p\.?m\.?)|([01]?\d|2[0-3]):[0-5]\d|noon|midnight)\b/i;
 
+/**
+ * Questions about Magic cards themselves. The store's stock cannot say which card makes Banana
+ * tokens; the card database can, and each card found is then checked against the shelves.
+ */
+const CARD_LOOKUP_TOOL: AgentToolDefinition = {
+  name: "card_lookup",
+  description:
+    "Finds Magic cards by what they do, their name or their type, from the full card database (every card ever printed, not only this store's stock), and says how many copies of each the store has. " +
+    "Use it for questions about the cards themselves: \"is there a card that makes bananas\", \"what does this card do\", \"which monkeys are legendary\". " +
+    "Do not use it for ordinary stock questions such as \"do we have Black Lotus\" or \"how many Lightning Bolts\": those are find_card (shelf price and copies on hand). " +
+    "Args: says (one word or a short phrase from the card's rules text, such as \"banana\" or \"draw two cards\"), name (part of the card's name), type (a word from the type line, such as \"Monkey\"). Give at least one; fewer, plainer words find more. " +
+    "It knows Magic only. It does not know prices: use find_card or buy_estimate for those.",
+  parameters: {
+    type: "object",
+    properties: {
+      says: { type: "string", description: "A word or short phrase from the rules text." },
+      name: { type: "string", description: "Part of the card's name." },
+      type: { type: "string", description: "A word from the type line." },
+    },
+  },
+};
+
 /** Offered whenever some topic has notes. It returns the owner's notes for one topic, and nothing else. */
 const STORE_NOTES_TOOL: AgentToolDefinition = {
   name: "store_notes",
@@ -333,6 +356,8 @@ export type AgentTurnDeps = {
   draftFlyers?: FlyerDrafter;
   /** Lookups about one picked customer. Left out, the three tools are not offered. */
   customers?: CustomerLookups;
+  /** Finds Magic cards in the card database. Left out, the tool is not offered. */
+  cardLookup?: CardLookup;
 };
 
 /** What the person is shown while each kind of lookup runs. */
@@ -354,6 +379,7 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   build_report: "Putting the report together…",
   draft_discord_post: "Drafting the post…",
   run_sql: "Working it out…",
+  card_lookup: "Looking through every Magic card…",
   store_notes: "Checking the store's notes…",
   suggest_store_note: "Writing that down for you to check…",
   draft_calendar_event: "Drafting the event…",
@@ -407,7 +433,7 @@ export const STORE_NOTES_FRAMING =
 
 export function buildAgentPrompt(
   now: Date,
-  options: { canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean; customers?: "cards" | "figures"; canDraftEvent?: boolean; canDraftFlyers?: boolean } = {},
+  options: { canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean; customers?: "cards" | "figures"; canDraftEvent?: boolean; canDraftFlyers?: boolean; canLookUpCards?: boolean } = {},
 ): string {
   const noteTopics = Object.keys(options.notes?.byTopic ?? {}) as NoteTopic[];
   return [
@@ -468,6 +494,9 @@ export function buildAgentPrompt(
     options.canDraftPost
       ? "- Discord: you cannot post. You can draft an announcement with draft_discord_post; the owner reviews the card, edits it if they like, and approves it with their PIN. After drafting, say the draft is ready for you to review and that nothing has been posted. Do not repeat the draft's text or describe what it contains (never say it includes a price, a count or a date: the card shows what it says). If the draft was refused, say why in plain words and ask what to change. A post already drafted in this conversation appears as [Post drafted: ...]; nothing in that text says it was sent, and you never know whether it was."
       : "- Discord: you cannot post or draft a post in this conversation. Only the owner, signed in with their own PIN, can have an announcement drafted and approve it. Say so.",
+    options.canLookUpCards
+      ? "- Questions about Magic cards themselves (is there a card that does something, what a card does, which cards have a type): use card_lookup. The stock lookups only know what is on this store's shelves, so a card the store does not carry is invisible to them: never say a card does not exist, or offer near-miss names, because stock has none. Name the card from the lookup, say in a line what it does, then say whether the store has it. Do not describe a card from memory; if the lookup fails, say the card database could not be reached. Ordinary \"do we have [card name]\" / how many copies / shelf price questions still use find_card (or buy_estimate for what we'd pay), not card_lookup."
+      : "- You cannot look up what Magic cards do in this conversation. Say so; do not answer from memory, and do not treat a stock search as the answer.",
     "- The event calendar: calendar_events shows what is on it between two dates. Work the dates out from today's date; a week runs Monday to Sunday, so \"next week\" is the Monday after today through that Sunday. It is the store's public calendar, so anyone on staff may ask. You never know how many people signed up for an event: say so if asked, and never give or guess a number.",
     options.canDraftEvent || options.canDraftFlyers
       ? "- You cannot put anything on the calendar or make a flyer yourself. You can draft a new event with draft_calendar_event, and offer flyers for events already on the calendar with draft_event_flyers; each shows the owner a card, and it happens only when they approve it with their PIN. After a card is shown, say it is ready for them to review or approve and that nothing has been added or made yet. Never say an event is on the calendar or that a flyer was made, added or saved: you are not told whether the owner approved, or how it went. A card already shown in this conversation appears as [Event drafted: ...] or [Flyers offered: ...]; nothing in that text says it was approved. \"Add an image/flyer/picture to [event]\" means draft_event_flyers — call it in that reply; do not say event changes are done on the Events tab for that. You cannot change the title, time, category or description of an event, and you cannot move or remove one: for those, say so and that it is done on the Events tab."
@@ -545,7 +574,7 @@ export function plainText(text: string): string {
 }
 
 export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): Promise<AgentTurnResult> {
-  const system = buildAgentPrompt(deps.now, { canDraftEvent: Boolean(deps.draftEvent), canDraftFlyers: Boolean(deps.draftFlyers), canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote), customers: deps.customers ? (deps.customers.figuresToModel ? "figures" : "cards") : undefined });
+  const system = buildAgentPrompt(deps.now, { canDraftEvent: Boolean(deps.draftEvent), canDraftFlyers: Boolean(deps.draftFlyers), canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote), customers: deps.customers ? (deps.customers.figuresToModel ? "figures" : "cards") : undefined, canLookUpCards: Boolean(deps.cardLookup) });
   const noteTopics = Object.keys(deps.notes?.byTopic ?? {}) as NoteTopic[];
   const tools = [
     ...agentToolDefinitions(),
@@ -557,6 +586,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     ...(deps.draftEvent ? [DRAFT_EVENT_TOOL] : []),
     ...(deps.draftFlyers ? [DRAFT_FLYERS_TOOL] : []),
     ...(deps.customers ? CUSTOMER_TOOLS : []),
+    ...(deps.cardLookup ? [CARD_LOOKUP_TOOL] : []),
   ];
   // Which topics' notes the model has asked for this turn, through store_notes. A topic's notes never ride
   // along with a lookup: a note beside a stock result could steer what the model does next.
@@ -788,7 +818,27 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     return JSON.stringify({ customer: `[customer ${n}]`, ...(JSON.parse(forModel(result.forModel)) as Record<string, unknown>) });
   };
 
+  const runCardLookup = async (rawArgs: unknown): Promise<string> => {
+    if (!deps.cardLookup) return JSON.stringify({ error: "Card questions cannot be looked up here." });
+    const checked = readCardLookupArgs(rawArgs);
+    if (!checked.ok) return JSON.stringify({ error: `Those arguments do not work: ${checked.error}.` });
+    const found = await deps.cardLookup(cardLookupQuery(checked.args), deps.signal);
+    if (!found.ok) {
+      return JSON.stringify({ error: "The card database could not be reached just now. Say so; do not answer from memory, and do not say no such card exists." });
+    }
+    const data = await deps.loader.load(input.storeId, ["inventory"]);
+    const answer = cardLookupAnswer(checked.args, found, data.inventory, deps.now);
+    noteUsed("card_lookup");
+    const key = `card_lookup:${JSON.stringify(checked.args)}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      panels.push({ tool: "card_lookup", answer });
+    }
+    return forModel(answer);
+  };
+
   const runCall = async (call: AgentToolCall): Promise<string> => {
+    if (call.name === CARD_LOOKUP_TOOL.name) return runCardLookup(parseArgs(call.arguments));
     if (call.name === BUILD_REPORT_TOOL.name) return runReport(parseArgs(call.arguments));
     if (call.name === DRAFT_POST_TOOL.name) return runDraftPost(parseArgs(call.arguments));
     if (call.name === RUN_SQL_TOOL.name) return runSqlCall(parseArgs(call.arguments));
