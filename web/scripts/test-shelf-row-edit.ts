@@ -112,4 +112,59 @@ assert.deepEqual(
   ["a", "b"],
 );
 
+const unsplit = applyShelfRowEdit(row({ quantity: 2, quantityOnHand: 2, quantityAvailable: 2 }), {
+  inStoreQuantity: 1,
+});
+assert.equal(unsplit.ok, true);
+if (unsplit.ok) {
+  assert.equal(unsplit.item.quantityAvailable, 2);
+  assert.equal(unsplit.item.quantityOnline, 1);
+  assert.equal(unsplit.item.quantityInStore, 1);
+}
+
+const tooMany = applyShelfRowEdit(row({ quantity: 1, quantityAvailable: 1 }), { inStoreQuantity: 2 });
+assert.equal(tooMany.ok, false);
+
+const split = applyShelfRowEdit(
+  row({ quantity: 2, quantityAvailable: 2, quantityOnline: 1, quantityInStore: 1 }),
+  { inStoreQuantity: 3 },
+);
+assert.equal(split.ok, true);
+if (split.ok) {
+  assert.equal(split.item.quantityAvailable, 4);
+  assert.equal(split.item.quantityOnline, 1);
+  assert.equal(split.item.quantityInStore, 3);
+}
+
+const onlineTotal = applyShelfRowEdit(row({ quantity: 2, quantityAvailable: 2 }), { onlineQuantity: 5 });
+assert.equal(onlineTotal.ok, true);
+if (onlineTotal.ok) {
+  assert.equal(onlineTotal.item.quantityAvailable, 5);
+  assert.equal(onlineTotal.item.quantityOnline, undefined);
+}
+
+const onlineSplit = applyShelfRowEdit(
+  row({ quantity: 2, quantityAvailable: 2, quantityOnline: 1, quantityInStore: 1 }),
+  { onlineQuantity: 4 },
+);
+assert.equal(onlineSplit.ok, true);
+if (onlineSplit.ok) {
+  assert.equal(onlineSplit.item.quantityAvailable, 5);
+  assert.equal(onlineSplit.item.quantityOnline, 4);
+  assert.equal(onlineSplit.item.quantityInStore, 1);
+}
+
+const located = browseInventoryItems(
+  [
+    row({ id: "blank", shelfLocation: "  " }),
+    row({ id: "case", shelfLocation: "1-1" }),
+    row({ id: "empty" }),
+  ],
+  { location: "none", limit: 10 },
+);
+assert.deepEqual(
+  located.items.map((item) => item.id),
+  ["blank", "empty"],
+);
+
 console.log("shelf row edit: ok");

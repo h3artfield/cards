@@ -9,6 +9,7 @@ import { isFirebaseStorageUrl } from "@/lib/inventory/image-url";
 import { InventoryShelfTable, type ShelfSort } from "@/components/admin/InventoryShelfTable";
 import { type InventoryFinishFilter } from "@/lib/inventory/inventory-finish-v1";
 import type { InventoryChannelFilter } from "@/lib/inventory/status";
+import { SHELF_BINDERS_V1, SHELF_CABINETS_V1, SHELF_CONTENTS_V1 } from "@/lib/inventory/shelf-location";
 import type { InventoryItem } from "@/lib/types";
 
 /** The Sort menu, and the words for each order in the line above the sheet. */
@@ -60,6 +61,9 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
   const [listed, setListed] = useState<ListedFilter>("all");
   const [finish, setFinish] = useState<InventoryFinishFilter>("all");
   const [channel, setChannel] = useState<InventoryChannelFilter>("all");
+  const [location, setLocation] = useState("all");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [selectingFilter, setSelectingFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ShelfSort>({ key: "name", dir: "asc" });
   const [data, setData] = useState<BrowseResponse | null>(null);
@@ -74,14 +78,14 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedQ, stock, listed, finish, channel, sort]);
+  }, [debouncedQ, stock, listed, finish, channel, location, sort]);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [debouncedQ, stock, listed, finish, channel, location]);
+
+  const filterParams = useCallback(() => {
     const params = new URLSearchParams({
-      page: String(page),
-      limit: "100",
       stock,
       listed,
       sort: sort.key,
@@ -89,7 +93,17 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
     });
     if (finish !== "all") params.set("finish", finish);
     if (channel !== "all") params.set("channel", channel);
+    if (location !== "all") params.set("location", location);
     if (debouncedQ) params.set("q", debouncedQ);
+    return params;
+  }, [debouncedQ, stock, listed, finish, channel, location, sort]);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    const params = filterParams();
+    params.set("page", String(page));
+    params.set("limit", "100");
 
     adminFetch(`/api/admin/inventory/browse?${params}`)
       .then(async (r) => {
@@ -102,7 +116,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
         setData(null);
       })
       .finally(() => setLoading(false));
-  }, [debouncedQ, stock, listed, finish, channel, page, sort]);
+  }, [filterParams, page]);
 
   useEffect(() => {
     load();
@@ -341,6 +355,30 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
           <option value="instore">In-store only</option>
         </select>
         <select
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
+          aria-label="Shelf location"
+        >
+          <option value="all">All locations</option>
+          <option value="none">No location</option>
+          <optgroup label="Cases">
+            {SHELF_CABINETS_V1.map((spot) => (
+              <option key={spot} value={spot}>
+                {SHELF_CONTENTS_V1[spot]?.label ?? spot}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Binders">
+            {SHELF_BINDERS_V1.map((spot) => (
+              <option key={spot} value={spot}>
+                {SHELF_CONTENTS_V1[spot]?.label ?? spot}
+              </option>
+            ))}
+          </optgroup>
+          <option value="Bulk">Bulk</option>
+        </select>
+        <select
           value={`${sort.key}:${sort.dir}`}
           onChange={(e) => {
             const [key, dir] = e.target.value.split(":") as [ShelfSort["key"], ShelfSort["dir"]];
@@ -379,6 +417,41 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
             sort={sort}
             onSort={setSort}
             onReload={load}
+            selectedIds={selectedIds}
+            filterTotal={data.total}
+            selectingFilter={selectingFilter}
+            onToggleSelected={(id) =>
+              setSelectedIds((current) => {
+                const next = new Set(current);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              })
+            }
+            onSelectPage={(ids, selected) =>
+              setSelectedIds((current) => {
+                const next = new Set(current);
+                for (const id of ids) {
+                  if (selected) next.add(id);
+                  else next.delete(id);
+                }
+                return next;
+              })
+            }
+            onClearSelected={() => setSelectedIds(new Set())}
+            onSelectFilter={() => {
+              setSelectingFilter(true);
+              const params = filterParams();
+              params.set("ids", "1");
+              adminFetch(`/api/admin/inventory/browse?${params}`)
+                .then(async (response) => {
+                  const body = await response.json();
+                  if (!response.ok) throw new Error(body.error ?? "Could not select these cards");
+                  setSelectedIds(new Set(Array.isArray(body.ids) ? body.ids : []));
+                })
+                .catch((err) => setError(err instanceof Error ? err.message : "Could not select these cards"))
+                .finally(() => setSelectingFilter(false));
+            }}
             onSaved={(item) =>
               setData((current) =>
                 current

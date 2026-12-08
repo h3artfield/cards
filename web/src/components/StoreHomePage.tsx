@@ -157,6 +157,12 @@ export function StoreHomePage({
                 Events
               </Link>
               <Link
+                href={`/s/${slug}/news`}
+                className={`block ${storeAccentButton} no-underline`}
+              >
+                News
+              </Link>
+              <Link
                 href={`/s/${slug}/collection`}
                 className={`block ${storeAccentButton} no-underline`}
               >
@@ -197,6 +203,12 @@ export function StoreHomePage({
                 className={`block ${storeAccentButton} no-underline`}
               >
                 Events
+              </Link>
+              <Link
+                href={`/s/${slug}/news`}
+                className={`block ${storeAccentButton} no-underline`}
+              >
+                News
               </Link>
               {authConfig.googleEnabled ? (
                 <Link

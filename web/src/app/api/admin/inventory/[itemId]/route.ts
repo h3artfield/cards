@@ -4,6 +4,7 @@ import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { invalidateStoreInventoryCache } from "@/lib/deck-builder/store-inventory-cache";
 import { inventoryChangeAuthor } from "@/lib/inventory/change-author";
 import { quoteManualAddShelfPriceV1 } from "@/lib/inventory/manual-add-price";
+import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "@/lib/inventory/status";
 import { applyShelfRowEdit, SHELF_FINISHES, shelfConditionLabel, type ShelfFinish, type ShelfRowEdit } from "@/lib/inventory/shelf-row-edit";
 import { pushShopifyLevelsAfterImport } from "@/lib/shopify/sync-inventory-levels";
 import { dataStore } from "@/lib/storage/data-store";
@@ -37,6 +38,7 @@ export async function PATCH(
     if ("priceLocked" in body) edit.priceLocked = body.priceLocked === true;
     if ("quantity" in body) edit.quantity = Number(body.quantity);
     if ("onlineQuantity" in body) edit.onlineQuantity = Number(body.onlineQuantity);
+    if ("inStoreQuantity" in body) edit.inStoreQuantity = Number(body.inStoreQuantity);
     if ("shelfLocation" in body) edit.shelfLocation = String(body.shelfLocation ?? "");
     if ("staffNote" in body) edit.staffNote = String(body.staffNote ?? "");
     if (Object.values(edit).every((v) => v == null)) {
@@ -74,7 +76,10 @@ export async function PATCH(
         : result.item;
 
     await dataStore.saveInventoryItem(saved);
-    if (saved.listPrice !== item.listPrice && saved.shopifyListing) {
+    const stockChanged =
+      inventoryEffectiveQuantity(saved) !== inventoryEffectiveQuantity(item) ||
+      inventoryOnlineQuantity(saved) !== inventoryOnlineQuantity(item);
+    if (saved.shopifyListing && (stockChanged || saved.listPrice !== item.listPrice)) {
       await pushShopifyLevelsAfterImport(scope.storeId, [saved]);
     }
     invalidateStoreInventoryCache(scope.storeId);

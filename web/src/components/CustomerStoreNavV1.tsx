@@ -8,6 +8,7 @@ export type CustomerStoreNavTab =
   | "dashboard"
   | "shop"
   | "events"
+  | "news"
   | "decks"
   | "collection"
   | "tokens"
@@ -48,6 +49,7 @@ export function CustomerStoreNavV1({
     { id: "dashboard", label: "Dashboard", href: `/s/${store}` },
     { id: "shop", label: "Shop", href: `/s/${store}/inventory` },
     { id: "events", label: "Events", href: `/s/${store}/calendar` },
+    { id: "news", label: "News", href: `/s/${store}/news` },
     { id: "collection", label: "My collection", href: collectionHref },
     {
       id: "tokens",

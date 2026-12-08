@@ -37,6 +37,8 @@ export const COLLECTIONS = {
   catalogOracleCards: "catalogOracleCards",
   catalogSyncState: "catalogSyncState",
   edhrecCommanderMeta: "edhrecCommanderMeta",
+  /** Overnight Magic news digest. Not inventory. */
+  magicNews: "magicNews",
   edhrecSyncRuns: "edhrecSyncRuns",
   storeDecks: "storeDecks",
   cardCrosswalk: "cardCrosswalk",

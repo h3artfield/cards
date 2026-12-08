@@ -33,6 +33,7 @@ export async function GET(req: NextRequest) {
     const stock = (params.get("stock") ?? "all") as InventoryStockFilter;
     const listed = (params.get("listed") ?? "all") as InventoryListedFilter;
     const finish = parseInventoryFinishFilter(params.get("finish"));
+    const location = params.get("location") ?? undefined;
     const page = Number(params.get("page") ?? "1");
     const limit = Number(params.get("limit") ?? "48");
     const sort = parseInventorySort(params.get("sort")) ?? "qty";
@@ -48,16 +49,23 @@ export async function GET(req: NextRequest) {
         (includeAllSources || isCatalogImportItem(item)),
     );
     const shown = active.filter((item) => inventoryItemMatchesChannelFilter(item, channel));
+    const idsOnly = params.get("ids") === "1";
     const result = browseInventoryItems(shown, {
       q,
       stock,
       listed,
       finish,
-      page,
-      limit,
+      location,
+      page: idsOnly ? 1 : page,
+      limit: idsOnly ? 10000 : limit,
+      maxLimit: idsOnly ? 10000 : undefined,
       sort,
       dir,
     });
+
+    if (idsOnly) {
+      return jsonOk({ ids: result.items.map((item) => item.id), total: result.total });
+    }
 
     return jsonOk({
       ...result,

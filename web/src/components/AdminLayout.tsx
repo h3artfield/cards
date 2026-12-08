@@ -33,6 +33,7 @@ const STORE_TABS = [
     label: "Reports",
     match: ["/admin/reports", "/admin/customers"],
   },
+  { href: "/admin/news", label: "News", match: ["/admin/news"] },
   { href: "/admin/settings", label: "Settings", match: ["/admin/settings", "/admin/calendar"] },
 ];
 

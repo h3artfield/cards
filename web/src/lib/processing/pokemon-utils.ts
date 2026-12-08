@@ -1,5 +1,5 @@
 import type { ConditionEstimate, VisionResult } from "../types";
-import { normalizeCollectorNumber } from "./vision";
+import { normalizeCollectorNumber } from "./collector-number";
 
 /** Strip leading zeros so API queries use `26` not `026`. */
 function apiCollectorNumber(token: string): string {

@@ -14,6 +14,8 @@ import {
 
 export type InventoryStockFilter = "all" | "in_stock" | "catalog";
 export type InventoryListedFilter = "all" | "listed" | "unlisted";
+/** `all` keeps every spot. `none` is a blank shelf. Anything else is that exact spot. */
+export type InventoryLocationFilter = "all" | "none" | (string & {});
 export type { InventoryFinishFilter };
 
 export interface InventoryBrowseQuery {
@@ -21,6 +23,7 @@ export interface InventoryBrowseQuery {
   stock?: InventoryStockFilter;
   listed?: InventoryListedFilter;
   finish?: InventoryFinishFilter;
+  location?: string;
   page?: number;
   limit?: number;
   /** Name order for the inventory sheet. The default keeps the older quantity order. */
@@ -103,6 +106,14 @@ function matchesStock(item: InventoryItem, stock: InventoryStockFilter): boolean
   return item.status !== "sold";
 }
 
+export function inventoryItemMatchesLocation(item: InventoryItem, location: string | undefined): boolean {
+  const wanted = location?.trim() ?? "";
+  if (!wanted || wanted === "all") return true;
+  const spot = item.shelfLocation?.trim() ?? "";
+  if (wanted === "none") return spot.length === 0;
+  return spot === wanted;
+}
+
 function matchesListed(item: InventoryItem, listed: InventoryListedFilter): boolean {
   if (listed === "all") return true;
   const onChannel = isInventoryListed(item);
@@ -124,7 +135,8 @@ export function browseInventoryItems(
     .filter((item) => matchesStock(item, stock))
     .filter((item) => matchesListed(item, listed))
     .filter((item) => matchesSearch(item, query.q ?? ""))
-    .filter((item) => inventoryItemMatchesFinishFilter(item, finish));
+    .filter((item) => inventoryItemMatchesFinishFilter(item, finish))
+    .filter((item) => inventoryItemMatchesLocation(item, query.location));
 
   const byName = (a: InventoryItem, b: InventoryItem) => a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id);
   if (query.sort === "name") {

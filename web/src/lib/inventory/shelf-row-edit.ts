@@ -1,6 +1,6 @@
 import { inferInventoryFinish, inventoryFinishBadgeLabel } from "./inventory-finish-v1";
 import { shelfLocationV1 } from "./shelf-location";
-import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "./status";
+import { inventoryEffectiveQuantity, inventoryInStoreQuantity, inventoryOnlineQuantity } from "./status";
 import type { ConditionEstimate, InventoryChangeLogEntry, InventoryItem } from "../types";
 
 const NAME_SPLIT = " — ";
@@ -31,8 +31,10 @@ export type ShelfRowEdit = {
   /** Overnight refresh will not replace the shelf price while this is true. */
   priceLocked?: boolean;
   quantity?: number;
-  /** Copies that can be bought online; the rest are in-store only. */
+  /** Copies that can be bought online. On a split row this can add copies; the in-store count stays. */
   onlineQuantity?: number;
+  /** Copies in the shop. On a row that was never split, this moves copies off online and the total stays. */
+  inStoreQuantity?: number;
   condition?: string;
   finish?: ShelfFinish;
   shelfLocation?: string;
@@ -199,15 +201,40 @@ export function applyShelfRowEdit(
     if (tracked) next = withOnlineSplit(next, Math.min(online, edit.quantity), edit.quantity);
   }
 
+  if (edit.inStoreQuantity != null) {
+    const inStore = edit.inStoreQuantity;
+    if (!Number.isInteger(inStore) || inStore < 0 || inStore > 9999) {
+      return { ok: false, error: "In-store quantity must be a whole number from 0 to 9999" };
+    }
+    const split = next.quantityOnline != null || next.quantityInStore != null;
+    if (!split) {
+      const total = inventoryEffectiveQuantity(next);
+      if (inStore > total) {
+        return { ok: false, error: `Only ${total} ${total === 1 ? "copy" : "copies"}. Raise Online to add more.` };
+      }
+      next = withOnlineSplit(next, total - inStore, total);
+    } else {
+      const online = inventoryOnlineQuantity(next);
+      const total = inStore + online;
+      next = withSellableQuantity(next, total);
+      next = withOnlineSplit(next, online, total);
+    }
+  }
+
   if (edit.onlineQuantity != null) {
-    const total = inventoryEffectiveQuantity(next);
-    if (!Number.isInteger(edit.onlineQuantity) || edit.onlineQuantity < 0) {
-      return { ok: false, error: "Online quantity must be a whole number" };
+    const online = edit.onlineQuantity;
+    if (!Number.isInteger(online) || online < 0 || online > 9999) {
+      return { ok: false, error: "Online quantity must be a whole number from 0 to 9999" };
     }
-    if (edit.onlineQuantity > total) {
-      return { ok: false, error: `Only ${total} in stock — online can't be more than that` };
+    const split = next.quantityOnline != null || next.quantityInStore != null;
+    if (!split) {
+      next = withSellableQuantity(next, online);
+    } else {
+      const inStore = inventoryInStoreQuantity(next);
+      const total = inStore + online;
+      next = withSellableQuantity(next, total);
+      next = withOnlineSplit(next, online, total);
     }
-    next = withOnlineSplit(next, edit.onlineQuantity, total);
   }
 
   if (edit.condition != null || edit.finish != null) {

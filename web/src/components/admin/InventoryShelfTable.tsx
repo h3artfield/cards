@@ -12,7 +12,7 @@ import {
   shelfCustomerName,
   type ShelfRowEdit,
 } from "@/lib/inventory/shelf-row-edit";
-import { inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem } from "@/lib/inventory/status";
+import { inventoryEffectiveQuantity, inventoryInStoreQuantity, inventoryOnlineQuantity, isCatalogImportItem } from "@/lib/inventory/status";
 import { FixCopiesPanel } from "@/components/admin/FixCopiesPanel";
 import type { CardLabelV1 } from "@/lib/inventory/card-label";
 import {
@@ -34,7 +34,7 @@ const COLUMNS = [
   { id: "number", label: "Number" },
   { id: "finish", label: "Finish" },
   { id: "condition", label: "Condition" },
-  { id: "qty", label: "Qty" },
+  { id: "instore", label: "In-store" },
   { id: "online", label: "Online" },
   { id: "price", label: "Price" },
   { id: "notes", label: "Notes" },
@@ -74,6 +74,13 @@ export function InventoryShelfTable({
   onReload,
   sort,
   onSort,
+  selectedIds,
+  filterTotal,
+  onToggleSelected,
+  onSelectPage,
+  onSelectFilter,
+  onClearSelected,
+  selectingFilter,
 }: {
   items: InventoryItem[];
   thumbSrc: (item: InventoryItem) => string | undefined;
@@ -83,6 +90,13 @@ export function InventoryShelfTable({
   /** The order the rows came in. Given with `onSort`, the Name, Location, Qty and Price headings become buttons. */
   sort?: ShelfSort;
   onSort?: (next: ShelfSort) => void;
+  selectedIds: ReadonlySet<string>;
+  filterTotal: number;
+  onToggleSelected: (id: string) => void;
+  onSelectPage: (ids: string[], selected: boolean) => void;
+  onSelectFilter: () => void;
+  onClearSelected: () => void;
+  selectingFilter: boolean;
 }) {
   /** A column heading: a sort button when the column can be sorted, plain text otherwise. */
   const heading = (label: string, key?: ShelfSort["key"]) => {
@@ -116,6 +130,14 @@ export function InventoryShelfTable({
   const [fixing, setFixing] = useState<InventoryItem | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<{ item: InventoryItem; left: number; top: number } | null>(null);
+  const [bulkNote, setBulkNote] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkLocation, setBulkLocation] = useState("");
+  const [bulkCondition, setBulkCondition] = useState("");
+  const [bulkFinish, setBulkFinish] = useState("");
+  const [bulkNoteText, setBulkNoteText] = useState("");
+  const [proposals, setProposals] = useState<Array<{ id: string; name: string; from: string; to: string | null }>>([]);
 
   useEffect(() => {
     if (!hovered) return;
@@ -196,6 +218,145 @@ export function InventoryShelfTable({
     }
   }
 
+  const selectedList = [...selectedIds];
+  const pageIds = items.map((item) => item.id);
+  const pageAllSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+
+  async function runBulk(body: Record<string, unknown>) {
+    setBulkBusy(true);
+    setBulkError(null);
+    setBulkNote(null);
+    try {
+      const payload = { ids: selectedList, ...body };
+      const ids = (payload.ids as string[]).filter(Boolean);
+      const assignments = Array.isArray(payload.assignments)
+        ? (payload.assignments as Array<{ id: string; shelfLocation: string }>)
+        : null;
+      const merged = {
+        saved: 0,
+        errors: [] as { error: string }[],
+        proposals: [] as Array<{ id: string; name: string; from: string; to: string | null }>,
+        unchanged: 0,
+        unknown: 0,
+      };
+      for (let start = 0; start < ids.length; start += 400) {
+        const slice = ids.slice(start, start + 400);
+        const res = await adminFetch("/api/admin/inventory/sheet-bulk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            ids: slice,
+            assignments: assignments?.filter((row) => slice.includes(row.id)),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Could not update those cards");
+        merged.saved += data.saved ?? 0;
+        merged.errors.push(...(data.errors ?? []));
+        merged.proposals.push(...(data.proposals ?? []));
+        merged.unchanged += data.unchanged ?? 0;
+        merged.unknown += data.unknown ?? 0;
+      }
+      return merged;
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function printSelected() {
+    if (!selectedList.length) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    setBulkNote(null);
+    try {
+      const labels: CardLabelV1[] = [];
+      for (let start = 0; start < selectedList.length; start += 200) {
+        const res = await adminFetch("/api/admin/inventory/labels", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: selectedList.slice(start, start + 200) }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Could not load the labels");
+        labels.push(...((data.labels ?? []) as CardLabelV1[]));
+      }
+      if (!labels.length) throw new Error("None of the selected cards have a QR label and stock on hand.");
+      const { buildCardLabelPdfV1 } = await import("@/lib/inventory/card-label-pdf");
+      const blob = await buildCardLabelPdfV1(labels, { perCopy: true });
+      window.open(URL.createObjectURL(blob), "_blank", "noopener");
+      const stickers = labels.reduce((n, label) => n + Math.max(1, label.copies), 0);
+      setBulkNote(`${stickers} ${stickers === 1 ? "sticker" : "stickers"} ready. Print at 100% (actual size) to the LabelWriter.`);
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "Could not make the stickers");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function suggestLocations() {
+    try {
+      const data = await runBulk({ action: "suggest" });
+      const rows = data?.proposals ?? [];
+      setProposals(rows);
+      if (!rows.length) {
+        setBulkNote(
+          `No new spots. ${data?.unchanged ?? 0} already match the price and color rule. ${data?.unknown ?? 0} still need a price or, for Magic, a color.`,
+        );
+      }
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "Could not suggest locations");
+    }
+  }
+
+  async function applyEdit(edit: ShelfRowEdit) {
+    try {
+      const data = await runBulk({ action: "apply", edit });
+      const failed = data?.errors?.length ?? 0;
+      setBulkNote(`Updated ${data?.saved ?? 0}.${failed ? ` ${failed} could not be saved.` : ""}`);
+      setProposals([]);
+      onReload();
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "Could not update those cards");
+    }
+  }
+
+  async function applySuggested() {
+    const assignments = proposals
+      .filter((row): row is { id: string; name: string; from: string; to: string } => Boolean(row.to))
+      .map((row) => ({ id: row.id, shelfLocation: row.to }));
+    if (!assignments.length) return;
+    try {
+      const data = await runBulk({
+        action: "assign",
+        ids: assignments.map((row) => row.id),
+        assignments,
+      });
+      setBulkNote(`Filed ${data?.saved ?? 0} cards.`);
+      setProposals([]);
+      onReload();
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "Could not save the locations");
+    }
+  }
+
+  async function removeSelected() {
+    if (!selectedList.length) return;
+    const ok = window.confirm(
+      `Remove ${selectedList.length} ${selectedList.length === 1 ? "card" : "cards"} from inventory? Their quantities go to zero and Shopify is updated for listed rows.`,
+    );
+    if (!ok) return;
+    try {
+      const data = await runBulk({ action: "remove" });
+      setBulkNote(`Removed ${data?.saved ?? 0}.`);
+      setProposals([]);
+      onClearSelected();
+      onReload();
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "Could not remove those cards");
+    }
+  }
+
   async function save(item: InventoryItem, edit: ShelfRowEdit) {
     setSaving(item.id);
     setRowError((current) => {
@@ -240,13 +401,102 @@ export function InventoryShelfTable({
         ))}
       </div>
       <p className="mt-2 max-w-full text-xs leading-relaxed text-slate-500">
-        Name, location, condition, quantity, online copies, price, and notes save on this
-        inventory, and every change is kept in the card&apos;s history. Search finds cards by
-        name, location, or note. Shopify checkout still charges the last exported price.
-        Online is how many copies can ship; the rest are in-store only. Edit fixes copies that
-        were entered as the wrong card: they move to the right card&apos;s line. QR reprints that
-        card&apos;s stickers for the LabelWriter (one per copy on hand).
+        Name, location, condition, in-store copies, online copies, price, and notes save on this
+        inventory, and every change is kept in the card&apos;s history. In-store and online add up
+        to the copies on the line. A card that was never split shows 0 in-store and all of its
+        copies online. Search finds cards by name, location, or note. Shopify checkout still
+        charges the last exported price. Edit fixes copies that were entered as the wrong card.
+        QR reprints that card&apos;s stickers for the LabelWriter (one per copy on hand).
       </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-medium text-slate-700">{selectedList.length.toLocaleString()} selected</span>
+        <button type="button" className="rounded border border-slate-200 px-2 py-1" onClick={() => onSelectPage(pageIds, !pageAllSelected)}>
+          {pageAllSelected ? "Clear this page" : "Select this page"}
+        </button>
+        <button type="button" className="rounded border border-slate-200 px-2 py-1" disabled={selectingFilter} onClick={onSelectFilter}>
+          {selectingFilter ? "Selecting…" : `Select all ${filterTotal.toLocaleString()} in this filter`}
+        </button>
+        {selectedList.length ? (
+          <button type="button" className="rounded border border-slate-200 px-2 py-1" onClick={onClearSelected}>
+            Clear selection
+          </button>
+        ) : null}
+      </div>
+      {selectedList.length ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" className="rounded bg-slate-900 px-2 py-1 text-white disabled:opacity-60" disabled={bulkBusy} onClick={() => void printSelected()}>
+            Print QR
+          </button>
+          <button type="button" className="rounded border border-slate-200 px-2 py-1 disabled:opacity-60" disabled={bulkBusy} onClick={() => void suggestLocations()}>
+            Suggest locations
+          </button>
+          <select aria-label="Location for the selection" className="rounded border border-slate-200 px-2 py-1" value={bulkLocation} onChange={(event) => setBulkLocation(event.target.value)}>
+            <option value="">Set location…</option>
+            {LOCATION_GROUPS.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.spots.map((spot) => (
+                  <option key={spot} value={spot}>{locationOptionLabel(spot)}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <button type="button" className="rounded border border-slate-200 px-2 py-1 disabled:opacity-60" disabled={bulkBusy || !bulkLocation} onClick={() => void applyEdit({ shelfLocation: bulkLocation })}>
+            Apply location
+          </button>
+          <select aria-label="Condition for the selection" className="rounded border border-slate-200 px-2 py-1" value={bulkCondition} onChange={(event) => setBulkCondition(event.target.value)}>
+            <option value="">Condition…</option>
+            {SHELF_CONDITIONS.map((row) => (
+              <option key={row.condition} value={row.label}>{row.condition}</option>
+            ))}
+          </select>
+          <button type="button" className="rounded border border-slate-200 px-2 py-1 disabled:opacity-60" disabled={bulkBusy || !bulkCondition} onClick={() => void applyEdit({ condition: bulkCondition })}>
+            Apply condition
+          </button>
+          <select aria-label="Finish for the selection" className="rounded border border-slate-200 px-2 py-1" value={bulkFinish} onChange={(event) => setBulkFinish(event.target.value)}>
+            <option value="">Finish…</option>
+            {SHELF_FINISHES.map((id) => (
+              <option key={id} value={id}>{SHELF_FINISH_LABELS[id]}</option>
+            ))}
+          </select>
+          <button type="button" className="rounded border border-slate-200 px-2 py-1 disabled:opacity-60" disabled={bulkBusy || !bulkFinish} onClick={() => void applyEdit({ finish: bulkFinish as "nonfoil" | "foil" | "etched" })}>
+            Apply finish
+          </button>
+          <input
+            aria-label="Note for the selection"
+            placeholder="Note"
+            className="w-36 rounded border border-slate-200 px-2 py-1"
+            value={bulkNoteText}
+            onChange={(event) => setBulkNoteText(event.target.value)}
+          />
+          <button type="button" className="rounded border border-slate-200 px-2 py-1 disabled:opacity-60" disabled={bulkBusy} onClick={() => void applyEdit({ staffNote: bulkNoteText })}>
+            Apply note
+          </button>
+          <button type="button" className="rounded border border-red-200 px-2 py-1 text-red-700 disabled:opacity-60" disabled={bulkBusy} onClick={() => void removeSelected()}>
+            Remove
+          </button>
+        </div>
+      ) : null}
+      {bulkNote ? <p className="mt-2 text-xs text-emerald-700">{bulkNote}</p> : null}
+      {bulkError ? <p className="mt-2 text-xs text-red-600">{bulkError}</p> : null}
+      {proposals.length ? (
+        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-slate-800">
+          <p className="font-medium">{proposals.length.toLocaleString()} cards would move. Nothing is saved yet.</p>
+          <ul className="mt-2 max-h-40 space-y-1 overflow-auto">
+            {proposals.slice(0, 30).map((row) => (
+              <li key={row.id}>{row.name}: {row.from || "No location"} → {row.to}</li>
+            ))}
+            {proposals.length > 30 ? <li>and {proposals.length - 30} more</li> : null}
+          </ul>
+          <button
+            type="button"
+            className="mt-2 rounded bg-slate-900 px-2 py-1 text-white disabled:opacity-60"
+            disabled={bulkBusy}
+            onClick={() => void applySuggested()}
+          >
+            Save these locations
+          </button>
+        </div>
+      ) : null}
       <div
         ref={sheetRef}
         onMouseLeave={() => setHovered(null)}
@@ -255,6 +505,14 @@ export function InventoryShelfTable({
         <table className="w-max min-w-full border-collapse text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
+              <th className="px-2 py-2 font-medium">
+                <input
+                  type="checkbox"
+                  aria-label={pageAllSelected ? "Clear this page" : "Select this page"}
+                  checked={pageAllSelected}
+                  onChange={() => onSelectPage(pageIds, !pageAllSelected)}
+                />
+              </th>
               <th className="px-2 py-2 font-medium">
                 <span className="sr-only">Actions</span>
               </th>
@@ -265,7 +523,7 @@ export function InventoryShelfTable({
               {show("number") ? <th className="px-2 py-2 font-medium">Number</th> : null}
               {show("finish") ? <th className="px-2 py-2 font-medium">Finish</th> : null}
               {show("condition") ? <th className="px-2 py-2 font-medium">Condition</th> : null}
-              {show("qty") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("qty")}>{heading("Qty", "qty")}</th> : null}
+              {show("instore") ? <th className="px-2 py-2 font-medium" title="Copies in the shop. The rest of the line is online.">In-store</th> : null}
               {show("online") ? (
                 <th className="px-2 py-2 font-medium" title="Copies that can be bought online; the rest are in-store only">
                   Online
@@ -279,6 +537,7 @@ export function InventoryShelfTable({
             {items.map((item) => {
               const qty = inventoryEffectiveQuantity(item);
               const online = inventoryOnlineQuantity(item);
+              const inStore = inventoryInStoreQuantity(item);
               const condition = shelfConditionGrade(item);
               const finishKind = inferInventoryFinish(item);
               const finishValue =
@@ -296,6 +555,14 @@ export function InventoryShelfTable({
                   className="border-t border-slate-100 align-middle"
                   onMouseEnter={(event) => hoverRow(item, event.currentTarget)}
                 >
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${shelfCustomerName(item)}`}
+                      checked={selectedIds.has(item.id)}
+                      onChange={() => onToggleSelected(item.id)}
+                    />
+                  </td>
                   <td className="px-2 py-1.5">
                     {isCatalogImportItem(item) && qty > 0 ? (
                       <div className="flex flex-wrap items-center gap-1">
@@ -440,50 +707,34 @@ export function InventoryShelfTable({
                       </select>
                     </td>
                   ) : null}
-                  {show("qty") ? (
-                    <td className="w-14 px-2 py-1.5">
+                  {show("instore") ? (
+                    <td className="w-16 px-2 py-1.5">
                       <DraftInput
-                        ariaLabel={`Quantity for ${shelfCustomerName(item)}`}
-                        value={String(qty)}
+                        ariaLabel={`In-store copies of ${shelfCustomerName(item)}`}
+                        value={String(inStore)}
                         inputMode="numeric"
                         disabled={busy}
                         onCommit={(raw) => {
-                          const quantity = Number(raw);
-                          if (!raw.trim() || !Number.isInteger(quantity)) return;
-                          void save(item, { quantity });
+                          const inStoreQuantity = Number(raw);
+                          if (!raw.trim() || !Number.isInteger(inStoreQuantity)) return;
+                          void save(item, { inStoreQuantity });
                         }}
                       />
                     </td>
                   ) : null}
                   {show("online") ? (
-                    <td className="w-28 px-2 py-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-12">
-                          <DraftInput
-                            ariaLabel={`Online copies of ${shelfCustomerName(item)}`}
-                            value={String(online)}
-                            inputMode="numeric"
-                            disabled={busy}
-                            onCommit={(raw) => {
-                              const onlineQuantity = Number(raw);
-                              if (!raw.trim() || !Number.isInteger(onlineQuantity)) return;
-                              void save(item, { onlineQuantity });
-                            }}
-                          />
-                        </div>
-                        {qty > 0 && online === 0 ? (
-                          <span className="whitespace-nowrap rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-300">
-                            In-store
-                          </span>
-                        ) : online > 0 ? (
-                          <span
-                            className="whitespace-nowrap rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-300"
-                            title="Can ship or be picked up in store"
-                          >
-                            Online
-                          </span>
-                        ) : null}
-                      </div>
+                    <td className="w-16 px-2 py-1.5">
+                      <DraftInput
+                        ariaLabel={`Online copies of ${shelfCustomerName(item)}`}
+                        value={String(online)}
+                        inputMode="numeric"
+                        disabled={busy}
+                        onCommit={(raw) => {
+                          const onlineQuantity = Number(raw);
+                          if (!raw.trim() || !Number.isInteger(onlineQuantity)) return;
+                          void save(item, { onlineQuantity });
+                        }}
+                      />
                     </td>
                   ) : null}
                   {show("price") ? (
@@ -536,7 +787,7 @@ export function InventoryShelfTable({
                 </tr>
                 {fixing?.id === item.id ? (
                   <tr className="bg-slate-50">
-                    <td colSpan={COLUMNS.length + 1} className="px-4 py-2">
+                    <td colSpan={COLUMNS.length + 2} className="px-4 py-2">
                       <FixCopiesPanel
                         item={fixing}
                         imageSrc={thumbSrc(fixing)}
@@ -550,7 +801,7 @@ export function InventoryShelfTable({
                 ) : null}
                 {historyOpen ? (
                   <tr className="bg-slate-50">
-                    <td colSpan={COLUMNS.length + 1} className="px-4 py-2">
+                    <td colSpan={COLUMNS.length + 2} className="px-4 py-2">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                         Change history · {shelfCustomerName(item)}
                       </p>

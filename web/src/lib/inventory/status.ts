@@ -81,6 +81,13 @@ export function inventoryOnlineQuantity(item: InventoryItem): number {
   return total;
 }
 
+/** Copies that stay in the shop. A row that was never split is all online, so this is 0. */
+export function inventoryInStoreQuantity(item: InventoryItem): number {
+  const total = inventoryEffectiveQuantity(item);
+  if (item.quantityInStore == null && item.quantityOnline == null) return 0;
+  return Math.max(0, total - inventoryOnlineQuantity(item));
+}
+
 /**
  * The stored in-store / online split, never adding up to more than the copies
  * left: a sale lowers the total without saying which side it came from, so the
