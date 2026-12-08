@@ -436,7 +436,7 @@ same(
 );
 assert(ruleNeedsResaleAnalysis(rulesFixture[3]!) && !ruleNeedsResaleAnalysis(rulesFixture[0]!) && !ruleNeedsResaleAnalysis(predicateRules[predicateRules.length - 3]!), "slow-mover rule yes; price rule and price-worded slow rule no");
 const rounded = estimateBuy(book, { name: "pikachu", condition: "NM" }, SETTINGS, [rule("Round up", { ruleType: "round_up_offers" })]).rows[0]!;
-same([rounded.offer!.cashOffer, rounded.offer!.tradeOffer], [6, 8], "round-up rule rounds offers up to whole dollars");
+same([rounded.offer!.cashOffer, rounded.offer!.tradeOffer], [6, 9], "round-up rule rounds offers up to whole dollars");
 
 console.log("\nbuy_estimate: same math as applyMarketPricing for the same price");
 const CONDITIONS: ConditionEstimate[] = ["NM", "LP", "MP", "HP", "DMG"];
@@ -475,9 +475,9 @@ same(oneAnswer.lines, [
 assert(oneAnswer.note!.includes("Cash 60%, trade 75% of market.") && oneAnswer.note!.includes("Rules applied: Pokemon over $5 pays more.") && oneAnswer.note!.endsWith("Estimate. The scan sets the real offer."), "the note gives the percents, the rules applied and the caveat");
 const manyAnswer = keep(buyEstimateAnswer(book, { name: "Enlightened Confidant", condition: "LP" }, SETTINGS, [], NOW));
 same(manyAnswer.lines, ["3 printings with a price on file. Offers for Lightly Played:", "Based on our nightly market price, not the scan's live TCGplayer low."], "several printings");
-same(manyAnswer.rows![1], ["Enlightened Confidant (Borderless)", "Reality Fracture · #321", "$8.20", "$4.10", "$5.33", "LP price, Nov 15"], "row: card, printing, market, cash, trade, basis");
+same(manyAnswer.rows![1], ["Enlightened Confidant (Borderless)", "Reality Fracture · #321", "$8.20", "$4.10", "$5.74", "LP price, Nov 15"], "row: card, printing, market, cash, trade, basis");
 const exactRow = keep(buyEstimateAnswer(book, { name: "Enlightened Confidant", condition: "NM", finish: "nonfoil" }, SETTINGS, [], NOW));
-same(exactRow.lines.slice(0, 2), ["Near Mint: about $5.00 cash or $6.50 in trade.", "Based on our nightly market price ($10.00, Nov 15), not the scan's live TCGplayer low."], "one priced printing among two");
+same(exactRow.lines.slice(0, 2), ["Near Mint: about $5.00 cash or $7.00 in trade.", "Based on our nightly market price ($10.00, Nov 15), not the scan's live TCGplayer low."], "one priced printing among two");
 same(exactRow.rows![1], ["Enlightened Confidant", "Reality Fracture · #12", "—", "Scan it", "Scan it", "No price on file for that condition"], "a printing with no Near Mint price says to scan it");
 const blocked = keep(buyEstimateAnswer(book, { name: "penny common", condition: "NM" }, SETTINGS, rulesFixture, NOW));
 assert(blocked.lines[0] === "Near Mint: a store rule says not to buy this one (No cards under $1)." && blocked.rows![0]![3] === "Don't buy", "a do-not-buy rule is named");
@@ -491,7 +491,7 @@ assert(cappedBuy.rows!.length === 5 && cappedBuy.rows![0]![2] === "$8.00" && cap
 
 /* ---------------------------------------------------------------- registry */
 console.log("\nregistry");
-same(listShopTools().map((t) => t.id), ["sales_summary", "cards_to_move", "shelf_performance", "find_card", "buy_estimate", "store_credit", "top_sellers", "sales_by_shelf", "slow_stock", "valuable_stock", "stuck_orders", "calendar_events", "stock_query", "sales_query"], "all fourteen tools are registered");
+same(listShopTools().map((t) => t.id), ["sales_summary", "cards_to_move", "shelf_performance", "find_card", "buy_estimate", "store_credit", "top_sellers", "sales_by_shelf", "slow_stock", "valuable_stock", "stuck_orders", "calendar_events", "offer_price_notes", "inventory_removals", "stock_query", "sales_query"], "all sixteen tools are registered");
 same(listChooserTools().map((t) => t.id), ["sales_summary", "cards_to_move", "shelf_performance", "find_card", "buy_estimate", "store_credit", "top_sellers", "sales_by_shelf", "slow_stock", "valuable_stock", "stuck_orders"], "the search box chooses among the eleven fixed tools; the two query tools and the calendar are conversation only");
 same(listShopTools().filter((t) => t.sensitive).map((t) => t.id), ["store_credit"], "only the customer list is sensitive");
 assert(listShopTools().every((t) => t.describe.length > 20 && !/\d{4,}|\$\d/.test(t.describe)), "every tool has a prompt line with no data in it");
