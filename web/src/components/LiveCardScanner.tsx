@@ -945,19 +945,6 @@ export function LiveCardScanner({
                     .join(" · ")}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  void triggerCardAdd(
-                    shownCard,
-                    lockedHit.frontImageUrl,
-                    lockedHit.distance,
-                  )
-                }
-                className="shrink-0 rounded-xl bg-emerald-500 px-3.5 py-2.5 text-sm font-extrabold text-neutral-950 shadow hover:bg-emerald-400 active:scale-95"
-              >
-                +1 Add
-              </button>
             </div>
           ) : null}
 

@@ -1,14 +1,20 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import {
   cardBackImageUrl,
   cardHasOtherFace,
 } from "@/lib/inventory/double-faced-card";
 import { useCart } from "@/hooks/useCart";
+import { deckBuildSignInHref } from "@/lib/store-inventory/deck-build-auth";
 import { CartPanel } from "./CartPanel";
 import { gatheringCardToCartLine } from "./clerk-gathering";
+import { InCartStepper } from "./InCartStepper";
+import { useEmbedViewport } from "@/lib/store-inventory/singles-embed-bridge";
 import type { InventoryGridCard } from "./InventoryBrowseUI";
+import { ScanMoreButton, ShelfLabelQrScanner } from "./ShelfLabelQrScanner";
 
 type CardDetail = {
   name: string;
@@ -32,13 +38,18 @@ type CardDetail = {
   qty?: number;
   listPrice?: number;
   inventoryItemId?: string;
+  cardLinkKey?: string;
   imageProxyUrl?: string;
   tcgMarketPrice?: number;
   marketPriceAt?: string;
   quantityInStore?: number;
   quantityOnline?: number;
+  isFoil?: boolean;
   history?: { points: Array<[number, number]>; min1y: number | null; max1y: number | null } | null;
+  /** Every in-stock copy of this printing when there is more than one. */
+  versions?: InventoryGridCard[];
 };
+
 
 export type InventoryCardDetailData = CardDetail;
 
@@ -113,10 +124,11 @@ function ManaText({ text, className }: { text: string; className?: string }) {
   );
 }
 
-function shortDate(unixSeconds: number): string {
+function shortDate(unixSeconds: number, withDay = false): string {
   return new Date(unixSeconds * 1000).toLocaleDateString("en-US", {
     month: "short",
-    year: "numeric",
+    day: withDay ? "numeric" : undefined,
+    year: withDay ? undefined : "numeric",
     timeZone: "UTC",
   });
 }
@@ -135,12 +147,27 @@ function changeSince(points: Array<[number, number]>, days: number): number | nu
 function Change({ label, value }: { label: string; value: number | null }) {
   if (value == null || !Number.isFinite(value)) return null;
   const up = value >= 0;
+  const words =
+    Math.abs(value) < 0.5
+      ? "about the same"
+      : up
+        ? `up ${value.toFixed(1)}%`
+        : `down ${Math.abs(value).toFixed(1)}%`;
   return (
     <span className={up ? "text-emerald-300" : "text-rose-300"}>
-      {label} {up ? "+" : ""}
-      {value.toFixed(1)}%
+      {label}: {words}
     </span>
   );
+}
+
+function chartRangeLabel(t0: number, t1: number): string {
+  const days = Math.max(1, Math.round((t1 - t0) / 86_400));
+  if (days <= 2) return "Last couple of days";
+  if (days <= 14) return `Past ${days} days`;
+  if (days <= 45) return "Past month";
+  if (days <= 120) return "Past few months";
+  if (days <= 400) return "Past year";
+  return `${shortDate(t0)} – ${shortDate(t1)}`;
 }
 
 function PriceChart({ points, shelfPrice }: { points: Array<[number, number]>; shelfPrice?: number }) {
@@ -152,17 +179,23 @@ function PriceChart({ points, shelfPrice }: { points: Array<[number, number]>; s
   const padB = 28;
   const values = points.map(([, v]) => v);
   if (shelfPrice != null && shelfPrice > 0) values.push(shelfPrice);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  // Tiny ranges look dramatic if the axis hugs the line — floor near $0 then.
+  const relative = rawMax > 0 ? (rawMax - rawMin) / rawMax : 1;
+  const min = relative < 0.25 ? 0 : Math.max(0, rawMin * 0.9);
+  const max = Math.max(rawMax, min + 0.01);
   const span = max - min || 1;
   const t0 = points[0]![0];
-  const tSpan = points[points.length - 1]![0] - t0 || 1;
+  const t1 = points[points.length - 1]![0];
+  const tSpan = t1 - t0 || 1;
+  const dayLabels = tSpan < 40 * 86_400;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
   const xAt = (t: number) => padL + ((t - t0) / tSpan) * plotW;
   const yAt = (v: number) => padT + (1 - (v - min) / span) * plotH;
   const line = points.map(([t, v]) => `${xAt(t).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
-  const lastX = xAt(points[points.length - 1]![0]);
+  const lastX = xAt(t1);
   const area = `${padL},${(padT + plotH).toFixed(1)} ${line} ${lastX.toFixed(1)},${(padT + plotH).toFixed(1)}`;
   const shelfY = shelfPrice != null && shelfPrice > 0 ? yAt(shelfPrice) : null;
 
@@ -171,7 +204,7 @@ function PriceChart({ points, shelfPrice }: { points: Array<[number, number]>; s
       viewBox={`0 0 ${width} ${height}`}
       className="w-full text-amber-300"
       role="img"
-      aria-label={`Market price from ${shortDate(t0)} to ${shortDate(points[points.length - 1]![0])}`}
+      aria-label={`Market price from ${shortDate(t0, dayLabels)} to ${shortDate(t1, dayLabels)}`}
     >
       <line x1={padL} x2={width - padR} y1={padT + plotH} y2={padT + plotH} stroke="currentColor" strokeOpacity="0.25" />
       <text x={padL - 6} y={padT + 4} textAnchor="end" className="fill-neutral-400 text-[11px]">
@@ -186,10 +219,10 @@ function PriceChart({ points, shelfPrice }: { points: Array<[number, number]>; s
         <line x1={padL} x2={width - padR} y1={shelfY} y2={shelfY} stroke="white" strokeDasharray="4 4" strokeOpacity="0.7" />
       ) : null}
       <text x={padL} y={height - 6} className="fill-neutral-400 text-[11px]">
-        {shortDate(t0)}
+        {shortDate(t0, dayLabels)}
       </text>
       <text x={width - padR} y={height - 6} textAnchor="end" className="fill-neutral-400 text-[11px]">
-        {shortDate(points[points.length - 1]![0])}
+        {shortDate(t1, dayLabels)}
       </text>
     </svg>
   );
@@ -305,6 +338,103 @@ export function CardInspectButton({ onInspect }: { onInspect: () => void }) {
   );
 }
 
+function versionFinish(version: InventoryGridCard): string {
+  return version.finishLabel || (version.isFoil ? "Foil" : "Nonfoil");
+}
+
+function versionCondition(version: InventoryGridCard): string | null {
+  const condition = version.condition?.replace(/\s*foil$/i, "").trim();
+  return condition || null;
+}
+
+function VersionList({
+  slug,
+  versions,
+  onViewCart,
+}: {
+  slug: string;
+  versions: InventoryGridCard[];
+  onViewCart: () => void;
+}) {
+  const cart = useCart(slug);
+  const sorted = [...versions].sort(
+    (a, b) =>
+      (a.listPrice ?? Number.POSITIVE_INFINITY) - (b.listPrice ?? Number.POSITIVE_INFINITY),
+  );
+  const cheapestId = sorted.find((v) => v.listPrice != null)?.inventoryItemId;
+  const anyInCart = sorted.some((v) =>
+    cart.lines.some((line) => line.inventoryItemId === v.inventoryItemId),
+  );
+
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-[13px] font-semibold text-white">
+        {sorted.length} versions in stock
+      </p>
+      <ul className="space-y-2">
+        {sorted.map((version) => {
+          const line = gatheringCardToCartLine(version);
+          const inCart =
+            cart.lines.find((l) => l.inventoryItemId === version.inventoryItemId)?.quantity ?? 0;
+          const cheapest = version.inventoryItemId === cheapestId && sorted.length > 1;
+          return (
+            <li
+              key={version.inventoryItemId}
+              className={`rounded-lg border px-2.5 py-2 text-[13px] ${
+                cheapest ? "border-[var(--accent,#F2913D)]/70" : "border-neutral-800"
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-semibold text-white">{versionFinish(version)}</span>
+                <span className="font-semibold text-white">{money(version.listPrice) ?? "—"}</span>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-neutral-400">
+                {[versionCondition(version), `${version.qty} in stock`]
+                  .filter(Boolean)
+                  .join(" · ")}
+                {cheapest ? (
+                  <span className="rounded bg-[var(--accent,#F2913D)] px-1.5 py-0.5 text-[12px] font-semibold text-[var(--ink-900,#07080c)]">
+                    Lowest price
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-2">
+                {!line ? (
+                  <p className="text-neutral-500">Sold out</p>
+                ) : inCart > 0 ? (
+                  <InCartStepper
+                    name={version.name}
+                    quantity={inCart}
+                    max={version.qty}
+                    onChange={(next) => cart.setQuantity(version.inventoryItemId, next)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => cart.add(line)}
+                    className="min-h-8 w-full rounded-lg bg-[var(--accent,#F2913D)] px-3 py-2 text-[13px] font-semibold text-[var(--ink-900,#07080c)] hover:brightness-110"
+                  >
+                    Add to cart
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {anyInCart ? (
+        <button
+          type="button"
+          onClick={onViewCart}
+          className="mt-2 w-full rounded-lg border border-neutral-700 px-3 py-2 text-sm font-semibold text-white hover:border-neutral-500"
+        >
+          View cart &amp; check out
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function CartControls({
   slug,
   card,
@@ -374,29 +504,95 @@ export function InventoryCardDetail({
   slug,
   card,
   onClose,
+  initialDetail,
+  onOpenKey,
 }: {
   slug?: string;
   card: InventoryGridCard;
   onClose: () => void;
+  /** Already-fetched details (direct card links), so the window does not ask twice. */
+  initialDetail?: CardDetail | null;
+  /** Open another card in place (shelf-label scan) instead of navigating. */
+  onOpenKey?: (key: string) => void;
 }) {
+  // When the store page sizes the frame to its content, `fixed` would centre the
+  // window on the whole (very tall) frame, so it follows the visible part instead.
+  const frame = useEmbedViewport();
   const titleId = useId();
+  const router = useRouter();
   const [view, setView] = useState<"card" | "cart">("card");
-  const [detail, setDetail] = useState<CardDetail | null>(null);
+  const [detail, setDetail] = useState<CardDetail | null>(
+    initialDetail?.inventoryItemId === card.inventoryItemId ? initialDetail : null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [rulesReady, setRulesReady] = useState(false);
   const [face, setFace] = useState<"front" | "back">("front");
   const [backUnavailable, setBackUnavailable] = useState(false);
+  const [scanningMore, setScanningMore] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [notifySent, setNotifySent] = useState(false);
+  const [notifyBusy, setNotifyBusy] = useState(false);
+
+  const onNextLabel = useCallback(
+    (key: string) => {
+      if (!slug) return;
+      setScanningMore(false);
+      if (onOpenKey) {
+        onOpenKey(key);
+        return;
+      }
+      router.replace(`/s/${encodeURIComponent(slug)}/c/${encodeURIComponent(key)}`);
+    },
+    [onOpenKey, router, slug],
+  );
 
   useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = document.getElementById(titleId)?.closest('[role="dialog"]') as
+      | HTMLElement
+      | null;
+    const focusable = dialog?.querySelector<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    );
+    focusable?.focus();
+
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const nodes = [
+        ...dialog.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((el) => !el.hasAttribute("disabled"));
+      if (nodes.length === 0) return;
+      const first = nodes[0]!;
+      const last = nodes[nodes.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previous?.focus?.();
+    };
+  }, [onClose, titleId]);
 
   useEffect(() => {
     if (!slug || !card.inventoryItemId) {
+      setRulesReady(true);
+      return;
+    }
+    if (initialDetail?.inventoryItemId === card.inventoryItemId) {
+      setDetail(initialDetail);
       setRulesReady(true);
       return;
     }
@@ -429,7 +625,7 @@ export function InventoryCardDetail({
       cancelled = true;
       controller.abort();
     };
-  }, [slug, card.inventoryItemId]);
+  }, [slug, card.inventoryItemId, initialDetail]);
 
   useEffect(() => {
     setFace("front");
@@ -447,7 +643,23 @@ export function InventoryCardDetail({
   const condition = detail?.condition || card.condition;
   const finish = detail?.finishLabel || card.finishLabel;
   const qty = detail?.qty ?? card.qty;
-  const price = money(detail?.listPrice ?? card.listPrice);
+  const versions =
+    card.versions && card.versions.length > 1
+      ? card.versions
+      : detail?.versions && detail.versions.length > 1
+        ? detail.versions
+        : null;
+  const versionFrom = versions
+    ? Math.min(
+        ...versions
+          .map((v) => v.listPrice)
+          .filter((p): p is number => p != null && Number.isFinite(p)),
+      )
+    : null;
+  const price =
+    versions && versionFrom != null && Number.isFinite(versionFrom)
+      ? `From ${money(versionFrom)}`
+      : money(detail?.listPrice ?? card.listPrice);
   const frontImage = card.imageProxyUrl || card.imageUrl;
   const backImage = cardBackImageUrl(card);
   const canFlip = cardHasOtherFace(typeLine) && Boolean(backImage) && !backUnavailable;
@@ -465,9 +677,17 @@ export function InventoryCardDetail({
       ? { inStore: detail?.quantityInStore ?? 0, online: detail?.quantityOnline ?? 0 }
       : null;
 
-  return (
+  const overlay = (
+    <>
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center"
+      className={`z-50 flex justify-center bg-black/70 p-3 ${
+        frame ? "items-start" : "fixed inset-0 items-end sm:items-center"
+      }`}
+      style={
+        frame
+          ? { position: "absolute", left: 0, right: 0, top: 0, height: document.documentElement.scrollHeight }
+          : undefined
+      }
       onClick={(event) => {
         event.stopPropagation();
         onClose();
@@ -477,7 +697,14 @@ export function InventoryCardDetail({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-950 text-neutral-100 shadow-2xl"
+        className={`flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-950 text-neutral-100 shadow-2xl ${
+          frame ? "" : "max-h-[92dvh]"
+        }`}
+        style={
+          frame
+            ? { marginTop: frame.top + 12, maxHeight: Math.max(320, frame.height - 24) }
+            : undefined
+        }
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-neutral-800 px-4 py-3">
@@ -505,6 +732,23 @@ export function InventoryCardDetail({
                 Back to card
               </button>
             ) : null}
+            {view !== "cart" && slug && (detail?.cardLinkKey || card.cardLinkKey) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const key = detail?.cardLinkKey || card.cardLinkKey;
+                  if (!key) return;
+                  const url = `${window.location.origin}/s/${encodeURIComponent(slug)}/c/${encodeURIComponent(key)}`;
+                  void navigator.clipboard.writeText(url).then(() => {
+                    setLinkCopied(true);
+                    window.setTimeout(() => setLinkCopied(false), 2000);
+                  });
+                }}
+                className="rounded-lg border border-neutral-700 px-2.5 py-1 text-sm text-neutral-300 hover:text-white"
+              >
+                {linkCopied ? "Copied" : "Copy link"}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={onClose}
@@ -521,7 +765,7 @@ export function InventoryCardDetail({
           </div>
         ) : (
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[240px_1fr]">
-          <div className="mx-auto w-full max-w-[240px]">
+          <div className="mx-auto w-full max-w-[300px]">
             <div className="relative overflow-hidden rounded-xl bg-neutral-900">
               {image ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -550,24 +794,36 @@ export function InventoryCardDetail({
                 />
               ) : null}
             </div>
-            {price ? (
-              <p className="mt-3 text-center text-2xl font-semibold text-white">{price}</p>
+            <div className="mt-3 flex items-center gap-3">
+              <div className="min-w-0 flex-1 text-center">
+                {price ? (
+                  <p className="text-2xl font-semibold text-white">{price}</p>
+                ) : null}
+                {versions ? null : (
+                <p className="mt-1 text-xs text-neutral-400">
+                  {[
+                    condition,
+                    finish && !condition?.toLowerCase().includes(finish.toLowerCase())
+                      ? finish
+                      : null,
+                    qty > 0 && !split ? `Qty ${qty}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                )}
+                {split && !versions ? (
+                  <p className="mt-1 text-xs text-neutral-300">
+                    {split.inStore} in store · {split.online} online
+                  </p>
+                ) : null}
+              </div>
+              {slug ? <ScanMoreButton onClick={() => setScanningMore(true)} /> : null}
+            </div>
+            {slug && versions ? (
+              <VersionList slug={slug} versions={versions} onViewCart={() => setView("cart")} />
             ) : null}
-            <p className="mt-1 text-center text-xs text-neutral-400">
-              {[
-                condition,
-                finish && !condition?.toLowerCase().includes(finish.toLowerCase()) ? finish : null,
-                qty > 0 && !split ? `Qty ${qty}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            {split ? (
-              <p className="mt-1 text-center text-xs text-neutral-300">
-                {split.inStore} in store · {split.online} online
-              </p>
-            ) : null}
-            {slug ? (
+            {slug && qty > 0 && !versions ? (
               <CartControls
                 slug={slug}
                 card={{
@@ -578,6 +834,41 @@ export function InventoryCardDetail({
                 }}
                 onViewCart={() => setView("cart")}
               />
+            ) : null}
+            {slug && qty <= 0 && !versions ? (
+              <div className="mt-3 space-y-2">
+                <p className="text-center text-sm text-amber-200">Out of stock right now.</p>
+                <button
+                  type="button"
+                  disabled={notifyBusy || notifySent}
+                  onClick={() => {
+                    setNotifyBusy(true);
+                    fetch(
+                      `/api/store/${encodeURIComponent(slug)}/inventory/stock-notify`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "include",
+                        body: JSON.stringify({ cardNames: [name] }),
+                      },
+                    )
+                      .then(async (res) => {
+                        if (res.status === 401 && slug) {
+                          const back = `${window.location.pathname}${window.location.search}`;
+                          window.location.assign(deckBuildSignInHref(slug, back));
+                          return;
+                        }
+                        if (!res.ok) throw new Error("notify failed");
+                        setNotifySent(true);
+                      })
+                      .catch(() => setError("Sign in to get an email when this is back."))
+                      .finally(() => setNotifyBusy(false));
+                  }}
+                  className="w-full rounded-lg border border-neutral-600 px-3 py-2 text-sm text-neutral-100 hover:border-neutral-400 disabled:opacity-50"
+                >
+                  {notifySent ? "We'll email you" : notifyBusy ? "Saving…" : "Email me when it's in"}
+                </button>
+              </div>
             ) : null}
           </div>
 
@@ -633,7 +924,8 @@ export function InventoryCardDetail({
                 {points.length > 1 ? (
                   <>
                     <p className="mt-1 text-xs text-neutral-500">
-                      Past year{price ? " · dashed line is our price" : ""}
+                      {chartRangeLabel(points[0]![0], points[points.length - 1]![0])}
+                      {price ? " · dashed line is our price" : ""}
                     </p>
                     <div className="mt-3">
                       <PriceChart points={points} shelfPrice={detail?.listPrice ?? card.listPrice} />
@@ -647,5 +939,20 @@ export function InventoryCardDetail({
         )}
       </div>
     </div>
+    {scanningMore && slug ? (
+      <ShelfLabelQrScanner
+        storeSlug={slug}
+        onDetected={onNextLabel}
+        onClose={() => setScanningMore(false)}
+      />
+    ) : null}
+    </>
   );
+  if (frame && typeof document !== "undefined") {
+    return createPortal(
+      <div className="storefront-theme lodge-singles">{overlay}</div>,
+      document.body,
+    );
+  }
+  return overlay;
 }

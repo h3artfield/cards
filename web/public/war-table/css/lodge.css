@@ -1,0 +1,75 @@
+/* The Lodge additions: crumbs, stock line, the deck card, the meters' working. */
+[hidden]{display:none!important}
+.working{margin-top:6px;font-size:14px;color:var(--dim)}
+.working summary{cursor:pointer;color:var(--brass)}
+.working ul{margin:6px 0 0;padding-left:18px}
+.working li.sub{list-style:circle;color:var(--vellum);opacity:.8}
+.working li.next{color:#f2b5a8}
+.working li i{display:block;font-style:normal;color:var(--vellum)}
+.bk{margin:0 0 6px;font-size:15px}
+.bk b{font-family:var(--display);font-size:34px;color:var(--brass);font-weight:400;margin-right:6px}
+.track.brackets{display:flex;flex-wrap:wrap;gap:4px;height:auto;background:none;border:0}
+.track.brackets .z{flex:1 1 auto;font-size:12px;padding:4px 6px;border-right-width:1px}
+.reg.weak .rd{color:#f2b5a8}
+/* Close-up name tags: one per card, over its name bar. */
+.tags{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.tag{position:absolute;left:0;top:0;box-sizing:border-box;padding:2px 4px;border-radius:4px;background:rgba(12,16,26,.84);border:1px solid rgba(217,176,97,.55);
+  color:#f3ecd8;font:600 11.5px/1.15 var(--body);text-align:center;white-space:normal;overflow-wrap:anywhere;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.tag.off{opacity:.55;text-decoration:line-through}
+.legend.views{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.legend.views .act[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}
+.legend.views .hint{color:var(--dim);font-size:13px}
+.legend select{background:var(--ink-2);color:var(--vellum);border:1px solid var(--rule);border-radius:4px;padding:2px 4px}
+.crumbs{display:flex;gap:18px;font-size:14px}
+.crumbs a{color:var(--dim);text-decoration:underline;text-underline-offset:3px}
+.crumbs a:hover{color:var(--vellum)}
+.readout i.stock{display:block;color:var(--brass);font-style:normal;margin-top:2px}
+.loading p{margin:0;text-align:center}
+.loading a{color:var(--brass)}
+.deckcard-wrap{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(5,8,14,.72);padding:16px}
+.deckcard-wrap[hidden]{display:none}
+.deckcard{position:relative;display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;max-width:640px;width:100%;
+  background:var(--ink-2);border:1px solid var(--brass);border-radius:14px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.deckcard img{width:100%;border-radius:10px;aspect-ratio:5/7;object-fit:cover;background:#111}
+.dc-body small{color:var(--dim);display:block}
+.dc-body h2{font-size:30px;margin:2px 0 6px;color:var(--vellum);font-style:normal}
+.dc-bracket{display:inline-block;margin:0 0 10px;padding:3px 10px;border:1px solid var(--brass);border-radius:999px;color:var(--brass);font-weight:700}
+.dc-body p{margin:0 0 8px}
+.dc-body ul{margin:0 0 8px;padding-left:18px}
+.dc-watch{color:#f2b5a8}
+.dc-stats{color:var(--dim);font-size:14px}
+.dc-close{position:absolute;top:10px;right:10px}
+/* The plan: four sliders, each value written under its handle. */
+.plan{border:1px solid var(--rule);background:var(--ink-2);padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}
+.plan h2{margin:0}
+.sl{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 8px}
+.sl label{font-family:var(--display);font-size:16px}
+.sl .ends{font-size:12px;color:var(--dim);text-align:right}
+.sl input[type=range]{grid-column:1/-1;width:100%;margin:4px 0 0;accent-color:var(--brass);cursor:pointer}
+.sl .val{grid-column:1/-1;position:relative;height:1.35em}
+.sl output{position:absolute;top:0;white-space:nowrap;font-size:13.5px;color:var(--brass);transition:left .12s,transform .12s}
+.plan .acts{margin-top:4px}
+.plan .act[aria-pressed="true"]{outline:2px solid var(--brass);outline-offset:2px}
+.plan .note a{color:var(--brass)}
+/* The study and the battle plan, spoken over the stage. */
+.study{position:absolute;right:3%;top:50%;transform:translateY(-50%);width:min(46%,430px);z-index:3;display:flex;flex-direction:column;gap:10px}
+.study[hidden]{display:none}
+.study small{align-self:flex-start;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);font-size:12px;background:#18120de0;padding:3px 8px}
+.study-line{margin:0;font-family:var(--display);font-size:clamp(19px,2.3vw,29px);line-height:1.22;color:var(--vellum);background:#18120de0;border-left:3px solid var(--brass);padding:12px 16px;min-height:2.6em;
+  opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s}
+.study-line.show{opacity:1;transform:none}
+.study-dots{display:flex;gap:6px;list-style:none;margin:0;padding:0}
+.study-dots li{width:22px;height:3px;background:var(--rule)}
+.study-dots li.on{background:var(--brass)}.study-dots li.done{background:#8a7650}
+.study-acts{display:flex;gap:8px}
+.study-acts .act{background:#18120de0}
+.study-acts .act.go{background:var(--brass)}
+.study.plan{top:auto;bottom:3%;right:auto;left:50%;transform:translateX(-50%);width:min(64%,560px);gap:6px}
+.study.plan .study-line{font-size:clamp(17px,1.9vw,24px)}
+@media (max-width:700px){.study{left:3%;right:3%;top:auto;bottom:3%;transform:none;width:auto}.study.plan{left:3%;transform:none;width:auto}}
+.loading .placing{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px}
+.loading .placing img{height:min(56vh,360px);aspect-ratio:488/680;border-radius:4.5%;box-shadow:0 18px 40px rgba(0,0,0,.6);animation:placing 2.4s ease-in-out infinite alternate}
+.loading figcaption{font-size:18px}
+@keyframes placing{from{transform:translateY(0) rotate(-1deg)}to{transform:translateY(-8px) rotate(1deg)}}
+@media (prefers-reduced-motion: reduce){.loading .placing img{animation:none}.study-line{transition:none}}
+@media (max-width:620px){.deckcard{grid-template-columns:1fr}.deckcard img{max-width:180px}}

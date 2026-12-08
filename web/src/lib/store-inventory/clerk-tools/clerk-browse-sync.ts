@@ -26,7 +26,13 @@ export type ClerkBrowseFilterPatch = {
   colorMode?: "exact" | "including" | "atmost";
   commanderColors?: string[];
   typeLine?: string;
+  /** Card types as OR (Instant or Sorcery), not AND on the type line. */
+  cardTypes?: string[];
   manaValuePreset?: "0-2" | "3-4" | "5+";
+  /** Inclusive max price from phrases like "under $5". */
+  listPriceMax?: number;
+  /** Format legality ("for commander", "modern legal"). */
+  format?: string;
   /**
    * The part of the question the filter controls cannot edit: oracle text,
    * tags, and keywords. Browse keeps this and ANDs the foil, mana, type,
@@ -37,13 +43,48 @@ export type ClerkBrowseFilterPatch = {
 
 const WUBRG = new Set(["W", "U", "B", "R", "G"]);
 
+const FORMAT_WORDS = "commander|edh|modern|pioneer|standard|legacy|vintage|pauper";
+
+/** Format named as where the cards will be played ("for commander", "modern legal"). */
+export function clerkFormatFromQuestion(question: string): string | undefined {
+  const q = question.trim().toLowerCase();
+  const match =
+    q.match(new RegExp(`\\b(?:for|in|legal in|playable in)\\s+(${FORMAT_WORDS})\\b`)) ??
+    q.match(
+      new RegExp(`\\b(${FORMAT_WORDS})[-\\s]+(?:legal|format|deck|decks|staples?|playable|cards?)\\b`),
+    ) ??
+    q.match(/\b(edh)\b/);
+  const format = match?.[1];
+  if (!format) return undefined;
+  return format === "edh" ? "commander" : format;
+}
+
+function stripFormatPhrase(q: string): string {
+  return q
+    .replace(new RegExp(`\\b(?:for|in|legal in|playable in)\\s+(?:${FORMAT_WORDS})\\b`, "gi"), " ")
+    .replace(
+      new RegExp(`\\b(?:${FORMAT_WORDS})[-\\s]+(?:legal|format|playable)\\b`, "gi"),
+      " ",
+    )
+    .replace(/\bedh\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** True when the customer explicitly asked for commander-eligible cards only. */
 export function isExplicitCommanderInventoryRequest(question: string): boolean {
   const q = question.trim();
-  if (/\bcommanders?\b/i.test(q)) return true;
-  if (/\bcan\s+.+?\s+be\s+(?:my|a|the)\s+commander\b/i.test(q)) return true;
-  if (/\b(?:legendary|can be your commander)\b/i.test(q) && /\bcommander\b/i.test(q)) {
-    return true;
+  if (/\bcan\s+.+?\s+be\s+(?:my|a|the|your)\s+commander\b/i.test(q)) return true;
+  if (/\bcan be your commander\b/i.test(q)) return true;
+  if (/\bcommanders\b/i.test(q)) return true;
+  if (/^\s*commander\s*$/i.test(q)) return true;
+  // "a red commander", "my commander" — but not "a commander deck" / "commander legal".
+  if (
+    /\b(?:a|my|the|your|new|good|best|legendary|white|blue|black|red|green|colorless|mono-?\w+)\s+commander\b(?![-\s]+(?:legal|format|decks?|staples?|playable|cards?))/i.test(
+      q,
+    )
+  ) {
+    return clerkFormatFromQuestion(q) == null;
   }
   return false;
 }
@@ -160,14 +201,22 @@ export function clerkQueryToBrowseFilterPatch(input: {
     colorMode = "exact";
   }
 
-  const typeLine = parsed.semantic.typeIncludes?.filter(Boolean).join(" ");
+  // Multiple type words from "spells" mean Instant OR Sorcery — never AND via typeLine.
+  const cardTypes = (parsed.semantic.typeIncludes ?? [])
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
   const manaValuePreset = manaValuePresetFromRange(
     parsed.semantic.cmcMin,
     parsed.semantic.cmcMax,
   );
 
+  const format =
+    cardType === "commander" ? undefined : clerkFormatFromQuestion(input.userQuestion);
+  const nameQ = parsed.semanticOnly ? "" : (parsed.q ?? "");
+
   return {
-    q: parsed.semanticOnly ? "" : (parsed.q ?? ""),
+    q: format ? stripFormatPhrase(nameQ) : nameQ,
     game: (parsed.browseGame ?? "magic") as StoreInventoryGameFilter,
     selectedColors: colorParams.selectedColors,
     colorCount,
@@ -176,8 +225,10 @@ export function clerkQueryToBrowseFilterPatch(input: {
     gameInQuery: Boolean(parsed.browseGame),
     colorMode,
     commanderColors: commanderColors.length > 0 ? commanderColors : undefined,
-    typeLine: typeLine || undefined,
+    cardTypes: cardTypes.length > 0 ? cardTypes : undefined,
     manaValuePreset,
+    listPriceMax: parsed.maxPrice,
+    format,
     baseSemantic: clerkSearchBaseSemantic(parsed.semantic, input.semantic),
   };
 }

@@ -23,10 +23,15 @@ export type PeriodSales =
   | { ok: true; from: string; to: string; label: string; words: string; lines: DailySaleLine[]; units: number; revenue: number };
 
 /** Every sale line in the period, with the period's totals. */
-export function salesInPeriod(inventory: InventoryItem[], args: ShopPeriodArgs, now: Date): PeriodSales {
+export function salesInPeriod(
+  inventory: InventoryItem[],
+  args: ShopPeriodArgs,
+  now: Date,
+  omitStockDrops?: ReadonlySet<string>,
+): PeriodSales {
   const period = resolvePeriod(args, storeDay(now));
   if (!period.ok) return period;
-  const days = buildDailySales(inventory).filter((d) => d.date >= period.from && d.date <= period.to);
+  const days = buildDailySales(inventory, omitStockDrops).filter((d) => d.date >= period.from && d.date <= period.to);
   const lines = days.flatMap((d) => d.sales.lines);
   return {
     ok: true,
@@ -87,8 +92,13 @@ export function topSellers(
 }
 
 /** "What sold best last week?" */
-export function topSellersAnswer(inventory: InventoryItem[], args: ShopToolArgs["top_sellers"], now: Date): ShopAnswer {
-  const sales = salesInPeriod(inventory, args, now);
+export function topSellersAnswer(
+  inventory: InventoryItem[],
+  args: ShopToolArgs["top_sellers"],
+  now: Date,
+  omitStockDrops?: ReadonlySet<string>,
+): ShopAnswer {
+  const sales = salesInPeriod(inventory, args, now, omitStockDrops);
   const base = {
     title: "Top sellers",
     href: "/admin/reports?section=daily",
@@ -152,8 +162,13 @@ export function salesByShelf(lines: DailySaleLine[], kind: "case" | "binder" | "
 }
 
 /** "Which shelves did last week's sales come from?" */
-export function salesByShelfAnswer(inventory: InventoryItem[], args: ShopToolArgs["sales_by_shelf"], now: Date): ShopAnswer {
-  const sales = salesInPeriod(inventory, args, now);
+export function salesByShelfAnswer(
+  inventory: InventoryItem[],
+  args: ShopToolArgs["sales_by_shelf"],
+  now: Date,
+  omitStockDrops?: ReadonlySet<string>,
+): ShopAnswer {
+  const sales = salesInPeriod(inventory, args, now, omitStockDrops);
   const base = {
     title: "Sales by shelf",
     href: "/admin/reports?section=inventory",

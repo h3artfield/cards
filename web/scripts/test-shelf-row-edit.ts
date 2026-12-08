@@ -40,6 +40,10 @@ if (renamed.ok) {
 const priced = applyShelfRowEdit(row(), { listPrice: 8.125 });
 assert.equal(priced.ok && priced.item.listPrice, 8.13);
 
+const locked = applyShelfRowEdit(row(), { priceLocked: true });
+assert.equal(locked.ok && locked.item.priceLocked, true);
+assert.equal(locked.ok && locked.item.changeLog?.some((entry) => entry.field === "lock" && entry.to === "Locked"), true);
+
 const held = applyShelfRowEdit(
   row({ quantityReserved: 1, quantityOnHand: 3, quantity: 3, quantityAvailable: 2 }),
   { quantity: 4 },
@@ -50,12 +54,46 @@ if (held.ok) {
   assert.equal(held.item.quantityOnHand, 5);
 }
 
-const played = applyShelfRowEdit(row(), { condition: "Lightly Played" });
+const played = applyShelfRowEdit(row(), { condition: "Lightly Played" }, "2026-11-30T18:00:00.000Z", "Avery");
 assert.equal(played.ok, true);
 if (played.ok) {
   assert.equal(played.item.tcgplayerCondition, "Lightly Played");
   assert.equal(played.item.condition, "LP");
   assert.equal(shelfConditionLabel(played.item), "Lightly Played");
+  assert.equal(played.item.changeLog?.at(-1)?.by, "Avery");
+  assert.equal(played.item.changeLog?.at(-1)?.field, "condition");
+}
+
+const foiled = applyShelfRowEdit(row(), { finish: "foil" });
+assert.equal(foiled.ok, true);
+if (foiled.ok) {
+  assert.equal(foiled.item.tcgplayerCondition, "Moderately Played Foil");
+  assert.equal(foiled.item.condition, "MP");
+  assert.equal(foiled.item.changeLog?.some((entry) => entry.field === "finish" && entry.to === "Foil"), true);
+}
+
+const keptFoil = applyShelfRowEdit(row({ tcgplayerCondition: "Near Mint Foil", condition: "NM" }), {
+  condition: "Lightly Played",
+});
+assert.equal(keptFoil.ok, true);
+if (keptFoil.ok) {
+  assert.equal(keptFoil.item.tcgplayerCondition, "Lightly Played Foil");
+  assert.equal(keptFoil.item.condition, "LP");
+}
+
+const etched = applyShelfRowEdit(row({ tcgplayerCondition: "Near Mint Foil - Japanese", condition: "NM" }), {
+  finish: "etched",
+});
+assert.equal(etched.ok, true);
+if (etched.ok) assert.equal(etched.item.tcgplayerCondition, "Near Mint Etched Foil - Japanese");
+
+const cleared = applyShelfRowEdit(row({ tcgplayerCondition: "Near Mint Rainbow Foil", condition: "NM" }), {
+  finish: "nonfoil",
+});
+assert.equal(cleared.ok, true);
+if (cleared.ok) {
+  assert.equal(cleared.item.tcgplayerCondition, "Near Mint");
+  assert.equal(cleared.item.changeLog?.some((entry) => entry.field === "finish" && entry.from === "Rainbow Foil"), true);
 }
 
 assert.equal(applyShelfRowEdit(row(), { displayName: "   " }).ok, false);

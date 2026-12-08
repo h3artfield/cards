@@ -32,6 +32,7 @@ const REASON_LABELS: Record<string, string> = {
   missing_location: "no Shopify location picked in settings",
   withdrawn: "withdrawn",
   sold: "sold out",
+  instore_only: "in-store only",
 };
 
 /** Pushes CSV-imported inventory to Shopify so the whole shop can check out there. */

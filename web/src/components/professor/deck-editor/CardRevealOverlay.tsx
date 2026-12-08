@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DECK_BOARD_LABELS_V1 } from "@/lib/professor-deck-editor/types-v1";
-import type { DeckBoardV1, DeckMarkerV1 } from "@/lib/professor-deck-editor/types-v1";
-import type { ProfessorDeckInventoryEntryV43 } from "@/lib/deck-synthesis/professor-brew-inventory-match-v4-3-v1";
+import type { DeckBoardV1, DeckCardPrintingV1, DeckMarkerV1 } from "@/lib/professor-deck-editor/types-v1";
+import type { ProfessorDeckInventoryEntryV43, ProfessorDeckShelfCopyV43 } from "@/lib/deck-synthesis/professor-brew-inventory-match-v4-3-v1";
+import { PrintingPicker } from "./PrintingPicker";
 import {
   scryfallCardPageUrlV1,
   tcgplayerCardSearchUrlV1,
@@ -54,6 +55,12 @@ export function CardRevealOverlay({
   onRemove,
   onMakeCommander,
   onClose,
+  showOrigin = true,
+  onAddToCollection,
+  slug,
+  shelfCopies,
+  onSetPrinting,
+  displayedPrinting,
 }: {
   card: DeckEditorCard;
   markers: readonly DeckMarkerV1[];
@@ -69,8 +76,24 @@ export function CardRevealOverlay({
   /** Promote this card into the command zone (demoting the current commander). */
   onMakeCommander?: () => void;
   onClose: () => void;
+  showOrigin?: boolean;
+  onAddToCollection?: () => Promise<string>;
+  slug?: string;
+  shelfCopies?: readonly ProfessorDeckShelfCopyV43[];
+  onSetPrinting?: (printing: DeckCardPrintingV1 | null) => void;
+  /** The printing on the picture: the player's choice, or the English paper default. */
+  displayedPrinting?: {
+    setCode?: string;
+    collectorNumber?: string;
+    language?: string;
+    setName?: string;
+  } | null;
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const [printingsFor, setPrintingsFor] = useState<string | null>(null);
+  const [collectionNote, setCollectionNote] = useState<string | null>(null);
+  const [collectionBusy, setCollectionBusy] = useState(false);
+  const printingsOpen = printingsFor === card.cardKey;
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -113,6 +136,15 @@ export function CardRevealOverlay({
               {card.display?.typeLine ? (
                 <p className="professor-mtg-muted mt-0.5 text-[11px]">{card.display.typeLine}</p>
               ) : null}
+              {displayedPrinting?.setCode && displayedPrinting.collectorNumber ? (
+                <p className="professor-mtg-muted mt-0.5 text-[11px]">
+                  {displayedPrinting.setCode.toUpperCase()} #{displayedPrinting.collectorNumber}
+                  {displayedPrinting.language && displayedPrinting.language !== "en"
+                    ? ` · ${displayedPrinting.language}`
+                    : ""}
+                  {displayedPrinting.setName ? ` · ${displayedPrinting.setName}` : ""}
+                </p>
+              ) : null}
             </div>
             <button
               ref={closeRef}
@@ -142,7 +174,7 @@ export function CardRevealOverlay({
           </div>
 
           <div className="mt-1.5">
-            <MarkerChips card={card} markers={markers} full />
+            <MarkerChips card={card} markers={markers} full showOrigin={showOrigin} />
           </div>
 
           {why ? (
@@ -169,6 +201,24 @@ export function CardRevealOverlay({
             >
               {synergySelected ? "Hide synergy" : "Show synergy"}
             </button>
+
+            {onAddToCollection ? (
+              <button
+                type="button"
+                className="professor-mtg-btn px-2.5 py-1.5 text-[11px]"
+                disabled={collectionBusy}
+                onClick={() => {
+                  setCollectionBusy(true);
+                  setCollectionNote(null);
+                  void onAddToCollection()
+                    .then((message) => setCollectionNote(message))
+                    .catch(() => setCollectionNote("Could not add that card."))
+                    .finally(() => setCollectionBusy(false));
+                }}
+              >
+                Add to collection
+              </button>
+            ) : null}
 
             {cartEligible ? (
               <button
@@ -210,6 +260,17 @@ export function CardRevealOverlay({
               </button>
             ))}
 
+            {slug && onSetPrinting ? (
+              <button
+                type="button"
+                className="professor-mtg-btn px-2.5 py-1.5 text-[11px]"
+                aria-expanded={printingsOpen}
+                onClick={() => setPrintingsFor((current) => (current === card.cardKey ? null : card.cardKey))}
+              >
+                Change printing
+              </button>
+            ) : null}
+
             {onRemove ? (
               <button
                 type="button"
@@ -223,6 +284,29 @@ export function CardRevealOverlay({
               </button>
             ) : null}
           </div>
+
+          {collectionNote ? (
+            <p className="professor-mtg-muted mt-2 text-[11px]">{collectionNote}</p>
+          ) : null}
+
+          {printingsOpen && slug && onSetPrinting ? (
+            <div className="professor-mtg-reveal-printings mt-2 rounded border border-[var(--mtg-stone-border)]">
+              <PrintingPicker
+                slug={slug}
+                cardName={card.name}
+                shelfCopies={shelfCopies ?? []}
+                selectedId={card.printing?.scryfallId}
+                onSelect={(printing) => {
+                  onSetPrinting(printing);
+                  setPrintingsFor(null);
+                }}
+                onClear={() => {
+                  onSetPrinting(null);
+                  setPrintingsFor(null);
+                }}
+              />
+            </div>
+          ) : null}
 
           <div className="professor-mtg-reveal-links">
             <a href={scryfallCardPageUrlV1(card.name)} target="_blank" rel="noreferrer">

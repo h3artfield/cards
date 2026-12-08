@@ -12,6 +12,7 @@ import {
 import {
   isInventoryCatalogEnriched,
   isMagicInventoryItem,
+  needsGoldenTableBackfill,
 } from "@/lib/inventory/magic-items";
 import { dataStore } from "@/lib/storage/data-store";
 
@@ -59,7 +60,9 @@ export async function POST(req: NextRequest) {
     });
 
     const pending = items.filter(
-      (i) => isMagicInventoryItem(i) && !isInventoryCatalogEnriched(i),
+      (i) =>
+        isMagicInventoryItem(i) &&
+        (!isInventoryCatalogEnriched(i) || needsGoldenTableBackfill(i)),
     ).length;
 
     await touchCatalogSyncState({

@@ -1,0 +1,54 @@
+/* War room additions: selection bar, what-if bar, ask bar, immersion. */
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 95% at 50% 46%,transparent 52%,rgba(4,6,12,.62) 100%)}
+.demo{font-family:var(--body);font-style:normal;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border:1px solid var(--rule);padding:0 5px;margin-left:6px;vertical-align:2px}
+.lit span{font-family:var(--body);font-size:14px;color:var(--dim);margin-left:10px}
+
+.act.go{background:var(--brass);border-color:var(--brass);color:#1a1206;font-weight:700}
+.act.go:hover{background:#ecc67a;color:#1a1206}
+.act.danger:hover{border-color:#f27d72;color:#f27d72}
+.act.ghost{border-color:transparent;color:var(--dim)}
+.act[disabled]{opacity:.45;cursor:default}
+
+.selbar{position:absolute;right:14px;top:14px;z-index:3;display:none;flex-direction:column;gap:8px;
+  max-width:min(360px,calc(100% - 28px));background:#18120df2;border:1px solid var(--brass);padding:10px 12px}
+.selbar.show{display:flex;animation:rise .22s ease both}
+.sel-name b{font-family:var(--display);font-weight:400;font-size:20px;display:block;line-height:1.15}
+.sel-name span{color:var(--dim);font-size:13px}
+.sel-acts{display:flex;flex-wrap:wrap;gap:6px}
+.sel-acts .act{min-height:36px}
+.selbar.off .sel-name b{color:var(--dim)}
+
+.whatif{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:3;display:none;gap:16px;align-items:center;
+  background:#18120df2;border:1px solid var(--brass);padding:8px 14px;max-width:calc(100% - 28px)}
+.whatif.show{display:flex;animation:rise .25s ease both}
+.whatif small{display:block;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);font-size:11px}
+.whatif b{font-family:var(--display);font-weight:400;font-size:22px;line-height:1.1;display:block}
+.whatif span{display:block;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.wi-acts{display:flex;gap:6px;flex-shrink:0}
+@keyframes rise{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+
+.ask{display:flex;flex-direction:column;gap:6px;border:1px solid var(--rule);background:var(--ink-2);padding:10px 12px}
+.ask label{font-family:var(--display);font-style:italic;font-size:18px;color:var(--brass)}
+.ask-row{display:flex;gap:8px}
+.ask input{flex:1 1 auto;min-width:0;background:var(--ink);border:1px solid var(--rule);padding:9px 11px;font-size:16px}
+.ask input:focus{border-color:var(--brass);outline:none}
+.ask.busy input{opacity:.6}
+.ask-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ask-chips button{background:none;border:1px dashed var(--rule);padding:3px 9px;font-size:13px;color:var(--dim)}
+.ask-chips button:hover{border-color:var(--brass);color:var(--brass);border-style:solid}
+
+.prof p.q{color:var(--dim);font-style:italic}
+.prof p.q::before{content:"You: ";font-style:normal;letter-spacing:.04em}
+.prof p.think{color:var(--dim)}
+.prof p.think::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:dots 1.2s steps(4,end) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+
+.chip.sel{border-color:var(--brass);color:var(--brass)}
+.chip.off{color:var(--dim);border-style:dashed;text-decoration:none}
+.chip:hover{border-color:var(--brass);text-decoration:none}
+.list-acts{margin-top:10px}
+.copybox{width:100%;min-height:120px;background:var(--ink);border:1px solid var(--rule);color:var(--vellum);font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:8px;margin-top:8px}
+
+@media (max-width:700px){.whatif{flex-direction:column;align-items:flex-start;gap:8px}.selbar{left:8px;right:8px;bottom:8px;max-width:none}}
+@media (prefers-reduced-motion: reduce){.selbar.show,.whatif.show{animation:none}.prof p.think::after{animation:none;content:"..."}}

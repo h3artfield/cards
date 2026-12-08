@@ -1,15 +1,14 @@
 import { fetchTcgplayerProductDetails } from "../card-flow-v2/tcgplayer-japan-catalog";
 import { fetchTcgplayerLowestListingPrice } from "../card-flow-v2/market/tcgplayer-condition-lows";
 import { deckBuilderStore } from "../deck-builder/deck-builder-store";
-import {
-  fetchScryfallCardById,
-  fetchScryfallCardsByIds,
-} from "../deck-builder/scryfall-catalog";
+import { fetchScryfallCardById } from "../deck-builder/scryfall-catalog";
 import { buildCardPriceHistoryResponse } from "../prices/price-history";
 import { describePriceHistoryEmptyReason } from "../prices/price-identity-aliases";
 import { priceWarehouseStore } from "../prices/price-warehouse-store";
 import type { CollectionCard } from "../types";
-import { collectionCardQuantity } from "./owned-index";
+import { binderPriceGap } from "./collection-finish";
+import { collectionCardQuantity, normalizeCardName } from "./owned-index";
+import { scryfallPost } from "../processing/scryfall-client";
 import {
   parseCollectionGame,
   type CollectionGame,
@@ -29,7 +28,6 @@ import {
   type CollectionCardPricePayload,
   type CollectionCardTcgLow,
   type CollectionPriceCatalogHint,
-  type CollectionPriceLookup,
   type CollectionPricePreviewInput,
   type CollectionValuePayload,
 } from "./collection-price";
@@ -179,88 +177,88 @@ export async function loadCollectionCardPrice(
   return { cardName: lookup.cardName, history, tcgLow };
 }
 
-async function mapPool<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      out[index] = await fn(items[index]!);
+function listedUsd(raw?: string | null): number | undefined {
+  if (raw == null || raw === "") return undefined;
+  const n = Number.parseFloat(raw);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+async function scryfallNameMarkets(names: string[]) {
+  const out = new Map<string, { usd?: number; foil?: number; etched?: number }>();
+  for (let index = 0; index < names.length; index += 75) {
+    const chunk = names.slice(index, index + 75);
+    try {
+      const res = await scryfallPost(
+        "https://api.scryfall.com/cards/collection",
+        { identifiers: chunk.map((name) => ({ name })) },
+        { background: true },
+      );
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        data?: {
+          name?: string;
+          prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null };
+        }[];
+      };
+      for (const card of json.data ?? []) {
+        const key = normalizeCardName(card.name);
+        if (!key) continue;
+        out.set(key, {
+          usd: listedUsd(card.prices?.usd),
+          foil: listedUsd(card.prices?.usd_foil),
+          etched: listedUsd(card.prices?.usd_etched),
+        });
+      }
+    } catch {
+      // These names stay out of the total.
     }
   }
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) || 0 }, () => worker()),
-  );
   return out;
 }
 
-function searchKey(card: CollectionCard): string {
-  return [
-    card.displayName.trim().toLowerCase(),
-    (card.setName ?? "").trim().toLowerCase(),
-    (card.cardNumber ?? "").replace(/^#/, "").trim().toLowerCase(),
-    card.category ?? "magic",
-  ].join("|");
+type ListedPrices = { usd?: number; foil?: number; etched?: number };
+
+function finishPrice(
+  hit: ListedPrices | undefined,
+  finish: CollectionCard["finish"],
+): number | undefined {
+  if (!hit) return undefined;
+  if (finish === "foil") return hit.foil ?? hit.usd;
+  if (finish === "etched") return hit.etched ?? hit.usd;
+  return hit.usd;
 }
 
-async function resolveBinderTcgplayerIds(
-  rows: Array<{ card: CollectionCard; lookup: CollectionPriceLookup }>,
-): Promise<Map<string, string>> {
-  const byCardId = new Map<string, string>();
-
-  for (const row of rows) {
-    const id = row.lookup.tcgplayerProductId?.trim();
-    if (id) byCardId.set(row.card.id, id);
-  }
-
-  const missingScryfallIds = [
-    ...new Set(
-      rows
-        .filter((row) => !byCardId.has(row.card.id) && row.card.scryfallId)
-        .map((row) => row.card.scryfallId!.trim()),
-    ),
-  ];
-  if (missingScryfallIds.length) {
-    const live = await fetchScryfallCardsByIds(missingScryfallIds);
-    const liveById = new Map(live.map((card) => [card.id, card]));
-    for (const row of rows) {
-      if (byCardId.has(row.card.id) || !row.card.scryfallId) continue;
-      const tcg = liveById.get(row.card.scryfallId)?.tcgplayerId?.trim();
-      if (tcg) byCardId.set(row.card.id, tcg);
+/** One or two collection calls for the whole binder. Waits behind a printing search. */
+async function scryfallIdMarkets(ids: string[]): Promise<Map<string, ListedPrices>> {
+  const out = new Map<string, ListedPrices>();
+  for (let index = 0; index < ids.length; index += 75) {
+    const chunk = ids.slice(index, index + 75);
+    try {
+      const res = await scryfallPost(
+        "https://api.scryfall.com/cards/collection",
+        { identifiers: chunk.map((id) => ({ id })) },
+        { background: true },
+      );
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        data?: {
+          id?: string;
+          prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null };
+        }[];
+      };
+      for (const card of json.data ?? []) {
+        if (!card.id) continue;
+        out.set(card.id, {
+          usd: listedUsd(card.prices?.usd),
+          foil: listedUsd(card.prices?.usd_foil),
+          etched: listedUsd(card.prices?.usd_etched),
+        });
+      }
+    } catch {
+      // These printings stay on their last known price.
     }
   }
-
-  const missingCards = rows
-    .map((row) => row.card)
-    .filter((card) => !byCardId.has(card.id) && card.displayName.trim());
-  if (!missingCards.length) return byCardId;
-
-  const unique: CollectionCard[] = [];
-  const seen = new Set<string>();
-  for (const card of missingCards) {
-    const key = searchKey(card);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(card);
-  }
-
-  const searched = await mapPool(unique, 4, resolveTcgplayerProductIdBySearch);
-  const byKey = new Map<string, string>();
-  unique.forEach((card, index) => {
-    const id = searched[index];
-    if (id) byKey.set(searchKey(card), id);
-  });
-  for (const card of missingCards) {
-    const id = byKey.get(searchKey(card));
-    if (id) byCardId.set(card.id, id);
-  }
-
-  return byCardId;
+  return out;
 }
 
 export async function loadCollectionValue(args: {
@@ -268,104 +266,52 @@ export async function loadCollectionValue(args: {
   game?: CollectionGame;
 }): Promise<CollectionValuePayload> {
   const game = parseCollectionGame(args.game);
-  const cards = args.cards.filter(
+  const allCards = args.cards.filter(
     (card) => isVerifiedBinderCard(card) && cardMatchesCollectionGame(card, game),
   );
-
+  const heldBack = allCards.filter((card) => binderPriceGap(card)).length;
   const scryfallIds = [
     ...new Set(
-      cards
+      allCards
         .map((card) => card.scryfallId?.trim())
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  const catalogCards = scryfallIds.length
-    ? await deckBuilderStore.getCatalogCards(scryfallIds)
-    : [];
-  const catalogById = new Map(catalogCards.map((card) => [card.id, card]));
-  const missingCatalogIds = scryfallIds.filter((id) => !catalogById.has(id));
-  if (missingCatalogIds.length) {
-    const live = await fetchScryfallCardsByIds(missingCatalogIds);
-    for (const card of live) catalogById.set(card.id, card);
-  }
-
-  const resolved = cards.map((card) => {
-    const catalog = card.scryfallId
-      ? catalogById.get(card.scryfallId)
-      : undefined;
-    return {
-      card,
-      qty: collectionCardQuantity(card),
-      lookup: resolveCollectionPriceLookup(card, catalog),
-    };
-  });
-
-  const tcgByCardId = await resolveBinderTcgplayerIds(resolved);
-  const productIds = [...new Set(tcgByCardId.values())];
-  const tcgByProduct = new Map<string, number>();
-  if (productIds.length) {
-    const prices = await mapPool(productIds, 6, tcgLowForProduct);
-    productIds.forEach((id, index) => {
-      const price = prices[index]?.price;
-      if (price != null && price > 0) tcgByProduct.set(id, price);
-    });
-  }
-
+  const byPrinting = scryfallIds.length ? await scryfallIdMarkets(scryfallIds) : new Map<string, ListedPrices>();
   const unitByCardId = new Map<string, number>();
-  for (const row of resolved) {
-    const productId = tcgByCardId.get(row.card.id);
-    const unit = productId ? tcgByProduct.get(productId) : undefined;
-    if (unit != null) unitByCardId.set(row.card.id, unit);
+  for (const card of allCards) {
+    const printingId = card.scryfallId?.trim();
+    const unit = printingId ? finishPrice(byPrinting.get(printingId), card.finish) : undefined;
+    if (unit != null) unitByCardId.set(card.id, unit);
   }
 
-  const missing = resolved.filter((row) => !unitByCardId.has(row.card.id));
-  if (missing.length) {
-    const unique: CollectionCard[] = [];
-    const seen = new Set<string>();
-    for (const row of missing) {
-      const key = `${row.card.oracleId ?? row.lookup.cardName}|${row.card.displayName}`.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(row.card);
-    }
-    const markets = await mapPool(unique, 4, (card) =>
-      fetchScryfallTcgMarketFallback({
-        name: card.displayName,
-        oracleId:
-          card.oracleId ??
-          (card.scryfallId ? catalogById.get(card.scryfallId)?.oracleId : undefined),
-      }),
-    );
-    const marketByKey = new Map<string, number>();
-    unique.forEach((card, index) => {
-      const price = markets[index]?.price;
-      if (price != null) {
-        marketByKey.set(
-          `${card.oracleId ?? card.displayName}|${card.displayName}`.toLowerCase(),
-          price,
-        );
-      }
-    });
-    for (const row of missing) {
-      const price = marketByKey.get(
-        `${row.card.oracleId ?? row.card.displayName}|${row.card.displayName}`.toLowerCase(),
-      );
-      if (price != null) unitByCardId.set(row.card.id, price);
+  const stillMissing = allCards.filter(
+    (card) => !unitByCardId.has(card.id) && card.displayName.trim(),
+  );
+  if (stillMissing.length) {
+    const markets = await scryfallNameMarkets([
+      ...new Set(stillMissing.map((card) => card.displayName.trim())),
+    ]);
+    for (const card of stillMissing) {
+      const unit = finishPrice(markets.get(normalizeCardName(card.displayName)), card.finish);
+      if (unit != null) unitByCardId.set(card.id, unit);
     }
   }
 
   let tcgLowTotal = 0;
   let pricedCards = 0;
-  for (const row of resolved) {
-    const unit = unitByCardId.get(row.card.id);
+  for (const card of allCards) {
+    const unit = unitByCardId.get(card.id);
     if (unit == null) continue;
-    tcgLowTotal += unit * row.qty;
+    tcgLowTotal += unit * collectionCardQuantity(card);
     pricedCards += 1;
   }
 
   return {
-    tcgLowTotal: pricedCards > 0 ? tcgLowTotal : undefined,
+    tcgLowTotal: pricedCards > 0 ? Math.round(tcgLowTotal * 100) / 100 : undefined,
     pricedCards,
-    cardCount: cards.length,
+    cardCount: allCards.length,
+    heldBack,
+    lines: [...unitByCardId].map(([id, price]) => ({ id, price })),
   };
 }

@@ -1,12 +1,9 @@
 "use client";
 
 import { Suspense } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { ProfessorBrewSetupApp } from "@/components/professor/ProfessorBrewSetupApp";
 import { ProfessorMtgPageShell } from "@/components/professor/ProfessorMtgPageShell";
-import { RequireCustomerForDeckBuild } from "@/components/store-inventory/RequireCustomerForDeckBuild";
-import { deckBuildReturnPath } from "@/lib/store-inventory/deck-build-auth";
-
 function Loading() {
   return (
     <ProfessorMtgPageShell>
@@ -19,6 +16,7 @@ function Loading() {
 
 function Content() {
   const { slug } = useParams<{ slug: string }>();
+  const search = useSearchParams();
   if (!slug) {
     return (
       <ProfessorMtgPageShell>
@@ -28,13 +26,14 @@ function Content() {
       </ProfessorMtgPageShell>
     );
   }
+  // The Professor is the default builder. The 3D table is chosen on this page.
+  // The table's "Advanced options" link returns here with its commander and the options open.
   return (
-    <RequireCustomerForDeckBuild
+    <ProfessorBrewSetupApp
       slug={slug}
-      returnPath={deckBuildReturnPath(slug, "professor")}
-    >
-      <ProfessorBrewSetupApp slug={slug} />
-    </RequireCustomerForDeckBuild>
+      initialCommander={search.get("commander")?.trim() || undefined}
+      initialAdvanced={search.get("advanced") === "1"}
+    />
   );
 }
 

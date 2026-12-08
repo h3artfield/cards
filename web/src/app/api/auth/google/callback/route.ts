@@ -4,6 +4,7 @@ import {
   createCustomerSessionToken,
   customerSessionCookieHeader,
 } from "@/lib/auth/customer-session";
+import { createCustomerAuthHandoffToken } from "@/lib/auth/customer-auth-handoff";
 import {
   resolveStoreForSlug,
   touchCustomerLogin,
@@ -14,6 +15,7 @@ import { normalizeCustomer } from "@/lib/auth/normalize-customer";
 import {
   googleRedirectUri,
   googleRedirectUriForRequest,
+  isAllowedAuthReturnOrigin,
   originFromGoogleRedirectUri,
   publicRequestOrigin,
   isGoogleAuthEnabled,
@@ -38,16 +40,23 @@ interface GoogleUserInfo {
 function parseState(state: string | null): {
   storeSlug: string;
   redirectUri?: string;
+  returnOrigin?: string;
   afterLoginPath?: string;
 } {
   if (!state) return { storeSlug: "" };
   try {
     const parsed = JSON.parse(
       Buffer.from(state, "base64url").toString("utf8"),
-    ) as { storeSlug?: string; redirectUri?: string; afterLoginPath?: string };
+    ) as {
+      storeSlug?: string;
+      redirectUri?: string;
+      returnOrigin?: string;
+      afterLoginPath?: string;
+    };
     return {
       storeSlug: parsed.storeSlug?.trim() ?? "",
       redirectUri: parsed.redirectUri?.trim(),
+      returnOrigin: parsed.returnOrigin?.trim(),
       afterLoginPath: parsed.afterLoginPath?.trim(),
     };
   } catch {
@@ -97,6 +106,21 @@ function redirectToStore(
   return url.toString();
 }
 
+function resolvePostAuthOrigin(
+  returnOrigin: string | undefined,
+  stateRedirectUri: string | undefined,
+  redirectUri: string,
+  req: NextRequest,
+): string {
+  if (returnOrigin && isAllowedAuthReturnOrigin(returnOrigin)) {
+    return new URL(returnOrigin).origin;
+  }
+  if (stateRedirectUri) {
+    return originFromGoogleRedirectUri(redirectUri);
+  }
+  return publicRequestOrigin(req);
+}
+
 export async function GET(req: NextRequest) {
   if (!isGoogleAuthEnabled()) {
     return NextResponse.json({ error: "Google sign-in is not enabled" }, { status: 404 });
@@ -104,16 +128,23 @@ export async function GET(req: NextRequest) {
 
   const code = req.nextUrl.searchParams.get("code");
   const error = req.nextUrl.searchParams.get("error");
-  const { storeSlug, redirectUri: stateRedirectUri, afterLoginPath } = parseState(
-    req.nextUrl.searchParams.get("state"),
-  );
+  const {
+    storeSlug,
+    redirectUri: stateRedirectUri,
+    returnOrigin: stateReturnOrigin,
+    afterLoginPath,
+  } = parseState(req.nextUrl.searchParams.get("state"));
   const redirectUri =
     stateRedirectUri ||
     googleRedirectUriForRequest(req) ||
     googleRedirectUri();
-  const postAuthOrigin = stateRedirectUri
-    ? originFromGoogleRedirectUri(redirectUri)
-    : publicRequestOrigin(req);
+  const postAuthOrigin = resolvePostAuthOrigin(
+    stateReturnOrigin,
+    stateRedirectUri,
+    redirectUri,
+    req,
+  );
+  const callbackOrigin = publicRequestOrigin(req);
 
   if (error || !code) {
     return NextResponse.redirect(
@@ -212,6 +243,24 @@ export async function GET(req: NextRequest) {
     email: loggedIn.email,
     role: "customer",
   };
+
+  const postLoginPath =
+    (afterLoginPath?.startsWith("/") && !afterLoginPath.includes("://")
+      ? afterLoginPath
+      : null) ??
+    (storeSlug ? `/s/${encodeURIComponent(storeSlug)}?signed_in=google` : "/?signed_in=google");
+
+  // Cookie must be set on the host the shopper started on (e.g. kiosk subdomain).
+  if (postAuthOrigin !== callbackOrigin) {
+    const handoff = createCustomerAuthHandoffToken({
+      session,
+      nextPath: postLoginPath,
+    });
+    const handoffUrl = new URL("/api/auth/customer-handoff", postAuthOrigin);
+    handoffUrl.searchParams.set("token", handoff);
+    return NextResponse.redirect(handoffUrl.toString());
+  }
+
   const token = createCustomerSessionToken(session);
   const postLoginTarget =
     safeAfterLoginPath(afterLoginPath, postAuthOrigin) ??

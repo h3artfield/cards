@@ -1,0 +1,94 @@
+{
+  "fetchedAt": "2026-12-07",
+  "summary": [
+    {
+      "name": "Aerith, Last Ancient",
+      "number": "76",
+      "tcgplayerId": "631118",
+      "scryfallId": "d041a51c-9a28-4b32-9da3-0f06807959f1",
+      "printings": [
+        "Normal",
+        "Normal - Italian",
+        "Normal - German",
+        "Normal - Japanese",
+        "Normal - French",
+        "Normal - Spanish"
+      ],
+      "sample": [
+        {
+          "printing": "Normal",
+          "condition": "Near Mint",
+          "price": 0.28
+        }
+      ]
+    },
+    {
+      "name": "Aerith Gainsborough",
+      "number": "4",
+      "tcgplayerId": "630864",
+      "scryfallId": "e86328b6-ded2-41df-8b6e-4a770e7b171e",
+      "printings": [
+        "Normal - Japanese",
+        "Normal",
+        "Foil - Japanese",
+        "Foil",
+        "Foil - French",
+        "Foil - Italian",
+        "Normal - Spanish",
+        "Normal - French",
+        "Foil - German",
+        "Normal - Italian",
+        "Foil - Spanish",
+        "Normal - German"
+      ],
+      "sample": [
+        {
+          "printing": "Normal",
+          "condition": "Near Mint",
+          "price": 2.49
+        },
+        {
+          "printing": "Foil",
+          "condition": "Near Mint",
+          "price": 5.66
+        }
+      ]
+    },
+    {
+      "name": "Aerith Gainsborough (Borderless) (Surge Foil)",
+      "number": "519",
+      "tcgplayerId": "630867",
+      "scryfallId": "024a8033-fb41-40a4-b71d-0aa533e0f378",
+      "printings": [
+        "Foil - Japanese",
+        "Foil",
+        "Foil - German",
+        "Foil - French"
+      ],
+      "sample": [
+        {
+          "printing": "Foil",
+          "condition": "Near Mint",
+          "price": 76.83
+        }
+      ]
+    },
+    {
+      "name": "Aerith, Last Ancient (Borderless) (Chocobo Track Foil)",
+      "number": "471",
+      "tcgplayerId": "656900",
+      "scryfallId": "aa1bd238-a9f5-4145-9668-eb49a3b4c2bf",
+      "printings": [
+        "Foil",
+        "Foil - Japanese"
+      ],
+      "sample": [
+        {
+          "printing": "Foil",
+          "condition": "Near Mint",
+          "price": 117.5
+        }
+      ]
+    }
+  ]
+}

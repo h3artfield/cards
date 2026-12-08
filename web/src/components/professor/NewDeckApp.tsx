@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CommanderPickerV1 } from "./CommanderPickerV1";
 import type { CommanderPickResultV1 } from "./CommanderPickerV1";
+import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { CustomerDeckNavV1 } from "./CustomerDeckNavV1";
 import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
 
@@ -65,7 +66,8 @@ export function NewDeckApp({ slug }: { slug: string }) {
 
   return (
     <ProfessorMtgPageShell>
-      <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
+      <div className="mx-auto w-full max-w-3xl flex-1 px-4 pt-3 pb-10 sm:px-6">
+        <CustomerStoreNavV1 slug={slug} active="decks" mobileOnly />
         <CustomerDeckNavV1 slug={slug} />
 
         <h1 className="professor-mtg-title mt-4 text-3xl">Start a deck</h1>

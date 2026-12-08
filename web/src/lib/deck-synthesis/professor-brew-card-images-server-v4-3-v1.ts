@@ -13,87 +13,172 @@ import { scryfallFetch } from "../processing/scryfall-client";
 import {
   pickScryfallCardImageUrl,
   scryfallNamedImageUrl,
+  type ProfessorBrewDisplayedPrintingV1,
 } from "./professor-brew-scryfall-images-v1";
+
+export type { ProfessorBrewDisplayedPrintingV1 };
 
 export const PROFESSOR_BREW_CARD_IMAGES_SERVER_V4_3_V1_VERSION =
   "professor-brew-card-images-server-v4-3-v1";
 
 /** Card images never change for a name, so a process-lifetime cache is safe. */
-const catalogImageCache = new Map<string, string | null>();
+const catalogFaceCache = new Map<string, ProfessorBrewDisplayedPrintingV1 | null>();
 
-async function catalogImageUrl(name: string): Promise<string | null> {
-  if (catalogImageCache.has(name)) return catalogImageCache.get(name) ?? null;
+const CATALOG_FACE_FIELDS = [
+  "imageNormal",
+  "set",
+  "setCode",
+  "collectorNumber",
+  "language",
+  "setName",
+] as const;
+
+function faceFromCatalogDoc(
+  doc: FirebaseFirestore.QueryDocumentSnapshot,
+): ProfessorBrewDisplayedPrintingV1 | null {
+  const imageNormal = (doc.get("imageNormal") as string | undefined) || "";
+  if (!imageNormal) return null;
+  const setCode =
+    (doc.get("set") as string | undefined) || (doc.get("setCode") as string | undefined) || "";
+  const collectorRaw = doc.get("collectorNumber");
+  const collectorNumber = collectorRaw == null ? "" : String(collectorRaw);
+  return {
+    imageNormal,
+    scryfallId: doc.id,
+    setCode: setCode || undefined,
+    collectorNumber: collectorNumber || undefined,
+    language: (doc.get("language") as string | undefined) || "en",
+    setName: (doc.get("setName") as string | undefined) || undefined,
+  };
+}
+
+async function catalogFace(name: string): Promise<ProfessorBrewDisplayedPrintingV1 | null> {
+  if (catalogFaceCache.has(name)) return catalogFaceCache.get(name) ?? null;
   const db = getAdminFirestore();
   if (!db) return null;
   const col = db.collection(COLLECTIONS.catalogCards);
   try {
-    const pick = (docs: FirebaseFirestore.QueryDocumentSnapshot[]) =>
-      docs.map((doc) => doc.get("imageNormal") as string | undefined).find(Boolean) ?? null;
-    let url = pick((await col.where("name", "==", name).select("imageNormal").limit(3).get()).docs);
+    const firstFace = (docs: FirebaseFirestore.QueryDocumentSnapshot[]) =>
+      docs.map(faceFromCatalogDoc).find((face) => face != null) ?? null;
+    // English only. An unordered read was returning a Japanese printing
+    // whenever that doc happened to come back first. A miss falls through to
+    // an English Scryfall printing.
+    let face = firstFace(
+      (
+        await col
+          .where("name", "==", name)
+          .where("language", "==", "en")
+          .select(...CATALOG_FACE_FIELDS)
+          .limit(3)
+          .get()
+      ).docs,
+    );
     // A deck often names a double-faced card by its front face alone, while
     // the printing is stored under "Front // Back".
-    if (!url && !name.includes("//")) {
+    if (!face && !name.includes("//")) {
       const prefix = `${name} // `;
-      url = pick(
+      face = firstFace(
         (
           await col
             .where("name", ">=", prefix)
             .where("name", "<", `${prefix}\uf8ff`)
-            .select("imageNormal")
+            .where("language", "==", "en")
+            .select(...CATALOG_FACE_FIELDS)
             .limit(3)
             .get()
         ).docs,
       );
     }
-    catalogImageCache.set(name, url);
-    return url;
+    catalogFaceCache.set(name, face);
+    return face;
   } catch {
     return null;
   }
 }
 
-async function scryfallImageUrl(trimmed: string): Promise<string> {
+function faceFromScryfallRaw(raw: Record<string, unknown>): ProfessorBrewDisplayedPrintingV1 | null {
+  const imageNormal = pickScryfallCardImageUrl(
+    raw as Parameters<typeof pickScryfallCardImageUrl>[0],
+  );
+  if (!imageNormal) return null;
+  const setCode = typeof raw.set === "string" ? raw.set : "";
+  const collectorRaw = raw.collector_number;
+  const collectorNumber = collectorRaw == null ? "" : String(collectorRaw);
+  return {
+    imageNormal,
+    scryfallId: typeof raw.id === "string" ? raw.id : undefined,
+    setCode: setCode || undefined,
+    collectorNumber: collectorNumber || undefined,
+    language: typeof raw.lang === "string" ? raw.lang : "en",
+    setName: typeof raw.set_name === "string" ? raw.set_name : undefined,
+  };
+}
+
+async function scryfallFace(trimmed: string): Promise<ProfessorBrewDisplayedPrintingV1> {
   try {
+    const query = `!"${trimmed.replace(/"/g, "")}" lang:en game:paper`;
+    const quiet = { background: true, attempts: 1 } as const;
     const exactRes = await scryfallFetch(
       `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(trimmed)}`,
+      quiet,
     );
     if (exactRes.ok) {
-      const card = (await exactRes.json()) as Parameters<typeof pickScryfallCardImageUrl>[0];
-      const picked = pickScryfallCardImageUrl(card);
-      if (picked) return picked;
+      const face = faceFromScryfallRaw((await exactRes.json()) as Record<string, unknown>);
+      if (face) return face;
+    }
+    const englishRes = await scryfallFetch(
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(query)}&unique=prints&order=released&dir=desc`,
+      quiet,
+    );
+    if (englishRes.ok) {
+      const body = (await englishRes.json()) as { data?: Record<string, unknown>[] };
+      const face = body.data?.[0] ? faceFromScryfallRaw(body.data[0]) : null;
+      if (face) return face;
     }
     const fuzzyRes = await scryfallFetch(
       `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(trimmed)}`,
+      quiet,
     );
     if (fuzzyRes.ok) {
-      const card = (await fuzzyRes.json()) as Parameters<typeof pickScryfallCardImageUrl>[0];
-      const picked = pickScryfallCardImageUrl(card);
-      if (picked) return picked;
+      const face = faceFromScryfallRaw((await fuzzyRes.json()) as Record<string, unknown>);
+      if (face) return face;
     }
   } catch {
     /* fall through to redirect URL */
   }
-  return scryfallNamedImageUrl(trimmed, true);
+  return { imageNormal: scryfallNamedImageUrl(trimmed, true) };
 }
 
 export async function resolveProfessorBrewCardImageUrl(cardName: string): Promise<string> {
   const trimmed = cardName.trim();
   if (!trimmed) return scryfallNamedImageUrl("Plains");
-  return (await catalogImageUrl(trimmed)) ?? scryfallImageUrl(trimmed);
+  return (await catalogFace(trimmed))?.imageNormal ?? (await scryfallFace(trimmed)).imageNormal;
+}
+
+/** The picture and the printing identity the deck is showing for each name. */
+export async function resolveProfessorBrewCardFaces(
+  cardNames: string[],
+): Promise<Record<string, ProfessorBrewDisplayedPrintingV1>> {
+  const unique = [...new Set(cardNames.map((n) => n.trim()).filter(Boolean))];
+  const fromCatalog = await Promise.all(
+    unique.map(async (name) => [name, await catalogFace(name)] as const),
+  );
+  const out: Record<string, ProfessorBrewDisplayedPrintingV1> = {};
+  const misses: string[] = [];
+  for (const [name, face] of fromCatalog) {
+    if (face) out[name] = face;
+    else misses.push(name);
+  }
+  // The few the catalog lacks go to Scryfall one at a time, inside its limit.
+  for (const name of misses) out[name] = await scryfallFace(name);
+  return out;
 }
 
 export async function resolveProfessorBrewCardImageMap(
   cardNames: string[],
 ): Promise<Record<string, string>> {
-  const unique = [...new Set(cardNames.map((n) => n.trim()).filter(Boolean))];
-  const fromCatalog = await Promise.all(unique.map(async (name) => [name, await catalogImageUrl(name)] as const));
+  const faces = await resolveProfessorBrewCardFaces(cardNames);
   const out: Record<string, string> = {};
-  const misses: string[] = [];
-  for (const [name, url] of fromCatalog) {
-    if (url) out[name] = url;
-    else misses.push(name);
-  }
-  // The few the catalog lacks go to Scryfall one at a time, inside its limit.
-  for (const name of misses) out[name] = await scryfallImageUrl(name);
+  for (const [name, face] of Object.entries(faces)) out[name] = face.imageNormal;
   return out;
 }

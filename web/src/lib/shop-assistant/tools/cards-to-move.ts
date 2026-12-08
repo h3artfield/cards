@@ -1,5 +1,5 @@
 import { listCardsToMove } from "../../inventory/cards-to-move";
-import { BULK_BELOW_V1, CABINET_MIN_V1 } from "../../inventory/shelf-location";
+import { CABINET_MIN_V1 } from "../../inventory/shelf-location";
 import type { InventoryItem } from "../../types";
 import { formatMoney, plural, shelfName } from "../format";
 import type { ShopAnswer } from "../types";
@@ -17,7 +17,7 @@ export function cardsToMoveAnswer(inventory: InventoryItem[], now: Date): ShopAn
   };
   const rule =
     `A card lands here when a price change puts it over a shelf line ` +
-    `($${CABINET_MIN_V1} for cabinets, ${Math.round(BULK_BELOW_V1 * 100)}¢ for bulk).`;
+    `($${CABINET_MIN_V1} and up for cabinets; under that, a binder).`;
 
   if (!cards.length) {
     return { ...base, lines: ["Nothing to move right now."], note: rule };

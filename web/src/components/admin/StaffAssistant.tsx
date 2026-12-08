@@ -75,10 +75,11 @@ function customerScore(customer: CustomerHit, query: string): number {
  */
 export function StaffAssistant() {
   const { staff } = useAdmin();
-  return <StaffAssistantFor key={staff?.staffId ?? "no-staff"} />;
+  const staffId = staff?.staffId ?? "no-staff";
+  return <StaffAssistantFor key={staffId} staffId={staffId} />;
 }
 
-function StaffAssistantFor() {
+function StaffAssistantFor({ staffId }: { staffId: string }) {
   const router = useRouter();
   const listId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -93,8 +94,22 @@ function StaffAssistantFor() {
   /** The question the shop assistant was last asked, so reopening the box does not ask again. */
   const shopAskedFor = useRef<string | null>(null);
   const shopRequest = useRef<AbortController | null>(null);
-  const chat = useShopChat();
+  const chat = useShopChat(staffId);
   const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(`shop-assistant-open:${staffId}`) === "1") setChatOpen(true);
+    } catch {
+      /* a private window can refuse the store */
+    }
+  }, [staffId]);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(`shop-assistant-open:${staffId}`, chatOpen ? "1" : "0");
+    } catch {
+      /* keep the open panel even if it cannot be remembered */
+    }
+  }, [chatOpen, staffId]);
 
   /** Closes the box. Customer data goes back behind its confirmation. */
   const close = useCallback(() => {

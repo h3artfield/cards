@@ -75,9 +75,25 @@ export function useCardHoverPreviewV1(name: string, imageUrl?: string) {
   const show = useCallback(
     (anchor: DOMRect) => {
       setVisible(true);
-      place(anchor.right, anchor.top);
+      // Sit on the empty side of the name. The symbols and prices are to the
+      // right, and a picture there covers them.
+      const left = anchor.left - PREVIEW_W - 16;
+      const pad = 12;
+      let y = anchor.top + anchor.height / 2 - PREVIEW_H / 2;
+      if (typeof window !== "undefined") {
+        if (y < pad) y = pad;
+        if (y + PREVIEW_H + pad > window.innerHeight) y = window.innerHeight - PREVIEW_H - pad;
+      }
+      if (left >= 8) {
+        setPos({ x: left, y });
+        return;
+      }
+      // No room on the left. Park it at the screen edge instead of on the symbols.
+      const x =
+        typeof window !== "undefined" ? Math.max(pad, window.innerWidth - PREVIEW_W - pad) : anchor.right;
+      setPos({ x, y });
     },
-    [place],
+    [],
   );
   const hide = useCallback(() => setVisible(false), []);
 
@@ -136,6 +152,7 @@ export function CardNameHoverPreview({
   onClick,
   onDoubleClick,
   onHoverChange,
+  suppressPreview,
 }: {
   name: string;
   imageUrl?: string;
@@ -145,6 +162,8 @@ export function CardNameHoverPreview({
   onClick?: () => void;
   onDoubleClick?: () => void;
   onHoverChange?: (over: boolean) => void;
+  /** The surrounding row is already showing the picture. */
+  suppressPreview?: boolean;
 }) {
   const hover = useCardHoverPreviewV1(name, imageUrl);
   const { visible } = hover;
@@ -162,15 +181,24 @@ export function CardNameHoverPreview({
           nameToneClass(overlay, inStock)
         } ${className ?? "min-w-0 flex-1"}`}
         title={name}
-        {...hover.handlers}
-        onFocus={(e) => hover.show(e.currentTarget.getBoundingClientRect())}
-        onBlur={hover.hide}
+        onMouseEnter={
+          suppressPreview
+            ? undefined
+            : (e) => hover.show(e.currentTarget.getBoundingClientRect())
+        }
+        onMouseLeave={suppressPreview ? undefined : hover.hide}
+        onFocus={(e) => {
+          if (!suppressPreview) hover.show(e.currentTarget.getBoundingClientRect());
+        }}
+        onBlur={() => {
+          if (!suppressPreview) hover.hide();
+        }}
         onClick={onClick}
         onDoubleClick={onDoubleClick}
       >
         {name}
       </button>
-      {hover.preview}
+      {suppressPreview ? null : hover.preview}
     </>
   );
 }

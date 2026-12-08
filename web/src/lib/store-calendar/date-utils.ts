@@ -1,3 +1,33 @@
+/** Wall-clock local time in `timeZone` → ISO UTC. "2026-12-04 19:00" in Chicago is 7:00 PM Friday. */
+export function localWallTimeToIso(local: string, timeZone: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local.trim());
+  if (!m) throw new Error(`Bad local time: ${local}`);
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const h = Number(m[4]);
+  const mi = Number(m[5]);
+  const s = Number(m[6] ?? 0);
+  let guess = Date.UTC(y, mo - 1, d, h, mi, s);
+  for (let i = 0; i < 4; i += 1) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(guess));
+    const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+    const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+    const wanted = Date.UTC(y, mo - 1, d, h, mi, s);
+    guess += wanted - asUtc;
+  }
+  return new Date(guess).toISOString();
+}
+
 export function startOfMonth(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
@@ -83,5 +113,6 @@ export function eventOverlapsDay(
   const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
   const dayEnd = new Date(dayStart);
   dayEnd.setDate(dayEnd.getDate() + 1);
-  return start < dayEnd && end >= dayStart;
+  // Ending at midnight is the close of the previous day, so Friday 7:00 PM to Saturday 12:00 AM stays on Friday.
+  return start < dayEnd && end > dayStart;
 }

@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Cinzel, Geist } from "next/font/google";
+import { cookies } from "next/headers";
+import { Cinzel, DM_Sans, Geist } from "next/font/google";
 import "./globals.css";
 import { CustomerProvider } from "@/context/CustomerContext";
+import { StorefrontThemeToggle } from "@/components/StorefrontThemeToggle";
 
 const geist = Geist({
   variable: "--font-geist-sans",
@@ -20,6 +22,13 @@ const cinzel = Cinzel({
   display: "swap",
 });
 
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Card Scanner 9000 — Faster card shop buyback processing",
   description:
@@ -31,13 +40,27 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const light = (await cookies()).get("tgl-storefront-theme")?.value === "light";
   return (
-    <html lang="en" className={`${geist.variable} ${cinzel.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      data-storefront={light ? "light" : undefined}
+      className={`${geist.variable} ${cinzel.variable} ${dmSans.variable} h-full antialiased`}
+    >
       <body className="min-h-full bg-gray-50 text-gray-900">
-        <CustomerProvider>{children}</CustomerProvider>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "if(/\\/decks\\/[^/]+\\/?$/.test(location.pathname)){try{history.scrollRestoration='manual'}catch(e){}window.scrollTo(0,0)}",
+          }}
+        />
+        <CustomerProvider>
+          {children}
+          <StorefrontThemeToggle initialTheme={light ? "light" : "dark"} />
+        </CustomerProvider>
       </body>
     </html>
   );

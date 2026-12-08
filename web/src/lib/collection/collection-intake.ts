@@ -17,11 +17,7 @@ import {
   incrementOwnedPrinting,
   type CollectionCatalogAddInput,
 } from "./collection-catalog";
-import {
-  finishesFromUnknown,
-  parseCollectionFinish,
-  pickAvailableFinish,
-} from "./collection-finish";
+import { finishesFromUnknown, pickAvailableFinish } from "./collection-finish";
 
 export const UNIDENTIFIED_COLLECTION_CARD_NAME = "Unidentified card";
 
@@ -214,6 +210,8 @@ export async function addPrintingToCollection(args: {
   scryfallId: string;
   quantity?: number;
   finish?: CollectionCard["finish"];
+  /** A camera scan is one physical card. Do not add it onto a copy already in the binder. */
+  separate?: boolean;
 }): Promise<CollectionCard> {
   const printing = await lookupScryfallPrintingById(args.scryfallId);
   if (!printing) {
@@ -238,14 +236,20 @@ export async function addPrintingToCollection(args: {
     itemType: "raw",
     needsReview: false,
     typeLine: printing.typeLine,
-    finish: pickAvailableFinish(
-      parseCollectionFinish(args.finish),
-      finishesFromUnknown(printing.finishes),
-    ),
+    ...(args.finish
+      ? {
+          finish: pickAvailableFinish(
+            args.finish,
+            finishesFromUnknown(printing.finishes),
+          ),
+        }
+      : {}),
   };
 
-  const quantity = Math.max(1, Math.floor(args.quantity ?? 1) || 1);
-  const existing = findOwnedCatalogPrinting(
+  const quantity = args.separate ? 1 : Math.max(1, Math.floor(args.quantity ?? 1) || 1);
+  const existing = args.separate
+    ? null
+    : findOwnedCatalogPrinting(
     await dataStore.getCollectionCards(args.storeId, args.customerId),
     catalogAddMatchKey({
       category: "magic",
@@ -282,8 +286,10 @@ export async function addCatalogPrintingToCollection(args: {
   storeId: string;
   customerId: string;
   input: CollectionCatalogAddInput;
+  /** A camera scan is one physical card. Do not add it onto a copy already in the binder. */
+  separate?: boolean;
 }): Promise<CollectionCard> {
-  const quantity = args.input.quantity ?? 1;
+  const quantity = args.separate ? 1 : (args.input.quantity ?? 1);
 
   if (args.input.category === "magic") {
     return addPrintingToCollection({
@@ -291,10 +297,14 @@ export async function addCatalogPrintingToCollection(args: {
       customerId: args.customerId,
       scryfallId: args.input.catalogId,
       quantity,
+      finish: args.input.finish,
+      separate: args.separate,
     });
   }
 
-  const existing = findOwnedCatalogPrinting(
+  const existing = args.separate
+    ? null
+    : findOwnedCatalogPrinting(
     await dataStore.getCollectionCards(args.storeId, args.customerId),
     catalogAddMatchKey(args.input),
   );

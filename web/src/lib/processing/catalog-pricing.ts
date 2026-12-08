@@ -1,7 +1,8 @@
+import { resolveMagicPrinting } from "../collectible-variant/resolve";
 import type { PricingResult, VisionResult } from "../types";
 import {
+  exactScryfallCollectorNumber,
   fetchScryfallBySetAndNumber,
-  normalizeScryfallCollectorNumber,
   searchScryfallCards,
 } from "./scryfall-client";
 import {
@@ -33,48 +34,120 @@ function estimatedPrice(marketPrice: number, source: string): PricingResult {
   };
 }
 
+type ScryfallPrices = { usd?: string; usd_foil?: string; usd_etched?: string };
+
+function positivePrice(raw: string | undefined): number | null {
+  const n = parseFloat(String(raw ?? ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Price the finish the scan named. A different finish is reference data on the raw card, not the offer. */
+export function scryfallMarketForRequestedFinish(
+  prices: ScryfallPrices | undefined,
+  vision: Pick<VisionResult, "variant" | "parallel">,
+): { marketPrice: number; estimated: boolean; source: string } {
+  const text = `${vision.variant ?? ""} ${vision.parallel ?? ""}`.toLowerCase();
+  const etched = /\betched\b/.test(text);
+  const foil = !etched && /\bfoil\b/.test(text) && !/\bnon[-\s]?foil\b/.test(text);
+  const nonfoil = /\bnon[-\s]?foil\b/.test(text);
+  const usd = positivePrice(prices?.usd);
+  const usdFoil = positivePrice(prices?.usd_foil);
+  const usdEtched = positivePrice(prices?.usd_etched);
+  if (etched) {
+    return usdEtched != null
+      ? { marketPrice: usdEtched, estimated: false, source: "scryfall" }
+      : { marketPrice: 0, estimated: true, source: "scryfall_exact_finish_unavailable" };
+  }
+  if (foil) {
+    return usdFoil != null
+      ? { marketPrice: usdFoil, estimated: false, source: "scryfall" }
+      : { marketPrice: 0, estimated: true, source: "scryfall_exact_finish_unavailable" };
+  }
+  if (nonfoil) {
+    return usd != null
+      ? { marketPrice: usd, estimated: false, source: "scryfall" }
+      : { marketPrice: 0, estimated: true, source: "scryfall_exact_finish_unavailable" };
+  }
+  if (usd != null && usdFoil != null) {
+    return { marketPrice: 0, estimated: true, source: "scryfall_finish_unresolved" };
+  }
+  const only = usd ?? usdFoil ?? usdEtched;
+  return only != null
+    ? { marketPrice: only, estimated: false, source: "scryfall" }
+    : { marketPrice: 0, estimated: true, source: "scryfall_estimate" };
+}
+
+function collectorMatchesRequest(got: unknown, wanted: string | undefined): boolean {
+  const ask = wanted?.trim().toLowerCase();
+  if (!ask) return true;
+  const have = String(got ?? "").trim().toLowerCase();
+  if (have === ask) return true;
+  return have.replace(/^0+(?=\d)/, "") === ask.replace(/^0+(?=\d)/, "");
+}
+
+function requestedPhysicalFinish(vision: Pick<VisionResult, "variant" | "parallel">): "nonfoil" | "foil" | "etched" | "unknown" {
+  const text = `${vision.variant ?? ""} ${vision.parallel ?? ""}`.toLowerCase();
+  if (/\betched\b/.test(text)) return "etched";
+  if (/\bfoil\b/.test(text) && !/\bnon[-\s]?foil\b/.test(text)) return "foil";
+  if (/\bnon[-\s]?foil\b/.test(text)) return "nonfoil";
+  return "unknown";
+}
+
+function pricedScryfallCard(card: Record<string, unknown>, vision: VisionResult): PricingResult {
+  const priced = scryfallMarketForRequestedFinish(card.prices as ScryfallPrices | undefined, vision);
+  const result: PricingResult = {
+    marketPrice: priced.marketPrice,
+    source: priced.source,
+    sourceUrl: String(card.scryfall_uri ?? ""),
+    raw: card,
+    estimated: priced.estimated,
+  };
+  const finish = requestedPhysicalFinish(vision);
+  const setCode = String(card.set ?? "");
+  const collectorNumber = String(card.collector_number ?? "");
+  const scryfallId = String(card.id ?? "");
+  if (finish === "unknown" || !setCode || !collectorNumber || !scryfallId) return result;
+  const resolution = resolveMagicPrinting(
+    {
+      name: String(card.name ?? ""),
+      setCode,
+      collectorNumber,
+      scryfallId,
+      finishes: Array.isArray(card.finishes) ? card.finishes.filter((row): row is string => typeof row === "string") : [],
+      promoTypes: Array.isArray(card.promo_types) ? card.promo_types.filter((row): row is string => typeof row === "string") : [],
+      tcgplayerId: card.tcgplayer_id != null ? String(card.tcgplayer_id) : undefined,
+      tcgplayerEtchedId: card.tcgplayer_etched_id != null ? String(card.tcgplayer_etched_id) : undefined,
+      prices: card.prices as ScryfallPrices,
+    },
+    { finish },
+  );
+  const selected = resolution.selected;
+  if (selected && selected.treatment.values.length > 0 && selected.market.kind !== "exact" && result.marketPrice > 0 && result.estimated === false) {
+    return { ...result, marketPrice: 0, estimated: true, source: "collectible_variant_price_unresolved" };
+  }
+  return result;
+}
+
 async function lookupScryfall(vision: VisionResult): Promise<PricingResult> {
   try {
     const exact =
       vision.setCode && vision.cardNumber
         ? await fetchScryfallBySetAndNumber(vision.setCode, vision.cardNumber)
         : null;
-    if (exact) {
-      const usd = parseFloat(
-        String(
-          (exact.prices as { usd?: string; usd_foil?: string } | undefined)
-            ?.usd ??
-            (exact.prices as { usd_foil?: string } | undefined)?.usd_foil ??
-            "0",
-        ),
-      );
-      return {
-        marketPrice: usd > 0 ? usd : 0,
-        source: "scryfall",
-        sourceUrl: String(exact.scryfall_uri ?? ""),
-        raw: exact,
-        estimated: !(usd > 0),
-      };
+    if (exact && collectorMatchesRequest(exact.collector_number, vision.cardNumber)) {
+      return pricedScryfallCard(exact, vision);
     }
 
+    const numberAsked = Boolean(vision.cardNumber?.trim());
     for (const query of buildScryfallQueries(vision)) {
       const cards = await searchScryfallCards(query);
       if (!cards.length) continue;
-      const card = cards[0]!;
-      const usd = parseFloat(
-        String(
-          (card.prices as { usd?: string; usd_foil?: string } | undefined)?.usd ??
-            (card.prices as { usd_foil?: string } | undefined)?.usd_foil ??
-            "0",
-        ),
+      if (!numberAsked) return pricedScryfallCard(cards[0]!, vision);
+      const card = cards.find((row) =>
+        collectorMatchesRequest(row.collector_number, vision.cardNumber) &&
+        (!vision.setCode?.trim() || String(row.set ?? "").toLowerCase() === vision.setCode.trim().toLowerCase()),
       );
-      return {
-        marketPrice: usd > 0 ? usd : 0,
-        source: "scryfall",
-        sourceUrl: String(card.scryfall_uri ?? ""),
-        raw: card,
-        estimated: !(usd > 0),
-      };
+      if (card) return pricedScryfallCard(card, vision);
     }
   } catch {
     /* ignore */
@@ -85,8 +158,7 @@ async function lookupScryfall(vision: VisionResult): Promise<PricingResult> {
 export function buildScryfallQueries(vision: VisionResult): string[] {
   const name = vision.cardName?.trim();
   const setCode = vision.setCode?.trim().toLowerCase();
-  const collector = vision.cardNumber?.trim();
-  const cn = normalizeScryfallCollectorNumber(collector ?? undefined);
+  const cn = exactScryfallCollectorNumber(vision.cardNumber);
   const queries: string[] = [];
 
   if (setCode && cn) {

@@ -99,7 +99,7 @@ async function flows() {
     process.exit(1);
   }
   const { dataStore } = await import("../src/lib/storage/data-store");
-  const { processShopifyInventoryLevelUpdate, processShopifyOrderPaid } = await import("../src/lib/shopify/sold-detection");
+  const { claimStockDropSale, processShopifyInventoryLevelUpdate, processShopifyOrderPaid } = await import("../src/lib/shopify/sold-detection");
   const { createSaleRecordStore } = await import("../src/lib/inventory/sale-records");
   const { inventoryEffectiveQuantity } = await import("../src/lib/inventory/status");
   const sales = createSaleRecordStore();
@@ -144,6 +144,23 @@ async function flows() {
   assert((await stock(a)) === 2, "and no second copy comes off the shelf");
   await order(1, 9001);
   assert((await records(a)).length === 1 && (await stock(a)) === 2, "the same order webhook again changes nothing");
+
+  console.log("a stock drop sells the last copy before the order handler saves");
+  const raced = await row(16, 1, { quantityInStore: 1, quantityOnline: 0 });
+  const stale = await dataStore.getInventoryItem(raced);
+  await drop(16, 0);
+  await claimStockDropSale({
+    storeId: STORE,
+    item: stale!,
+    quantity: 1,
+    soldPrice: 16,
+    orderId: "9016",
+    lineItemId: "16",
+    side: "in_store",
+  });
+  const racedRow = (await dataStore.getInventoryItem(raced))!;
+  assert(inventoryEffectiveQuantity(racedRow) === 0 && racedRow.status === "sold", "claiming the drop does not put the sold copy back");
+  assert(racedRow.soldOrderId === "9016", "the sold row still records the order");
 
   console.log("order first, then the stock drop");
   const b = await row(2, 3);

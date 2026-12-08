@@ -106,9 +106,7 @@ async function derivedMarkerFacts(deck: EditableDeckV1): Promise<DerivedMarkerFa
   }
 
   if (collection.status === "fulfilled") {
-    const owned = collection.value.filter(
-      (card) => card.status === "owned" && !card.needsReview,
-    );
+    const owned = collection.value.filter((card) => card.status === "owned");
     const qtyByOracleId = new Map<string, number>();
     const qtyByName = new Map<string, number>();
     for (const card of owned) {
@@ -334,7 +332,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     if (preview) {
       const ops = handDeckImportOpsV1({ cards: preview.cards });
       if (ops.length > 0) {
-        const outcome = applyDeckEditOpsV1({ deck, ops, now });
+        const outcome = applyDeckEditOpsV1({ deck, ops, now, recordChangeLog: false });
         deck = outcome.deck;
         rejected = outcome.rejected;
       }

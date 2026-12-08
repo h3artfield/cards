@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { guessCollectionPrinting } from "./collection-import-guess";
 import { parseCollectionImportText } from "./collection-import-parse";
 import { stripFoilMark } from "./collection-finish";
 import {
@@ -47,6 +48,26 @@ assert.equal(dek.length, 1);
 assert.equal(dek[0]?.quantity, 3);
 assert.equal(dek[0]?.setCode, "unf");
 
+const sisayDeck = parseCollectionImportText(`
+Commanders
+1 Sisay, Weatherlight Captain
+
+Mainboard
+1 Sol Ring
+`);
+assert.equal(
+  sisayDeck.some((line) => line.name === "Sisay, Weatherlight Captain" && line.quantity === 1),
+  true,
+);
+assert.equal(sisayDeck.some((line) => line.name === "Sol Ring"), true);
+
+const cmdrLine = parseCollectionImportText("CMDR: 1 Sisay, Weatherlight Captain");
+assert.equal(cmdrLine[0]?.name, "Sisay, Weatherlight Captain");
+assert.equal(cmdrLine[0]?.quantity, 1);
+
+const sideboardCommander = parseCollectionImportText("SB: 1 Sisay, Weatherlight Captain");
+assert.equal(sideboardCommander[0]?.name, "Sisay, Weatherlight Captain");
+
 assert.deepEqual(splitCopyOwnership(2, 1, 4), {
   owned: 1,
   buyHere: 1,
@@ -74,8 +95,41 @@ const index = buildOwnedCardIndex([
     quantity: 4,
   },
 ]);
-assert.equal(index.count, 2);
+assert.equal(index.count, 6);
 assert.equal(index.qtyByOracleId.get("o-ring"), 2);
-assert.equal(index.names.has("vague card"), false);
+assert.equal(index.names.has("vague card"), true);
+
+const prints = [
+  {
+    scryfallId: "list",
+    collectorNumber: "1",
+    setCode: "plst",
+    language: "en",
+    typeLine: "Artifact",
+  },
+  {
+    scryfallId: "reprint",
+    collectorNumber: "165",
+    setCode: "c21",
+    language: "en",
+    typeLine: "Artifact",
+  },
+  {
+    scryfallId: "token",
+    collectorNumber: "12",
+    setCode: "tc21",
+    language: "en",
+    typeLine: "Token Artifact",
+  },
+];
+assert.equal(
+  guessCollectionPrinting(prints, { collectorNumber: "165", setCode: "c21" })?.scryfallId,
+  "reprint",
+);
+assert.equal(guessCollectionPrinting(prints, {})?.scryfallId, "reprint");
+assert.equal(
+  guessCollectionPrinting(prints, { setCode: "plst" })?.scryfallId,
+  "list",
+);
 
 console.log("PASS  collection import parse + copy-aware ownership");

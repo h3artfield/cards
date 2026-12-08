@@ -12,12 +12,7 @@ export async function withBinderDeckHints(
   if (cards.length === 0) return cards;
 
   const ids = [
-    ...new Set(
-      cards
-        .filter((card) => card.scryfallId && !card.typeLine)
-        .map((card) => card.scryfallId!.trim())
-        .filter(Boolean),
-    ),
+    ...new Set(cards.map((card) => card.scryfallId?.trim()).filter((id): id is string => Boolean(id))),
   ];
   const [catalogCards, commanderCatalog] = await Promise.all([
     ids.length ? deckBuilderStore.getCatalogCards(ids) : Promise.resolve([]),
@@ -34,7 +29,22 @@ export async function withBinderDeckHints(
       !card.needsReview &&
       category === "magic" &&
       isPaperEligibleCommanderNameFast(commanderCatalog, card.displayName);
-    return { ...card, typeLine, canBeCommander };
+    return {
+      ...card,
+      typeLine,
+      canBeCommander,
+      ...(cat
+        ? {
+            colors: cat.colors ?? [],
+            colorIdentity: cat.colorIdentity ?? [],
+            rarity: cat.rarity,
+            cmc: cat.cmc,
+            manaCost: cat.manaCost,
+            oracleText: cat.oracleText,
+            legalities: cat.legalities,
+          }
+        : {}),
+    };
   });
 }
 

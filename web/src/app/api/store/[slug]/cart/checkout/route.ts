@@ -8,6 +8,7 @@ import {
   TOKEN_CART_PREFIX,
 } from "@/lib/token-creator/orders-v1";
 import { inventoryOnlineQuantity } from "@/lib/inventory/status";
+import { pickupContactProblem } from "@/lib/pickup/contact";
 import {
   createPickupReservation,
   reservedQuantities,
@@ -125,16 +126,22 @@ export async function POST(
     if (pickupOnly && validation.lines.length) {
       const session = getCustomerSession(req);
       const customer = session ? await loadCustomer(session.customerId) : null;
+      // Pickup checkout needs a real contact so staff know who to hand cards to.
+      if (!customer) {
+        return jsonError("Sign in to pay for in-store pickup.", 401);
+      }
+      const contactProblem = pickupContactProblem(customer, { requirePhone: false });
+      if (contactProblem) return jsonError(contactProblem, 400);
       let reservation;
       try {
         reservation = await createPickupReservation({
           store,
-          customerId: customer?.id,
+          customerId: customer.id,
           contact: {
-            firstName: customer?.firstName ?? "",
-            lastName: customer?.lastName ?? "",
-            email: customer?.email || undefined,
-            phone: customer?.phone || undefined,
+            firstName: customer.firstName.trim(),
+            lastName: customer.lastName.trim(),
+            email: customer.email.trim(),
+            phone: customer.phone?.trim() || undefined,
           },
           lines: validation.lines,
           payOnline: true,

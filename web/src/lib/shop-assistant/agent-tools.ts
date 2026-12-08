@@ -40,6 +40,11 @@ function queryForm(fields: string[], measures: string[]): Record<string, unknown
     sortBy: { type: "string", description: "A field, or when grouped a measure." },
     direction: { type: "string", enum: ["desc", "asc"] },
     limit: { type: "integer", minimum: 1, maximum: QUERY_MAX_LIMIT },
+    offset: {
+      type: "integer",
+      minimum: 0,
+      description: "Skip this many matching rows before the limit (page through a long list).",
+    },
   };
 }
 
@@ -112,6 +117,18 @@ const PARAMETERS: Record<ShopToolId, Record<string, unknown>> = {
     required: ["name"],
   },
   store_credit: { type: "object", properties: {} },
+  offer_price_notes: {
+    type: "object",
+    properties: {
+      orderNumber: { type: "string", description: "Optional. One order number, to list only that order's price notes." },
+    },
+  },
+  inventory_removals: {
+    type: "object",
+    properties: {
+      orderNumber: { type: "string", description: "Optional. One pickup order number, to list only the cards removed from that order." },
+    },
+  },
 };
 
 export function agentToolDefinitions(): AgentToolDefinition[] {

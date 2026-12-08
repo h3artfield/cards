@@ -53,6 +53,13 @@ const CONDITIONS: ConditionEstimate[] = ["NM", "LP", "MP", "HP", "DMG"];
 
 const PROVIDERS = [
   {
+    name: "JustTCG (nightly inventory)",
+    category: "Magic · Pokémon · Yu-Gi-Oh · shelf stock",
+    status: "Nightly",
+    note:
+      "JUSTTCG_API_KEY — Cloud Scheduler hits /api/cron/inventory-prices overnight. Refreshes each catalog listing’s market and shelf price by TCGplayer product + condition/finish, writes price history/alerts, and can push Shopify prices. This is the nightly inventory adjuster — separate from buyback offer pricing below.",
+  },
+  {
     name: "TCGplayer",
     category: "Magic · Pokémon · Yu-Gi-Oh",
     status: "Primary",
@@ -407,7 +414,7 @@ export function AdminPricingContent({
                         name="tradePercent"
                         type="number"
                         step="0.01"
-                        placeholder="Trade % override (0.65 = 65%)"
+                        placeholder="Trade % override (0.70 = 70%)"
                         className="w-full rounded-lg border px-3 py-2"
                       />
                     </>
@@ -524,7 +531,10 @@ export function AdminPricingContent({
             <div>
               <h3 className="font-semibold text-slate-800">Condition multipliers</h3>
               <p className="mt-1 text-sm text-slate-600">
-                Applied to base market price for raw cards.
+                Used for buyback offers when we only have a Near Mint market price and need LP/MP/HP/DMG
+                estimates (and for the condition ladder on those cards). Nightly shelf inventory prices
+                from JustTCG already come in by condition/finish, so these multipliers are not applied
+                there.
               </p>
               <form
                 onSubmit={saveConditions}

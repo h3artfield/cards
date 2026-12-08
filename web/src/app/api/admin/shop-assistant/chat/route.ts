@@ -46,6 +46,8 @@ const loader = createShopDataLoader({
   getOpenOrders: openOrdersFor,
   // The store's event calendar as the app holds it. Reading it never syncs with Shopify.
   getStoreEvents: storeEventsFor,
+  getOfferPriceNotes: (storeId) => dataStore.listOfferPriceNotes(storeId),
+  getInventoryRemovals: (storeId) => dataStore.listInventoryRemovals(storeId),
 });
 
 // Names are taken out of typed text before any model sees it.

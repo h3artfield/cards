@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Button } from "@/components/Button";
+import { CardThumb, useCardPreview } from "@/components/admin/CardPreview";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
+import { pickupLineKey, type SoldElsewhere } from "@/lib/pickup/shelf-locations";
 import type { PickupReservation, PickupReservationStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<PickupReservationStatus, string> = {
@@ -42,10 +44,35 @@ function shortDate(iso: string): string {
   });
 }
 
-function draftAdminUrl(shopDomain: string | undefined, draftOrderId: string) {
-  const numeric = draftOrderId.match(/(\d+)$/)?.[1];
-  if (!shopDomain || !numeric) return null;
-  return `https://${shopDomain}/admin/draft_orders/${numeric}`;
+function shopifyAdminUrl(
+  shopDomain: string | undefined,
+  reservation: { shopifyOrderId?: string; draftOrderId: string },
+) {
+  const orderNumeric = reservation.shopifyOrderId?.match(/Order\/(\d+)/)?.[1]
+    ?? reservation.shopifyOrderId?.match(/(\d+)$/)?.[1];
+  if (shopDomain && reservation.shopifyOrderId && orderNumeric) {
+    return `https://${shopDomain}/admin/orders/${orderNumeric}`;
+  }
+  const draftNumeric = reservation.draftOrderId.match(/(\d+)$/)?.[1];
+  if (!shopDomain || !draftNumeric) return null;
+  return `https://${shopDomain}/admin/draft_orders/${draftNumeric}`;
+}
+
+function reservationMatchesQuery(r: PickupReservation, q: string): boolean {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  const hay = [
+    r.draftOrderName,
+    r.customerName,
+    r.customerEmail,
+    r.customerPhone,
+    r.shopifyOrderId,
+    ...r.lines.map((l) => l.displayName),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return needle.split(/\s+/).every((word) => hay.includes(word));
 }
 
 export default function AdminPickupsPage() {
@@ -56,9 +83,21 @@ export default function AdminPickupsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
+  const [query, setQuery] = useState("");
   const [shopDomain, setShopDomain] = useState<string | undefined>();
   /** Where each reserved card is on the shelf, by inventory row. */
   const [locations, setLocations] = useState<Record<string, string>>({});
+  /** Reserved cards that sold on another order since the hold, by reservation and row. */
+  const [soldElsewhere, setSoldElsewhere] = useState<Record<string, SoldElsewhere>>({});
+  const [removeAsk, setRemoveAsk] = useState<{
+    reservation: PickupReservation;
+    inventoryItemId: string;
+    name: string;
+  } | null>(null);
+  /** The large card shown in the left margin for the row under the pointer (or the one tapped). */
+  const listRef = useRef<HTMLDivElement>(null);
+  const storeSlug = activeStore?.storeSlug;
+  const cards = useCardPreview(storeSlug);
 
   const load = useCallback(async (sync: boolean) => {
     setError(null);
@@ -67,12 +106,14 @@ export default function AdminPickupsPage() {
       reservations?: PickupReservation[];
       shopDomain?: string | null;
       locations?: Record<string, string>;
+      soldElsewhere?: Record<string, SoldElsewhere>;
       error?: string;
     };
     if (!res.ok) throw new Error(data.error ?? "Could not load pickups");
     setReservations(data.reservations ?? []);
     setShopDomain(data.shopDomain ?? undefined);
     setLocations(data.locations ?? {});
+    setSoldElsewhere(data.soldElsewhere ?? {});
   }, []);
 
   useEffect(() => {
@@ -128,6 +169,35 @@ export default function AdminPickupsPage() {
     }
   }
 
+  async function removeLine(removeFromInventory: boolean) {
+    if (!removeAsk) return;
+    const { reservation, inventoryItemId } = removeAsk;
+    setRemoveAsk(null);
+    setBusyId(`${reservation.id}:${inventoryItemId}`);
+    setError(null);
+    try {
+      const res = await adminFetch(
+        `/api/admin/pickups/${encodeURIComponent(reservation.id)}/lines`,
+        {
+          method: "POST",
+          body: JSON.stringify({ inventoryItemId, removeFromInventory }),
+        },
+      );
+      const data = (await res.json()) as {
+        reservation?: PickupReservation;
+        error?: string;
+        warning?: string;
+      };
+      if (!res.ok || !data.reservation) throw new Error(data.error ?? "Could not remove the card");
+      setReservations((prev) => prev.map((r) => (r.id === reservation.id ? data.reservation! : r)));
+      if (data.warning) setError(data.warning);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove the card");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function markPickedUp(reservation: PickupReservation) {
     setBusyId(reservation.id);
     setError(null);
@@ -153,7 +223,8 @@ export default function AdminPickupsPage() {
     (r.status === "active" && !r.payOnline) || readyForPickup(r);
   const waiting = reservations.filter(isWaiting);
   const closed = reservations.filter((r) => !isWaiting(r));
-  const shown = showClosed ? [...waiting, ...closed] : waiting;
+  const pool = showClosed ? [...waiting, ...closed] : waiting;
+  const shown = pool.filter((r) => reservationMatchesQuery(r, query));
 
   return (
     <AdminLayout>
@@ -162,16 +233,30 @@ export default function AdminPickupsPage() {
           <div>
             <h1 className="text-xl font-semibold text-gray-900">Pickups</h1>
             <p className="mt-1 text-sm text-gray-700">
-              Singles customers reserved online. Load the draft in Shopify POS by
-              its number or the customer&apos;s name, add anything else, and take
-              payment there. Holds release after 7 days. Orders marked &quot;Paid
-              online&quot; are already paid — hand the cards over and mark them picked up.
+              Look up a hold here by name, phone, email, or order number when a
+              customer arrives — Card Scanner pickups do not show under Shopify
+              POS&apos;s default &quot;Point of Sale&quot; channel filter. Open the
+              order in Shopify to add more cards and take payment. Holds release
+              after 7 days. &quot;Paid online&quot; means hand the cards over and
+              mark picked up.
             </p>
           </div>
           <Button variant="secondary" onClick={() => void refresh()} disabled={syncing}>
             {syncing ? "Checking Shopify…" : "Check Shopify now"}
           </Button>
         </div>
+
+        <label className="mt-5 block">
+          <span className="sr-only">Search pickups</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name, phone, email, or order #…"
+            autoComplete="off"
+            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base text-gray-900 shadow-sm placeholder:text-gray-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          />
+        </label>
 
         {error ? (
           <p className="mt-4 rounded-lg border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-200">
@@ -183,12 +268,18 @@ export default function AdminPickupsPage() {
           <p className="mt-6 text-sm text-gray-600">Loading…</p>
         ) : shown.length === 0 ? (
           <p className="mt-6 rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-600">
-            No pickup orders waiting.
+            {query.trim()
+              ? `No pickups match “${query.trim()}”.`
+              : "No pickup orders waiting."}
           </p>
         ) : (
+          <div ref={listRef}>
           <ul className="mt-6 space-y-3">
             {shown.map((r) => {
-              const url = draftAdminUrl(shopDomain, r.draftOrderId);
+              const url = shopifyAdminUrl(shopDomain, r);
+              const gone = r.lines.filter((l) => soldElsewhere[pickupLineKey(r.id, l.inventoryItemId)]);
+              const goneTotal = gone.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+              const stillDue = Math.round((r.subtotal - goneTotal) * 100) / 100;
               return (
                 <li
                   key={r.id}
@@ -217,34 +308,96 @@ export default function AdminPickupsPage() {
                         {statusLabel(r)}
                       </span>
                       <span className="text-base font-semibold tabular-nums text-gray-900">
-                        ${r.subtotal.toFixed(2)}
+                        {gone.length ? (
+                          <>
+                            <s className="mr-2 font-normal text-gray-600">${r.subtotal.toFixed(2)}</s>${stillDue.toFixed(2)}
+                          </>
+                        ) : (
+                          `$${r.subtotal.toFixed(2)}`
+                        )}
                       </span>
                     </div>
                   </div>
 
+                  {gone.length ? (
+                    <p className="mt-3 rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+                      {gone.length === 1
+                        ? `${gone[0]!.displayName} sold on another order after this hold was placed, so it is not in this pickup.`
+                        : `${gone.length} cards sold on other orders after this hold was placed, so they are not in this pickup.`}{" "}
+                      Let the customer know; the total is now ${stillDue.toFixed(2)}.
+                    </p>
+                  ) : null}
+
                   <ul className="mt-3 divide-y divide-gray-200 rounded-lg border border-gray-200 text-sm">
-                    {r.lines.map((line) => (
+                    {r.lines.map((line) => {
+                      const showing = cards.isShowing(line.inventoryItemId);
+                      const sold = soldElsewhere[pickupLineKey(r.id, line.inventoryItemId)];
+                      return (
                       <li
                         key={line.inventoryItemId}
-                        className="flex justify-between gap-3 px-3 py-2"
+                        className={`flex items-center justify-between gap-3 px-3 py-2 ${showing ? "bg-gray-100" : ""}`}
+                        onMouseEnter={(e) => cards.hover(line.inventoryItemId, e.currentTarget, listRef.current)}
+                        onMouseLeave={cards.leave}
                       >
-                        <span className="min-w-0">
-                          <span className="block truncate text-gray-900">
+                        <CardThumb
+                          preview={cards}
+                          inventoryItemId={line.inventoryItemId}
+                          name={line.displayName}
+                          rowOf={(el) => el.closest("li")}
+                          besideOf={() => listRef.current}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate ${sold ? "text-gray-600 line-through" : "text-gray-900"}`}>
                             {line.quantity > 1 ? `${line.quantity}× ` : ""}
                             {line.displayName}
                           </span>
-                          {/* Only for orders still to be pulled: where the clerk finds the card. */}
-                          {r.status === "active" || readyForPickup(r) ? (
+                          {sold ? (
+                            <span className="block text-xs text-amber-200">
+                              Sold on another order {shortDate(sold.soldAt)}
+                              {sold.orderId && sold.channel === "shopify" && shopDomain ? (
+                                <>
+                                  {" · "}
+                                  <a
+                                    href={`https://${shopDomain}/admin/orders/${sold.orderId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="underline hover:text-amber-100"
+                                  >
+                                    open that order
+                                  </a>
+                                </>
+                              ) : null}
+                              {" · not in this pickup"}
+                            </span>
+                          ) : r.status === "active" || readyForPickup(r) ? (
+                            // Only for orders still to be pulled: where the clerk finds the card.
                             <span className="block text-xs text-gray-600">
                               {locations[line.inventoryItemId] ? `Shelf ${locations[line.inventoryItemId]}` : "No shelf location on file"}
                             </span>
                           ) : null}
                         </span>
-                        <span className="shrink-0 tabular-nums text-gray-700">
+                        <span className={`shrink-0 tabular-nums ${sold ? "text-gray-600 line-through" : "text-gray-700"}`}>
                           ${(line.unitPrice * line.quantity).toFixed(2)}
                         </span>
+                        {r.status === "active" || readyForPickup(r) ? (
+                          <button
+                            type="button"
+                            disabled={busyId != null}
+                            onClick={() =>
+                              setRemoveAsk({
+                                reservation: r,
+                                inventoryItemId: line.inventoryItemId,
+                                name: line.displayName,
+                              })
+                            }
+                            className="shrink-0 rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-800 hover:border-red-400 hover:text-red-700 disabled:opacity-50"
+                          >
+                            {busyId === `${r.id}:${line.inventoryItemId}` ? "Removing…" : "Missing"}
+                          </button>
+                        ) : null}
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
 
                   {r.lastError ? (
@@ -261,7 +414,7 @@ export default function AdminPickupsPage() {
                         rel="noopener noreferrer"
                         className="inline-flex min-h-9 items-center rounded-md border border-gray-300 bg-gray-200 px-3 text-sm font-semibold text-gray-900 hover:border-indigo-400 hover:text-indigo-300"
                       >
-                        Open draft in Shopify
+                        Open in Shopify
                       </a>
                     ) : null}
                     {readyForPickup(r) ? (
@@ -283,7 +436,55 @@ export default function AdminPickupsPage() {
               );
             })}
           </ul>
+          </div>
         )}
+
+        {cards.image}
+
+        {removeAsk ? (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-pickup-card-title"
+          >
+            <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+              <h2 id="remove-pickup-card-title" className="text-lg font-semibold text-gray-900">
+                Take {removeAsk.name} off {removeAsk.reservation.draftOrderName}?
+              </h2>
+              <p className="mt-2 text-sm text-gray-700">The rest of the order stays. Choose what happens to this copy.</p>
+              <div className="mt-4 flex flex-col gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-3 text-left text-sm font-semibold text-gray-900 hover:border-indigo-400"
+                  onClick={() => void removeLine(false)}
+                >
+                  Put it back on the shelf
+                  <span className="mt-0.5 block text-xs font-normal text-gray-600">
+                    The copy is still in the shop, so it can be sold again.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border border-red-300 bg-red-50 px-3 py-3 text-left text-sm font-semibold text-red-900 hover:border-red-500"
+                  onClick={() => void removeLine(true)}
+                >
+                  Remove it from inventory
+                  <span className="mt-0.5 block text-xs font-normal text-red-800">
+                    The copy is already sold or is not here. This is saved with your name.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+                  onClick={() => setRemoveAsk(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {closed.length > 0 ? (
           <button

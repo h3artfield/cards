@@ -208,9 +208,13 @@ export type CatalogShopifyQuantityPlan =
     };
 
 /**
- * Shopify's available count is the stock for this row. A sale that leaves
- * copies and a refund that puts a copy back both land here. Withdrawn rows
- * stay withdrawn. Buyback singles are not quantity-tracked and are ignored.
+ * Shopify's available count is every copy the register can sell. A sale that
+ * leaves copies and a refund that puts a copy back both land here. Withdrawn
+ * rows stay withdrawn. Buyback singles are not quantity-tracked and are ignored.
+ *
+ * Listings used to be told only the online count, so a shelf-only card sat at
+ * 0. A report of that old online count is not a sale of the copies on the shelf.
+ * Once we have told Shopify the whole row, a drop from that number is a sale.
  */
 export function planCatalogQuantityFromShopify(
   item: InventoryItem,
@@ -219,30 +223,42 @@ export function planCatalogQuantityFromShopify(
   if (!isCatalogImportItem(item)) return { action: "ignore" };
   if (inventoryEffectiveStatus(item) === "withdrawn") return { action: "ignore" };
 
-  const nextQty = Math.max(0, Math.trunc(available));
+  const reported = Math.max(0, Math.trunc(available));
   const sold = isInventorySold(item);
-  if (nextQty === 0) {
-    if (sold) return { action: "unchanged" };
-    return {
-      action: "sync",
-      quantity: 0,
-      status: "sold",
-      sellOut: true,
-      restore: false,
-    };
-  }
-
-  if (!sold && inventoryEffectiveQuantity(item) === nextQty) {
-    return { action: "unchanged" };
-  }
-
-  return {
-    action: "sync",
-    quantity: nextQty,
-    status: sold ? (item.shopifyListing ? "listed" : "on_hand") : inventoryEffectiveStatus(item),
+  const split = inventoryChannelSplit(item);
+  const total = sold ? 0 : inventoryEffectiveQuantity(item);
+  const resume = {
+    status: (sold ? (item.shopifyListing ? "listed" : "on_hand") : inventoryEffectiveStatus(item)) as NonNullable<InventoryItem["status"]>,
     sellOut: false,
     restore: sold,
   };
+
+  if (!split) {
+    if (reported === 0) {
+      if (sold) return { action: "unchanged" };
+      return { action: "sync", quantity: 0, status: "sold", sellOut: true, restore: false };
+    }
+    if (!sold && total === reported) return { action: "unchanged" };
+    return { action: "sync", quantity: reported, ...resume };
+  }
+
+  const synced = item.shopifyListing?.syncedQuantity;
+  const tracksWholeRow = synced != null && synced !== split.online;
+  if (!sold && reported === total) return { action: "unchanged" };
+
+  if (!tracksWholeRow) {
+    const next = Math.max(0, total - Math.max(0, split.online - reported));
+    if (next === total) return { action: "unchanged" };
+    if (next === 0) return { action: "sync", quantity: 0, status: "sold", sellOut: true, restore: false };
+    return { action: "sync", quantity: next, status: inventoryEffectiveStatus(item), sellOut: false, restore: false };
+  }
+
+  if (reported === 0) {
+    if (sold) return { action: "unchanged" };
+    return { action: "sync", quantity: 0, status: "sold", sellOut: true, restore: false };
+  }
+
+  return { action: "sync", quantity: reported, ...resume };
 }
 
 async function findInventoryByShopifyInventoryItemId(
@@ -657,7 +673,7 @@ async function findInventoryForLineItem(
  * real price) and leaves the stock alone, which already matches Shopify.
  * `null` when there is no such record: the order is then a sale of its own.
  */
-async function claimStockDropSale(input: {
+export async function claimStockDropSale(input: {
   storeId: string;
   item: InventoryItem;
   quantity: number;
@@ -692,10 +708,15 @@ async function claimStockDropSale(input: {
       unitPrice: input.soldPrice,
     }),
   );
-  const soldOut = isInventorySold(item);
+  // The quantity webhook may have saved the sale while this order handler still
+  // held the pre-sale row. Writing that copy back would put the sold cards on
+  // the shelf again. Read the row now, and only then move the split or attach
+  // the order.
+  const current = (await dataStore.getInventoryItem(item.id)) ?? item;
+  const soldOut = isInventorySold(current);
   await dataStore.saveInventoryItem({
-    ...withDropMovedToCounter(item, drop.fromOnline ?? 0, input.side),
-    shopifySoldLineItemIds: withSaleRef(item, ref),
+    ...withDropMovedToCounter(current, drop.fromOnline ?? 0, input.side),
+    shopifySoldLineItemIds: withSaleRef(current, ref),
     ...(soldOut
       ? { soldOrderId: input.orderId, soldLineItemId: input.lineItemId, soldPrice: input.soldPrice }
       : {}),
@@ -709,7 +730,7 @@ async function claimStockDropSale(input: {
       soldPrice: input.soldPrice,
       quantitySold: 0,
       matchedStockDropSale: drop.id,
-      remainingQuantity: inventoryEffectiveQuantity(item),
+      remainingQuantity: inventoryEffectiveQuantity(current),
       displayName: item.displayName,
       detectionSource: "orders_paid",
     },
@@ -720,7 +741,7 @@ async function claimStockDropSale(input: {
     soldPrice: input.soldPrice,
     alreadySold: true,
     quantitySold: 0,
-    remainingQuantity: inventoryEffectiveQuantity(item),
+    remainingQuantity: inventoryEffectiveQuantity(current),
   };
 }
 

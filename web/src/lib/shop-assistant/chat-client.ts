@@ -174,7 +174,22 @@ export type ChatProposal = {
   message?: string;
 };
 
-export type ChatEventDraft = { title: string; date: string; startTime: string; endTime: string; category: string; description: string };
+export type ChatEventDraft = {
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  category: string;
+  description: string;
+  weekly?: boolean;
+  until?: string;
+  makeFlyers?: boolean;
+  cost?: number;
+  /** Set when this card changes an event already on the calendar. */
+  replacesId?: string;
+  series?: boolean;
+  remove?: boolean;
+};
 
 export const EVENT_CARD_TITLE_MAX = 80;
 export const EVENT_CARD_DESCRIPTION_MAX = 600;
@@ -197,7 +212,17 @@ function readChatEvent(raw: unknown): ChatEventDraft | undefined {
   const from = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
   if (!from) return undefined;
   const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
-  return { title: text(from.title, 200), date: text(from.date, 10), startTime: text(from.startTime, 5), endTime: text(from.endTime, 5), category: text(from.category, 40), description: text(from.description, 1500) };
+  const event: ChatEventDraft = { title: text(from.title, 200), date: text(from.date, 10), startTime: text(from.startTime, 5), endTime: text(from.endTime, 5), category: text(from.category, 40), description: text(from.description, 1500) };
+  if (from.weekly === true) event.weekly = true;
+  const until = text(from.until, 10);
+  if (until) event.until = until;
+  if (from.makeFlyers === true) event.makeFlyers = true;
+  if (typeof from.cost === "number" && Number.isFinite(from.cost) && from.cost >= 0 && from.cost <= 10_000) event.cost = Math.round(from.cost * 100) / 100;
+  const replacesId = text(from.replacesId, 80);
+  if (replacesId) event.replacesId = replacesId;
+  if (from.series === true) event.series = true;
+  if (from.remove === true) event.remove = true;
+  return event;
 }
 
 function readChatFlyers(raw: unknown): ChatProposal["flyers"] {
@@ -242,7 +267,7 @@ export function readChatProposal(raw: unknown): ChatProposal | null {
     ...(flyers ? { flyers } : {}),
     topic: kind === "store_note" && typeof input.topic === "string" && /^[a-z]{1,20}$/.test(input.topic) ? input.topic : undefined,
     text: input.text.slice(0, PROPOSAL_MAX_CHARS * 2),
-    connected: input.connected === true,
+    connected: kind === "calendar_event" ? true : input.connected === true,
     status: "pending",
     problems: [],
   };

@@ -26,6 +26,7 @@ import {
   pickAvailableFinish,
   type CollectionFinish,
 } from "./collection-finish";
+import { guessCollectionPrinting } from "./collection-import-guess";
 
 const NAME_ONLY_IMAGE =
   "https://cards.scryfall.io/normal/front/0/0/00000000-0000-0000-0000-000000000000.jpg";
@@ -52,7 +53,8 @@ export type CollectionImportSummary = {
 
 function lockOrReview(
   hits: ScryfallPrintingSearchHit[],
-  finish?: CollectionFinish,
+  line: CollectionImportLine,
+  confident: boolean,
 ): {
   status: "locked" | "needs_review" | "unmatched";
   hit?: ScryfallPrintingSearchHit;
@@ -60,17 +62,16 @@ function lockOrReview(
   candidates?: ScryfallPrintingSearchHit[];
 } {
   if (hits.length === 0) return { status: "unmatched" };
-  if (hits.length === 1) {
-    const hit = hits[0]!;
-    const available = finishesFromUnknown(hit.finishes);
-    if (finish || available.length <= 1) {
-      return {
-        status: "locked",
-        hit,
-        finish: pickAvailableFinish(finish, available),
-      };
-    }
-    return { status: "needs_review", candidates: hits };
+  const guess = guessCollectionPrinting(hits, line) ?? hits[0]!;
+  const available = finishesFromUnknown(guess.finishes);
+  const singleUndecidedFinish =
+    hits.length === 1 && !line.finish && available.length > 1;
+  if (!singleUndecidedFinish && (hits.length === 1 || confident)) {
+    return {
+      status: "locked",
+      hit: guess,
+      finish: pickAvailableFinish(line.finish, available),
+    };
   }
   return { status: "needs_review", candidates: hits };
 }
@@ -89,15 +90,20 @@ export async function resolveCollectionImportLine(line: CollectionImportLine): P
     ]
       .filter(Boolean)
       .join(" ");
-    const hits = await searchScryfallPrintings({ query: q, limit: IMPORT_PRINTING_LIMIT });
-    if (hits.length) return lockOrReview(hits, line.finish);
+    const hits = await searchScryfallPrintings({
+      query: q,
+      limit: IMPORT_PRINTING_LIMIT,
+      order: "released",
+    });
+    if (hits.length) return lockOrReview(hits, line, true);
   }
 
   const exactPrints = await searchScryfallPrintings({
     query: `!"${line.name}"`,
     limit: IMPORT_PRINTING_LIMIT,
+    order: "released",
   });
-  if (exactPrints.length) return lockOrReview(exactPrints, line.finish);
+  if (exactPrints.length) return lockOrReview(exactPrints, line, true);
 
   const fuzzy = await searchScryfallPrintings({
     query: line.name,
@@ -207,8 +213,29 @@ export async function importCollectionText(args: {
   let needsReview = 0;
 
   for (const line of lines) {
+    try {
     const resolved = await resolveCollectionImportLine(line);
     if (resolved.status === "unmatched" || (resolved.status === "locked" && !resolved.hit)) {
+      const review = buildCollectionCard({
+        storeId: args.storeId,
+        customerId: args.customerId,
+        frontImageUrl: NAME_ONLY_IMAGE,
+        identity: {
+          displayName: line.name,
+          category: "magic",
+          setName: line.setCode?.toUpperCase(),
+          cardNumber: line.collectorNumber,
+          itemType: "raw",
+          needsReview: true,
+          identityLocked: false,
+        },
+      });
+      cards.push(
+        await dataStore.saveCollectionCard({
+          ...review,
+          quantity: line.quantity,
+        }),
+      );
       unmatched.push(line.name);
       continue;
     }
@@ -250,6 +277,31 @@ export async function importCollectionText(args: {
       }),
     );
     needsReview += 1;
+    } catch {
+      try {
+        const review = buildCollectionCard({
+          storeId: args.storeId,
+          customerId: args.customerId,
+          frontImageUrl: NAME_ONLY_IMAGE,
+          identity: {
+            displayName: line.name,
+            category: "magic",
+            itemType: "raw",
+            needsReview: true,
+            identityLocked: false,
+          },
+        });
+        cards.push(
+          await dataStore.saveCollectionCard({
+            ...review,
+            quantity: line.quantity,
+          }),
+        );
+        needsReview += 1;
+      } catch {
+        unmatched.push(line.name);
+      }
+    }
   }
 
   return { locked, needsReview, unmatched, cards };

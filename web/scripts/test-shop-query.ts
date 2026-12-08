@@ -113,7 +113,7 @@ async function main() {
     const inSales = refusal({ period: "today", where: [{ field, op: "is", value: "x" }] }, readSalesQueryArgs);
     assert(where.includes("is not a field") && group.includes("groupBy must be") && sort.includes("sortBy must be") && inSales.includes("is not a field"), `"${field}" cannot be filtered, grouped or sorted on`);
   }
-  same(STOCK_QUERY_FIELDS, ["name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "price", "market", "copies", "in_store", "online", "cost", "margin", "paid_with", "days_in_stock", "days_since_sale"], "the stock fields are exactly the agreed list, cost and margin included (owner decision)");
+  same(STOCK_QUERY_FIELDS, ["name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "price", "market", "copies", "in_store", "online", "cost", "margin", "paid_with", "days_in_stock", "added", "days_since_sale"], "the stock fields are exactly the agreed list, cost, margin and added date included");
   same(SALES_QUERY_FIELDS, ["day", "month", "year", "weekday", "name", "set", "game", "rarity", "condition", "finish", "language", "type", "shelf", "channel", "recorded", "quantity", "unit_price"], "the sales fields are exactly the agreed list: no customer, no clerk, no order");
   assert(refusal({ where: [{ field: "price", op: "contains", value: "5" }] }).includes("price takes is, is_not, at_least, at_most"), "an operator that does not fit the field is refused, with the ones that do");
   assert(refusal({ where: [{ field: "name", op: "at_least", value: "5" }] }).includes("name takes is, is_not, contains, one_of"), "and the other way round");
@@ -126,8 +126,8 @@ async function main() {
   assert(refusal({ groupBy: "set", measures: ["copies", "titles", "value", "avg_price"] }) === "at most 3 measures", "at most three measures");
   assert(refusal({ where: [] }, readSalesQueryArgs) !== "ACCEPTED", "a sales query needs a period");
   {
-    const a = readStockQueryArgs({ where: [{ field: "price", op: "at_least", value: "$1,250.50" }], limit: 99, direction: "sideways", extra: "ignored" });
-    same(a.ok && [a.args.where[0]!.value, a.args.limit, a.args.direction, a.args.sortBy, a.args.measures, Object.keys(a.args).sort()], [1250.5, QUERY_MAX_LIMIT, "desc", "price", [], ["direction", "groupBy", "limit", "measures", "sortBy", "where"]], "dollars typed as text are read; the limit is held to 25; unknown keys are dropped; defaults fill in");
+    const a = readStockQueryArgs({ where: [{ field: "price", op: "at_least", value: "$1,250.50" }], limit: 999, direction: "sideways", extra: "ignored" });
+    same(a.ok && [a.args.where[0]!.value, a.args.limit, a.args.offset, a.args.direction, a.args.sortBy, a.args.measures, Object.keys(a.args).sort()], [1250.5, QUERY_MAX_LIMIT, 0, "desc", "price", [], ["direction", "groupBy", "limit", "measures", "offset", "sortBy", "where"]], "dollars typed as text are read; the limit is held to 100; unknown keys are dropped; defaults fill in");
     const g = readStockQueryArgs({ groupBy: "set", sortBy: "value" });
     same(g.ok && [g.args.measures, g.args.sortBy, g.args.direction], [["copies", "value"], "value", "desc"], "sorting a grouped query by a measure adds that measure");
     const t = readStockQueryArgs({ sortBy: "name" });
@@ -144,7 +144,9 @@ async function main() {
     const twoPrices = stockQueryAnswer(priced, { where: [], measures: [], sortBy: "price", direction: "desc", limit: 5 }, NOW);
     same([twoPrices.lines[0], twoPrices.rows![0]![4], computeInventoryAnalytics(priced).totalListValue], ["1 listing matches, 2 copies, $6.00 as the Inventory report counts it.", "$9.00", 6], "where the register's price and the report's differ, the Price column is the register's and the total is the report's");
     same(col(all), ["Sheoldred, the Apocalypse", "Ragavan, Nimble Pilferer", "Solitude", "Charizard ex", "Flabébé", "Counterspell", "Pikachu"], "dearest first by default; the sold-out card and the unprocessed buyback row are not stock");
-    same(all.columns, ["Card", "Set", "Condition", "Qty", "Price", "Shelf"], "the standard columns");
+    same(all.columns, ["Card", "Set", "Condition", "Qty", "Price", "Shelf", "Added"], "the standard columns include when each listing entered stock");
+    same(col(stock({ sortBy: "added", direction: "desc", limit: 3 }), 6), ["2026-11-15", "2026-11-06", "2026-10-27"], "newest intake first via the added field");
+    same(col(stock({ sortBy: "added", direction: "desc", limit: 2, offset: 2 }), 0), ["Sheoldred, the Apocalypse", "Solitude"], "offset pages past the first rows of an intake list");
 
     const mythics = stock({ where: [{ field: "rarity", op: "is", value: "mythic" }, { field: "price", op: "at_least", value: 20 }], groupBy: "set", measures: ["copies", "value", "max_price"] });
     same([mythics.title, mythics.lines, mythics.columns, mythics.rows], ["Stock: rarity is mythic, price at least $20.00 · by set", ["3 listings match, 4 copies, $172.00 as the Inventory report counts it.", "2 groups by set."], ["Set", "Copies", "Value", "Highest price"], [["Modern Horizons 2", "3", "$112.00", "$45.00"], ["Dominaria United", "1", "$60.00", "$60.00"]]], "mythics at $20 and up, by set: hand-worked totals (2×45 + 22 = 112)");
@@ -167,7 +169,7 @@ async function main() {
       { condition: "", finish: "", language: "", recognised: false },
     ], "the condition string is split into grade, finish and language; what does not parse is left alone");
     const sat = stock({ where: [{ field: "days_since_sale", op: "at_least", value: 25 }], sortBy: "days_since_sale" });
-    same([col(sat), col(sat, 6)], [["Pikachu", "Solitude"], ["130", "30"]], "no sale in 25 days: a card that never sold counts from the day it came in, and the field asked about becomes a column");
+    same([col(sat), col(sat, 7)], [["Pikachu", "Solitude"], ["130", "30"]], "no sale in 25 days: a card that never sold counts from the day it came in, and the field asked about becomes a column");
     same(col(stock({ where: [{ field: "copies", op: "at_least", value: 4 }, { field: "price", op: "at_most", value: 5 }] })), ["Counterspell", "Pikachu"], "more than a few copies, under $5");
     same(col(stock({ sortBy: "price", direction: "asc", limit: 2 })), ["Pikachu", "Counterspell"], "cheapest first, limit two");
     assert(stock({ limit: 2 }).note!.includes("Showing 2 of 7 listings, by price, highest first."), "a cut list says how many there are");
@@ -254,11 +256,11 @@ async function main() {
 
     console.log("\nsales history, past 90 days");
     const lastNov = sales({ period: "range", from: "2025-11-01", to: "2025-11-30", sortBy: "day", direction: "asc" });
-    same([lastNov.lines[0], col(lastNov, 1), col(lastNov, 3)], ["3 cards sold Sat, Nov 1 to Sun, Nov 30, $72.00, in 2 sales.", ["Force of Will", "Pikachu"], ["LP", "NM Foil"]], "a month from last year is answered from the records, for cards no longer in inventory");
-    assert(lastNov.note!.includes("1 sale was worked out from a drop in online stock with no order behind it (1 card, $12.00); its price is a guess."), "a sale worked out from a stock drop is counted, and said to be a guess");
+    same([lastNov.lines[0], col(lastNov, 1), col(lastNov, 3)], ["2 cards sold Sat, Nov 1 to Sun, Nov 30, $60.00, in 1 sale.", ["Force of Will"], ["LP"]], "a month from last year is answered from the records, for cards no longer in inventory");
+    assert(!lastNov.note!.includes("worked out from a drop"), "a Shopify stock drop with no order is not counted as a sale");
     same(col(sales({ period: "range", from: "2025-11-01", to: "2025-11-30", where: [{ field: "recorded", op: "is", value: "sale" }] }), 1), ["Force of Will"], "and can be left out");
-    same(sales({ period: "range", from: "2025-01-01", to: "2026-11-16", groupBy: "year", measures: ["units", "revenue"], sortBy: "year" }).rows, [["2025", "3", "$72.00"], ["2026", "6", "$77.50"]], "year against year");
-    same(sales({ period: "range", from: "2025-01-01", to: "2026-11-16", where: [{ field: "month", op: "one_of", value: ["2025-11", "2026-11"] }], groupBy: "month", measures: ["revenue"], sortBy: "month" }).rows, [["2025-11", "$72.00"], ["2026-11", "$77.50"]], "this November against last November");
+    same(sales({ period: "range", from: "2025-01-01", to: "2026-11-16", groupBy: "year", measures: ["units", "revenue"], sortBy: "year" }).rows, [["2025", "2", "$60.00"], ["2026", "6", "$77.50"]], "year against year");
+    same(sales({ period: "range", from: "2025-01-01", to: "2026-11-16", where: [{ field: "month", op: "one_of", value: ["2025-11", "2026-11"] }], groupBy: "month", measures: ["revenue"], sortBy: "month" }).rows, [["2025-11", "$60.00"], ["2026-11", "$77.50"]], "this November against last November");
     const before = sales({ period: "range", from: "2024-01-01", to: "2026-11-16" });
     assert(before.note!.includes("Sale records start on Sat, Nov 15, 2025; nothing earlier is on file."), "a period that starts before the records says where they begin");
     same(sales({ period: "range", from: "2024-01-01", to: "2024-12-31" }).lines, ["No sales Mon, Jan 1 to Tue, Dec 31.", "Sale records start on Sat, Nov 15, 2025; nothing earlier is on file."], "and a period wholly before them finds nothing, and says why");

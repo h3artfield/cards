@@ -1,4 +1,3 @@
-import { normalizeScryfallCollectorNumber } from "../processing/scryfall-client";
 import { tcgplayerCdnImageCandidates } from "../tcgplayer-inventory/cdn-image-fetch";
 import {
   cardNameFromInventoryItem,
@@ -83,22 +82,18 @@ export function setNamesLookLikeSamePrinting(
 }
 
 /**
- * CSV "240" and Scryfall "240p" are the same printed number.
- * "240" and "391" are not, even when both cards share a name.
+ * "0188" and "188" are the same printed number.
+ * "408" and "408z" are not, and "240" and "240p" are not.
  */
 export function collectorNumbersAgree(
   inventoryNumber?: string,
   catalogNumber?: string,
 ): boolean {
-  const inventory = inventoryNumber?.trim();
-  const catalog = catalogNumber?.trim();
+  const inventory = inventoryNumber?.trim().toLowerCase();
+  const catalog = catalogNumber?.trim().toLowerCase();
   if (!inventory || !catalog) return true;
-  const inventoryStem = normalizeScryfallCollectorNumber(inventory);
-  const catalogStem = normalizeScryfallCollectorNumber(catalog);
-  if (!inventoryStem || !catalogStem) {
-    return inventory.toLowerCase() === catalog.toLowerCase();
-  }
-  return inventoryStem === catalogStem;
+  if (inventory === catalog) return true;
+  return inventory.replace(/^0+(?=\d)/, "") === catalog.replace(/^0+(?=\d)/, "");
 }
 
 /**

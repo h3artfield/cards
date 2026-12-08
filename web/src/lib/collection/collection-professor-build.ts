@@ -11,3 +11,20 @@ export function prefillProfessorCommander(slug: string, commanderName: string): 
     cardNames: [],
   });
 }
+
+/** Opens the Professor on a commander, with a non-commander the deck has to include. */
+export function prefillProfessorAroundCard(
+  slug: string,
+  commanderName: string,
+  includeName?: string,
+): void {
+  const include = includeName?.trim();
+  saveProfessorSetupPrefill(slug, {
+    commanderName,
+    deckPreferences: include
+      ? `The deck must contain ${include}. Build the rest of the deck around that card.`
+      : "",
+    cardNames: include ? [include] : [],
+    note: include ? `${include} has to be in this deck.` : undefined,
+  });
+}

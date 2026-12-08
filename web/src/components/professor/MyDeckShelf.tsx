@@ -22,11 +22,17 @@ type DragSession = {
 export function MyDeckShelf({
   slug,
   decks,
-  onRequestDelete,
+  onPick,
+  onShowInBinder,
+  ownedPercentByDeckId,
+  missingNamesByDeckId,
 }: {
   slug: string;
   decks: readonly CustomerDeckListEntryV1[];
-  onRequestDelete: (deck: CustomerDeckListEntryV1) => void;
+  onPick?: (deck: CustomerDeckListEntryV1) => void;
+  onShowInBinder?: (deck: CustomerDeckListEntryV1) => void;
+  ownedPercentByDeckId?: ReadonlyMap<string, number | null>;
+  missingNamesByDeckId?: ReadonlyMap<string, readonly string[]>;
 }) {
   const [ordered, setOrdered] = useState<CustomerDeckListEntryV1[]>(() =>
     applyDeckShelfOrderV1(decks, slug),
@@ -64,7 +70,7 @@ export function MyDeckShelf({
   };
 
   const onPointerDown = (event: React.PointerEvent, deckKey: string) => {
-    if ((event.target as HTMLElement).closest(".deck-magic-card__delete, .deck-magic-card__table")) return;
+    if ((event.target as HTMLElement).closest(".deck-magic-card__delete, .deck-magic-card__table, .deck-magic-card__missing")) return;
     dragSession.current = {
       key: deckKey,
       pointerId: event.pointerId,
@@ -151,9 +157,12 @@ export function MyDeckShelf({
             >
               <DeckMagicCardTile
                 deck={deck}
-                onRequestDelete={onRequestDelete}
+                onPick={onPick}
                 isDragging={isDragging}
                 suppressNavigation={() => didDrag.current}
+                ownedPercent={ownedPercentByDeckId?.get(deck.deckId) ?? null}
+                missingNames={missingNamesByDeckId?.get(deck.deckId) ?? null}
+                onShowInBinder={onShowInBinder}
               />
             </li>
           );

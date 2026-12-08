@@ -1,7 +1,7 @@
 import type { AdminSession } from "../types";
-import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type CustomerLookups, type AgentToolName, type AgentTurnResult, type EventDrafter, type FlyerDrafter, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
+import { TurnStopped, readAgentRequest, runAgentTurn, type AgentProposalCard, type CustomerLookups, type AgentToolName, type AgentTurnResult, type EventChanger, type EventDrafter, type FlyerDrafter, type NoteSuggester, type PostDrafter, type SqlRunner } from "./agent";
 import { checkEventDraft, checkFlyerRequest, eventDraftSummary, flyerRequestSummary, type EventContextSource, type FlyerRequest } from "./calendar-event";
-import { filterCalendarEvents } from "./tools/calendar-events";
+import { draftCalendarChange, filterCalendarEvents } from "./tools/calendar-events";
 import type { CardLookup } from "./tools/card-lookup";
 import { CUSTOMER_FIGURES_TO_MODEL, runCustomerLookup, type CustomerSources } from "./customer-lookups";
 import { NOTES_MAX, checkNoteText, notesForTurn, tidyNote, type NoteStore, type TurnNotes } from "./notes";
@@ -345,19 +345,43 @@ export async function handleShopAgent(
           }
         : undefined;
 
-    // A calendar event or a set of flyers is the owner's to ask for, the same as a post. Each is a
-    // proposal until the owner approves it with their PIN; nothing here touches the calendar.
+    // A new calendar event is for anyone signed in at the store. Flyers for events already
+    // on the calendar stay with the owner. Each is a proposal until they approve it with
+    // their PIN; nothing here touches the calendar.
     const calendar = deps.calendar;
+    const signedIn = input.staff ?? null;
     const draftEvent: EventDrafter | undefined =
-      calendar && owner
+      calendar && signedIn
         ? async ({ draft }) => {
             const context = await calendar.context(input.storeId);
             const problems = checkEventDraft(draft, { redactor, allowedHosts: calendar.allowedHosts(), now: deps.now(), timeZone: context.timeZone, categories: context.categories });
             if (problems.length) return { ok: false, problems };
             const text = eventDraftSummary(draft, context.categories);
-            const proposal = await calendar.proposals.create({ storeId: input.storeId, staffId: owner.staffId, kind: "calendar_event", text, event: draft, turnKey: turnKey ? `event:${turnKey}` : "" });
+            const proposal = await calendar.proposals.create({ storeId: input.storeId, staffId: signedIn.staffId, kind: "calendar_event", text, event: draft, turnKey: turnKey ? `event:${turnKey}` : "" });
             if (proposal.status !== "pending") return { ok: false, problems: ["That event was already dealt with. Ask for a new one."] };
             return { ok: true, proposal: { id: proposal.id, kind: "calendar_event", text: proposal.text, expiresAt: proposal.expiresAt, event: proposal.event ?? draft } };
+          }
+        : undefined;
+    const changeEvent: EventChanger | undefined =
+      calendar && signedIn
+        ? async ({ raw, mode }) => {
+            const context = await calendar.context(input.storeId);
+            const all = (await deps.loader.load(input.storeId, ["events"])).events;
+            const built = draftCalendarChange(raw, all, context.timeZone, mode);
+            if (!built.ok) return built;
+            const problems = checkEventDraft(built.draft, { redactor, allowedHosts: calendar.allowedHosts(), now: deps.now(), timeZone: context.timeZone, categories: context.categories });
+            if (problems.length) return { ok: false, problems };
+            const text = eventDraftSummary(built.draft, context.categories);
+            const proposal = await calendar.proposals.create({
+              storeId: input.storeId,
+              staffId: signedIn.staffId,
+              kind: "calendar_event",
+              text,
+              event: built.draft,
+              turnKey: turnKey ? `event-${mode}:${turnKey}` : "",
+            });
+            if (proposal.status !== "pending") return { ok: false, problems: ["That was already dealt with. Ask again."] };
+            return { ok: true, proposal: { id: proposal.id, kind: "calendar_event", text: proposal.text, expiresAt: proposal.expiresAt, event: proposal.event ?? built.draft } };
           }
         : undefined;
     const draftFlyers: FlyerDrafter | undefined =
@@ -458,6 +482,7 @@ export async function handleShopAgent(
           onTool: (tool) => ranSoFar.push(tool),
           draftPost,
           draftEvent,
+          changeEvent,
           draftFlyers,
           runSql,
           notes,

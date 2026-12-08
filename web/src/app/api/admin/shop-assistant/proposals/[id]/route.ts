@@ -59,9 +59,10 @@ export async function POST(req: NextRequest, context: RouteContext) {
       {
         store: proposals,
         notes,
-        // The PIN of the person signed in on this request, and they must be the owner.
+        // The PIN of the person signed in. A new calendar event takes any staff PIN. Everything else takes the owner's.
         verifyPin: async ({ storeId, proposalId, pin }) => {
-          const checked = await verifyStaffPinForApproval(req, { storeId, proposalId, pin, requireOwner: true });
+          const existing = await proposals.get(storeId, proposalId);
+          const checked = await verifyStaffPinForApproval(req, { storeId, proposalId, pin, requireOwner: existing?.kind !== "calendar_event" });
           return checked.ok
             ? { ok: true, staffId: checked.staffId }
             : { ok: false, code: checked.code, message: pinApprovalMessage(checked.code) };

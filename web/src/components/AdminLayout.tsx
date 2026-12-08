@@ -7,6 +7,7 @@ import { StaffAssistant } from "@/components/admin/StaffAssistant";
 import { StaffGate } from "@/components/admin/StaffGate";
 import { StoreBrandMark } from "@/components/StoreBrandMark";
 import { useAdmin } from "@/context/AdminContext";
+import { canOpenStoreSettings } from "@/lib/staff/settings-access";
 
 const STORE_TABS = [
   { href: "/admin", label: "Orders", exact: true },
@@ -93,7 +94,8 @@ export function AdminLayout({
   const inStoreContext = Boolean(activeStore);
   const isPlatformInStore = session?.role === "platform" && inStoreContext;
   const needsStaff = session?.role === "store" && inStoreContext && !staff;
-  const tabs = isOwner ? STORE_TABS : CLERK_TABS;
+  const seesSettings = canOpenStoreSettings({ staffName: staff?.name, email: session?.email });
+  const tabs = seesSettings ? STORE_TABS : CLERK_TABS;
 
   useIdleStaffLock(Boolean(staff), signOutStaff);
 
@@ -153,10 +155,7 @@ export function AdminLayout({
             )}
             {staff ? (
               <>
-                <span className="text-[var(--text-hi)]">
-                  {staff.name}
-                  <span className="text-[var(--text-lo)]">{staff.role === "owner" ? " · owner" : " · clerk"}</span>
-                </span>
+                <span className="text-[var(--text-hi)]">{staff.name}</span>
                 <button
                   type="button"
                   onClick={() => void signOutStaff()}
@@ -201,7 +200,7 @@ export function AdminLayout({
           </nav>
         )}
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-8">
+      <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-8">
         {loading ? null : needsStaff ? <StaffGate /> : children}
       </main>
     </div>

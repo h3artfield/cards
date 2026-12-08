@@ -25,5 +25,8 @@ export const authError =
  */
 export const authButton =
   "ui-shader-foil w-full rounded-md px-4 py-3.5 text-center text-sm font-semibold uppercase tracking-wide disabled:opacity-50";
+/** Flat orange from the singles page (`lodge-singles`), not the gold app accent. */
+export const storeAccentButton =
+  "rounded-md bg-[#f2913d] px-4 py-3 text-center text-sm font-semibold uppercase tracking-wide text-[#07080c] transition hover:bg-[#ffb06a] disabled:opacity-50";
 export const authButtonSecondary =
   "ui-shader-stone w-full rounded-md px-4 py-3.5 text-center text-sm font-semibold uppercase tracking-wide disabled:opacity-50";

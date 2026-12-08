@@ -5,6 +5,7 @@ import {
   checkEventDraft,
   checkFlyerRequest,
   eventDraftSummary,
+  eventEndIso,
   flyerResultMessage,
   localToIso,
   readEventDraft,
@@ -216,6 +217,16 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
     if (!deps.eventContext) return done("error", { status: 500, body: { error: "Couldn't do that just now. Try again in a moment." } });
     const context = await deps.eventContext(input.storeId);
     const { draft } = readEventDraft(body.event && typeof body.event === "object" ? body.event : proposal.event);
+    // Which event this changes is fixed when the card was made. The browser cannot point it at another.
+    const stored = proposal.event;
+    if (stored?.replacesId) {
+      draft.replacesId = stored.replacesId;
+      if (stored.series) draft.series = true;
+      if (stored.remove) draft.remove = true;
+      delete draft.weekly;
+      delete draft.until;
+      if (draft.cost == null && stored.cost != null) draft.cost = stored.cost;
+    }
     const text = eventDraftSummary(draft, context.categories);
     edited = JSON.stringify(draft) !== JSON.stringify(proposal.event ?? null) || text !== proposal.draftText;
     const now = deps.now();
@@ -226,7 +237,7 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
       return done("not_connected", { status: 409, body: { error: "The store's calendar isn't connected, so nothing can be added yet. Ask Cursor to set it up." } });
     }
     const startAt = localToIso(draft.date, draft.startTime, context.timeZone);
-    const endAt = localToIso(draft.date, draft.endTime, context.timeZone);
+    const endAt = eventEndIso(draft.date, draft.startTime, draft.endTime, context.timeZone);
     if (!startAt || !endAt) return done("text_problems", { status: 422, body: { error: "This event can't go on the calendar as written.", problems: ["The date and time could not be worked out."] } });
 
     const day = eventDayKey(deps.today(now));
@@ -260,20 +271,42 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
 
     if (created.outcome === "ok") {
       const missing = created.flyersMissing;
-      const flyers =
-        missing.length === 0
-          ? "Portrait and landscape flyers were made."
+      const requested = created.flyersRequested !== false;
+      const flyers = !requested
+        ? ""
+        : missing.length === 0
+          ? " Portrait and landscape flyers were made."
           : missing.length === 2
-            ? "The flyers could not be made; make them from the Events tab."
-            : `The ${missing[0]} flyer could not be made; make it from the Events tab.`;
-      return done("executed", { status: 200, body: { proposal: view(finished), message: `Added to the Shopify calendar and the Events tab, with the Discord link. ${flyers}` } });
+            ? " The flyers could not be made; make them from the Events tab."
+            : ` The ${missing[0]} flyer could not be made; make it from the Events tab.`;
+      const removed = created.changed;
+      const lead = draft.remove
+        ? draft.series
+          ? removed && removed > 0
+            ? `Removed ${removed} date${removed === 1 ? "" : "s"} from that weekly series.`
+            : "Removed that weekly series from the store calendar."
+          : "Removed that event from the store calendar."
+        : draft.replacesId
+          ? draft.series
+            ? "Updated that weekly series on the store calendar. It shows on the Shopify page."
+            : "Updated that event on the store calendar. It shows on the Shopify page."
+          : draft.weekly
+            ? "Added the weekly series to the store calendar. It shows on the Shopify page."
+            : "Added to the store calendar. It shows on the Shopify page.";
+      return done("executed", { status: 200, body: { proposal: view(finished), message: `${lead}${flyers}` } });
     }
     if (created.outcome === "failed") {
-      return done("failed", { status: 502, body: { error: "The calendar refused the event. Nothing was added. Ask for a new draft to try again.", proposal: view(finished) } });
+      const nothing = draft.remove ? "Nothing was removed." : draft.replacesId ? "Nothing was changed." : "Nothing was added.";
+      return done("failed", { status: 502, body: { error: `The calendar refused the event. ${nothing} Ask for a new draft to try again.`, proposal: view(finished) } });
     }
+    const unclear = draft.remove
+      ? "The calendar didn't answer clearly, so the event may or may not have been removed. Check the Events tab. It will not be tried again."
+      : draft.replacesId
+        ? "The calendar didn't answer clearly, so the event may or may not have been changed. Check the Events tab. It will not be tried again."
+        : "The calendar didn't answer clearly, so the event may or may not have been added. Check the Events tab. It will not be added again.";
     return done("unknown", {
       status: 200,
-      body: { proposal: view(finished), message: "The calendar didn't answer clearly, so the event may or may not have been added. Check the Events tab. It will not be added again." },
+      body: { proposal: view(finished), message: unclear },
     });
   };
 
@@ -332,9 +365,10 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
     action = body.action === "check" || body.action === "decline" || body.action === "approve" ? body.action : null;
     if (!proposalId || !action) return done("bad_request", { status: 400, body: { error: "That request isn't one I understand." } });
 
-    // Everything about a public post is the owner's: their own profile, signed in on this request.
-    if (!input.staff || input.staff.role !== "owner") {
-      return done("not_owner", { status: 403, body: { error: "Only the owner can review this. Sign in with the owner's PIN." } });
+    // A public post, a note, or flyers for events already on the calendar are the owner's.
+    // A new calendar event is for anyone signed in at the store, with their own PIN.
+    if (!input.staff) {
+      return done("not_owner", { status: 403, body: { error: "Sign in with your PIN first." } });
     }
     if (!deps.allow(`shop-agent-proposal:${input.staff.staffId}`)) {
       return done("rate_limited", { status: 429, body: { error: "Too many tries at once. Wait a minute and try again." } });
@@ -342,6 +376,9 @@ export async function handleProposalAction(input: ProposalActionInput, deps: Pro
 
     const proposal = await deps.store.get(input.storeId, proposalId);
     if (!proposal) return done("not_found", { status: 404, body: { error: "That draft isn't on file for this store." } });
+    if (proposal.kind !== "calendar_event" && input.staff.role !== "owner") {
+      return done("not_owner", { status: 403, body: { error: "Only the owner can review this. Sign in with the owner's PIN." } });
+    }
     if (proposal.status !== "pending") {
       const outcome = proposal.status === "expired" ? "expired" : "not_pending";
       const words = proposal.kind === "discord_post" || proposal.status === "declined" || proposal.status === "expired" || proposal.status === "failed" ? NOT_PENDING[proposal.status] : NOT_PENDING_OTHER[proposal.status];

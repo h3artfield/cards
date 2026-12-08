@@ -7,7 +7,7 @@ import {
 import { professorPlaystyleShortLabelV1 } from "@/lib/professor-deck-editor/deck-list-display-v1";
 import type { DeckColorBalanceV1 } from "@/lib/professor-deck-editor/color-balance-v1";
 import { composeDeckPilotBriefV1 } from "@/lib/professor-deck-editor/compose-pilot-brief-v1";
-import { customerFacingProseV1 } from "@/lib/professor-deck-editor/customer-copy-v1";
+import { customerFacingProseV1, isInternalDeckNoteV1 } from "@/lib/professor-deck-editor/customer-copy-v1";
 import type { ReactNode } from "react";
 import type { CosProfileDecagonPointV1 } from "./CosProfileDecagon";
 import { ColorBalanceStrip } from "./deck-editor/ColorBalanceStrip";
@@ -17,16 +17,13 @@ export type DeckWorkspaceTab = "deck" | "analysis" | "suggestions" | "changes";
 
 export type { DeckProfileSpokeV1 };
 
-const ARCHITECT_META_LINE =
-  /architect allocation|requested count|overlap multiple roles/i;
-
 function firstCustomerSentence(text: string | undefined, max = 180): string {
   if (!text?.trim()) return "";
   const parts = text
     .trim()
     .split(/(?<=[.!?])\s+/)
     .map((part) => part.trim())
-    .filter((part) => part && !ARCHITECT_META_LINE.test(part));
+    .filter((part) => part && !isInternalDeckNoteV1(part));
   const sentence = parts[0] ?? "";
   return sentence.length > max ? `${sentence.slice(0, max - 1)}…` : sentence;
 }
@@ -88,6 +85,7 @@ export function DeckWorkspaceSummary({
   nameSlot,
   overflow,
   deckActions,
+  tokens,
   profileSpokes,
   focusedProfile,
   onFocusProfile,
@@ -124,6 +122,8 @@ export function DeckWorkspaceSummary({
   overflow?: ReactNode;
   /** Clone / swap commander / delete, stacked beside the commander image. */
   deckActions?: ReactNode;
+  /** Token count and design, in the empty space beside the report buttons. */
+  tokens?: ReactNode;
   profileSpokes?: readonly DeckProfileSpokeV1[];
   focusedProfile?: string | null;
   onFocusProfile?: (key: string | null) => void;
@@ -236,6 +236,7 @@ export function DeckWorkspaceSummary({
             </button>
           ) : null}
           {overflow}
+          {tokens ? <div className="deck-workspace-summary__tokens">{tokens}</div> : null}
         </div>
       </div>
 

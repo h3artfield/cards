@@ -29,10 +29,21 @@ export type CollectionValuePoint = {
   value: number;
 };
 
+export type CollectionValueLine = {
+  id: string;
+  price: number;
+};
+
 export type CollectionValuePayload = {
   tcgLowTotal?: number;
   pricedCards: number;
   cardCount: number;
+  /** Cards skipped because condition or finish is still unknown. */
+  heldBack?: number;
+  lines?: CollectionValueLine[];
+  /** True when this is the saved total for an unchanged binder. A fresh check follows. */
+  cached?: boolean;
+  checkedAt?: string;
 };
 
 export type CollectionPriceCatalogHint = {

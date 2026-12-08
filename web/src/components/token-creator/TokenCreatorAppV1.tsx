@@ -672,7 +672,7 @@ export function TokenCreatorAppV1({ slug }: { slug: string }) {
   return (
     <TokenAssetUrlContextV1.Provider value={assetUrl}>
     <ProfessorMtgPageShell>
-      <div className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-10 sm:px-6 lg:px-10">
+      <div className="mx-auto w-full max-w-[90rem] flex-1 px-4 pt-3 pb-10 sm:px-6 lg:px-10">
         <CustomerStoreNavV1 slug={slug} active="tokens" />
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">

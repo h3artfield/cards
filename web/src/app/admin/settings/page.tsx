@@ -15,6 +15,7 @@ import { StoreLogoUpload } from "@/components/StoreLogoUpload";
 import { ShopifyIntegrationSettings } from "@/components/admin/ShopifyIntegrationSettings";
 import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
+import { canOpenStoreSettings } from "@/lib/staff/settings-access";
 import { slugifyStoreName } from "@/lib/store-slug";
 import { getConfiguredAppUrl } from "@/lib/app-url";
 import type { StoreSettings } from "@/lib/types";
@@ -26,7 +27,8 @@ type AccountInfo = {
 };
 
 export default function AdminSettingsPage() {
-  const { loading: authLoading, activeStore, session, refresh, isOwner } = useAdmin();
+  const { loading: authLoading, activeStore, session, refresh, staff } = useAdmin();
+  const seesSettings = canOpenStoreSettings({ staffName: staff?.name, email: session?.email });
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [storeSlug, setStoreSlug] = useState("");
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -36,7 +38,7 @@ export default function AdminSettingsPage() {
   const isPlatformAdmin = session?.role === "platform";
 
   useEffect(() => {
-    if (authLoading || !activeStore) return;
+    if (authLoading || !activeStore || !seesSettings) return;
     adminFetch("/api/admin/settings")
       .then((r) => r.json())
       .then((d) => {
@@ -48,7 +50,7 @@ export default function AdminSettingsPage() {
         .then((r) => r.json())
         .then((d) => setAccount(d.account ?? null));
     }
-  }, [authLoading, activeStore, isStoreOwner]);
+  }, [authLoading, activeStore, isStoreOwner, seesSettings]);
 
   async function saveStoreSettings(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -77,13 +79,13 @@ export default function AdminSettingsPage() {
     setStoreMessage("Store settings saved.");
   }
 
-  if (!authLoading && !isOwner) {
+  if (!authLoading && !seesSettings) {
     return (
       <AdminLayout>
         <div className="max-w-md rounded-xl border bg-white p-6 text-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Owner only</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Settings</h2>
           <p className="mt-2 text-slate-600">
-            Store settings are for the owner. Ask them to sign in with their PIN (Switch user, top right).
+            Store settings stay with Heartfield and Cody. The calendar is in the main menu.
           </p>
           <p className="mt-3">
             <Link href="/admin/calendar" className="text-indigo-600 hover:underline">

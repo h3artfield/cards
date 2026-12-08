@@ -249,7 +249,7 @@ same(getShopTool("sales_by_shelf")!.validateArgs({ period: "yesterday", kind: "b
 same(getShopTool("slow_stock")!.validateArgs(null), { ok: true, args: DEFAULTS }, "slow_stock args: all optional");
 same(getShopTool("slow_stock")!.validateArgs({ minPrice: -5, olderThanDays: 3, limit: 500 }), { ok: true, args: { minPrice: 0, olderThanDays: 14, limit: 25 } }, "slow_stock args: clamped");
 same(getShopTool("slow_stock")!.validateArgs({ minPrice: "10", olderThanDays: Number.NaN }), { ok: true, args: DEFAULTS }, "slow_stock args: junk falls back to defaults");
-assert(["top_sellers", "sales_by_shelf", "slow_stock"].every((id) => { const t = getShopTool(id)!; return !t.sensitive && t.needs.length === 1 && t.needs[0] === "inventory"; }), "none is sensitive; each reads inventory only");
+assert(["top_sellers", "sales_by_shelf"].every((id) => { const t = getShopTool(id)!; return !t.sensitive && t.needs.includes("inventory") && t.needs.includes("sales"); }) && getShopTool("slow_stock")!.needs.length === 1 && getShopTool("slow_stock")!.needs[0] === "inventory" && !getShopTool("slow_stock")!.sensitive, "none is sensitive; sales tools also read the sale records");
 const ran = runShopTool("top_sellers", { period: "last_week" }, data, { now: NOW });
 assert(ran.ok && ran.answer.rows!.length === 5, "runs through the registry");
 if (ran.ok) keep(ran.answer);
@@ -273,7 +273,7 @@ async function reportTests() {
   ], "five fixed sections in order");
   same(report.sections[1]!.answer, topSellersAnswer(stock, { ...LAST_WEEK, by: "revenue", limit: 10 }, NOW), "each table is the lookup's own answer, unchanged");
   assert(report.summary === "Mon, Nov 9 to Sun, Nov 15: 14 cards, $51.15." && report.sections.every((s) => s.comment === undefined), "before any model call the summary is the sales line and there are no comments");
-  same(reportNeeds(REPORT_RECIPES.weekly), ["inventory"], "a weekly report reads inventory only");
+  same(reportNeeds(REPORT_RECIPES.weekly), ["inventory", "sales"], "a weekly report reads inventory and the sale records");
   const slowReport = buildReportTables(REPORT_RECIPES.slow_stock, LAST_WEEK, { ...data, inventory: shelf }, NOW);
   assert(slowReport.ok && slowReport.report.title === "Slow stock report" && slowReport.report.period === undefined && slowReport.report.sections.length === 3 && slowReport.report.sections[0]!.answer.rows!.length === 3, "the slow stock report: three sections, no period");
   same(buildReportTables(REPORT_RECIPES.weekly, { period: "range", from: "2026-01-01", to: "2026-01-31" }, data, NOW), { ok: false, message: "Thu, Jan 1 is too far back. Sales reports keep the last 90 days, back to Wed, Aug 19." }, "a period past 90 days is refused with the reason");

@@ -28,6 +28,7 @@ function normalize(text: string): string {
       .normalize("NFKD")
       .replace(/[̀-ͯ]/g, "")
       .replace(/[‘’`]/g, "'")
+      .replace(/,/g, " ")
       .toLowerCase(),
   );
 }

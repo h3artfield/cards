@@ -3,13 +3,11 @@
  * colour identity and card type:
  *
  *   $6 and up      cabinets 1-4 for Magic by colour; 5-1 Pokémon, 5-2 Riftbound
- *   60¢ to $6      binders: Magic by colour, one Pokémon and one Riftbound binder
- *   under 60¢      bulk
+ *   under $6       binders: Magic by colour, one Pokémon and one Riftbound binder
  *
  * Each cabinet has a top shelf (-1) and a bottom shelf (-2).
  */
 export const CABINET_MIN_V1 = 6;
-export const BULK_BELOW_V1 = 0.6;
 
 const MAGIC_CABINET: Record<string, string> = {
   W: "1-1",
@@ -106,7 +104,6 @@ export function shelfLocationV1(card: ShelfLocationCardV1): string | null {
   const game = gameOf(card.productLine);
   const market = card.market;
   if (!game || market == null || !Number.isFinite(market) || market <= 0) return null;
-  if (market < BULK_BELOW_V1) return "Bulk";
   const cabinet = market >= CABINET_MIN_V1;
   if (game === "pokemon") return cabinet ? "5-1" : "Pokémon Binder";
   if (game === "riftbound") return cabinet ? "5-2" : "Riftbound Binder";

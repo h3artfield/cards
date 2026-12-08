@@ -219,7 +219,11 @@ function DayDetail({ report, loading }: { report: DailyReport; loading: boolean 
                 <span className="w-16 shrink-0 text-slate-500">{timeLabel(c.at)}</span>
                 <span className="min-w-0">
                   <span className="font-medium text-slate-800">{c.name}</span>
-                  <span className="text-slate-600"> — {describeShelfChange(c)}</span>
+                  <span className="text-slate-600">
+                    {" "}
+                    — {c.by ? `${c.by}: ` : ""}
+                    {describeShelfChange(c)}
+                  </span>
                 </span>
               </li>
             ))}

@@ -1,21 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
+import { binderPriceGap, COLLECTION_FINISH_LABELS } from "@/lib/collection/collection-finish";
 import type { CollectionCardPricePayload } from "@/lib/collection/collection-price";
 import { isCollectionCommander } from "@/lib/collection/collection-binder";
-import {
-  prefillProfessorCommander,
-  professorSetupPath,
-} from "@/lib/collection/collection-professor-build";
 import {
   MARKET_TONE_LABELS,
   monthlySalesFromPoints,
   type MonthlySalesSeries,
 } from "@/lib/prices/market-tone";
 import {
-  authButton,
   authButtonSecondary,
   authError,
   authSubtext,
@@ -68,7 +63,7 @@ function axisTickIndexes(count: number): number[] {
   return [...new Set([0, Math.round(last / 3), Math.round((2 * last) / 3), last])];
 }
 
-function PriceSparkline({
+export function PriceSparkline({
   points,
 }: {
   points: { date: string; value: number }[];
@@ -200,23 +195,29 @@ function SalesByMonth({ series }: { series: MonthlySalesSeries }) {
 export function CollectionCardPriceSheet({
   slug,
   card,
-  busy,
   onClose,
-  onBuild,
 }: {
   slug: string;
   card: CollectionCard;
-  busy: boolean;
   onClose: () => void;
-  onBuild?: (card: CollectionCard) => void;
 }) {
-  const router = useRouter();
   const [data, setData] = useState<CollectionCardPricePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const commander = isCollectionCommander(card);
+  const gap = binderPriceGap(card);
+  const knownFacts = [
+    card.conditionEstimate,
+    card.finish ? COLLECTION_FINISH_LABELS[card.finish] : null,
+  ].filter(Boolean);
 
   useEffect(() => {
+    if (gap) {
+      setLoading(false);
+      setError(null);
+      setData(null);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(null);
@@ -238,7 +239,7 @@ export function CollectionCardPriceSheet({
     return () => {
       active = false;
     };
-  }, [card.id, slug]);
+  }, [card.id, gap, slug]);
 
   const points = data?.history.series[0]?.points ?? [];
   const monthly =
@@ -281,6 +282,9 @@ export function CollectionCardPriceSheet({
             {subtitle ? (
               <p className={`mt-1 ${authSubtext}`}>{subtitle}</p>
             ) : null}
+            {knownFacts.length ? (
+              <p className={`mt-2 ${authSubtext}`}>{knownFacts.join(" · ")}</p>
+            ) : null}
             {commander ? (
               <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-hi)]">
                 Commander
@@ -289,10 +293,11 @@ export function CollectionCardPriceSheet({
           </div>
         </div>
 
+        {gap ? <p className={`mt-5 text-amber-200/90`}>{gap}</p> : null}
         {loading ? <p className={`mt-5 ${authSubtext}`}>Loading prices…</p> : null}
         {error ? <p className={`mt-5 ${authError}`}>{error}</p> : null}
 
-        {data ? (
+        {data && !gap ? (
           <div className="mt-5 space-y-5">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
@@ -337,32 +342,7 @@ export function CollectionCardPriceSheet({
           </div>
         ) : null}
 
-        <div className="mt-6 space-y-3">
-          {commander ? (
-            <>
-              <button
-                type="button"
-                className={authButton}
-                disabled={busy}
-                onClick={() => {
-                  prefillProfessorCommander(slug, card.displayName);
-                  router.push(professorSetupPath(slug));
-                }}
-              >
-                Professor build
-              </button>
-              {onBuild ? (
-                <button
-                  type="button"
-                  className={authButtonSecondary}
-                  disabled={busy}
-                  onClick={() => onBuild(card)}
-                >
-                  Build it myself
-                </button>
-              ) : null}
-            </>
-          ) : null}
+        <div className="mt-6">
           <button type="button" className={authButtonSecondary} onClick={onClose}>
             Close
           </button>

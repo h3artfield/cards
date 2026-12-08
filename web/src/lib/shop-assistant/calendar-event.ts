@@ -25,11 +25,28 @@ export type EventDraft = {
   date: string;
   /** HH:MM, 24-hour */
   startTime: string;
-  /** HH:MM, 24-hour, later the same day */
+  /** HH:MM, 24-hour. Later the same day, or 00:00 when they said it runs until midnight. */
   endTime: string;
   /** A category id the store has. Left out, the calendar files it under "other". */
   category?: string;
   description?: string;
+  /** The same day and time each week, from `date` through `until`. */
+  weekly?: boolean;
+  /** YYYY-MM-DD, the last day of a weekly series. */
+  until?: string;
+  /** Make portrait and landscape images when the owner approves. */
+  makeFlyers?: boolean;
+  /** Entry fee in dollars, when they named one. */
+  cost?: number;
+  /**
+   * Set by the server when this card changes an event already on the calendar.
+   * Never taken from the model or the browser: approval copies it off the stored proposal.
+   */
+  replacesId?: string;
+  /** The later dates of that weekly series change too. */
+  series?: boolean;
+  /** Take the event off the calendar. */
+  remove?: boolean;
 };
 
 export type EventCategory = { id: string; label: string };
@@ -86,14 +103,18 @@ export function defaultEndTime(startTime: string): string {
  * Tidies what a model or a browser sent into a draft. It never fails: a field that is missing or
  * malformed comes back empty and `checkEventDraft` says what is wrong, in words for the owner.
  * `endAssumed` is true when no usable end was given and the default was filled in.
+ * `untilAssumed` is true when a weekly series was given no last day, so it runs for a year.
  */
-export function readEventDraft(raw: unknown): { draft: EventDraft; endAssumed: boolean } {
+export function readEventDraft(raw: unknown): { draft: EventDraft; endAssumed: boolean; untilAssumed: boolean } {
   const from = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const date = typeof from.date === "string" ? from.date.trim() : "";
   const startTime = readClockTime(from.startTime ?? from.start_time);
   const givenEnd = readClockTime(from.endTime ?? from.end_time);
   const category = oneLine(from.category, 40).toLowerCase();
   const description = typeof from.description === "string" ? from.description.replace(/\r\n/g, "\n").trim().slice(0, EVENT_DESCRIPTION_MAX_CHARS * 2) : "";
+  const weekly = from.repeat === "weekly" || from.weekly === true;
+  const givenUntil = typeof (from.until ?? from.repeat_until) === "string" ? String(from.until ?? from.repeat_until).trim() : "";
+  const until = weekly ? (isRealDate(givenUntil) ? givenUntil : addDays(date, 364)) : "";
   const draft: EventDraft = {
     title: oneLine(from.title, EVENT_TITLE_MAX_CHARS * 2),
     date,
@@ -102,7 +123,21 @@ export function readEventDraft(raw: unknown): { draft: EventDraft; endAssumed: b
   };
   if (category) draft.category = category;
   if (description) draft.description = description;
-  return { draft, endAssumed: !givenEnd && Boolean(startTime) };
+  if (weekly) {
+    draft.weekly = true;
+    if (until) draft.until = until;
+  }
+  if (from.makeFlyers === true || from.make_flyers === true) draft.makeFlyers = true;
+  const costRaw = from.cost ?? from.entry_fee;
+  if (typeof costRaw === "number" && Number.isFinite(costRaw) && costRaw >= 0 && costRaw <= 10_000) draft.cost = Math.round(costRaw * 100) / 100;
+  return { draft, endAssumed: !givenEnd && Boolean(startTime), untilAssumed: weekly && !isRealDate(givenUntil) && Boolean(until) };
+}
+
+function addDays(date: string, days: number): string {
+  const match = DATE.exec(date);
+  if (!match || !isRealDate(date)) return "";
+  const next = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
+  return next.toISOString().slice(0, 10);
 }
 
 /** Minutes the zone is ahead of UTC at that moment (negative west of Greenwich). */
@@ -111,6 +146,11 @@ function zoneOffsetMinutes(at: Date, timeZone: string): number {
   const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value ?? "0");
   const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
   return Math.round((asUtc - at.getTime()) / 60_000);
+}
+
+/** "Until midnight" after an evening start: 00:00 is the next midnight, not the morning of the same day. */
+export function endsNextMidnight(startTime: string, endTime: string): boolean {
+  return endTime === "00:00" && TIME.test(startTime) && startTime > "00:00";
 }
 
 /** A date and a clock time in the shop's zone, as a moment. Null when either is malformed or the zone is unknown. */
@@ -129,6 +169,12 @@ export function localToIso(date: string, time: string, timeZone: string): string
   }
 }
 
+/** When the event ends. Midnight after a later start is 00:00 on the next calendar day. */
+export function eventEndIso(date: string, startTime: string, endTime: string, timeZone: string): string | null {
+  const endDate = endsNextMidnight(startTime, endTime) ? addDays(date, 1) : date;
+  return endDate ? localToIso(endDate, endTime, timeZone) : null;
+}
+
 const twelveHour = (time: string): string => {
   const match = TIME.exec(time);
   if (!match) return time;
@@ -145,10 +191,27 @@ export function eventDayWords(date: string): string {
   );
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function weekdayName(date: string): string {
+  const match = DATE.exec(date);
+  if (!match || !isRealDate(date)) return "";
+  return WEEKDAYS[new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)).getUTCDay()] ?? "";
+}
+
 /** One line a person can read back: what, when, and the category if there is one. */
 export function eventDraftSummary(draft: EventDraft, categories: ReadonlyArray<EventCategory> = []): string {
   const label = draft.category ? categories.find((category) => category.id === draft.category)?.label ?? draft.category : "";
-  return `${draft.title}: ${eventDayWords(draft.date)}, ${twelveHour(draft.startTime)} to ${twelveHour(draft.endTime)}${label ? ` (${label})` : ""}`;
+  const when = draft.weekly
+    ? `every ${weekdayName(draft.date)} from ${eventDayWords(draft.date)} through ${eventDayWords(draft.until ?? draft.date)}`
+    : eventDayWords(draft.date);
+  const image = draft.makeFlyers ? ", with an image" : "";
+  const endWords = endsNextMidnight(draft.startTime, draft.endTime) ? "midnight" : twelveHour(draft.endTime);
+  const fee = draft.cost != null ? `, $${draft.cost % 1 === 0 ? draft.cost.toFixed(0) : draft.cost.toFixed(2)} entry` : "";
+  const line = `${draft.title}: ${when}, ${twelveHour(draft.startTime)} to ${endWords}${label ? ` (${label})` : ""}${fee}${image}`;
+  if (draft.remove) return `Removes ${draft.title} on ${eventDayWords(draft.date)}${draft.series ? ", and every later date in that weekly series" : ""}.`;
+  if (draft.replacesId) return `Changes the event already on the calendar${draft.series ? ", and every later date in that weekly series" : ""}: ${line}`;
+  return line;
 }
 
 /**
@@ -164,15 +227,23 @@ export function checkEventDraft(draft: EventDraft, ctx: EventCheckContext): stri
   }
 
   const startAt = localToIso(draft.date, draft.startTime, ctx.timeZone);
-  const endAt = localToIso(draft.date, draft.endTime, ctx.timeZone);
+  const endAt = eventEndIso(draft.date, draft.startTime, draft.endTime, ctx.timeZone);
   if (!isRealDate(draft.date)) problems.push("The date isn't one the calendar can read. Use the form 2026-11-27.");
   else if (!TIME.test(draft.startTime)) problems.push("It has no start time.");
   else if (!TIME.test(draft.endTime)) problems.push("It has no end time.");
   else if (!startAt || !endAt) problems.push("The date and time could not be worked out for the store's time zone.");
   else {
-    if (draft.endTime <= draft.startTime) problems.push("It ends before it starts. An event has to end later the same day.");
-    if (Date.parse(startAt) <= ctx.now.getTime()) problems.push("It starts in the past.");
+    if (draft.endTime <= draft.startTime && !endsNextMidnight(draft.startTime, draft.endTime)) problems.push("It ends before it starts. An event has to end later the same day.");
+    if (!draft.remove && Date.parse(startAt) <= ctx.now.getTime()) problems.push("It starts in the past.");
     if (Date.parse(startAt) > ctx.now.getTime() + EVENT_MAX_DAYS_AHEAD * 86_400_000) problems.push("It is more than a year away.");
+  }
+
+  if (draft.weekly) {
+    if (!draft.until || !isRealDate(draft.until)) problems.push("A weekly event needs a last day, like 2027-11-26.");
+    else if (draft.date && draft.until < draft.date) problems.push("The weekly series ends before it starts.");
+    else if (draft.date && Date.parse(`${draft.until}T00:00:00Z`) - Date.parse(`${draft.date}T00:00:00Z`) > EVENT_MAX_DAYS_AHEAD * 86_400_000) {
+      problems.push("A weekly series can run for up to a year.");
+    }
   }
 
   if (draft.category && !ctx.categories.some((category) => category.id === draft.category)) {
@@ -192,7 +263,7 @@ export function checkEventDraft(draft: EventDraft, ctx: EventCheckContext): stri
 /** What putting the event on the calendar came to. Never text from the outside service. */
 export type EventCreateResult =
   /** It is on the calendar. `flyersMissing` lists the flyers that could not be made. */
-  | { outcome: "ok"; flyersMissing: Array<"portrait" | "landscape"> }
+  | { outcome: "ok"; flyersMissing: Array<"portrait" | "landscape">; /** False when nobody asked for an image. Left out, flyers were attempted. */ flyersRequested?: boolean; /** How many dates a change or a removal touched. */ changed?: number }
   /** Nothing was created. */
   | { outcome: "failed"; code: string }
   /** No clear answer: it may or may not be on the calendar. */

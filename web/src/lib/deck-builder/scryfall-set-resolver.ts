@@ -1,4 +1,4 @@
-import { scryfallFetch, normalizeScryfallCollectorNumber } from "../processing/scryfall-client";
+import { scryfallFetch, exactScryfallCollectorNumber } from "../processing/scryfall-client";
 import { catalogCardFromScryfall } from "./scryfall-catalog";
 import type { CatalogCard } from "./types";
 
@@ -86,7 +86,7 @@ export async function fetchCardBySetCodeAndNumber(input: {
   setCode?: string;
   cardNumber: string;
 }): Promise<CatalogCard | null> {
-  const cn = normalizeScryfallCollectorNumber(input.cardNumber);
+  const cn = exactScryfallCollectorNumber(input.cardNumber);
   if (!cn) return null;
 
   const code =

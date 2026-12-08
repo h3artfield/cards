@@ -217,6 +217,22 @@ function main() {
     { ...listed, status: "sold" },
     INTEGRATION,
   );
+  const shelfOnly = planCatalogListingSync(
+    {
+      ...listed,
+      quantity: 1,
+      quantityOnHand: 1,
+      quantityAvailable: 1,
+      quantityInStore: 1,
+      quantityOnline: 0,
+      shopifyListing: { ...listed.shopifyListing!, syncedQuantity: 0 },
+    },
+    INTEGRATION,
+  );
+  assert.equal(shelfOnly.quantity, 1, "the register is told about the in-store copy");
+  assert.equal(shelfOnly.quantityChanged, true);
+  assert.equal(shelfOnly.status, "ACTIVE");
+
   assert.equal(soldOut.quantity, 0);
   assert.equal(
     soldOut.quantityChanged,

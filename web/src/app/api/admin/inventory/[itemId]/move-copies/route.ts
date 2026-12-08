@@ -4,8 +4,15 @@ import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { lookupScryfallPrintingById } from "@/lib/deck-builder/scryfall-printing-search";
 import { invalidateStoreInventoryCache } from "@/lib/deck-builder/store-inventory-cache";
 import { linkInventoryRowToPrinting } from "@/lib/inventory/link-printing";
-import { ManualAddError, resolveManualPrinting, type ManualFinish } from "@/lib/inventory/manual-add";
-import { planCopyMove } from "@/lib/inventory/move-copies";
+import {
+  ManualAddError,
+  manualConditionText,
+  resolveManualPrinting,
+  type ManualFinish,
+} from "@/lib/inventory/manual-add";
+import { inventoryChangeAuthor } from "@/lib/inventory/change-author";
+import { quoteManualAddShelfPriceV1 } from "@/lib/inventory/manual-add-price";
+import { planCopyMove, priceForMovedPrinting } from "@/lib/inventory/move-copies";
 import { hasShopifyListing } from "@/lib/shopify/inventory-listing";
 import { pushShopifyLevelsAfterImport } from "@/lib/shopify/sync-inventory-levels";
 import { dataStore } from "@/lib/storage/data-store";
@@ -43,14 +50,33 @@ export async function POST(
     const printing = await lookupScryfallPrintingById(scryfallId);
     if (!printing) return jsonError("The card database didn't answer. Pick the card again.", 502, { field: "printing" });
     const resolved = resolveManualPrinting(body.finish, printing);
+    const condition = body.condition ?? "NM";
+    const typedPrice = body.price == null ? undefined : Number(body.price);
+    let quotedShelf: number | null = null;
+    let marketPrice: number | undefined;
+    if (resolved.tcgplayerProductId) {
+      const quote = await quoteManualAddShelfPriceV1({
+        tcgplayerProductId: resolved.tcgplayerProductId,
+        conditionText: manualConditionText(condition, resolved.finish),
+      });
+      if (quote) {
+        quotedShelf = quote.shelfPrice;
+        marketPrice = quote.market;
+      }
+    }
 
     const plan = planCopyMove({
       source,
       inventory: await dataStore.getInventory(scope.storeId),
       quantity: Number(body.quantity ?? 1),
-      condition: body.condition ?? "NM",
-      price: body.price == null ? undefined : Number(body.price),
-      movedBy: auth.email,
+      condition,
+      price: priceForMovedPrinting({
+        sourcePrice: source.listPrice,
+        typedPrice,
+        quotedShelfPrice: quotedShelf,
+      }),
+      marketPrice,
+      movedBy: await inventoryChangeAuthor(req, scope.storeId, auth),
       printing: {
         name: printing.name,
         setName: printing.setName ?? printing.setCode.toUpperCase(),

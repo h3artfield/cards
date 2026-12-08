@@ -58,6 +58,7 @@ export function buildStaffConfirmationQueueItem(
   card: ScannedCard,
   orderNumber?: string,
 ): StaffConfirmationQueueItem | null {
+  if (card.staffConfirmationQueueDismissedAt) return null;
   const identity = card.cardFlowV2Identity;
   if (!identity) return null;
   if (identity.staffSelection?.suspectId) return null;

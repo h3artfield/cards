@@ -1,0 +1,498 @@
+{
+  "readAt": "2026-12-08T00:16:22.740Z",
+  "wroteInventory": false,
+  "rows": 2820,
+  "productIds": 2498,
+  "providerMapped": 2575,
+  "providerCoverage": 0.9131205673758865,
+  "printingAgrees": 2438,
+  "finishComparable": 2564,
+  "finishAgrees": 2550,
+  "elapsedMs": 62,
+  "unresolvedVariant": 3,
+  "needsStaff": 3,
+  "counts": {
+    "language_unconfirmed": 2811,
+    "missing_provider": 245,
+    "provider_language": 2575,
+    "correctly_represented": 2532,
+    "recoverable_specialty": 40,
+    "false_split_if_relabeled": 39,
+    "barcode_ambiguity": 32,
+    "false_merge": 12,
+    "ambiguous_physical_finish": 3,
+    "pricing_uses_other_finish": 8
+  },
+  "examples": {
+    "language_unconfirmed": [
+      {
+        "id": "00244264-5010-4a7c-b457-c047e6021040",
+        "name": "Parallax Tide",
+        "key": "9559652-nm-f",
+        "number": "2888"
+      },
+      {
+        "id": "002fae10-67c4-4172-9a64-328b22c9195e",
+        "name": "Roiling Canopy (Borderless)",
+        "key": "717529-nm",
+        "number": "380"
+      },
+      {
+        "id": "005850d3-db34-462b-a2a6-4e440ab7f526",
+        "name": "Ravenous Robots",
+        "key": "673644-nm",
+        "number": "106"
+      },
+      {
+        "id": "005f25bf-aacd-4b3f-aa29-e3ecc0691eb2",
+        "name": "Traumatic Critique (Extended Art)",
+        "key": "688480-nm",
+        "number": "358"
+      },
+      {
+        "id": "00783272-6aac-4e37-a395-6cc73d034aa7",
+        "name": "The Master, Multiplied",
+        "key": "519758-nm",
+        "number": "146"
+      },
+      {
+        "id": "00790f58-9757-4e4c-94b4-707292499ab6",
+        "name": "Tarmogoyf",
+        "key": "719611-nm-f",
+        "number": "116p"
+      },
+      {
+        "id": "007d4939-6f77-4791-9032-094fe416cb01",
+        "name": "Carnivorous Cultivator (Extended Art)",
+        "key": "717028-nm-f",
+        "number": "430"
+      },
+      {
+        "id": "008a1eeb-2d63-45a1-90e6-3ec8eaf9ca68",
+        "name": "Arwen, Mortal Queen",
+        "key": "",
+        "number": "193"
+      }
+    ],
+    "missing_provider": [
+      {
+        "id": "00244264-5010-4a7c-b457-c047e6021040",
+        "name": "Parallax Tide",
+        "key": "9559652-nm-f",
+        "number": "2888"
+      },
+      {
+        "id": "008a1eeb-2d63-45a1-90e6-3ec8eaf9ca68",
+        "name": "Arwen, Mortal Queen",
+        "key": "",
+        "number": "193"
+      },
+      {
+        "id": "00d9e6f6-f526-4327-91d3-f749b624ee1c",
+        "name": "Titania, Protector of Argoth",
+        "key": "9393192-nm-f",
+        "number": "2662"
+      },
+      {
+        "id": "011cde5f-df5f-4400-820b-5261d1a8b648",
+        "name": "The Arkenstone // Seek the Heart",
+        "key": "",
+        "number": "170"
+      },
+      {
+        "id": "014370ac-2b4d-43eb-913e-984429cdaeeb",
+        "name": "Ingris Stingerquill (Showcase) (0409)",
+        "key": "9485922-nm-f",
+        "number": "409"
+      },
+      {
+        "id": "036910fa-0893-4a6b-aee2-b905d2824042",
+        "name": "Cait Sith, Fortune Teller",
+        "key": "",
+        "number": "151"
+      },
+      {
+        "id": "045511fd-7a94-4d53-bc71-6e9fd972ec03",
+        "name": "The Eagles Are Coming!",
+        "key": "9414528-nm-f",
+        "number": "12"
+      },
+      {
+        "id": "045dd4e5-3d61-417a-8088-b7b302489c8f",
+        "name": "Elda, Conjurer of Spectacle",
+        "key": "9448019-nm-f",
+        "number": "37"
+      }
+    ],
+    "provider_language": [
+      {
+        "id": "002fae10-67c4-4172-9a64-328b22c9195e",
+        "name": "Roiling Canopy (Borderless)",
+        "key": "717529-nm",
+        "number": "380"
+      },
+      {
+        "id": "005850d3-db34-462b-a2a6-4e440ab7f526",
+        "name": "Ravenous Robots",
+        "key": "673644-nm",
+        "number": "106"
+      },
+      {
+        "id": "005f25bf-aacd-4b3f-aa29-e3ecc0691eb2",
+        "name": "Traumatic Critique (Extended Art)",
+        "key": "688480-nm",
+        "number": "358"
+      },
+      {
+        "id": "00783272-6aac-4e37-a395-6cc73d034aa7",
+        "name": "The Master, Multiplied",
+        "key": "519758-nm",
+        "number": "146"
+      },
+      {
+        "id": "00790f58-9757-4e4c-94b4-707292499ab6",
+        "name": "Tarmogoyf",
+        "key": "719611-nm-f",
+        "number": "116p"
+      },
+      {
+        "id": "007d4939-6f77-4791-9032-094fe416cb01",
+        "name": "Carnivorous Cultivator (Extended Art)",
+        "key": "717028-nm-f",
+        "number": "430"
+      },
+      {
+        "id": "0096e67c-53c1-4d5d-912f-e00ac77314f6",
+        "name": "Whelming Wave",
+        "key": "227308-nm",
+        "number": "409"
+      },
+      {
+        "id": "00a6a168-580b-4f2b-9477-8876a50c5bcd",
+        "name": "Goryo's Vengeance",
+        "key": "179463-nm",
+        "number": "99"
+      }
+    ],
+    "correctly_represented": [
+      {
+        "id": "002fae10-67c4-4172-9a64-328b22c9195e",
+        "name": "Roiling Canopy (Borderless)",
+        "key": "717529-nm",
+        "number": "380"
+      },
+      {
+        "id": "005850d3-db34-462b-a2a6-4e440ab7f526",
+        "name": "Ravenous Robots",
+        "key": "673644-nm",
+        "number": "106"
+      },
+      {
+        "id": "005f25bf-aacd-4b3f-aa29-e3ecc0691eb2",
+        "name": "Traumatic Critique (Extended Art)",
+        "key": "688480-nm",
+        "number": "358"
+      },
+      {
+        "id": "00783272-6aac-4e37-a395-6cc73d034aa7",
+        "name": "The Master, Multiplied",
+        "key": "519758-nm",
+        "number": "146"
+      },
+      {
+        "id": "00790f58-9757-4e4c-94b4-707292499ab6",
+        "name": "Tarmogoyf",
+        "key": "719611-nm-f",
+        "number": "116p"
+      },
+      {
+        "id": "007d4939-6f77-4791-9032-094fe416cb01",
+        "name": "Carnivorous Cultivator (Extended Art)",
+        "key": "717028-nm-f",
+        "number": "430"
+      },
+      {
+        "id": "0096e67c-53c1-4d5d-912f-e00ac77314f6",
+        "name": "Whelming Wave",
+        "key": "227308-nm",
+        "number": "409"
+      },
+      {
+        "id": "00a6a168-580b-4f2b-9477-8876a50c5bcd",
+        "name": "Goryo's Vengeance",
+        "key": "179463-nm",
+        "number": "99"
+      }
+    ],
+    "recoverable_specialty": [
+      {
+        "id": "01e480a9-70f6-472a-ba2a-00432446d33f",
+        "name": "Cryptothrall (Surge Foil)",
+        "key": "286424-nm-f",
+        "number": "155★"
+      },
+      {
+        "id": "0673dcb3-4bd4-4d59-b786-b86050874259",
+        "name": "Krang, the All-Powerful (Borderless) (Surge Foil)",
+        "key": "679797-nm-f",
+        "number": "86"
+      },
+      {
+        "id": "156c35be-62ed-49fa-955c-6c6e89179760",
+        "name": "Kozilek, the Great Distortion (Foil Etched)",
+        "key": "503415-nm-f",
+        "number": "452"
+      },
+      {
+        "id": "17f9e4f1-e952-439e-8c5e-cdbc24c73581",
+        "name": "Gloin the Mighty (Showcase) (Surge Foil)",
+        "key": "709005-nm-f",
+        "number": "263"
+      },
+      {
+        "id": "1cc43215-fd5a-428e-b8a0-cd38f4fcd1b7",
+        "name": "Become Anonymous (Foil Etched)",
+        "key": "555803-nm-f",
+        "number": "186"
+      },
+      {
+        "id": "2b881997-bdaf-418d-8f1f-71ddcbf21a61",
+        "name": "Big Mother Mouser (Surge Foil)",
+        "key": "679602-nm-f",
+        "number": "37"
+      },
+      {
+        "id": "36f42bdb-68c1-483a-b4f6-a80ab70d8715",
+        "name": "Zilortha, Strength Incarnate (Foil Etched)",
+        "key": "504649-nm-f",
+        "number": "599"
+      },
+      {
+        "id": "3d347919-6131-4381-99be-dae4fbeb7481",
+        "name": "Celestial Colonnade (0097) (Borderless) (Galaxy Foil)",
+        "key": "641849-nm-f",
+        "number": "97"
+      }
+    ],
+    "false_split_if_relabeled": [
+      {
+        "id": "01e480a9-70f6-472a-ba2a-00432446d33f",
+        "name": "Cryptothrall (Surge Foil)",
+        "key": "286424-nm-f",
+        "number": "155★"
+      },
+      {
+        "id": "0673dcb3-4bd4-4d59-b786-b86050874259",
+        "name": "Krang, the All-Powerful (Borderless) (Surge Foil)",
+        "key": "679797-nm-f",
+        "number": "86"
+      },
+      {
+        "id": "156c35be-62ed-49fa-955c-6c6e89179760",
+        "name": "Kozilek, the Great Distortion (Foil Etched)",
+        "key": "503415-nm-f",
+        "number": "452"
+      },
+      {
+        "id": "17f9e4f1-e952-439e-8c5e-cdbc24c73581",
+        "name": "Gloin the Mighty (Showcase) (Surge Foil)",
+        "key": "709005-nm-f",
+        "number": "263"
+      },
+      {
+        "id": "1cc43215-fd5a-428e-b8a0-cd38f4fcd1b7",
+        "name": "Become Anonymous (Foil Etched)",
+        "key": "555803-nm-f",
+        "number": "186"
+      },
+      {
+        "id": "2b881997-bdaf-418d-8f1f-71ddcbf21a61",
+        "name": "Big Mother Mouser (Surge Foil)",
+        "key": "679602-nm-f",
+        "number": "37"
+      },
+      {
+        "id": "36f42bdb-68c1-483a-b4f6-a80ab70d8715",
+        "name": "Zilortha, Strength Incarnate (Foil Etched)",
+        "key": "504649-nm-f",
+        "number": "599"
+      },
+      {
+        "id": "3d347919-6131-4381-99be-dae4fbeb7481",
+        "name": "Celestial Colonnade (0097) (Borderless) (Galaxy Foil)",
+        "key": "641849-nm-f",
+        "number": "97"
+      }
+    ],
+    "barcode_ambiguity": [
+      {
+        "id": "03c9f1bc-b20a-4c3e-a922-48834af52c72",
+        "name": "The Mind Stone",
+        "key": "693022-nm",
+        "number": "21"
+      },
+      {
+        "id": "14752760-1750-4996-bd0b-d4c869805bdd",
+        "name": "Thoughtseize",
+        "key": "541261-nm",
+        "number": "20"
+      },
+      {
+        "id": "442a1b80-2158-490c-9880-904d7f72ba3a",
+        "name": "Flare of Malice",
+        "key": "552274-nm",
+        "number": "95"
+      },
+      {
+        "id": "4f11e26c-c464-4979-bbca-d3b8107dd0cf",
+        "name": "Wizard Class",
+        "key": "559800-nm",
+        "number": "112"
+      },
+      {
+        "id": "515d8144-7067-4027-8aa0-d399917ffbe2",
+        "name": "Dauthi Voidwalker (Retro Frame)",
+        "key": "240242-nm",
+        "number": "397"
+      },
+      {
+        "id": "582a4a4e-1d3e-433f-9f09-201c9dba6491",
+        "name": "Skittering Cicada",
+        "key": "506767-nm",
+        "number": "717"
+      },
+      {
+        "id": "5bb13e91-c9ef-4287-bda8-4d0622776447",
+        "name": "Vexing Bauble",
+        "key": "552814-nm-f",
+        "number": "212"
+      },
+      {
+        "id": "6790477e-02b3-43eb-8e34-d512f5264b25",
+        "name": "Bloodline Recollector // Ancestral Craving",
+        "key": "692995-nm",
+        "number": "427"
+      }
+    ],
+    "false_merge": [
+      {
+        "id": "515d8144-7067-4027-8aa0-d399917ffbe2",
+        "name": "Dauthi Voidwalker (Retro Frame)",
+        "key": "240242-nm",
+        "number": "397"
+      },
+      {
+        "id": "6790477e-02b3-43eb-8e34-d512f5264b25",
+        "name": "Bloodline Recollector // Ancestral Craving",
+        "key": "692995-nm",
+        "number": "427"
+      },
+      {
+        "id": "759047d3-53c9-470c-8112-b7dbb98ac48c",
+        "name": "White Tower of Ecthelion - Karakas (Borderless)",
+        "key": "499320-nm-f",
+        "number": "367"
+      },
+      {
+        "id": "763afb8d-3500-430f-a1a4-bb9cc11d4711",
+        "name": "Turntimber Symbiosis",
+        "key": "222409-nm",
+        "number": "215"
+      },
+      {
+        "id": "784334c8-d3aa-4d15-a7ab-98278dadd6f9",
+        "name": "The Unbeatable Squirrel Girl (Borderless)",
+        "key": "696314-nm",
+        "number": "371"
+      },
+      {
+        "id": "8b2c312d-9ebe-480c-95a9-7827d186c1fa",
+        "name": "Karakas",
+        "key": "499320-nm-f",
+        "number": "367"
+      },
+      {
+        "id": "8f8757eb-148d-4c89-a567-25490240c297",
+        "name": "Dauthi Voidwalker",
+        "key": "240242-nm",
+        "number": "397"
+      },
+      {
+        "id": "90071746-9953-4914-9e0e-c3f546b9affe",
+        "name": "The Unbeatable Squirrel Girl",
+        "key": "696314-nm",
+        "number": "371"
+      }
+    ],
+    "ambiguous_physical_finish": [
+      {
+        "id": "532c20a3-310f-4713-8f65-919603793049",
+        "name": "Clever Impersonator",
+        "key": "92948-lp-it",
+        "number": "34"
+      },
+      {
+        "id": "5d58a1bd-c0ce-4bb9-8f99-aefceb5fa4b3",
+        "name": "Howling Mine",
+        "key": "15167-lp-it",
+        "number": "325"
+      },
+      {
+        "id": "d3b99106-aa45-4f07-b988-fa120b0e6137",
+        "name": "Summon: Primal Odin",
+        "key": "630955-nm-ja",
+        "number": "121"
+      }
+    ],
+    "pricing_uses_other_finish": [
+      {
+        "id": "671b295f-4e64-4f28-b57c-7bbbfe094507",
+        "name": "Bonders' Enclave",
+        "key": "631250-nm-f",
+        "number": "376"
+      },
+      {
+        "id": "69f829d1-f5ba-4a38-be1d-1b9d5a151d01",
+        "name": "Special Move",
+        "key": "679594-nm-f",
+        "number": "26"
+      },
+      {
+        "id": "afb16401-316b-4dff-ae3e-9e4ff78a0a8a",
+        "name": "Secret Rendezvous (1892) (Rainbow Foil)",
+        "key": "629652-nm-f",
+        "number": "1892"
+      },
+      {
+        "id": "b0014492-5697-4d31-bbd6-1cc486aa80d9",
+        "name": "Liberator, Urza's Battlethopter (Rainbow Foil)",
+        "key": "656791-nm-f",
+        "number": "2286"
+      },
+      {
+        "id": "b36026cf-0097-43a8-8513-86065c0db074",
+        "name": "Blitzball Stadium (Surge Foil)",
+        "key": "631232-nm-f",
+        "number": "34"
+      },
+      {
+        "id": "b9aee0cc-fe38-441f-ad6d-26b1fdd39459",
+        "name": "Drown in Dreams (Ripple Foil)",
+        "key": "553258-nm-f",
+        "number": "181"
+      },
+      {
+        "id": "bb03116b-12c3-442e-888e-caa4c6d02435",
+        "name": "Lord of the Pit (Rainbow Foil)",
+        "key": "656539-nm-f",
+        "number": "1857"
+      },
+      {
+        "id": "c46fa03f-7cf4-4fa5-b7e0-d51a495b5a9a",
+        "name": "Here Comes a New Hero! (Surge Foil)",
+        "key": "679574-nm-f",
+        "number": "11"
+      }
+    ]
+  }
+}

@@ -5,10 +5,25 @@
 
 export const PROFESSOR_BREW_SCRYFALL_IMAGES_V1_VERSION = "professor-brew-scryfall-images-v1";
 
+/** The English paper printing the deck shows when the player has not chosen one. */
+export type ProfessorBrewDisplayedPrintingV1 = {
+  imageNormal: string;
+  scryfallId?: string;
+  setCode?: string;
+  collectorNumber?: string;
+  language?: string;
+  setName?: string;
+};
+
 type ScryfallCardImages = {
   image_uris?: { normal?: string; small?: string; large?: string };
   card_faces?: Array<{ image_uris?: { normal?: string; small?: string; large?: string } }>;
 };
+
+/** The picture of one specific printing. */
+export function scryfallPrintingImageUrl(scryfallId: string): string {
+  return `https://api.scryfall.com/cards/${encodeURIComponent(scryfallId)}?format=image&version=normal`;
+}
 
 /** Direct Scryfall image redirect — works for single-face cards only. */
 export function scryfallNamedImageUrl(cardName: string, fuzzy = false): string {

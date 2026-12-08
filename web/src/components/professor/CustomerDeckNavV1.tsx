@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import type { ReactNode } from "react";
+import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 
 /**
  * The way out.
@@ -12,38 +13,17 @@ import Link from "next/link";
  */
 export function CustomerDeckNavV1({
   slug,
-  /** Suppressed on the decks list itself, where it would point at the page. */
-  showDecks = true,
+  after,
 }: {
   slug: string;
+  /** Kept so existing callers can still pass the old flag. */
   showDecks?: boolean;
+  after?: ReactNode;
 }) {
-  const store = encodeURIComponent(slug);
-  const linkClass =
-    "professor-mtg-link inline-flex min-h-11 items-center text-xs";
-
   return (
-    <nav className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <Link href={`/s/${store}`} className={linkClass}>
-        ← Dashboard
-      </Link>
-      {showDecks ? (
-        <Link href={`/s/${store}/decks`} className={linkClass}>
-          My decks
-        </Link>
-      ) : null}
-      <Link href={`/s/${store}/inventory`} className={linkClass}>
-        Shop
-      </Link>
-      <Link href={`/s/${store}/calendar`} className={linkClass}>
-        Events
-      </Link>
-      <Link href={`/s/${store}/collection`} className={linkClass}>
-        My collection
-      </Link>
-      <Link href={`/s/${store}/tokens/create`} className={linkClass}>
-        Token Creator
-      </Link>
-    </nav>
+    <div className="flex flex-col gap-2">
+      <CustomerStoreNavV1 slug={slug} active="collection" />
+      {after ? <div className="flex justify-end">{after}</div> : null}
+    </div>
   );
 }

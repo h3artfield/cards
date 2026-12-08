@@ -6,6 +6,7 @@ import {
   buildManualInventoryItem,
   findManualMergeTarget,
   ManualAddError,
+  manualBuyOfferTotals,
   manualConditionLabel,
   manualConditionText,
   manualMergeNotice,
@@ -88,7 +89,9 @@ function finishAndQr() {
   assert.equal(withId.cardLinkKey, "593337-nm-f");
   assert.equal(withId.cardLinkKey, cardLinkKeyV1("593337", "Near Mint Foil"));
   assert.equal(packRow({ tcgplayerProductId: "593337", condition: "LP" }).cardLinkKey, "593337-lp");
-  assert.equal(packRow({ tcgplayerProductId: "700001", finish: "etched" }).cardLinkKey, "700001-nm-f");
+  assert.equal(packRow({ tcgplayerProductId: "700001", finish: "etched" }).cardLinkKey, "700001-nm-etched");
+  assert.equal(cardLinkKeyV1("519155", "Near Mint Surge Foil"), "519155-nm-surge");
+  assert.notEqual(cardLinkKeyV1("519155", "Near Mint Surge Foil"), cardLinkKeyV1("519155", "Near Mint Foil"));
   assert.throws(() => packRow({ tcgplayerProductId: "59x" }), (err: unknown) => err instanceof ManualAddError && err.field === "tcgplayerProductId");
   assert.equal(withId.tcgplayerListingKey, undefined, "still no listing key: that is what an import matches rows by");
   assert.equal(isTcgplayerImportItem(withId), false);
@@ -128,6 +131,22 @@ function finishAndQr() {
   const again = mergeManualAdd(earlier, adding);
   assert.deepEqual([again.quantity, again.quantityOnHand, again.quantityAvailable, again.quantityInStore, again.purchasePrice], [4, 4, 4, undefined, 2], "a cost already on the row is kept; a row with no in-store split does not grow one");
   assert.equal(manualMergeNotice(earlier, adding), "Added 3 to the existing Lightning Bolt (Near Mint) listing, at its price.");
+  const onlineMerge = mergeManualAdd(imported, adding, "both");
+  assert.deepEqual(
+    [onlineMerge.quantity, onlineMerge.quantityInStore, onlineMerge.quantityOnline],
+    [5, 1, 3],
+    "online & in-store copies join the online side of a split row",
+  );
+  const shelfMerge = mergeManualAdd(earlier, adding, "instore");
+  assert.deepEqual(
+    [shelfMerge.quantity, shelfMerge.quantityInStore, shelfMerge.quantityOnline],
+    [4, 3, 1],
+    "in-store only copies leave the copies already online where they were",
+  );
+  const shelfOnly = packRow({ channel: "instore" });
+  assert.deepEqual([shelfOnly.quantityInStore, shelfOnly.quantityOnline], [4, 0]);
+  assert.equal(catalogExportEligibility(shelfOnly, INTEGRATION).eligible, true, "an in-store copy is listed so the register can scan it");
+  assert.equal(catalogExportEligibility(packRow({ channel: "both" }), INTEGRATION).eligible, true);
   assert.equal(findManualMergeTarget([{ ...imported, quantity: 0, quantityOnHand: 0, quantityAvailable: 0 }], adding)?.id, "imp-1", "a listing that has run out is restocked, not doubled");
   assert.equal(findManualMergeTarget([{ ...imported, id: "empty", quantity: 0, quantityOnHand: 0 }, imported], adding)?.id, "imp-1", "of two, the one with stock");
 
@@ -240,6 +259,15 @@ function main() {
   assert.equal(packRow({ unitCost: 1.239 }).purchaseType, "trade");
 
   finishAndQr();
+
+  const offers = manualBuyOfferTotals([
+    { market: 10, quantity: 1 },
+    { market: 4.2, quantity: 2 },
+    { market: null, quantity: 1 },
+  ]);
+  assert.equal(offers.cash, 9.2);
+  assert.equal(offers.credit, 12.88);
+  assert.equal(offers.unpriced, 1);
 
   console.log("inventory manual add: all assertions passed");
 }

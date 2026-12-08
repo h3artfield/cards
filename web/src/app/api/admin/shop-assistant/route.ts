@@ -29,6 +29,8 @@ const loader = createShopDataLoader({
   getSettings: (storeId) => dataStore.getSettings(storeId),
   getActiveRules: (storeId) => dataStore.getActiveRules(storeId),
   getOpenOrders: openOrdersFor,
+  getOfferPriceNotes: (storeId) => dataStore.listOfferPriceNotes(storeId),
+  getInventoryRemovals: (storeId) => dataStore.listInventoryRemovals(storeId),
 });
 
 const usage = createUsageStore();

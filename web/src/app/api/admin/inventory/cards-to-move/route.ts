@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { listCardsToMove } from "@/lib/inventory/cards-to-move";
+import { inventoryChangeAuthor } from "@/lib/inventory/change-author";
 import { dataStore } from "@/lib/storage/data-store";
 
 export type { CardToMoveV1 } from "@/lib/inventory/cards-to-move";
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
     const ids = new Set(body.ids.filter((x): x is string => typeof x === "string").slice(0, 500));
     const items = (await dataStore.getInventory(scope.storeId)).filter((i) => ids.has(i.id) && i.suggestedLocation);
     const now = new Date().toISOString();
+    const by = await inventoryChangeAuthor(req, scope.storeId, session);
     for (const item of items) {
       await dataStore.saveInventoryItem({
         ...item,
@@ -45,7 +47,7 @@ export async function POST(req: NextRequest) {
               keptLocationFor: "",
               changeLog: [
                 ...(item.changeLog ?? []),
-                { at: now, field: "location" as const, from: item.shelfLocation ?? "", to: item.suggestedLocation! },
+                { at: now, field: "location" as const, from: item.shelfLocation ?? "", to: item.suggestedLocation!, by },
               ].slice(-30),
             }
           : { keptLocationFor: item.suggestedLocation }),

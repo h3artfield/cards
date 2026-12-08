@@ -28,6 +28,7 @@ async function main() {
 
   // Best matches first.
   assert.deepEqual(orderCardNames([{ name: "Chain Lightning" }, { name: "Lightning Helix" }, { name: "Ball Lightning" }, { name: "Lightning Bolt" }], "lightning").map((c) => c.name), ["Lightning Bolt", "Lightning Helix", "Ball Lightning", "Chain Lightning"], "names that start with what was typed, then the rest, each in name order");
+  assert.deepEqual(orderCardNames([{ name: "Seasoned Pyromancer" }, { name: "Séance" }], "seance").map((c) => c.name), ["Séance", "Seasoned Pyromancer"], "an accent does not push the matching name down");
 
   // Every name comes back, across pages, one row per name.
   const urls: string[] = [];
@@ -71,6 +72,14 @@ async function main() {
   // Nothing found, and Scryfall down.
   const none = await searchScryfallCardNames({ query: "zzzz", fetcher: async () => new Response(JSON.stringify({ object: "error", code: "not_found" }), { status: 404 }) });
   assert.deepEqual(none, { names: [], total: 0, truncated: false, failed: false }, "Scryfall's 404 for no match is an empty list, not a failure");
+  const accent = await searchScryfallCardNames({
+    query: "seance",
+    fetcher: async (url) =>
+      url.includes("/cards/autocomplete")
+        ? new Response(JSON.stringify({ data: ["Séance", "Séance Board"] }), { status: 200 })
+        : new Response(JSON.stringify({ object: "error", code: "not_found" }), { status: 404 }),
+  });
+  assert.deepEqual(accent.names.map((c) => c.name), ["Séance", "Séance Board"], "a quoted miss still offers the accented name from typeahead");
   const down = await searchScryfallCardNames({ query: "lightning", fetcher: async () => new Response("", { status: 503 }) });
   assert.deepEqual([down.names.length, down.failed], [0, true], "an outage is reported as one");
   const thrown = await searchScryfallCardNames({ query: "lightning", fetcher: async () => { throw new Error("network"); } });

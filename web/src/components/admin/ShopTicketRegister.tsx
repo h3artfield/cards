@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/Button";
+import { CardThumb, useCardPreview } from "@/components/admin/CardPreview";
+import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { inferInventoryFinish, inventoryFinishBadgeLabel } from "@/lib/inventory/inventory-finish-v1";
 import { lineDetailWords, lineDetailsOf } from "@/lib/shop-tickets/line-finish";
@@ -68,6 +70,10 @@ export function ShopTicketRegister() {
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [recent, setRecent] = useState<ShopTicket[]>([]);
+  const { activeStore } = useAdmin();
+  const cards = useCardPreview(activeStore?.storeSlug);
+  const resultsRef = useRef<HTMLUListElement>(null);
+  const ticketRef = useRef<HTMLDivElement>(null);
 
   const creditBalance = customerId ? (creditByCustomer[customerId] ?? 0) : 0;
   const visibleResults = query.trim().length >= 2 ? results : [];
@@ -190,6 +196,7 @@ export function ShopTicketRegister() {
   }
 
   function setLineQuantity(inventoryItemId: string, quantity: number) {
+    if (quantity <= 0) cards.hide();
     setLines((prev) =>
       quantity <= 0
         ? prev.filter((l) => l.inventoryItemId !== inventoryItemId)
@@ -257,6 +264,7 @@ export function ShopTicketRegister() {
           [customerId]: completed.creditRemaining ?? 0,
         }));
       }
+      cards.hide();
       setLines([]);
       setCreditInput("");
       setQuery("");
@@ -289,7 +297,10 @@ export function ShopTicketRegister() {
             <input
               id="ticket-search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                cards.hide();
+                setQuery(e.target.value);
+              }}
               onKeyDown={(e) => {
                 // A label scanner types the code and presses Enter. One match: it goes on the ticket.
                 if (e.key === "Enter" && visibleResults.length === 1 && !searching) {
@@ -305,15 +316,20 @@ export function ShopTicketRegister() {
               <p className="mt-1 text-xs text-slate-400">Searching…</p>
             ) : null}
             {visibleResults.length > 0 ? (
-              <ul className="mt-2 max-h-64 divide-y overflow-y-auto rounded-lg border">
+              <ul ref={resultsRef} className="mt-2 max-h-64 divide-y overflow-y-auto rounded-lg border">
                 {visibleResults.map((item) => (
-                  <li key={item.id}>
+                  <li
+                    key={item.id}
+                    onMouseEnter={(e) => cards.hover(item.id, e.currentTarget, resultsRef.current)}
+                    onMouseLeave={cards.leave}
+                  >
                     <button
                       type="button"
                       onClick={() => addItem(item)}
                       className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50"
                     >
-                      <span className="min-w-0">
+                      <CardThumb preview={cards} inventoryItemId={item.id} name={item.displayName} asButton={false} />
+                      <span className="min-w-0 flex-1">
                         <span className="block truncate text-slate-900">
                           {item.displayName}
                         </span>
@@ -462,7 +478,7 @@ export function ShopTicketRegister() {
         </div>
 
         {lines.length > 0 ? (
-          <div className="mt-5 rounded-lg border">
+          <div ref={ticketRef} className="mt-5 rounded-lg border">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
@@ -475,16 +491,31 @@ export function ShopTicketRegister() {
               </thead>
               <tbody className="divide-y">
                 {lines.map((l) => (
-                  <tr key={l.inventoryItemId}>
+                  <tr
+                    key={l.inventoryItemId}
+                    onMouseEnter={(e) => cards.hover(l.inventoryItemId, e.currentTarget, ticketRef.current)}
+                    onMouseLeave={cards.leave}
+                  >
                     <td className="px-3 py-2">
-                      <span className="block text-slate-900">
-                        {l.displayName}
-                      </span>
-                      {l.setName || lineDetailWords(l) ? (
-                        <span className="block text-xs text-slate-500">
-                          {[l.setName, lineDetailWords(l)].filter(Boolean).join(" · ")}
-                        </span>
-                      ) : null}
+                      <div className="flex items-center gap-3">
+                        <CardThumb
+                          preview={cards}
+                          inventoryItemId={l.inventoryItemId}
+                          name={l.displayName}
+                          rowOf={(el) => el.closest("tr")}
+                          besideOf={() => ticketRef.current}
+                        />
+                        <div className="min-w-0">
+                          <span className="block text-slate-900">
+                            {l.displayName}
+                          </span>
+                          {l.setName || lineDetailWords(l) ? (
+                            <span className="block text-xs text-slate-500">
+                              {[l.setName, lineDetailWords(l)].filter(Boolean).join(" · ")}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-3 py-2">
                       <input
@@ -575,6 +606,7 @@ export function ShopTicketRegister() {
             ) : null}
           </div>
         ) : null}
+        {cards.image}
       </section>
 
       <section className="rounded-xl border bg-white p-5 shadow-sm">

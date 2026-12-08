@@ -13,7 +13,7 @@ export type CardToMoveV1 = {
 };
 
 /**
- * Cards whose price now puts them in a different cabinet, binder or bulk.
+ * Cards whose price now puts them in a different cabinet or binder.
  * One definition for the Cards to move panel and the shop assistant.
  */
 export function listCardsToMove(items: InventoryItem[]): CardToMoveV1[] {

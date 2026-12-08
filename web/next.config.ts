@@ -56,6 +56,10 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // The War Table deckbuilder is a static three.js page; the store-scoped URL serves it.
+  async rewrites() {
+    return [{ source: "/s/:slug/table", destination: "/war-table/index.html" }];
+  },
   async headers() {
     return [
       {

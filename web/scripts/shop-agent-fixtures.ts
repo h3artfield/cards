@@ -112,6 +112,11 @@ export function fixtureStoreEvents(): Array<Record<string, unknown>> {
     { ...base, id: "calee-106", caleeEventId: 106, title: "Morning Standard", category: "standard", startAt: "2026-11-16T15:00:00.000Z", endAt: "2026-11-16T17:00:00.000Z" },
     // Fri Nov 20 all-day-ish shop time — filed under commander, but the title says Magic (real FNM).
     { ...base, id: "calee-107", caleeEventId: 107, title: "Friday Night Magic/Prize Supported Commander", category: "commander", startAt: "2026-11-20T17:00:00.000Z", endAt: "2026-11-21T04:00:00.000Z" },
+    // Fri Dec 11, two events. The 1pm one is part of a weekly series; the next Friday is Dec 18.
+    { ...base, id: "fnm-11am", title: "Friday Night Magic/Prize Supported Commander", category: "commander", startAt: "2026-12-11T17:00:00.000Z", endAt: "2026-12-12T04:00:00.000Z" },
+    { ...base, id: "fnm-1pm", seriesId: "fnm-series", title: "Friday Night Magic: Organized Play Commander", category: "commander", startAt: "2026-12-11T19:00:00.000Z", endAt: "2026-12-12T00:00:00.000Z" },
+    { ...base, id: "fnm-1pm-next", seriesId: "fnm-series", title: "Friday Night Magic: Organized Play Commander", category: "commander", startAt: "2026-12-18T19:00:00.000Z", endAt: "2026-12-19T00:00:00.000Z" },
+    { ...base, id: "fnm-1pm-past", seriesId: "fnm-series", title: "Friday Night Magic: Organized Play Commander", category: "commander", startAt: "2026-12-04T19:00:00.000Z", endAt: "2026-12-05T00:00:00.000Z" },
   ];
 }
 

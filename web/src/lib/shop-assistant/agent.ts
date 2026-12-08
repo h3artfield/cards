@@ -103,7 +103,7 @@ export const CUSTOMER_TOOLS: AgentToolDefinition[] = [
 ];
 
 /** A lookup, or the one extra thing the conversation can do: put a report together. */
-export type AgentToolName = ShopToolId | "card_lookup" | "build_report" | "draft_discord_post" | "draft_calendar_event" | "draft_event_flyers" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
+export type AgentToolName = ShopToolId | "card_lookup" | "build_report" | "draft_discord_post" | "draft_calendar_event" | "edit_calendar_event" | "remove_calendar_event" | "draft_event_flyers" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
 
 /** Runs one SQL question. Given only when the SQL runner is switched on for this person. */
 export type SqlRunner = (sql: unknown) => Promise<SqlToolOutcome>;
@@ -175,17 +175,24 @@ export type AgentProposalCard = {
 const DRAFT_EVENT_TOOL: AgentToolDefinition = {
   name: "draft_calendar_event",
   description:
-    "Drafts a new event for the store's public calendar (the Shopify calendar and the app's Events tab) and shows it to the owner as a card to review, change and approve. It adds nothing: only the owner can, with their PIN. When approved, the store's Discord link is attached and portrait and landscape flyers are made. " +
-    "Use it only when they ask for an event to be added, created, scheduled or put on the calendar. The title, the date and the start time must come from what they said; if they gave no date or no start time, ask for it and do not call this. Work the date out from today's date. If they gave no end time, leave end_time out and say the card shows an assumed end they can change. Never use it to change or remove an event. One event per reply.",
+    "Drafts a new event for the store's calendar (the one the Shopify page shows) and shows whoever is signed in a card to review, change and approve. It adds nothing until they approve it with their own PIN. Anyone signed in at the store can. " +
+    "A repeating event is allowed: when they say every week, or every Friday, set repeat to weekly. date is the first day, start_time and end_time are that day's hours, and until is the last day if they named one. Leave until out when they did not say when it stops. " +
+    "When they say it runs until midnight, set end_time to \"00:00\". That is the next midnight and it is allowed. Do not refuse it, and do not ask them to pick a different end. " +
+    "Set make_flyers to true only when they asked for an image, flyer or picture for this new event. " +
+    "Use it only when they ask for a new event to be added, created, scheduled or put on the calendar. The title, the date and the start time must come from what they said; if they gave no date or no start time, ask for it and do not call this. Work the date out from today's date. If they gave no end time, leave end_time out and say the card shows an assumed end they can change. Never use it to change or remove an event that is already on the calendar: that is edit_calendar_event or remove_calendar_event. One event per reply.",
   parameters: {
     type: "object",
     properties: {
       title: { type: "string", description: `The event's name as they gave it, at most ${EVENT_TITLE_MAX_CHARS} characters.` },
-      date: { type: "string", description: 'The day, like "2026-11-27", in the store\'s own time zone.' },
+      date: { type: "string", description: 'The first day, like "2026-11-27", in the store\'s own time zone.' },
       start_time: { type: "string", description: 'Start, 24-hour, like "18:00".' },
-      end_time: { type: "string", description: 'End the same day, 24-hour, like "21:00". Leave out if they did not say.' },
+      end_time: { type: "string", description: 'End, 24-hour, like "22:00". Until midnight is "00:00", which is the next midnight and is allowed. Leave out if they did not say.' },
+      repeat: { type: "string", enum: ["weekly"], description: 'Set to "weekly" when they asked for the event every week. Leave out for a single day.' },
+      until: { type: "string", description: 'Last day of a weekly series, like "2027-11-26". Leave out if they did not say when it stops.' },
+      make_flyers: { type: "boolean", description: "True only when they asked for an image, flyer or picture of this new event." },
       category: { type: "string", description: "Optional, only when clear from what they said: pokemon, magic, standard, commander, prerelease, set_release, lorcana, warhammer, riftbound or other." },
-      description: { type: "string", description: `Optional short description, only from what they said, at most ${EVENT_DESCRIPTION_MAX_CHARS} characters. No sign-up counts, prices or prizes they did not give.` },
+      description: { type: "string", description: `Optional short description, only from what they said, at most ${EVENT_DESCRIPTION_MAX_CHARS} characters. No sign-up counts or prizes they did not give. An entry fee they named belongs here.` },
+      entry_fee: { type: "number", description: "The entry fee in dollars when they named one, such as 10. Leave out when they did not." },
     },
     required: ["title", "date", "start_time"],
   },
@@ -196,7 +203,7 @@ const DRAFT_FLYERS_TOOL: AgentToolDefinition = {
   name: "draft_event_flyers",
   description:
     `Offers to make flyers for events already on the calendar and shows the owner a card listing those events to approve. It makes nothing: only the owner can, with their PIN. The events are found by date range and category, the same way calendar_events finds them, at most ${FLYER_MAX_EVENTS} at a time. ` +
-    'Use it whenever they ask for a flyer, image or picture on an event that is already on the calendar ("make flyers for next week\'s Pokémon events", "add an image to the Magic event on the 20th", "put a picture on Friday\'s FNM"). That is not an edit of the event: it is this tool. Work from and to out from today\'s date (a lone day such as "the 20th" is that day for from and to). Pass category when they named one (magic, pokemon, commander, …). Default to both portrait and landscape unless they asked for one. For a brand new event use draft_calendar_event, which makes its flyers too. One card per reply.',
+    'Use it whenever they ask for a flyer, image or picture on an event that is already on the calendar ("make flyers for next week\'s Pokémon events", "add an image to the Magic event on the 20th", "put a picture on Friday\'s FNM"). That is not an edit of the event: it is this tool. Work from and to out from today\'s date (a lone day such as "the 20th" is that day for from and to). Pass category when they named one (magic, pokemon, commander, …). Default to both portrait and landscape unless they asked for one. For a brand new event use draft_calendar_event and set make_flyers. One card per reply.',
   parameters: {
     type: "object",
     properties: {
@@ -212,6 +219,59 @@ const DRAFT_FLYERS_TOOL: AgentToolDefinition = {
 export type EventDrafter = (input: { draft: EventDraft; endAssumed: boolean }) => Promise<
   { ok: true; proposal: AgentProposalCard } | { ok: false; problems: string[] }
 >;
+
+/** Changes or removes an event already on the calendar. The server finds the event; the model names no id. */
+export type EventChanger = (input: { raw: unknown; mode: "edit" | "remove" }) => Promise<
+  { ok: true; proposal: AgentProposalCard } | { ok: false; problems: string[] }
+>;
+
+const EDIT_EVENT_TOOL: AgentToolDefinition = {
+  name: "edit_calendar_event",
+  description:
+    "Changes an event that is already on the store calendar and shows a card to review. It does not add a second event. Anyone signed in approves the change with their own PIN. " +
+    "Use it when they want to change the title, time, description or entry fee of an event already listed (\"change the 1pm Friday Night Magic on the 11th to 7pm until midnight\"). " +
+    "date is the day they named. When that day has more than one event, match_start_time is the start it has now, in 24-hour time (1:00 PM is \"13:00\"). " +
+    "title, start_time, end_time and description are what the event should say after the change. Until midnight is end_time \"00:00\" and is allowed. " +
+    "scope \"series\" changes that date and every later date in the same weekly series. scope \"this_day\" changes only that date. Use series when they mean the weekly event, such as Friday nights. " +
+    "Set make_flyers only when they asked for a new image. One change per reply. Do not also call draft_calendar_event.",
+  parameters: {
+    type: "object",
+    properties: {
+      date: { type: "string", description: 'The day they named, like "2026-12-11".' },
+      match_start_time: { type: "string", description: 'The start time the event has now, 24-hour, like "13:00". Required when that day has more than one event.' },
+      title: { type: "string", description: "The name it should have after the change." },
+      start_time: { type: "string", description: 'The new start, 24-hour, like "19:00". Leave out to keep the current start.' },
+      end_time: { type: "string", description: 'The new end, 24-hour. Until midnight is "00:00". Leave out to keep the current end.' },
+      description: { type: "string", description: "The description it should have after the change, only from what they said. Leave out to keep the current one." },
+      entry_fee: { type: "number", description: "The entry fee in dollars when they named one, such as 10." },
+      category: { type: "string", description: "Optional category id, when they named one." },
+      scope: { type: "string", enum: ["series", "this_day"], description: 'series updates later dates of that weekly series too. this_day updates only the named date.' },
+      make_flyers: { type: "boolean", description: "True only when they asked for a new image of this event." },
+    },
+    required: ["date"],
+  },
+};
+
+const REMOVE_EVENT_TOOL: AgentToolDefinition = {
+  name: "remove_calendar_event",
+  description:
+    "Takes an event off the store calendar and shows a card to review. It removes nothing until they approve it with their own PIN. " +
+    "Use it when they want an event that is already on the calendar deleted, including \"the FNM every Friday from 1 to 6\". " +
+    "Pass match_start_time and match_end_time when they named the hours (1:00 PM to 6:00 PM is \"13:00\" and \"18:00\"). Pass title when they named it (FNM, Friday Night Magic). " +
+    "date can be left out. If one Friday no longer has that start time, still call this: the server uses the next Friday that does. Do not refuse, and do not ask for the start time again. " +
+    "scope \"series\" removes every later date with the same name and the same hours, including when each Friday is stored as its own row. scope \"this_day\" removes only that date. One removal per reply.",
+  parameters: {
+    type: "object",
+    properties: {
+      date: { type: "string", description: 'A day they named, like "2026-12-11". Leave out when they mean the weekly event and you are not sure which Friday still has it.' },
+      match_start_time: { type: "string", description: 'The start time it has now, 24-hour, like "13:00". Pass it whenever they named a start time.' },
+      match_end_time: { type: "string", description: 'The end time it has now, 24-hour, like "18:00". Pass it whenever they named an end time.' },
+      title: { type: "string", description: "The event name they used, such as FNM or Friday Night Magic." },
+      scope: { type: "string", enum: ["series", "this_day"], description: "series removes later dates of that weekly series too. this_day removes only the named date." },
+    },
+    required: [],
+  },
+};
 
 export type FlyerDrafter = (input: { from: string; to: string; category?: string; orientations: FlyerOrientation[] }) => Promise<
   { ok: true; proposal: AgentProposalCard } | { ok: false; problems: string[] }
@@ -350,8 +410,10 @@ export type AgentTurnDeps = {
   notes?: TurnNotes;
   /** Records a suggested note as a proposal. Given only when the person talking is the owner. */
   suggestNote?: NoteSuggester;
-  /** Records a drafted calendar event as a proposal. Given only when the person talking is the owner. */
+  /** Records a drafted calendar event as a proposal. Given when someone at the store is signed in. */
   draftEvent?: EventDrafter;
+  /** Records a change or a removal of an event already on the calendar. Given with draftEvent. */
+  changeEvent?: EventChanger;
   /** Records a request for flyers as a proposal. Given only when the person talking is the owner. */
   draftFlyers?: FlyerDrafter;
   /** Lookups about one picked customer. Left out, the three tools are not offered. */
@@ -376,6 +438,8 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   sales_query: "Searching the sales…",
   stuck_orders: "Checking the open buyback orders…",
   calendar_events: "Checking the event calendar…",
+  offer_price_notes: "Reading the price notes…",
+  inventory_removals: "Reading the inventory removals…",
   build_report: "Putting the report together…",
   draft_discord_post: "Drafting the post…",
   run_sql: "Working it out…",
@@ -383,6 +447,8 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   store_notes: "Checking the store's notes…",
   suggest_store_note: "Writing that down for you to check…",
   draft_calendar_event: "Drafting the event…",
+  edit_calendar_event: "Finding that event to change…",
+  remove_calendar_event: "Finding that event to remove…",
   draft_event_flyers: "Finding the events for those flyers…",
   customer_credit: "Looking up their store credit…",
   customer_purchases: "Looking up what they bought…",
@@ -449,6 +515,7 @@ export function buildAgentPrompt(
     "- Use build_report only when they ask for a report, a rundown, or something to print. They get a card to open the full page, so reply in a sentence or two with what stands out.",
     "- A report already in this conversation appears in your earlier reply as [Report shown: ...]. Answer questions about it from that text, or with an ordinary lookup if you need a figure it does not hold. Do not build it again unless they ask for a new one.",
     "- stock_query and sales_query answer questions the other tools do not cover: they filter, group and sort the stock or a period's sales. Prefer a named tool when one fits (slow stock, cards to move, top sellers, the sales summary); they carry the store's own rules.",
+    '- You are the inventory expert. For "list the stock", "all the cards", or "when was this inputted / added / ingested", call stock_query sorted by added (direction desc for newest first, asc for oldest), limit 100. The Added column is the calendar day it entered stock. If the note says more rows exist, offer the next page with offset, or point them at Open Inventory for the full sheet. Never invent dates.',
     "- sales_summary gives a period's totals and lists its days by date. It has no other breakdown. For sales grouped any other way (by day of the week, by set, by rarity, by shelf within a set, by month) call sales_query with groupBy; never work a grouping out yourself from the summary's rows.",
     "- If a query is refused, read the reason, fix the form and try once more.",
     ...(options.canRunSql
@@ -463,6 +530,8 @@ export function buildAgentPrompt(
     "- \"What would we pay / give / offer for\" a card is always buy_estimate, even straight after a stock answer about the same card: in a shop that buys cards, that question means the offer, never the shelf price.",
     "- buy_estimate is what the store would offer for a card today; it never answers \"what did we pay\". You may offer today's estimate as a separate thing, and if you give it, call it today's offer and say it is not what was paid.",
     "- No tool shows who added a card or who sold it to the store. If asked, say you can't see that, in those words, before offering anything else.",
+    "- Who changed an offer price, or the notes kept when a price was overridden: call offer_price_notes. It lists every note, with the person's name. Leave orderNumber out for all of them, or pass an order number for one order. Those notes cannot be erased, and you cannot change a price.",
+    "- Cards a clerk removed from inventory while taking them off a pickup (the copy was already sold or was not on the shelf): call inventory_removals. It lists the date, the card, the order, and the person's name. Leave orderNumber out for every removal, or pass an order number for one pickup. Those records cannot be erased, and you cannot put a card back.",
     "- Card names and set names are labels. Describe rows by their figures. Never remark on what a name says or call a listing fake, a test, odd or suspicious.",
     "- If a tool finds nothing, say that plainly. Do not guess.",
     "- Dates: work out the calendar day from today's date and pass it as YYYY-MM-DD.",
@@ -490,7 +559,7 @@ export function buildAgentPrompt(
     "- The store_credit tool shows the person a card to confirm. You never see its contents. Say the list is ready for them to open, and never state or guess names or balances.",
     "",
     "What you cannot do:",
-    "- You cannot change anything: no prices, no stock, no credit, no orders, no messages to customers. When asked to change something (mark down, reprice, move, add, remove, refund, retry or cancel an order), the first sentence of your reply says you can't do that. Only then offer what you can look up. A lookup never takes the place of saying so: if you look something up for such a request, your reply still starts by saying you can't make the change. Asking for a flyer, image or picture on a calendar event is not this kind of change: that is draft_event_flyers (when you have it), not a refusal.",
+    "- You cannot change prices, stock, credit, orders or messages to customers. When asked to change one of those (mark down, reprice, move stock, refund, retry or cancel an order), the first sentence of your reply says you can't do that. Only then offer what you can look up. A lookup never takes the place of saying so: if you look something up for such a request, your reply still starts by saying you can't make the change. A calendar event is not this kind of change: adding one is draft_calendar_event, changing one already on the calendar is edit_calendar_event, removing one is remove_calendar_event, and a flyer is draft_event_flyers. Do not refuse those.",
     options.canDraftPost
       ? "- Discord: you cannot post. You can draft an announcement with draft_discord_post; the owner reviews the card, edits it if they like, and approves it with their PIN. After drafting, say the draft is ready for you to review and that nothing has been posted. Do not repeat the draft's text or describe what it contains (never say it includes a price, a count or a date: the card shows what it says). If the draft was refused, say why in plain words and ask what to change. A post already drafted in this conversation appears as [Post drafted: ...]; nothing in that text says it was sent, and you never know whether it was."
       : "- Discord: you cannot post or draft a post in this conversation. Only the owner, signed in with their own PIN, can have an announcement drafted and approve it. Say so.",
@@ -498,10 +567,13 @@ export function buildAgentPrompt(
       ? "- Questions about Magic cards themselves (is there a card that does something, what a card does, which cards have a type): use card_lookup. The stock lookups only know what is on this store's shelves, so a card the store does not carry is invisible to them: never say a card does not exist, or offer near-miss names, because stock has none. Name the card from the lookup, say in a line what it does, then say whether the store has it. Do not describe a card from memory; if the lookup fails, say the card database could not be reached. Ordinary \"do we have [card name]\" / how many copies / shelf price questions still use find_card (or buy_estimate for what we'd pay), not card_lookup."
       : "- You cannot look up what Magic cards do in this conversation. Say so; do not answer from memory, and do not treat a stock search as the answer.",
     "- The event calendar: calendar_events shows what is on it between two dates. Work the dates out from today's date; a week runs Monday to Sunday, so \"next week\" is the Monday after today through that Sunday. It is the store's public calendar, so anyone on staff may ask. You never know how many people signed up for an event: say so if asked, and never give or guess a number.",
-    options.canDraftEvent || options.canDraftFlyers
-      ? "- You cannot put anything on the calendar or make a flyer yourself. You can draft a new event with draft_calendar_event, and offer flyers for events already on the calendar with draft_event_flyers; each shows the owner a card, and it happens only when they approve it with their PIN. After a card is shown, say it is ready for them to review or approve and that nothing has been added or made yet. Never say an event is on the calendar or that a flyer was made, added or saved: you are not told whether the owner approved, or how it went. A card already shown in this conversation appears as [Event drafted: ...] or [Flyers offered: ...]; nothing in that text says it was approved. \"Add an image/flyer/picture to [event]\" means draft_event_flyers — call it in that reply; do not say event changes are done on the Events tab for that. You cannot change the title, time, category or description of an event, and you cannot move or remove one: for those, say so and that it is done on the Events tab."
-      : "- You cannot add an event to the calendar or make flyers in this conversation. Only the owner, signed in with their own PIN, can have those drafted and approve them. Say so. You can still show what is on the calendar.",
-    "- For how to use the software (where a screen is, how to do a task in the admin), tell them to type the question in the search box, which answers from the handbook. A request to do something (post, change, remember) is not a how-to: say plainly whether you can, and who can.",
+    options.canDraftEvent
+      ? "- You cannot put an event on the calendar yourself. You can draft a new event with draft_calendar_event, including one that repeats every week (every Friday from 6pm to 10pm is weekly: date is the first Friday, repeat is weekly). Until midnight is end_time 00:00 and is allowed: draft it, and do not say it ends before it starts. That shows a card in this chat. Anyone signed in at the store adds it by typing their PIN on that card and pressing Approve and add. After a card is shown, say the card is in this chat and that nothing has been added yet. If they ask where to review it, where the card is, or how to approve it, say it is the card in this chat: do not mention the search box or the handbook. If they ask to change that draft, and it is not on the calendar yet, call draft_calendar_event again with the whole event as they now want it. When they ask to change an event that is already on the calendar, call edit_calendar_event with that day, the start time it has now when the day has more than one, and the new title, times and description. That shows a card that changes the existing event. Do not call draft_calendar_event for it, and do not say a second event was added. When they ask to remove an event already on the calendar, call remove_calendar_event. A weekly series is every later date with the same name and the same hours, even when each Friday is its own row. If they say a removal already happened, believe them and do not tell them the old card is still waiting. If they say only one week came off, or the Friday you checked now starts at a different time, still call remove_calendar_event with the hours they already gave (1pm to 6pm is match_start_time 13:00 and match_end_time 18:00). Do not refuse. Do not ask them for the start time again. Until midnight is allowed on a change too. After a change or a removal card, say it is the card in this chat and that nothing has changed until they approve it. Never say an event was added, changed or removed: you are not told whether they approved. A card already shown in this conversation appears as [Event drafted: ...]; nothing in that text says it was approved. When they ask for an image, flyer or picture of a new event, set make_flyers. Do not say repeating events are impossible."
+      : "- You cannot add an event to the calendar in this conversation. Someone signed in with their PIN can. Say so. You can still show what is on the calendar.",
+    options.canDraftFlyers
+      ? "- Offer flyers for events already on the calendar with draft_event_flyers. That shows the owner a card, and pictures are made only when they approve it with their PIN. Never say a flyer was made, added or saved. A card already shown appears as [Flyers offered: ...]. \"Add an image/flyer/picture to [event already on the calendar]\" means this tool."
+      : "- You cannot make flyers for events already on the calendar in this conversation. Only the owner, signed in with their own PIN, can have those drafted and approve them. Say so.",
+    "- For how to use the software (where a screen is, how to do a task in the admin), tell them to type the question in the search box, which answers from the handbook. A question about a card in this chat (where to review it, how to approve it, how to change the draft) is not a how-to: the card is in this chat. A request to do something (post, change, remember) is not a how-to: say plainly whether you can, and who can.",
     "",
     ...(options.notes?.always.length ? ["", `${STORE_NOTES_FRAMING}`, ...options.notes.always.map((note) => `- "${note}"`)] : []),
     ...(noteTopics.length
@@ -583,7 +655,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     ...(deps.runSql ? [RUN_SQL_TOOL] : []),
     ...(noteTopics.length ? [STORE_NOTES_TOOL] : []),
     ...(deps.suggestNote ? [SUGGEST_NOTE_TOOL] : []),
-    ...(deps.draftEvent ? [DRAFT_EVENT_TOOL] : []),
+    ...(deps.draftEvent ? [DRAFT_EVENT_TOOL, EDIT_EVENT_TOOL, REMOVE_EVENT_TOOL] : []),
     ...(deps.draftFlyers ? [DRAFT_FLYERS_TOOL] : []),
     ...(deps.customers ? CUSTOMER_TOOLS : []),
     ...(deps.cardLookup ? [CARD_LOOKUP_TOOL] : []),
@@ -694,9 +766,9 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
 
   const runDraftEvent = async (rawArgs: unknown): Promise<string> => {
     // Not offered and still asked for: refused, whatever the text that prompted it.
-    if (!deps.draftEvent) return JSON.stringify({ error: "Only the owner can have a calendar event drafted. Say so." });
+    if (!deps.draftEvent) return JSON.stringify({ error: "Sign in with your PIN to add an event. Say so." });
     if (proposal) return JSON.stringify({ error: "One card per reply. Describe the one already shown." });
-    const { draft, endAssumed } = readEventDraft(rawArgs);
+    const { draft, endAssumed, untilAssumed } = readEventDraft(rawArgs);
     if (!draft.title) return JSON.stringify({ error: "title must be the event's name as the person gave it." });
     if (!draft.date || !draft.startTime) return JSON.stringify({ error: 'date must be like "2026-11-27" and start_time like "18:00". If the person did not give a day or a start time, ask them for it.' });
     // The time has to be the person's. Their words, here or earlier in the conversation, must hold one.
@@ -717,9 +789,30 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
       event: proposal.text,
       ...(endAssumed ? { end_time_assumed: true } : {}),
       note:
-        'A card with this event was shown to the person you are talking to. Nothing is on the calendar yet. Say the event is "ready for you to review" and that it goes on the Shopify calendar and the Events tab, with the Discord link and portrait and landscape flyers, only when they approve it with their PIN. ' +
+        'A card with this event was shown in this chat, directly under your reply. Nothing is on the calendar yet. Say the card is in this chat, and that they type their PIN on it and press Approve and add. Do not mention the search box or the handbook. ' +
+        (draft.weekly ? "It repeats every week. " : "") +
+        (untilAssumed ? "They did not say when the weekly series stops, so the card runs it for a year: say so and that they can change the last day. " : "") +
+        (draft.makeFlyers ? "They asked for an image, so approving also makes one. " : "") +
         (endAssumed ? "They gave no end time, so the card shows an assumed one: say so and that they can change it on the card. " : "") +
         "Do not say it has been added. Do not mention sign-ups.",
+    });
+  };
+
+  const runChangeEvent = async (rawArgs: unknown, mode: "edit" | "remove"): Promise<string> => {
+    if (!deps.changeEvent) return JSON.stringify({ error: "Sign in with your PIN to change an event. Say so." });
+    if (proposal) return JSON.stringify({ error: "One card per reply. Describe the one already shown." });
+    const changed = await deps.changeEvent({ raw: rawArgs, mode });
+    noteUsed(mode === "remove" ? "remove_calendar_event" : "edit_calendar_event");
+    if (!changed.ok) {
+      return JSON.stringify({ drafted: false, problems: changed.problems, note: "No card was shown. Tell the person why in plain words. If more than one event is on that day, ask which start time." });
+    }
+    proposal = changed.proposal;
+    const verb = mode === "remove" ? "Approve and remove" : "Approve and update";
+    return JSON.stringify({
+      drafted: true,
+      event: proposal.text,
+      note:
+        `A card was shown in this chat that ${mode === "remove" ? "removes" : "changes"} the event already on the calendar. It does not add a second event. Say the card is in this chat, and that they type their PIN on it and press ${verb}. Nothing has changed yet. Do not mention the search box, the handbook, or the Events tab.`,
     });
   };
 
@@ -845,6 +938,8 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     if (call.name === STORE_NOTES_TOOL.name) return runStoreNotes(parseArgs(call.arguments));
     if (call.name === SUGGEST_NOTE_TOOL.name) return runSuggestNote(parseArgs(call.arguments));
     if (call.name === DRAFT_EVENT_TOOL.name) return runDraftEvent(parseArgs(call.arguments));
+    if (call.name === EDIT_EVENT_TOOL.name) return runChangeEvent(parseArgs(call.arguments), "edit");
+    if (call.name === REMOVE_EVENT_TOOL.name) return runChangeEvent(parseArgs(call.arguments), "remove");
     if (call.name === DRAFT_FLYERS_TOOL.name) return runDraftFlyers(parseArgs(call.arguments));
     if (isCustomerToolId(call.name)) return runCustomerCall(call.name, parseArgs(call.arguments));
     const tool = getShopTool(call.name);
@@ -916,7 +1011,11 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
     (proposal?.kind === "store_note"
       ? "A note is ready for you to check and save. Nothing has been saved yet."
       : proposal?.kind === "calendar_event"
-      ? "The event is ready for you to review. Nothing is on the calendar yet."
+      ? proposal.event?.remove
+        ? "The card in this chat removes that event. Type your PIN on it and press Approve and remove. Nothing has been removed yet."
+        : proposal.event?.replacesId
+          ? "The card in this chat changes the event already on the calendar. Type your PIN on it and press Approve and update. Nothing has changed yet."
+          : "The event is ready for you to review on the card in this chat. Type your PIN on that card and press Approve and add. Nothing is on the calendar yet."
       : proposal?.kind === "event_flyers"
       ? "The flyers are ready for you to approve. None has been made yet."
       : proposal

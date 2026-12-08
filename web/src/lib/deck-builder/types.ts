@@ -29,7 +29,14 @@ export interface CatalogCard {
   imageNormal?: string;
   imageArtCrop?: string;
   finishes?: Array<"nonfoil" | "foil" | "etched">;
+  /** Scryfall finishes as published, including values outside the three stored finishes. */
+  providerFinishes?: string[];
+  /** Scryfall promo_types. These are not physical finishes. */
+  promoTypes?: string[];
+  /** Scryfall frame_effects. These are not physical finishes. */
+  frameEffects?: string[];
   tcgplayerId?: string;
+  tcgplayerEtchedId?: string;
   edhrecRank?: number;
   gameChanger?: boolean;
   scryfallUri?: string;
@@ -168,6 +175,8 @@ export interface EdhrecCommanderMeta {
   recommendations: EdhrecCardRecommendation[];
   similarCommanders: string[];
   manaCurve?: Record<string, number>;
+  /** Average count of each card type in this commander's decks ("land", "instant", "basic"…). */
+  typeCounts?: Record<string, number>;
   syncedAt: string;
 }
 

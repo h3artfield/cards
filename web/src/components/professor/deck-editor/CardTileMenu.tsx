@@ -49,6 +49,8 @@ export function CardTileMenu({
   onMove,
   onRemove,
   onMakeCommander,
+  onAddToCollection,
+  onAddAllToCollection,
 }: {
   card: DeckEditorCard;
   slug: string;
@@ -61,9 +63,13 @@ export function CardTileMenu({
   onMove: (board: DeckBoardV1) => void;
   onRemove?: () => void;
   onMakeCommander?: () => void;
+  onAddToCollection?: () => Promise<string>;
+  onAddAllToCollection?: () => Promise<string>;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [collectionNote, setCollectionNote] = useState<string | null>(null);
+  const [collectionBusy, setCollectionBusy] = useState(false);
   // The menu is wider than a card tile, so anchoring it to one side always
   // pushes it off screen at that edge of the grid. Which side it opens toward
   // is decided from where the tile actually sits when it opens.
@@ -92,6 +98,16 @@ export function CardTileMenu({
     const timer = setTimeout(() => setCopied(false), 1200);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  const saveToCollection = (run: () => Promise<string>) => {
+    if (collectionBusy) return;
+    setCollectionBusy(true);
+    setCollectionNote(null);
+    void run()
+      .then((message) => setCollectionNote(message))
+      .catch(() => setCollectionNote("Could not add that."))
+      .finally(() => setCollectionBusy(false));
+  };
 
   const inStock = (inventory?.quantity ?? 0) > 0;
   const price = inventory?.listPrice;
@@ -203,6 +219,36 @@ export function CardTileMenu({
           >
             Buy on TCGplayer
           </a>
+
+          {onAddToCollection ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="professor-mtg-pop-item text-xs"
+              disabled={collectionBusy}
+              onClick={() => {
+                if (onAddToCollection) saveToCollection(onAddToCollection);
+              }}
+            >
+              Add to collection
+            </button>
+          ) : null}
+          {onAddAllToCollection ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="professor-mtg-pop-item text-xs"
+              disabled={collectionBusy}
+              onClick={() => {
+                if (onAddAllToCollection) saveToCollection(onAddAllToCollection);
+              }}
+            >
+              Add all to collection
+            </button>
+          ) : null}
+          {collectionNote ? (
+            <p className="px-2.5 py-1 text-[10px] leading-snug text-[var(--text-lo)]">{collectionNote}</p>
+          ) : null}
 
           <a
             role="menuitem"

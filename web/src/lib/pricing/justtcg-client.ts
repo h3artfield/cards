@@ -62,16 +62,22 @@ export function justTcgConfiguredV1(): boolean {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function call<T>(path: string, init: RequestInit): Promise<{ body: T; remaining: number | null }> {
+async function call<T>(
+  path: string,
+  init: RequestInit,
+  limits?: { timeoutMs?: number; retries?: number },
+): Promise<{ body: T; remaining: number | null }> {
   const key = process.env.JUSTTCG_API_KEY?.trim();
   if (!key) throw new JustTcgErrorV1("JUSTTCG_API_KEY is not configured", 503);
+  const timeoutMs = limits?.timeoutMs ?? 60_000;
+  const retries = limits?.retries ?? 5;
   for (let attempt = 0; ; attempt += 1) {
     const res = await fetch(`${BASE}${path}`, {
       ...init,
       headers: { "x-api-key": key, "Content-Type": "application/json", ...(init.headers ?? {}) },
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    if ((res.status === 429 || res.status >= 500) && attempt < 5) {
+    if ((res.status === 429 || res.status >= 500) && attempt < retries) {
       const retryAfter = Number(res.headers.get("retry-after"));
       const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : Math.min(30_000, 1000 * 2 ** attempt);
       await sleep(wait + Math.random() * 400);
@@ -96,7 +102,7 @@ async function call<T>(path: string, init: RequestInit): Promise<{ body: T; rema
 /** One request for up to 100 lookups; a year of daily history per variant when asked. */
 export async function justTcgBatchV1(
   lookups: JustTcgLookupV1[],
-  opts: { history?: "7d" | "30d" | "90d" | "180d" | "1y" } = {},
+  opts: { history?: "7d" | "30d" | "90d" | "180d" | "1y"; timeoutMs?: number; retries?: number } = {},
 ): Promise<{ cards: JustTcgCardV1[]; remaining: number | null }> {
   if (lookups.length > JUSTTCG_BATCH_LIMIT) throw new Error(`At most ${JUSTTCG_BATCH_LIMIT} cards per JustTCG request`);
   const q = new URLSearchParams({
@@ -104,10 +110,14 @@ export async function justTcgBatchV1(
     include_statistics: "30d,1y",
     ...(opts.history ? { priceHistoryDuration: opts.history } : {}),
   });
-  const { body, remaining } = await call<{ data?: JustTcgCardV1[] }>(`/cards?${q}`, {
-    method: "POST",
-    body: JSON.stringify(lookups),
-  });
+  const { body, remaining } = await call<{ data?: JustTcgCardV1[] }>(
+    `/cards?${q}`,
+    {
+      method: "POST",
+      body: JSON.stringify(lookups),
+    },
+    { timeoutMs: opts.timeoutMs, retries: opts.retries },
+  );
   return { cards: body.data ?? [], remaining };
 }
 
@@ -166,10 +176,8 @@ export function pickJustTcgVariantV1(card: JustTcgCardV1, tcgplayerCondition: st
 const CONDITION_ORDER = ["near mint", "lightly played", "moderately played", "heavily played", "damaged"];
 
 /**
- * The exact variant when JustTCG prices it, else the closest priced one: same
- * printing (any foil for a special foil; the only printing when the card has
- * one), the wanted language or else English, then the nearest condition,
- * leaning to the worse one on a tie.
+ * The exact printing when JustTCG prices it, else the nearest condition of
+ * that same printing. Another foil treatment is not a stand-in.
  */
 export function nearestJustTcgVariantV1(card: JustTcgCardV1, tcgplayerCondition: string): JustTcgVariantV1 | null {
   const exact = pickJustTcgVariantV1(card, tcgplayerCondition);
@@ -177,10 +185,7 @@ export function nearestJustTcgVariantV1(card: JustTcgCardV1, tcgplayerCondition:
   const want = splitTcgplayerConditionV1(tcgplayerCondition);
   const lc = (s: string | undefined) => (s ?? "").toLowerCase();
   const priced = card.variants.filter((v) => justTcgVariantPriceV1(v) != null);
-  const isFoil = (p: string) => /foil|holo/.test(p);
   let pool = priced.filter((v) => lc(v.printing) === lc(want.printing));
-  if (!pool.length && isFoil(lc(want.printing))) pool = priced.filter((v) => isFoil(lc(v.printing)));
-  if (!pool.length && new Set(priced.map((v) => lc(v.printing))).size === 1) pool = priced;
   if (!pool.length) return null;
   const langOf = (v: JustTcgVariantV1) => lc(v.language || "English");
   for (const lang of [lc(want.language), "english"]) {

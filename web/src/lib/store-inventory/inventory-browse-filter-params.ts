@@ -12,7 +12,9 @@ export type InventorySortBy =
   | "price_asc"
   | "price_desc"
   | "cmc_asc"
-  | "cmc_desc";
+  | "cmc_desc"
+  | "best_deal"
+  | "best_match";
 
 export type ColorMatchMode = "exact" | "including" | "atmost";
 
@@ -43,6 +45,12 @@ export type InventoryBrowseFilterParams = {
   pokemonCards?: string[];
   pokemonStages?: string[];
   pokemonTrainers?: string[];
+  listPriceMax?: number | null;
+  listPriceMin?: number | null;
+  format?: string;
+  setName?: string;
+  rarityAny?: string[];
+  conditionAny?: string[];
 };
 
 export const INVENTORY_PRIMITIVE_ACTION_OPTIONS = [...PRIMITIVE_ACTION_TYPES] as const;
@@ -250,7 +258,7 @@ export function appendInventoryBrowseParams(
   query: string,
 ): void {
   if (query) params.set("q", query);
-  if (filters.sortBy !== "name") params.set("sort", filters.sortBy);
+  if (filters.sortBy !== "price_desc") params.set("sort", filters.sortBy);
   if (filters.cardTypes.length > 0) {
     params.set("types", filters.cardTypes.map((t) => t.toLowerCase()).join(","));
   }
@@ -293,6 +301,16 @@ export function appendInventoryBrowseParams(
   if (filters.pokemonCards?.length) params.set("pokeCard", filters.pokemonCards.join(","));
   if (filters.pokemonStages?.length) params.set("pokeStage", filters.pokemonStages.join(","));
   if (filters.pokemonTrainers?.length) params.set("pokeTrainer", filters.pokemonTrainers.join(","));
+  if (filters.listPriceMax != null && Number.isFinite(filters.listPriceMax)) {
+    params.set("priceMax", String(filters.listPriceMax));
+  }
+  if (filters.listPriceMin != null && Number.isFinite(filters.listPriceMin)) {
+    params.set("priceMin", String(filters.listPriceMin));
+  }
+  if (filters.format?.trim()) params.set("format", filters.format.trim().toLowerCase());
+  if (filters.setName?.trim()) params.set("set", filters.setName.trim());
+  if (filters.rarityAny?.length) params.set("rarity", filters.rarityAny.join(","));
+  if (filters.conditionAny?.length) params.set("condition", filters.conditionAny.join(","));
 }
 
 const CLERK_SEARCH_BASE_KEYS = [
@@ -300,6 +318,7 @@ const CLERK_SEARCH_BASE_KEYS = [
   "oracleTextAny",
   "keywordsAny",
   "nameIncludesAny",
+  "colorIdentityAnyOf",
   "rarityAny",
   "primitiveActions",
   "abilityTypes",

@@ -12,6 +12,8 @@ import { findSimilarCards, rolesForOracleId } from "./similar-cards-server";
 import { findUpgradeCandidates, isLandType } from "./upgrade-candidates-server";
 import { getSemanticMapPoint } from "@/lib/semantic-visualization/artifact-loader";
 import { playRateFor } from "./play-rate-server";
+import { scoreDeckFitV1, type DeckFitCardV1 } from "./deck-fit-v1";
+import { commanderNameToSlug, fetchEdhrecCommanderMeta } from "@/lib/deck-builder/edhrec-client";
 import { describeVerdict, swapVerdict } from "./verdict";
 import {
   DECK_SWAP_V1_VERSION,
@@ -76,8 +78,9 @@ export async function suggestSwapsForCard(args: {
   stockByOracleId?: ReadonlyMap<string, SwapStock>;
   candidateLimit?: number;
   suggestionLimit?: number;
-  /** Defaults to play rate, which is what "make this deck better" means. */
+  /** Defaults to how the card fits this deck, not how often it is played in general. */
   rankBy?: SwapRankBy;
+  commanderName?: string;
   /** Defaults to false for play-rate ranking, true for budget and similarity. */
   includeDowngrades?: boolean;
 }): Promise<SwapSuggestionResult> {
@@ -129,9 +132,65 @@ export async function suggestSwapsForCard(args: {
   const suggestions: SwapSuggestion[] = [];
   const bracketRejections: RejectedSwap[] = [];
 
+  const rankBy = args.rankBy ?? "fit";
+  const fitByOracle = new Map<string, { score: number; notes: string[] }>();
+  if (rankBy === "fit") {
+    const asFit = (oracleId: string, name: string, oracleText: string): DeckFitCardV1 => {
+      const point = getSemanticMapPoint(oracleId);
+      return {
+        oracleId,
+        name: point?.name ?? name,
+        manaValue: point?.manaValue ?? 0,
+        manaCost: point?.manaCost,
+        typeLine: point?.typeLine ?? "",
+        types: point?.types ?? [],
+        subtypes: point?.subtypes ?? [],
+        colorIdentity: point?.colorIdentity ?? [],
+        derivedRoles: point?.derivedRoles ?? [],
+        oracleText,
+      };
+    };
+    const deckFit = args.deck.map((card) => asFit(card.oracleId, card.name, card.oracleText ?? ""));
+    const outgoingFit = asFit(outgoing.oracleId, outgoing.name, outgoing.oracleText ?? "");
+    let synergyByName = new Map<string, { synergy: number; inclusion: number }>();
+    if (args.commanderName) {
+      try {
+        const meta = await fetchEdhrecCommanderMeta(commanderNameToSlug(args.commanderName));
+        synergyByName = new Map(
+          (meta?.recommendations ?? []).map((row) => [
+            row.name.toLowerCase(),
+            { synergy: row.synergy, inclusion: row.inclusion },
+          ]),
+        );
+      } catch {
+        synergyByName = new Map();
+      }
+    }
+    for (const candidate of kept) {
+      const text = oracleText.get(candidate.oracleId)?.oracleText ?? "";
+      const rec = synergyByName.get(candidate.name.toLowerCase());
+      fitByOracle.set(
+        candidate.oracleId,
+        scoreDeckFitV1({
+          outgoing: outgoingFit,
+          incoming: asFit(candidate.oracleId, candidate.name, text),
+          deck: deckFit,
+          playRate: playRateFor(candidate.oracleId)?.rate ?? null,
+          synergy: rec?.synergy ?? null,
+          inclusion: rec?.inclusion ?? null,
+        }),
+      );
+    }
+  }
+
   // Bracket scoring is the expensive step, so order candidates before it and
   // stop once enough have survived.
-  const ordered = rankCandidates(kept, args.rankBy ?? "play_rate", args.stockByOracleId);
+  const ordered =
+    rankBy === "fit"
+      ? [...kept].sort(
+          (a, b) => (fitByOracle.get(b.oracleId)?.score ?? 0) - (fitByOracle.get(a.oracleId)?.score ?? 0),
+        )
+      : rankCandidates(kept, rankBy, args.stockByOracleId);
 
   for (const candidate of ordered) {
     const proposed: BracketRubricCard[] = [
@@ -171,7 +230,7 @@ export async function suggestSwapsForCard(args: {
 
     // When the ask is "make this better", offering cards nobody plays is worse
     // than returning nothing. Budget and similarity searches still want them.
-    const includeDowngrades = args.includeDowngrades ?? (args.rankBy ?? "play_rate") !== "play_rate";
+    const includeDowngrades = args.includeDowngrades ?? rankBy !== "play_rate";
     if (!includeDowngrades && (verdict === "DOWNGRADE" || verdict === "UNKNOWN")) {
       bracketRejections.push({
         oracleId: candidate.oracleId,
@@ -185,7 +244,11 @@ export async function suggestSwapsForCard(args: {
       continue;
     }
 
-    const notes: string[] = [describeVerdict({ verdict, lift, incomingRate })];
+    const fit = fitByOracle.get(candidate.oracleId);
+    const notes: string[] =
+      rankBy === "fit" && fit && fit.notes.length > 0
+        ? [...fit.notes]
+        : [describeVerdict({ verdict, lift, incomingRate })];
     if (after.assignedBracket !== baseline.assignedBracket) {
       notes.push(
         `Moves the deck from bracket ${baseline.assignedBracket} to ${after.assignedBracket}.`,

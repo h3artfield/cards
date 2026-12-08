@@ -14,6 +14,19 @@ export function parseCollectionFinish(value: unknown): CollectionFinish {
   return "nonfoil";
 }
 
+/** A binder price needs a real condition and a finish the player actually set. */
+export function binderPriceGap(card: {
+  conditionEstimate?: string | null;
+  finish?: string | null;
+}): string | null {
+  const needsCondition = !card.conditionEstimate;
+  const needsFinish =
+    card.finish !== "nonfoil" && card.finish !== "foil" && card.finish !== "etched";
+  if (!needsCondition && !needsFinish) return null;
+  if (needsCondition && needsFinish) return "Needs condition and finish";
+  return needsCondition ? "Needs a condition" : "Needs a finish";
+}
+
 export function finishesFromUnknown(value: unknown): CollectionFinish[] {
   if (!Array.isArray(value) || value.length === 0) return ["nonfoil", "foil"];
   const finishes = value

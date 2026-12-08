@@ -44,31 +44,27 @@ export default function AdminCalendarPage() {
     emptyEventForm(),
   );
 
-  const load = useCallback(async (opts?: { forceSync?: boolean }) => {
-    const syncQuery = opts?.forceSync ? "?sync=1" : "";
+  const load = useCallback(async () => {
     const [settingsRes, eventsRes] = await Promise.all([
       adminFetch("/api/admin/settings"),
-      adminFetch(`/api/admin/store-events${syncQuery}`),
+      adminFetch("/api/admin/store-events?sync=0"),
     ]);
     const settingsData = await settingsRes.json();
     const eventsData = await eventsRes.json();
     if (settingsData.settings) setSettings(settingsData.settings);
     if (eventsData.events) setEvents(eventsData.events);
-    if (eventsData.syncError) {
-      setMessage(`Shopify calendar sync: ${eventsData.syncError}`);
-    } else if (eventsData.sync) {
-      setMessage(
-        `Synced ${eventsData.sync.totalFromCalee} events from the Shopify calendar` +
-          (eventsData.sync.removed ? ` (removed ${eventsData.sync.removed} outdated)` : "") +
-          ".",
-      );
-    }
   }, []);
 
   useEffect(() => {
     if (authLoading || !activeStore) return;
     void load();
   }, [authLoading, activeStore, load]);
+
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("store-calendar-changed", refresh);
+    return () => window.removeEventListener("store-calendar-changed", refresh);
+  }, [load]);
 
   function openCreate(day: Date) {
     setEditorMode("create");
@@ -142,30 +138,12 @@ export default function AdminCalendarPage() {
         ?.slice(0, 5);
     }
 
-    // New one-off events go to Shopify Calee and the app; weekly series stay app-only for now.
-    const createOnCalee = editorMode === "create" && !form.repeatWeekly;
+    const creating = editorMode === "create" || !editingEvent;
     const res = await adminFetch(
-      editorMode === "edit" && editingEvent
-        ? `/api/admin/store-events/${encodeURIComponent(editingEvent.id)}`
-        : createOnCalee
-          ? "/api/admin/calendar/events"
-          : "/api/admin/store-events",
+      creating || !editingEvent ? "/api/admin/store-events" : `/api/admin/store-events/${encodeURIComponent(editingEvent.id)}`,
       {
-        method: editorMode === "edit" ? "PATCH" : "POST",
-        body: JSON.stringify(
-          createOnCalee
-            ? {
-                ...payload,
-                discordUrl:
-                  form.signupUrl.trim() ||
-                  settings?.calendarSettings?.discordInviteUrl ||
-                  DEFAULT_CALENDAR_SETTINGS.discordInviteUrl,
-                location: "The Game Lodge",
-                generateFlyers: true,
-                orientations: ["portrait", "landscape"],
-              }
-            : payload,
-        ),
+        method: creating ? "POST" : "PATCH",
+        body: JSON.stringify(creating && !form.repeatWeekly ? { ...payload, generateFlyers: true } : payload),
       },
     );
     const data = await res.json();
@@ -175,20 +153,20 @@ export default function AdminCalendarPage() {
       return;
     }
     closeEditor();
-    await load({ forceSync: createOnCalee });
+    await load();
     if (data.count && data.count > 1) {
-      setMessage(`Created ${data.count} weekly events.`);
+      setMessage(`Created ${data.count} weekly events. They show on the Shopify page.`);
       return;
     }
-    if (createOnCalee) {
+    if (creating && !form.repeatWeekly) {
       const flyerNote =
         Array.isArray(data.flyerErrors) && data.flyerErrors.length
           ? ` Flyers: ${data.flyerErrors.join("; ")}`
-          : " Portrait and landscape flyers generated.";
-      setMessage(`Event posted to the Shopify calendar and the app.${flyerNote}`);
+          : " Portrait and landscape images were made.";
+      setMessage(`Event saved. It shows on the Shopify page.${flyerNote}`);
       return;
     }
-    setMessage(editorMode === "edit" ? "Event updated." : "Event saved.");
+    setMessage(creating ? "Event saved. It shows on the Shopify page." : "Event updated.");
   }
 
   async function deleteEditingEvent() {
@@ -280,9 +258,9 @@ export default function AdminCalendarPage() {
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Event calendar</h2>
           <p className="mt-1 text-sm text-slate-600">
-            This list mirrors the Shopify Calendar &amp; Events page. New one-off events are
-            posted there too (with the Discord join link and portrait/landscape flyers). Click
-            a day to add one, or Sync from Shopify to refresh.
+            Anyone signed in at the store can add or change an event here, including a weekly
+            one. The Shopify site shows the calendar on its own, from the embed in Calendar
+            settings. This page is the one you edit.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -304,17 +282,6 @@ export default function AdminCalendarPage() {
                 onClick={() => setSettingsOpen((v) => !v)}
               >
                 {settingsOpen ? "Hide settings" : "Settings & embed"}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="!py-2 !text-xs"
-                onClick={() => {
-                  setMessage("Syncing from the Shopify calendar…");
-                  void load({ forceSync: true });
-                }}
-              >
-                Sync from Shopify
               </Button>
               <Button
                 type="button"

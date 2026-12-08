@@ -1,4 +1,4 @@
-import type { Customer, InventoryItem, StoreRule, StoreSettings, TradeCreditEntry } from "../types";
+import type { Customer, InventoryItem, InventoryRemovalNote, OfferPriceNote, StoreRule, StoreSettings, TradeCreditEntry } from "../types";
 import { SHOP_SALE_CHANNELS, type ShopCustomerName, type ShopCalendarEvent, type ShopOpenOrder, type ShopSaleRow, type ShopToolData, type ShopToolNeed } from "./types";
 
 /** A sale record as stored. Only the fields named in `saleRow` are ever read from it. */
@@ -91,6 +91,8 @@ export function calendarEventRow(record: StoredCalendarEvent): ShopCalendarEvent
   };
   const syncedAt = text(record.caleeSyncedAt, 40);
   if (syncedAt && !Number.isNaN(Date.parse(syncedAt))) row.syncedAt = syncedAt;
+  const seriesId = text(record.seriesId, 80);
+  if (seriesId) row.seriesId = seriesId;
   return row;
 }
 
@@ -115,6 +117,10 @@ export type ShopDataSources = {
   getOpenOrders?(storeId: string): Promise<StoredOpenOrder[]>;
   /** This store's calendar events. Left out, there are none to read. */
   getStoreEvents?(storeId: string): Promise<StoredCalendarEvent[]>;
+  /** Manager price notes. Left out, there are none to read. */
+  getOfferPriceNotes?(storeId: string): Promise<OfferPriceNote[]>;
+  /** Copies removed from inventory off a pickup. Left out, there are none to read. */
+  getInventoryRemovals?(storeId: string): Promise<InventoryRemovalNote[]>;
 };
 
 type Loaded = {
@@ -126,6 +132,8 @@ type Loaded = {
   rules: StoreRule[];
   openOrders: ShopOpenOrder[];
   events: ShopCalendarEvent[];
+  priceNotes: OfferPriceNote[];
+  inventoryRemovals: InventoryRemovalNote[];
 };
 
 export type ShopDataLoader = {
@@ -159,6 +167,8 @@ export function createShopDataLoader(
       ((await sources.getOpenOrders?.(storeId)) ?? []).map(openOrderRow).filter((row): row is ShopOpenOrder => row !== null),
     events: async (storeId) =>
       ((await sources.getStoreEvents?.(storeId)) ?? []).map(calendarEventRow).filter((row): row is ShopCalendarEvent => row !== null),
+    priceNotes: async (storeId) => (await sources.getOfferPriceNotes?.(storeId)) ?? [],
+    inventoryRemovals: async (storeId) => (await sources.getInventoryRemovals?.(storeId)) ?? [],
   };
 
   function get<K extends ShopToolNeed>(storeId: string, kind: K): Promise<Loaded[K]> {
@@ -182,7 +192,7 @@ export function createShopDataLoader(
       const want = new Set(needs);
       const pick = <K extends ShopToolNeed>(kind: K): Promise<Loaded[K] | undefined> =>
         want.has(kind) ? get(storeId, kind) : Promise.resolve(undefined);
-      const [inventory, sales, customers, creditEntries, settings, rules, openOrders, events] = await Promise.all([
+      const [inventory, sales, customers, creditEntries, settings, rules, openOrders, events, priceNotes, inventoryRemovals] = await Promise.all([
         pick("inventory"),
         pick("sales"),
         pick("customers"),
@@ -191,6 +201,8 @@ export function createShopDataLoader(
         pick("rules"),
         pick("openOrders"),
         pick("events"),
+        pick("priceNotes"),
+        pick("inventoryRemovals"),
       ]);
       return {
         storeId,
@@ -202,6 +214,8 @@ export function createShopDataLoader(
         rules: rules ?? [],
         openOrders: openOrders ?? [],
         events: events ?? [],
+        priceNotes: priceNotes ?? [],
+        inventoryRemovals: inventoryRemovals ?? [],
       };
     },
     clear() {

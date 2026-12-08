@@ -1,0 +1,1902 @@
+{
+  "readAt": "2026-12-07T23:14:55.808Z",
+  "wroteFirestore": false,
+  "inventoryRows": 2820,
+  "counts": {
+    "ordinary": 8,
+    "legacy_barcode_unique": 40,
+    "duplicate_barcode": 32,
+    "missing_collector_number": 13,
+    "language_unconfirmed": 2811,
+    "order_linked": 51
+  },
+  "languageNamed": 9,
+  "languageUnconfirmed": 2811,
+  "duplicateBarcodeGroups": 16,
+  "duplicates": [
+    {
+      "key": "552274-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "442a1b80-2158-490c-9880-904d7f72ba3a",
+      "rows": [
+        {
+          "id": "442a1b80-2158-490c-9880-904d7f72ba3a",
+          "storeId": "the-game-lodge",
+          "name": "Flare of Malice",
+          "number": "95",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "552274",
+          "shopifyProductId": "gid://shopify/Product/11097901203768",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "b5a4b861-e365-4f93-b801-62c59a6e9830",
+          "storeId": "the-game-lodge",
+          "name": "Flare of Malice",
+          "number": "95",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "552274",
+          "shopifyProductId": "gid://shopify/Product/11040744571192",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "222409-nm",
+      "kind": "different_variants_sharing_barcode",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "b265f1d5-73d0-4701-bd9a-b56fef7d804b",
+      "rows": [
+        {
+          "id": "b265f1d5-73d0-4701-bd9a-b56fef7d804b",
+          "storeId": "the-game-lodge",
+          "name": "Turntimber Symbiosis // Turntimber, Serpentine Wood",
+          "number": "215",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "222409",
+          "shopifyProductId": "gid://shopify/Product/11097167757624",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "763afb8d-3500-430f-a1a4-bb9cc11d4711",
+          "storeId": "the-game-lodge",
+          "name": "Turntimber Symbiosis",
+          "number": "215",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "222409",
+          "shopifyProductId": "gid://shopify/Product/11040779403576",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "559800-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "4f11e26c-c464-4979-bbca-d3b8107dd0cf",
+      "rows": [
+        {
+          "id": "4f11e26c-c464-4979-bbca-d3b8107dd0cf",
+          "storeId": "the-game-lodge",
+          "name": "Wizard Class",
+          "number": "112",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "559800",
+          "shopifyProductId": "gid://shopify/Product/11097167462712",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "99573a95-8789-4416-aa86-0aed751c131e",
+          "storeId": "the-game-lodge",
+          "name": "Wizard Class",
+          "number": "112",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "559800",
+          "shopifyProductId": "gid://shopify/Product/11018248487224",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "552814-nm-f",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "5bb13e91-c9ef-4287-bda8-4d0622776447",
+      "rows": [
+        {
+          "id": "5bb13e91-c9ef-4287-bda8-4d0622776447",
+          "storeId": "the-game-lodge",
+          "name": "Vexing Bauble",
+          "number": "212",
+          "condition": "Near Mint Foil",
+          "quantity": 1,
+          "productId": "552814",
+          "shopifyProductId": "gid://shopify/Product/11097127256376",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "cd73487b-30be-4c18-9ca0-b791f129ae1b",
+          "storeId": "the-game-lodge",
+          "name": "Vexing Bauble",
+          "number": "212",
+          "condition": "Near Mint Foil",
+          "quantity": 0,
+          "productId": "552814",
+          "shopifyProductId": "gid://shopify/Product/11018304553272",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "696671-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "eaabc360-11cc-4db4-be58-9d49ce2e09dc",
+      "rows": [
+        {
+          "id": "eaabc360-11cc-4db4-be58-9d49ce2e09dc",
+          "storeId": "the-game-lodge",
+          "name": "Cosmic Cube",
+          "number": "245",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "696671",
+          "shopifyProductId": "gid://shopify/Product/11097074991416",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "83b730e7-1df4-43f2-a1cb-b0db79a9350e",
+          "storeId": "the-game-lodge",
+          "name": "Cosmic Cube",
+          "number": "245",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "696671",
+          "shopifyProductId": "gid://shopify/Product/11018243768632",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "660532-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "c612d3b9-f982-4709-a7dd-414b4084417c",
+      "rows": [
+        {
+          "id": "c612d3b9-f982-4709-a7dd-414b4084417c",
+          "storeId": "the-game-lodge",
+          "name": "White Lotus Tile",
+          "number": "262",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "660532",
+          "shopifyProductId": "gid://shopify/Product/11096954732856",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "c41c6e6e-b8dd-46d4-b6ce-d68554a26ceb",
+          "storeId": "the-game-lodge",
+          "name": "White Lotus Tile",
+          "number": "262",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "660532",
+          "shopifyProductId": "gid://shopify/Product/11040802505016",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "242370-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "68b4a49c-244a-4a49-b7fc-82defe151277",
+      "rows": [
+        {
+          "id": "68b4a49c-244a-4a49-b7fc-82defe151277",
+          "storeId": "the-game-lodge",
+          "name": "Sheoldred, Whispering One",
+          "number": "211",
+          "condition": "Near Mint",
+          "quantity": 2,
+          "productId": "242370",
+          "shopifyProductId": "gid://shopify/Product/11095572742456",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "c3be2768-2cc5-4be9-b354-55fec6dc798b",
+          "storeId": "the-game-lodge",
+          "name": "Sheoldred, Whispering One",
+          "number": "211",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "242370",
+          "shopifyProductId": "gid://shopify/Product/11018302980408",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "541261-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "8b98357b-8927-4a16-aa93-f43054430ac0",
+      "rows": [
+        {
+          "id": "8b98357b-8927-4a16-aa93-f43054430ac0",
+          "storeId": "the-game-lodge",
+          "name": "Thoughtseize",
+          "number": "20",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "541261",
+          "shopifyProductId": "gid://shopify/Product/11095572611384",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "14752760-1750-4996-bd0b-d4c869805bdd",
+          "storeId": "the-game-lodge",
+          "name": "Thoughtseize",
+          "number": "20",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "541261",
+          "shopifyProductId": "gid://shopify/Product/11018216833336",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "240242-nm",
+      "kind": "different_variants_sharing_barcode",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "8f8757eb-148d-4c89-a567-25490240c297",
+      "rows": [
+        {
+          "id": "8f8757eb-148d-4c89-a567-25490240c297",
+          "storeId": "the-game-lodge",
+          "name": "Dauthi Voidwalker",
+          "number": "397",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "240242",
+          "shopifyProductId": "gid://shopify/Product/11095572513080",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "515d8144-7067-4027-8aa0-d399917ffbe2",
+          "storeId": "the-game-lodge",
+          "name": "Dauthi Voidwalker (Retro Frame)",
+          "number": "397",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "240242",
+          "shopifyProductId": "gid://shopify/Product/11018233053496",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "499320-nm-f",
+      "kind": "different_variants_sharing_barcode",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "8b2c312d-9ebe-480c-95a9-7827d186c1fa",
+      "rows": [
+        {
+          "id": "8b2c312d-9ebe-480c-95a9-7827d186c1fa",
+          "storeId": "the-game-lodge",
+          "name": "Karakas",
+          "number": "367",
+          "condition": "Near Mint Foil",
+          "quantity": 1,
+          "productId": "499320",
+          "shopifyProductId": "gid://shopify/Product/11095571464504",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "759047d3-53c9-470c-8112-b7dbb98ac48c",
+          "storeId": "the-game-lodge",
+          "name": "White Tower of Ecthelion - Karakas (Borderless)",
+          "number": "367",
+          "condition": "Near Mint Foil",
+          "quantity": 0,
+          "productId": "499320",
+          "shopifyProductId": "gid://shopify/Product/11018239738168",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "707046-nm-f",
+      "kind": "different_variants_sharing_barcode",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "ced8af10-a284-438d-9eb0-6ad221ad7381",
+      "rows": [
+        {
+          "id": "ced8af10-a284-438d-9eb0-6ad221ad7381",
+          "storeId": "the-game-lodge",
+          "name": "Gandalf, Goblins' Bane // Flameshape",
+          "number": "242",
+          "condition": "Near Mint Foil",
+          "quantity": 1,
+          "productId": "707046",
+          "shopifyProductId": "gid://shopify/Product/11094265626936",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "fb7838f5-8b71-4bca-8015-06e098473cdd",
+          "storeId": "the-game-lodge",
+          "name": "Gandalf, Goblins' Bane (Borderless)",
+          "number": "242",
+          "condition": "Near Mint Foil",
+          "quantity": 0,
+          "productId": "707046",
+          "shopifyProductId": "gid://shopify/Product/11018311205176",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "696314-nm",
+      "kind": "different_variants_sharing_barcode",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "90071746-9953-4914-9e0e-c3f546b9affe",
+      "rows": [
+        {
+          "id": "90071746-9953-4914-9e0e-c3f546b9affe",
+          "storeId": "the-game-lodge",
+          "name": "The Unbeatable Squirrel Girl",
+          "number": "371",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "696314",
+          "shopifyProductId": "gid://shopify/Product/11094248325432",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "784334c8-d3aa-4d15-a7ab-98278dadd6f9",
+          "storeId": "the-game-lodge",
+          "name": "The Unbeatable Squirrel Girl (Borderless)",
+          "number": "371",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "696314",
+          "shopifyProductId": "gid://shopify/Product/11018241147192",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "693022-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "a0a1039c-9ee1-4109-bb55-53707e0ad765",
+      "rows": [
+        {
+          "id": "a0a1039c-9ee1-4109-bb55-53707e0ad765",
+          "storeId": "the-game-lodge",
+          "name": "The Mind Stone",
+          "number": "21",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "693022",
+          "shopifyProductId": "gid://shopify/Product/11093803172152",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "03c9f1bc-b20a-4c3e-a922-48834af52c72",
+          "storeId": "the-game-lodge",
+          "name": "The Mind Stone",
+          "number": "21",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "693022",
+          "shopifyProductId": "gid://shopify/Product/11013507121464",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "506767-nm",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "582a4a4e-1d3e-433f-9f09-201c9dba6491",
+      "rows": [
+        {
+          "id": "582a4a4e-1d3e-433f-9f09-201c9dba6491",
+          "storeId": "the-game-lodge",
+          "name": "Skittering Cicada",
+          "number": "717",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "506767",
+          "shopifyProductId": "gid://shopify/Product/11093587001656",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "f28924cf-3526-4deb-8e8a-2885752e16bb",
+          "storeId": "the-game-lodge",
+          "name": "Skittering Cicada",
+          "number": "717",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "506767",
+          "shopifyProductId": "gid://shopify/Product/11018309763384",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "1597-mp",
+      "kind": "duplicate_record",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "f57a6d93-f28b-4895-8da3-75de22a73ada",
+      "rows": [
+        {
+          "id": "f57a6d93-f28b-4895-8da3-75de22a73ada",
+          "storeId": "the-game-lodge",
+          "name": "Tundra",
+          "number": "289",
+          "condition": "Lightly Played",
+          "quantity": 1,
+          "productId": "1597",
+          "shopifyProductId": "gid://shopify/Product/11093382529336",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "f7244518-958c-4576-b7bf-ce7583547a35",
+          "storeId": "the-game-lodge",
+          "name": "Tundra",
+          "number": "289",
+          "condition": "Moderately Played",
+          "quantity": 0,
+          "productId": "1597",
+          "shopifyProductId": "gid://shopify/Product/11040730349880",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    },
+    {
+      "key": "692995-nm",
+      "kind": "different_variants_sharing_barcode",
+      "stores": [
+        "the-game-lodge"
+      ],
+      "registerReturns": "6790477e-02b3-43eb-8e34-d512f5264b25",
+      "rows": [
+        {
+          "id": "6790477e-02b3-43eb-8e34-d512f5264b25",
+          "storeId": "the-game-lodge",
+          "name": "Bloodline Recollector // Ancestral Craving",
+          "number": "427",
+          "condition": "Near Mint",
+          "quantity": 1,
+          "productId": "692995",
+          "shopifyProductId": "",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        },
+        {
+          "id": "e8f3a638-cfe3-4fa6-95d7-a124e3c5ae0b",
+          "storeId": "the-game-lodge",
+          "name": "Bloodline Recollector (Extended Art)",
+          "number": "427",
+          "condition": "Near Mint",
+          "quantity": 0,
+          "productId": "692995",
+          "shopifyProductId": "gid://shopify/Product/11018308321592",
+          "orderId": "",
+          "purchasePrice": null,
+          "purchaseType": ""
+        }
+      ]
+    }
+  ],
+  "specialtyLegacyBarcodes": 40,
+  "specialty": [
+    {
+      "id": "a6334cdd-8086-4e70-909e-f5b47dff5afd",
+      "key": "7431251-nm-f",
+      "name": "Sol Ring (Retro Frame) (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "7431251",
+      "quantity": 1,
+      "shopifyProductId": "",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "580f6f72-6d7f-4e2d-8a06-f8e16b3ece1a",
+      "key": "226831-nm-f",
+      "name": "Tymna the Weaver",
+      "condition": "Near Mint Etched Foil",
+      "productId": "226831",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11095459561784",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "9285fc02-a5f2-42c0-8be3-88ea6ae1de3f",
+      "key": "240826-nm-f",
+      "name": "Imperial Recruiter",
+      "condition": "Near Mint Etched Foil",
+      "productId": "240826",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11093588869432",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "01e480a9-70f6-472a-ba2a-00432446d33f",
+      "key": "286424-nm-f",
+      "name": "Cryptothrall (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "286424",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11074557804856",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "17f9e4f1-e952-439e-8c5e-cdbc24c73581",
+      "key": "709005-nm-f",
+      "name": "Gloin the Mighty (Showcase) (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "709005",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11074558820664",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "3e92b073-6d02-451e-ba42-185cfe9729f8",
+      "key": "285806-nm-f",
+      "name": "Imotekh the Stormlord (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "285806",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11074561376568",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "6748593d-0c77-4c80-af13-9231006388bc",
+      "key": "725121-nm-f",
+      "name": "Lt. Cmdr. Geordi La Forge (Showcase) (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "725121",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11074562949432",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "cd6051c8-e1d1-427a-8387-c531369974c0",
+      "key": "679588-nm-f",
+      "name": "Swift Demise (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679588",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11040746471736",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "528b778d-154e-4ed9-910d-586cf4f13529",
+      "key": "286032-nm-f",
+      "name": "Aspiring Champion (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "286032",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11040771047736",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "0673dcb3-4bd4-4d59-b786-b86050874259",
+      "key": "679797-nm-f",
+      "name": "Krang, the All-Powerful (Borderless) (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679797",
+      "quantity": 2,
+      "shopifyProductId": "gid://shopify/Product/11013508071736",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "156c35be-62ed-49fa-955c-6c6e89179760",
+      "key": "503415-nm-f",
+      "name": "Kozilek, the Great Distortion (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "503415",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018217259320",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "1cc43215-fd5a-428e-b8a0-cd38f4fcd1b7",
+      "key": "555803-nm-f",
+      "name": "Become Anonymous (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "555803",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018219290936",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "2b881997-bdaf-418d-8f1f-71ddcbf21a61",
+      "key": "679602-nm-f",
+      "name": "Big Mother Mouser (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679602",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018224828728",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "36f42bdb-68c1-483a-b4f6-a80ab70d8715",
+      "key": "504649-nm-f",
+      "name": "Zilortha, Strength Incarnate (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "504649",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018228597048",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "3d347919-6131-4381-99be-dae4fbeb7481",
+      "key": "641849-nm-f",
+      "name": "Celestial Colonnade (0097) (Borderless) (Galaxy Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "641849",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018229612856",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "3fd44b07-801f-442e-b401-64570fceaf64",
+      "key": "679161-nm-f",
+      "name": "Ninja Pizza (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679161",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018230104376",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "521d8d56-d46b-4b07-8f5b-26089627694f",
+      "key": "286337-nm-f",
+      "name": "Cryptothrall (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "286337",
+      "quantity": 1,
+      "shopifyProductId": "",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "5c3068a6-5145-48fe-91b0-fd5823bde268",
+      "key": "662094-nm-f",
+      "name": "Yarok, the Desecrated (Halo Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "662094",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018235085112",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "5d1dfe6b-5f21-4681-a0e7-156e5a1cb13b",
+      "key": "709623-lp-f",
+      "name": "Grima, Saruman's Footman (Borderless) (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "709623",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018235216184",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "5d3d0e44-c0ee-42e1-b812-bd255dcb006c",
+      "key": "679592-nm-f",
+      "name": "Slash Clone - Steelbane Hydra (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679592",
+      "quantity": 3,
+      "shopifyProductId": "gid://shopify/Product/11018235248952",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "634f61a2-ce16-4719-afbd-d87a5aeef77d",
+      "key": "242379-nm-f",
+      "name": "Dimir Signet (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "242379",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018236330296",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "666083fa-191d-42f0-9be4-391ca5f19635",
+      "key": "656898-nm-f",
+      "name": "Spellskite (2340) (Confetti Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "656898",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018236821816",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "79c1ab23-68b7-400c-87f4-2bf05ffff854",
+      "key": "709009-nm-f",
+      "name": "Smaug, Wicked Worm (Borderless) (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "709009",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018241802552",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "7f279437-6fc4-40c1-9949-95b631a90330",
+      "key": "242391-nm-f",
+      "name": "Izzet Signet (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "242391",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018242916664",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "80a5fde8-1c46-43a4-9077-1934c97d0192",
+      "key": "679582-nm-f",
+      "name": "Bebop, Skull & Crossbones (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679582",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018243146040",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "81b8884d-2e87-4270-8395-0918389cde65",
+      "key": "679613-nm-f",
+      "name": "Big Apple, 3 a.m. (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679613",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018243408184",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "84b87246-ad66-4947-b4ac-e07da3a520ed",
+      "key": "656823-nm-f",
+      "name": "Yuffie, Materia Hunter (Borderless) (Chocobo Track Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "656823",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018243998008",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "883577df-cc14-4456-ad7e-314be2fe2461",
+      "key": "707044-nm-f",
+      "name": "Desolation of Smaug (Showcase) (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "707044",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018244981048",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "884dfb51-c7d7-4d16-81ed-572d2b7f1e33",
+      "key": "656830-nm-f",
+      "name": "Phyrexian Arena (Confetti Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "656830",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018245013816",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "956684b1-2028-46d5-8f8b-466f2fbe1d43",
+      "key": "631046-nm-ja-f",
+      "name": "Kefka, Court Mage (0543) (Borderless) (Surge Foil)",
+      "condition": "Near Mint Foil - Japanese",
+      "productId": "631046",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018247405880",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "9702fdf2-4578-4ba0-9750-41cfe43d8247",
+      "key": "662271-nm-f",
+      "name": "Arcane Signet (7068) (Confetti Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "662271",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018247831864",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "99daef7b-d45e-4e62-9f1d-f63b1007583f",
+      "key": "656877-nm-f",
+      "name": "Maddening Cacophony (2337) (Confetti Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "656877",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018248651064",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "9e8a1cc8-905b-4634-ade5-2fbf3ec6a669",
+      "key": "656827-nm-f",
+      "name": "Miscast (Confetti Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "656827",
+      "quantity": 0,
+      "shopifyProductId": "gid://shopify/Product/11018249437496",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "ae8c03bc-e835-48e5-b49b-84bc84c7edbf",
+      "key": "235185-nm-f",
+      "name": "Blue Sun's Zenith (JP Alternate Art) (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "235185",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018253599032",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "b36026cf-0097-43a8-8513-86065c0db074",
+      "key": "631232-nm-f",
+      "name": "Blitzball Stadium (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "631232",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018255204664",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "b9aee0cc-fe38-441f-ad6d-26b1fdd39459",
+      "key": "553258-nm-f",
+      "name": "Drown in Dreams (Ripple Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "553258",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018301931832",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "c46fa03f-7cf4-4fa5-b7e0-d51a495b5a9a",
+      "key": "679574-nm-f",
+      "name": "Here Comes a New Hero! (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "679574",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018303078712",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "c8d8808e-0987-46a4-85db-4e695048a15f",
+      "key": "707034-nm-f",
+      "name": "Bilbo, Luckwearer (Showcase) (Surge Foil)",
+      "condition": "Near Mint Foil",
+      "productId": "707034",
+      "quantity": 3,
+      "shopifyProductId": "gid://shopify/Product/11018303603000",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "dd4dc6ad-fb58-4089-9279-c356180838e3",
+      "key": "242383-nm-f",
+      "name": "Rakdos Signet (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "242383",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018306683192",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    },
+    {
+      "id": "deedf5b8-6d57-4242-be32-2d714fdf2e9d",
+      "key": "263238-nm-f",
+      "name": "Jin-Gitaxias, Progress Tyrant (Phyrexian) (Foil Etched)",
+      "condition": "Near Mint Foil",
+      "productId": "263238",
+      "quantity": 1,
+      "shopifyProductId": "gid://shopify/Product/11018306945336",
+      "sharesBarcode": false,
+      "recommendation": "preserve_label_metadata_only"
+    }
+  ],
+  "missingCollectorNumbers": [
+    {
+      "id": "46708fda-355d-4d7a-89b8-2d089a524cc4",
+      "name": "Infernal Denizen",
+      "productId": "4743",
+      "setName": "Ice Age",
+      "key": "4743-hp"
+    },
+    {
+      "id": "20bc8d7e-f06d-4f76-a512-4bb80736965f",
+      "name": "Rainbow Vale",
+      "productId": "3737",
+      "setName": "Fallen Empires",
+      "key": "3737-lp"
+    },
+    {
+      "id": "26aef45c-8dc8-41c7-87a2-62428b809439",
+      "name": "Season of the Witch",
+      "productId": "3571",
+      "setName": "The Dark",
+      "key": "3571-mp"
+    },
+    {
+      "id": "321e1c85-b8f6-4cb6-87fd-be4d3e8814ef",
+      "name": "Bubble Matrix",
+      "productId": "5997",
+      "setName": "Weatherlight",
+      "key": "5997-mp"
+    },
+    {
+      "id": "67cb401e-b01c-47f8-b4f7-f4d9201e9a5f",
+      "name": "Sea Kings' Blessing",
+      "productId": "4011",
+      "setName": "Legends",
+      "key": "4011-nm"
+    },
+    {
+      "id": "815ea095-9d32-4271-ad72-0db00eabe4b4",
+      "name": "Prismatic Lace",
+      "productId": "5184",
+      "setName": "Mirage",
+      "key": "5184-mp"
+    },
+    {
+      "id": "9a199792-92c9-47ab-903b-2ff166e0ddfe",
+      "name": "Mana Crypt",
+      "productId": "21467",
+      "setName": "Media Promos",
+      "key": "21467-lp"
+    },
+    {
+      "id": "9e072985-820e-4206-8a8f-42d1b0a653a6",
+      "name": "Concordant Crossroads",
+      "productId": "3378",
+      "setName": "Chronicles",
+      "key": "3378-nm"
+    },
+    {
+      "id": "a38015a0-6bde-426a-8a26-215f0a78113c",
+      "name": "Thing from the Deep",
+      "productId": "797",
+      "setName": "Portal",
+      "key": "797-lp"
+    },
+    {
+      "id": "bc8216ea-3e73-493c-b984-60ce6bac4925",
+      "name": "Jabari's Influence",
+      "productId": "5114",
+      "setName": "Mirage",
+      "key": "5114-nm"
+    },
+    {
+      "id": "c5b04c1c-a7fe-4e61-a798-d2bba0bed270",
+      "name": "Impulse",
+      "productId": "5860",
+      "setName": "Visions",
+      "key": "5860-lp"
+    },
+    {
+      "id": "c9e50f19-9417-4faa-8fd7-554850c5ec29",
+      "name": "Wall of Kelp",
+      "productId": "4568",
+      "setName": "Homelands",
+      "key": "4568-mp"
+    },
+    {
+      "id": "dd1ff51e-eb79-4799-8ae6-fc6b9b02612b",
+      "name": "Phyrexian Furnace",
+      "productId": "284410",
+      "setName": "The List Reprints",
+      "key": "284410-nm"
+    }
+  ],
+  "orderLinked": [
+    {
+      "inventoryId": "008a1eeb-2d63-45a1-90e6-3ec8eaf9ca68",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "52abfa9a-e26a-42f5-a5fb-bf29e4e17d5c",
+      "inventoryName": "Arwen, Mortal Queen",
+      "orderName": "Arwen, Mortal Queen",
+      "orderFinish": "",
+      "orderNumber": "193",
+      "purchasePrice": 2.7159999999999997,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "011cde5f-df5f-4400-820b-5261d1a8b648",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "c5435566-b7d5-4915-82ab-5c456423d9f2",
+      "inventoryName": "The Arkenstone // Seek the Heart",
+      "orderName": "The Arkenstone // Seek the Heart",
+      "orderFinish": "",
+      "orderNumber": "170",
+      "purchasePrice": 4.438,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "036910fa-0893-4a6b-aee2-b905d2824042",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "1f38824f-f5f9-4766-abd1-129a671164c3",
+      "inventoryName": "Cait Sith, Fortune Teller",
+      "orderName": "Cait Sith, Fortune Teller",
+      "orderFinish": "",
+      "orderNumber": "151",
+      "purchasePrice": 0.4592,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "077a970b-bf71-4c00-b438-0eb92d3e9872",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "d1daea4d-1502-4392-8d0b-42202ac5eb4f",
+      "inventoryName": "Death Is Irrelevant",
+      "orderName": "Death Is Irrelevant",
+      "orderFinish": "",
+      "orderNumber": "102",
+      "purchasePrice": 13.600999999999999,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "080ccc2a-f242-4f2f-a968-bf26761089c8",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "0640c0ac-1096-4356-8ad9-dfcf7424a1f3",
+      "inventoryName": "Ilharg, the Raze-Boar",
+      "orderName": "Ilharg, the Raze-Boar",
+      "orderFinish": "",
+      "orderNumber": "318",
+      "purchasePrice": 6.9608,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "0b470b7c-7f79-4346-ac95-4e329b25c0e6",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "b1a8fe64-870f-4df0-8d95-a38eced6fd14",
+      "inventoryName": "Wooded Foothills",
+      "orderName": "Wooded Foothills",
+      "orderFinish": "",
+      "orderNumber": "236",
+      "purchasePrice": 12.816999999999998,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "0ec7d35a-15b9-4eb4-a8d9-809f7a11f964",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "1df06d4f-cd8a-4ecf-b28a-9d1490c7dd1d",
+      "inventoryName": "Eladamri's Call",
+      "orderName": "Eladamri's Call",
+      "orderFinish": "",
+      "orderNumber": "197",
+      "purchasePrice": 6.260800000000001,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "0fdf8f9c-e516-4528-a503-fdfd7e48acd3",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "bf925a21-e62e-4f06-9cb2-09a123d313c2",
+      "inventoryName": "Erode",
+      "orderName": "Erode",
+      "orderFinish": "",
+      "orderNumber": "15",
+      "purchasePrice": 6.293,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "126dede0-a076-4e40-bb62-546901ddec79",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "de08b92d-89e8-449c-840d-9eef605ccc94",
+      "inventoryName": "Emeritus of Ideation // Ancestral Recall",
+      "orderName": "Emeritus of Ideation // Ancestral Recall",
+      "orderFinish": "",
+      "orderNumber": "45",
+      "purchasePrice": 3.5839999999999996,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "2ba42e00-4d01-4ebe-8979-7c8a682940e6",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "a2f90fa8-2000-4be0-8dc3-864502f60836",
+      "inventoryName": "Caduceus, Staff of Hermes",
+      "orderName": "Caduceus, Staff of Hermes",
+      "orderFinish": "",
+      "orderNumber": "2",
+      "purchasePrice": 4.76,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "2d1ed247-9b00-423a-ad91-142e777ee2fe",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "3b1177c4-d607-4c0f-bd6c-87b8b5b20f0f",
+      "inventoryName": "Goblin Trashmaster",
+      "orderName": "Goblin Trashmaster",
+      "orderFinish": "",
+      "orderNumber": "144",
+      "purchasePrice": 2.5032,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "2f7a1f24-ebb1-47a9-a392-510c45031e4d",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "0114798b-23b1-4a2d-96e8-42bb9ce1dcc5",
+      "inventoryName": "Dreamtide Whale",
+      "orderName": "Dreamtide Whale",
+      "orderFinish": "",
+      "orderNumber": "59",
+      "purchasePrice": 3.731,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "30556c50-085c-41b7-b61d-9046eb527098",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "e124981b-27f4-4902-9532-396f21b96367",
+      "inventoryName": "Emrakul, the Exigent Doom",
+      "orderName": "Emrakul, the Exigent Doom",
+      "orderFinish": "",
+      "orderNumber": "1",
+      "purchasePrice": 6.566,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "333733f5-afbd-4ee7-b927-5f67e5b22f89",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "31b6c13f-8a4b-4317-8154-356bea9cee17",
+      "inventoryName": "Ripples of Potential",
+      "orderName": "Ripples of Potential",
+      "orderFinish": "",
+      "orderNumber": "77",
+      "purchasePrice": 3.311,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "34a07d33-99b5-45a7-b258-0548be896913",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "c9f82bcf-ed0a-4844-b08d-37331a1b1839",
+      "inventoryName": "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno",
+      "orderName": "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno",
+      "orderFinish": "",
+      "orderNumber": "458",
+      "purchasePrice": 4.6872,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "49fb857e-519a-4122-9fca-149bb574ace0",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "c349b158-fae9-4abf-a6a5-31a82949cac5",
+      "inventoryName": "Reconnaissance",
+      "orderName": "Reconnaissance",
+      "orderFinish": "",
+      "orderNumber": "82",
+      "purchasePrice": 3.262,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "4dd5073c-4955-4ac2-8d36-81796a9dafc0",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "b60e55f6-6961-4f1a-8fc5-a8ef5054a043",
+      "inventoryName": "Andúril, Flame of the West",
+      "orderName": "Andúril, Flame of the West",
+      "orderFinish": "",
+      "orderNumber": "236",
+      "purchasePrice": 2.1559999999999997,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "4ec1ff5b-daf2-46c5-a794-ba3b8ff5d3c2",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "1f4b2656-6106-472b-a572-8e114164f034",
+      "inventoryName": "Andúril, Flame of the West",
+      "orderName": "Andúril, Flame of the West",
+      "orderFinish": "",
+      "orderNumber": "236",
+      "purchasePrice": 1.7248,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "4f3c6f1f-bc55-4876-9008-f451022b976b",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "99fb6183-ec68-4206-911f-bf07c13f843c",
+      "inventoryName": "Eerie Interlude",
+      "orderName": "Eerie Interlude",
+      "orderFinish": "",
+      "orderNumber": "8",
+      "purchasePrice": 2.856,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "4fc9267c-6c22-482b-a1ff-1c5098223951",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "725d97ef-4bef-44ea-a7a2-4053b62068b2",
+      "inventoryName": "Adrix and Nev, Twincasters",
+      "orderName": "Adrix and Nev, Twincasters",
+      "orderFinish": "",
+      "orderNumber": "156",
+      "purchasePrice": 4.914,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "531c64b4-3057-4f76-8cf6-0a28308ad9bd",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "420690d7-ceac-437c-956a-a5ace63f8162",
+      "inventoryName": "Subtlety",
+      "orderName": "Subtlety",
+      "orderFinish": "",
+      "orderNumber": "309",
+      "purchasePrice": 8.476999999999999,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "5de896ae-beb4-4ef2-8940-6da93588db81",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "2ab0728c-4162-462b-98ee-338ba58e555c",
+      "inventoryName": "Leonardo da Vinci",
+      "orderName": "Leonardo da Vinci",
+      "orderFinish": "",
+      "orderNumber": "118",
+      "purchasePrice": 5.7749999999999995,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "5e006013-4e71-49a4-8997-b41f64021f07",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "90f71502-194a-4717-bf24-788b060e32e5",
+      "inventoryName": "Ulamog, the Defiler",
+      "orderName": "Ulamog, the Defiler",
+      "orderFinish": "",
+      "orderNumber": "15",
+      "purchasePrice": 14.377999999999998,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "74d9fd5f-1352-4f56-88fb-0e36e10c1064",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "5cc2de7c-f392-4d73-a5c1-8a48580bde00",
+      "inventoryName": "Fell the Profane // Fell Mire",
+      "orderName": "Fell the Profane // Fell Mire",
+      "orderFinish": "",
+      "orderNumber": "244",
+      "purchasePrice": 2.8447999999999998,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "76633523-f818-4c31-bde3-a63a0a65355c",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "5901fffb-d3be-4a96-ab58-2cdd2a4c1566",
+      "inventoryName": "Professor Dellian Fel",
+      "orderName": "Professor Dellian Fel",
+      "orderFinish": "",
+      "orderNumber": "214",
+      "purchasePrice": 3.9199999999999995,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "84065bfc-1ae3-442a-9bf7-655144477cb9",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "2ad4c1c8-8f59-4d3a-86c7-fc718f855dd1",
+      "inventoryName": "Windfall",
+      "orderName": "Windfall",
+      "orderFinish": "",
+      "orderNumber": "180",
+      "purchasePrice": 3.7939999999999996,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "868c99f1-198b-4138-b6b7-1efd03dde02b",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "4c104798-0499-4aee-8e99-89a6b5552024",
+      "inventoryName": "Elven Chorus",
+      "orderName": "Elven Chorus",
+      "orderFinish": "",
+      "orderNumber": "160",
+      "purchasePrice": 1.8984,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "8a2b3c19-347f-4da2-a5e4-fdaa7e62414f",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "ef9adb43-97d9-4f1c-9781-d04c5cb88746",
+      "inventoryName": "Bumi, Unleashed",
+      "orderName": "Bumi, Unleashed",
+      "orderFinish": "",
+      "orderNumber": "211",
+      "purchasePrice": 2.2456,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "8b08a0f0-3b89-4b3b-ada5-c5ea616553cb",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "b30b66a4-4cc5-4873-a6e1-634c30558f42",
+      "inventoryName": "Swarmyard Massacre",
+      "orderName": "Swarmyard Massacre",
+      "orderFinish": "",
+      "orderNumber": "20",
+      "purchasePrice": 2.324,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "8c8fc6d0-84e0-479e-82c9-7f2c8db04e76",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "cc6fbfa1-6f44-4e0b-b892-b31279bf9fbe",
+      "inventoryName": "Impostor Syndrome",
+      "orderName": "Impostor Syndrome",
+      "orderFinish": "",
+      "orderNumber": "34",
+      "purchasePrice": 4.144,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "8fe9dbdf-41bf-4e3c-8526-ba31235cd75c",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "3a60ff64-2a1b-4ab0-a080-78e578992a49",
+      "inventoryName": "Disciple of Freyalise // Garden of Freyalise",
+      "orderName": "Disciple of Freyalise // Garden of Freyalise",
+      "orderFinish": "",
+      "orderNumber": "250",
+      "purchasePrice": 1.6408,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "98907dc4-62aa-480d-bcce-2e660972924a",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "8c7d4e69-a1b7-460f-b107-ae092772d0a5",
+      "inventoryName": "Vivi Ornitier",
+      "orderName": "Vivi Ornitier",
+      "orderFinish": "",
+      "orderNumber": "248",
+      "purchasePrice": 27.09,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "98cd323c-8a5c-45ce-befe-e0b7c09d6039",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "a344a9a3-65ef-41d4-a6ab-11d0ad594603",
+      "inventoryName": "Sacred Foundry",
+      "orderName": "Sacred Foundry",
+      "orderFinish": "",
+      "orderNumber": "282",
+      "purchasePrice": 6.076,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "a3217fde-f6ef-4070-9b48-025e7ba10e1f",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "3a8011f9-d833-4900-ac75-74e5712c60e0",
+      "inventoryName": "Improvisation Capstone",
+      "orderName": "Improvisation Capstone",
+      "orderFinish": "",
+      "orderNumber": "120",
+      "purchasePrice": 8.168999999999999,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "a36ea610-add7-4795-9a23-c15e3f6911cc",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "456402be-6c0f-41ad-9c84-c4a08e8bab33",
+      "inventoryName": "Captain Marvel, Shooting Star",
+      "orderName": "Captain Marvel, Shooting Star",
+      "orderFinish": "",
+      "orderNumber": "589",
+      "purchasePrice": 5.313,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "abda25d5-fdfc-4f63-b876-6769e8100d84",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "673fd39e-e19e-4e73-84ac-33b688cec90b",
+      "inventoryName": "Ultron, Artificial Malevolence",
+      "orderName": "Ultron, Artificial Malevolence",
+      "orderFinish": "",
+      "orderNumber": "252",
+      "purchasePrice": 8.183,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "ae15382d-7041-4880-8934-e5528c9d56d9",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "b2abfb3e-773f-4cf2-b67a-15ac06326d0f",
+      "inventoryName": "Mechanized Production",
+      "orderName": "Mechanized Production",
+      "orderFinish": "",
+      "orderNumber": "1841",
+      "purchasePrice": 2.2512,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "beb6475a-d87b-44b7-a0ca-572eca6b8af5",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "a540a92f-81ee-46e9-8ccf-f5ade1acac5a",
+      "inventoryName": "Leyline Axe",
+      "orderName": "Leyline Axe",
+      "orderFinish": "",
+      "orderNumber": "129",
+      "purchasePrice": 2.3379999999999996,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "c2e2274b-0c6e-4e26-9961-3cad6fd0fe0e",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "d71eaeb0-8a48-4a17-ab92-516daf16d420",
+      "inventoryName": "Restoration Seminar",
+      "orderName": "Restoration Seminar",
+      "orderFinish": "",
+      "orderNumber": "290",
+      "purchasePrice": 4.949,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "c96eafb0-c50e-428f-a2e4-d21d472fb77a",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "f56a9560-63d7-4a07-9e2f-419c777cb0fd",
+      "inventoryName": "Six",
+      "orderName": "Six",
+      "orderFinish": "",
+      "orderNumber": "MH3-169",
+      "purchasePrice": 3.1583999999999994,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "ca561fbd-d2b2-4128-8f18-e6e824c652f1",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "c88feec9-6919-4f09-b48c-c2b6b28a9b43",
+      "inventoryName": "Will of the Mardu",
+      "orderName": "Will of the Mardu",
+      "orderFinish": "",
+      "orderNumber": "17",
+      "purchasePrice": 3.675,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "cab5c2de-7e47-4809-bd69-edf01e133be4",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "7787fbf1-147f-4a1a-b7e3-7ba543b597c0",
+      "inventoryName": "Windfall",
+      "orderName": "Windfall",
+      "orderFinish": "",
+      "orderNumber": "123",
+      "purchasePrice": 3.1752000000000002,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "dac86fba-6927-41f7-a4ba-177148683f67",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "4215cd68-3d46-4325-87a0-ea71a5aff083",
+      "inventoryName": "Ba Sing Se",
+      "orderName": "Ba Sing Se",
+      "orderFinish": "",
+      "orderNumber": "388",
+      "purchasePrice": 5.837999999999999,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "dffb91da-85ac-4b75-a4c5-f5b9b47c4267",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "9052e852-b0fa-447d-8c5f-08cedf5df0e5",
+      "inventoryName": "Emet-Selch, Unsundered // Hades, Sorcerer of Eld",
+      "orderName": "Emet-Selch, Unsundered // Hades, Sorcerer of Eld",
+      "orderFinish": "",
+      "orderNumber": "394",
+      "purchasePrice": 5.201,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "e44344a0-ed78-4f22-a049-508c808f88cc",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "5ff5e95b-d986-467d-aa77-ac3fa2328f59",
+      "inventoryName": "The Legend of Roku // Avatar Roku",
+      "orderName": "The Legend of Roku // Avatar Roku",
+      "orderFinish": "",
+      "orderNumber": "145",
+      "purchasePrice": 4.816,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "ee5385ee-4a50-44f0-9535-da7c84985100",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "19eea2ee-1fc0-4694-ae19-f83c5a218854",
+      "inventoryName": "The Lonely Mountain",
+      "orderName": "The Lonely Mountain",
+      "orderFinish": "",
+      "orderNumber": "248",
+      "purchasePrice": 5.579,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "efa3cd3d-e806-4b03-bcd2-219e06a8d59e",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "ee6a69f9-c69d-44dd-b3cc-6015fd67ac3b",
+      "inventoryName": "Scavenged Brawler",
+      "orderName": "Scavenged Brawler",
+      "orderFinish": "",
+      "orderNumber": "64",
+      "purchasePrice": 2.2735999999999996,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "f0acb5a9-2760-4095-b0b5-23337715bd29",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "25539cd7-3558-4087-973c-bd58263d3f29",
+      "inventoryName": "Black Widow, Super Spy",
+      "orderName": "Black Widow, Super Spy",
+      "orderFinish": "",
+      "orderNumber": "347",
+      "purchasePrice": 3.178,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "f2ad0969-66b2-4669-bfc1-d4e0c4de279f",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "773ccb11-6595-4d0b-90ed-f499fb72c625",
+      "inventoryName": "Pip-Boy 3000",
+      "orderName": "Pip-Boy 3000",
+      "orderFinish": "",
+      "orderNumber": "435",
+      "purchasePrice": 6.468,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "f2f7ea7e-660a-4793-9099-9ecd16064bae",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "193fdccb-31f5-474d-967c-9167604a7f06",
+      "inventoryName": "Sylvan Safekeeper",
+      "orderName": "Sylvan Safekeeper",
+      "orderFinish": "",
+      "orderNumber": "287",
+      "purchasePrice": 4.178999999999999,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    },
+    {
+      "inventoryId": "fb7e0a0c-17ff-4d54-ae50-eef6eebd4b91",
+      "orderId": "800140ef-c275-4a13-91af-94b9ad6f25ca",
+      "cardId": "a7b3ac25-6007-49df-ac75-31cb0177d545",
+      "inventoryName": "Orcrist, Goblin-cleaver",
+      "orderName": "Orcrist, Goblin-cleaver",
+      "orderFinish": "",
+      "orderNumber": "177",
+      "purchasePrice": 5.159,
+      "purchaseType": "trade",
+      "quantity": 0,
+      "barcode": "",
+      "shopifyProductId": "",
+      "nameAgrees": true
+    }
+  ],
+  "pricing": {
+    "customerPath": "Scryfall finish price, then the variant guard blocks a specialty finish with no exact price.",
+    "shopPath": "JustTCG exact printing name. Surge is not priced from Normal or from a different foil.",
+    "automaticOfferFromReferencePrice": false
+  }
+}

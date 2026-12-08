@@ -30,10 +30,17 @@ export type DeckEditorState = {
   applyOps: (
     ops: DeckEditOpV1[],
     /** `message` replaces the bare "Saved." when the caller can say more. */
-    options?: { undo?: DeckEditOpV1[]; message?: string },
-  ) => void;
+    options?: { undo?: DeckEditOpV1[]; message?: string; history?: "record" | "skip" },
+  ) => boolean;
+  /** Step back through edits made in this visit. Each step is a normal save. */
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
   reload: () => void;
 };
+
+type DeckHistoryEntryV1 = { ops: DeckEditOpV1[]; undo: DeckEditOpV1[] };
 
 /**
  * Carries the read-time enrichment across an optimistic edit.
@@ -111,6 +118,19 @@ export function useDeckEditor(args: {
   // revision would make the second a conflict against our own first edit.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const mounted = useRef(true);
+  const pastRef = useRef<DeckHistoryEntryV1[]>([]);
+  const futureRef = useRef<DeckHistoryEntryV1[]>([]);
+  const [pastCount, setPastCount] = useState(0);
+  const [futureCount, setFutureCount] = useState(0);
+  const publishHistory = useCallback(() => {
+    setPastCount(pastRef.current.length);
+    setFutureCount(futureRef.current.length);
+  }, []);
+  const clearHistory = useCallback(() => {
+    pastRef.current = [];
+    futureRef.current = [];
+    publishHistory();
+  }, [publishHistory]);
 
   useEffect(() => {
     mounted.current = true;
@@ -168,9 +188,9 @@ export function useDeckEditor(args: {
   }, [load]);
 
   const applyOps = useCallback(
-    (ops: DeckEditOpV1[], options?: { undo?: DeckEditOpV1[]; message?: string }) => {
+    (ops: DeckEditOpV1[], options?: { undo?: DeckEditOpV1[]; message?: string; history?: "record" | "skip" }) => {
       const current = payloadRef.current;
-      if (!current || ops.length === 0) return;
+      if (!current || ops.length === 0) return false;
 
       // Optimistic pass. Anything the reducer rejects here the server would
       // reject identically, so it is reported now and never sent.
@@ -181,7 +201,13 @@ export function useDeckEditor(args: {
       });
       if (!outcome.changed) {
         setNotice({ kind: "error", message: rejectionMessage(outcome.rejected) });
-        return;
+        return false;
+      }
+
+      if (options?.history !== "skip" && options?.undo?.length) {
+        pastRef.current = [...pastRef.current, { ops, undo: options.undo }];
+        futureRef.current = [];
+        publishHistory();
       }
 
       const optimistic: DeckEditorPayload = {
@@ -214,6 +240,7 @@ export function useDeckEditor(args: {
 
           if (data?.conflict && data.deck) {
             acceptPayload(data as DeckEditorPayload);
+            clearHistory();
             setNotice({
               kind: "error",
               message: "This deck was changed somewhere else, so your view has been refreshed.",
@@ -226,6 +253,7 @@ export function useDeckEditor(args: {
               ? rejectionMessage(data.rejected)
               : (data?.error ?? "That change could not be saved.");
             setNotice({ kind: "error", message });
+            clearHistory();
             await load();
             return;
           }
@@ -241,14 +269,48 @@ export function useDeckEditor(args: {
             kind: "error",
             message: "That change could not be saved, so your deck has been reloaded.",
           });
+          clearHistory();
           await load();
         } finally {
           if (mounted.current) setInFlight((n) => Math.max(0, n - 1));
         }
       });
+      return true;
     },
-    [acceptPayload, buildId, deckId, endpoint, load],
+    [acceptPayload, buildId, clearHistory, deckId, endpoint, load, publishHistory],
   );
+
+  const undo = useCallback(() => {
+    const entry = pastRef.current[pastRef.current.length - 1];
+    if (!entry) return;
+    const pastSnapshot = pastRef.current;
+    const futureSnapshot = futureRef.current;
+    pastRef.current = pastRef.current.slice(0, -1);
+    futureRef.current = [...futureRef.current, entry];
+    publishHistory();
+    const saved = applyOps(entry.undo, { history: "skip", message: "Undone." });
+    if (!saved) {
+      pastRef.current = pastSnapshot;
+      futureRef.current = futureSnapshot;
+      publishHistory();
+    }
+  }, [applyOps, publishHistory]);
+
+  const redo = useCallback(() => {
+    const entry = futureRef.current[futureRef.current.length - 1];
+    if (!entry) return;
+    const pastSnapshot = pastRef.current;
+    const futureSnapshot = futureRef.current;
+    futureRef.current = futureRef.current.slice(0, -1);
+    pastRef.current = [...pastRef.current, entry];
+    publishHistory();
+    const saved = applyOps(entry.ops, { history: "skip", undo: entry.undo, message: "Redone." });
+    if (!saved) {
+      pastRef.current = pastSnapshot;
+      futureRef.current = futureSnapshot;
+      publishHistory();
+    }
+  }, [applyOps, publishHistory]);
 
   const dismissNotice = useCallback(() => setNotice(null), []);
   const reload = useCallback(() => void load(), [load]);
@@ -262,8 +324,12 @@ export function useDeckEditor(args: {
       notice,
       dismissNotice,
       applyOps,
+      undo,
+      redo,
+      canUndo: pastCount > 0,
+      canRedo: futureCount > 0,
       reload,
     }),
-    [payload, loading, error, inFlight, notice, dismissNotice, applyOps, reload],
+    [payload, loading, error, inFlight, notice, dismissNotice, applyOps, undo, redo, pastCount, futureCount, reload],
   );
 }

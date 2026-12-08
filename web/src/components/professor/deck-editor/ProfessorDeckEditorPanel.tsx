@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import {
   SOL_DIRECTED_DECK_DISPLAY_ORDER_V1,
   SOL_DIRECTED_DECK_DISPLAY_SECTION_LABELS,
 } from "@/lib/deck-synthesis/professor-sol-directed-deck-display-v1-1-1";
-import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
+import { scryfallNamedImageUrl, scryfallPrintingImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import { tcgPriceForCardName } from "@/lib/deck-synthesis/professor-brew-scryfall-prices-v1";
 import { eventRegistrationBracketV1 } from "@/lib/professor-deck-editor/event-registration-bracket-v1";
 import { COMMANDER_LIBRARY_SIZE_V1 } from "@/lib/professor-deck-editor/legality-v1";
 import { DeckWorkspaceSummary } from "../DeckWorkspaceSummary";
 import { DeckActionsV1 } from "./DeckActionsV1";
+import { DeckShopActionsV1, type DeckShoppingOfferV1 } from "./DeckShopActionsV1";
+import { normalizeCardName } from "@/lib/collection/owned-index";
+import { addPrintingsToCollection } from "./add-to-collection-v1";
+import {
+  DeckSpotlightProvider,
+  useDeckSpotlightApi,
+  type DeckOutlineKeysV1,
+  useHasDeckSpotlight,
+} from "./deck-spotlight-v1";
+import { DeckChangeLogV1 } from "./DeckChangeLogV1";
 import { DeckArrangeMenuV1, DeckViewToggleV1 } from "./DeckEditorToolbarV1";
 import { DeckCartDrawerV1 } from "./DeckCartDrawerV1";
 import { MarkerLegendV1 } from "./MarkerChips";
@@ -20,7 +30,7 @@ import { computeDeckColorBalanceV1 } from "@/lib/professor-deck-editor/color-bal
 import type { DeckColorBalanceV1 } from "@/lib/professor-deck-editor/color-balance-v1";
 import type { DeckDistributionV1 } from "./distribution-v1";
 import type { DeckProfileSpokeV1 } from "./DeckProfileWheel";
-import type { DeckBoardV1, DeckMarkerScopeV1 } from "@/lib/professor-deck-editor/types-v1";
+import type { DeckBoardV1, DeckCardPrintingV1, DeckMarkerScopeV1 } from "@/lib/professor-deck-editor/types-v1";
 import {
   deckColorIdentityV1,
   deckCommanderLabelV1,
@@ -38,6 +48,7 @@ import {
 } from "./DeckEditorCardViews";
 import { DeckDistributionStrip } from "./DeckDistributionStrip";
 import { DeckTokensStrip } from "./DeckTokensStrip";
+import type { DeckTokensV1 } from "@/lib/deck-tokens/deck-tokens-v1";
 import { buildDeckDistributionV1, deckDistributionChartableV1 } from "./distribution-v1";
 import {
   groupKeysForV1,
@@ -65,6 +76,53 @@ import { useDeckSynergy } from "./useDeckSynergy";
 import type { CosV1Score } from "@/lib/commander-optimization-score/v1/types";
 
 /** Physical cards, not rows: basic lands collapse into one row carrying a count. */
+async function binderNamesInCollection(slug: string): Promise<Set<string>> {
+  try {
+    const res = await fetch(`/api/store/${encodeURIComponent(slug)}/collection`, {
+      credentials: "include",
+    });
+    if (!res.ok) return new Set();
+    const data = (await res.json()) as { cards?: { status?: string; displayName?: string }[] };
+    return new Set(
+      (data.cards ?? [])
+        .filter((card) => card.status === "owned" && card.displayName)
+        .map((card) => normalizeCardName(card.displayName))
+        .filter((name) => name.length > 0),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+/** Writes card names through the list importer and reports any name that did not land. */
+async function importNamesIntoBinder(
+  slug: string,
+  lines: readonly { name: string; quantity: number }[],
+): Promise<{ saved: number; missed: string[] }> {
+  if (!lines.length) return { saved: 0, missed: [] };
+  try {
+    const res = await fetch(`/api/store/${encodeURIComponent(slug)}/collection/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        text: lines.map((line) => `${line.quantity} ${line.name}`).join("\n"),
+      }),
+    });
+    if (!res.ok) return { saved: 0, missed: lines.map((line) => line.name) };
+    const data = (await res.json()) as { cards?: { displayName?: string }[] };
+    const savedNames = new Set(
+      (data.cards ?? []).map((card) => normalizeCardName(card.displayName)).filter((name) => name.length > 0),
+    );
+    const missed = lines
+      .filter((line) => !savedNames.has(normalizeCardName(line.name)))
+      .map((line) => line.name);
+    return { saved: lines.length - missed.length, missed };
+  } catch {
+    return { saved: 0, missed: lines.map((line) => line.name) };
+  }
+}
+
 function copiesOfV1(cards: readonly DeckEditorCard[]): number {
   return cards.reduce((sum, card) => sum + card.copies, 0);
 }
@@ -91,12 +149,14 @@ export type DeckWorkspaceProfileV1 = {
   colorBalance: DeckColorBalanceV1 | null;
 };
 
-export function ProfessorDeckEditorPanel({
+function ProfessorDeckEditorBody({
   slug,
   buildId,
   deckId,
   hideHeroTitle = false,
   onWorkspaceProfile,
+  onShopping,
+  onTokens,
   externalFocus,
   onFocusGroupChange,
 }: DeckEditorKeyV1 & {
@@ -104,11 +164,16 @@ export function ProfessorDeckEditorPanel({
   /** Workspace chrome already names the commander. */
   hideHeroTitle?: boolean;
   onWorkspaceProfile?: (profile: DeckWorkspaceProfileV1) => void;
+  /** The workspace header draws the cart, print, and email buttons. */
+  onShopping?: (offer: DeckShoppingOfferV1) => void;
+  /** The workspace header draws the token controls in the empty corner. */
+  onTokens?: (tokens: DeckTokensV1) => void;
   externalFocus?: string | null;
   onFocusGroupChange?: (key: string | null) => void;
 }) {
   const editor = useDeckEditor({ slug, buildId, deckId });
   const { payload, applyOps } = editor;
+  const spotlightApi = useDeckSpotlightApi();
 
   const [viewMode, setViewMode] = useState<DeckEditorViewModeV1>("text");
   const [groupMode, setGroupMode] = useState<DeckEditorGroupModeV1>("type");
@@ -132,6 +197,7 @@ export function ProfessorDeckEditorPanel({
   /** Whether the measured bracket-and-score drawer is open. */
   const [regradeOpen, setRegradeOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [changeLogOpen, setChangeLogOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -150,6 +216,24 @@ export function ProfessorDeckEditorPanel({
     inventory: true,
     prices: groupMode === "price" || sortMode === "price",
   });
+  const displayImageUrls = useMemo(() => {
+    const urls = { ...enrichment.imageUrls };
+    const apply = (name: string, printing?: DeckCardPrintingV1 | null) => {
+      if (printing?.imageNormal) {
+        urls[name] = printing.imageNormal;
+        return;
+      }
+      const stock = enrichment.inventoryByName[name];
+      if ((stock?.quantity ?? 0) > 0 && stock?.scryfallId) {
+        urls[name] = scryfallPrintingImageUrl(stock.scryfallId);
+      }
+    };
+    if (deck) {
+      for (const commander of deckCommandersV1(deck)) apply(commander.name);
+      for (const card of deck.cards) apply(card.name, card.printing);
+    }
+    return urls;
+  }, [deck, enrichment.imageUrls, enrichment.inventoryByName]);
   const synergy = useDeckSynergy({ slug, buildId, deckId, revision: deck?.revision ?? null });
   // The same cart the shop's inventory page uses — it is keyed by store slug in
   // localStorage, so a card dropped in here is waiting on the inventory page.
@@ -186,16 +270,23 @@ export function ProfessorDeckEditorPanel({
 
   const addToCart = (card: DeckEditorCard, quantity = buyHereCopies(card) || 1) => {
     const entry = enrichment.inventoryByName[card.name];
-    if (!entry?.inventoryItemId) return;
+    const wanted = card.printing?.scryfallId;
+    const chosen = wanted
+      ? entry?.shelfCopies?.find((copy) => copy.scryfallId === wanted && copy.quantity > 0)
+      : undefined;
+    const inventoryItemId = chosen?.inventoryItemId ?? entry?.inventoryItemId;
+    const listPrice = chosen?.listPrice ?? entry?.listPrice ?? 0;
+    const available = chosen?.quantity ?? entry?.quantity ?? 0;
+    if (!inventoryItemId || available <= 0) return;
     cart.add({
-      inventoryItemId: entry.inventoryItemId,
+      inventoryItemId,
       name: card.name,
-      setName: entry.setName,
-      imageUrl: enrichment.imageUrls[card.name],
-      unitPrice: entry.listPrice ?? 0,
+      setName: chosen?.setName ?? entry?.setName,
+      imageUrl: displayImageUrls[card.name],
+      unitPrice: listPrice,
       // Never offer more copies than are on the shelf.
-      maxQuantity: Math.max(1, entry.quantity),
-      quantity: Math.min(Math.max(1, quantity), Math.max(1, entry.quantity)),
+      maxQuantity: Math.max(1, available),
+      quantity: Math.min(Math.max(1, quantity), Math.max(1, available)),
     });
     setCartFlash(card.name);
   };
@@ -236,7 +327,7 @@ export function ProfessorDeckEditorPanel({
   };
 
   const inspectImageUrl = (card: DeckEditorCard): string => {
-    const raw = enrichment.imageUrls[card.name] ?? scryfallNamedImageUrl(card.name);
+    const raw = displayImageUrls[card.name] ?? scryfallNamedImageUrl(card.name);
     // Reuse the face already on the tile. Promoting to /large/ on click
     // decoded a fresh megabyte PNG under a CSS filter and crashed Chrome.
     return raw.replace("/small/", "/normal/").replace("version=small", "version=normal");
@@ -315,6 +406,277 @@ export function ProfessorDeckEditorPanel({
     }
     return tally;
   }, [deck, enrichment.inventoryByName]);
+
+  const cardsStillNeeded = useMemo(() => {
+    const rows: DeckShoppingOfferV1["needed"] = [];
+    if (!deck) return rows;
+    const printingOf = (card: (typeof deck.cards)[number]) => {
+      const chosen = card.printing;
+      if (chosen?.setCode && chosen.collectorNumber) {
+        return {
+          setCode: chosen.setCode,
+          collectorNumber: chosen.collectorNumber,
+          language: chosen.language,
+          setName: chosen.setName,
+        };
+      }
+      const face = enrichment.faces[card.name];
+      if (!face?.setCode || !face.collectorNumber) return {};
+      return {
+        setCode: face.setCode,
+        collectorNumber: face.collectorNumber,
+        language: face.language,
+        setName: face.setName,
+      };
+    };
+    for (const card of deck.cards) {
+      if (card.board !== "mainboard") continue;
+      if (card.copyOwnership) {
+        if (card.copyOwnership.needElsewhere > 0) {
+          rows.push({
+            name: card.name,
+            copies: card.copyOwnership.needElsewhere,
+            ...printingOf(card),
+          });
+        }
+        continue;
+      }
+      const qty = enrichment.inventoryByName[card.name]?.quantity ?? 0;
+      if (qty <= 0) rows.push({ name: card.name, copies: card.copies, ...printingOf(card) });
+    }
+    return rows;
+  }, [deck, enrichment.faces, enrichment.inventoryByName]);
+
+  const printingIdFor = (card: DeckEditorCard) => {
+    if (card.printing?.scryfallId) return card.printing.scryfallId;
+    const stock = enrichment.inventoryByName[card.name];
+    if (stock?.scryfallId) return stock.scryfallId;
+    return enrichment.faces[card.name]?.scryfallId ?? null;
+  };
+
+  const addCardsToCollection = async (cards: readonly DeckEditorCard[]) => {
+    const totals = new Map<string, number>();
+    let unmatched = 0;
+    for (const card of cards) {
+      const id = printingIdFor(card);
+      if (!id) {
+        unmatched += 1;
+        continue;
+      }
+      totals.set(id, (totals.get(id) ?? 0) + Math.max(1, card.copies));
+    }
+    const result = await addPrintingsToCollection(
+      slug,
+      [...totals].map(([scryfallId, quantity]) => ({ scryfallId, quantity })),
+    );
+    editor.reload();
+    if (result.failed > 0 || unmatched > 0) {
+      return `Added ${result.added} to your collection. ${result.failed + unmatched} could not be matched.`;
+    }
+    return result.added === 1
+      ? "Added to your collection."
+      : `Added ${result.added} to your collection.`;
+  };
+
+  const addAllToCollection = async () => {
+    const note = await addCardsToCollection(
+      (deck?.cards ?? []).filter((card) => card.board === "mainboard"),
+    );
+    if (!deck) return note;
+    const binderNames = await binderNamesInCollection(slug);
+    const missing = deckCommandersV1(deck)
+      .map((commander) => commander?.name?.trim() ?? "")
+      .filter((name) => name && !binderNames.has(normalizeCardName(name)));
+    if (!missing.length) return note;
+    const imported = await importNamesIntoBinder(
+      slug,
+      missing.map((name) => ({ name, quantity: 1 })),
+    );
+    if (imported.missed.length) {
+      return `${note} Could not add ${imported.missed.join(", ")}.`;
+    }
+    return imported.saved === 1
+      ? `${note} Added the commander to your binder.`
+      : `${note} Added the commanders to your binder.`;
+  };
+
+  const addDeckToBinder = async () => {
+    if (!deck) return "Open the deck once, then add it to your binder.";
+    const binderNames = await binderNamesInCollection(slug);
+    const inBinder = (name: string) => binderNames.has(normalizeCardName(name));
+    // The commander and partner live outside the 99. A full-deck add has to
+    // write them by name; a printing id from the image loader can be missing
+    // or rejected, and that used to leave them out of the binder.
+    const commanders = new Map<string, number>();
+    for (const commander of deckCommandersV1(deck)) {
+      const name = commander?.name?.trim();
+      if (!name || inBinder(name)) continue;
+      commanders.set(name, 1);
+    }
+    const commanderKeys = new Set([...commanders.keys()].map((name) => normalizeCardName(name)));
+    const rows = deck.cards
+      .filter((card) => card.board === "mainboard")
+      .flatMap((card) => {
+        const owned =
+          card.copyOwnership?.owned ??
+          (card.derivedMarkers?.some((marker) => marker.kind === "owned") ? card.copies : 0);
+        const copies = Math.max(0, card.copies - owned);
+        return copies > 0 ? [{ ...card, copies }] : [];
+      });
+    for (const card of rows) {
+      const key = normalizeCardName(card.name);
+      for (const [name, qty] of commanders) {
+        if (normalizeCardName(name) === key) commanders.set(name, Math.max(qty, card.copies));
+      }
+    }
+    const stillOut = rows.filter((card) => {
+      const key = normalizeCardName(card.name);
+      return key && !commanderKeys.has(key) && !inBinder(card.name);
+    });
+    const matched = stillOut.filter((card) => printingIdFor(card));
+    const byName = new Map<string, number>();
+    const addByName = (name: string, quantity: number) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      byName.set(trimmed, Math.max(byName.get(trimmed) ?? 0, Math.max(1, quantity)));
+    };
+    for (const card of stillOut) {
+      if (!printingIdFor(card)) addByName(card.name, card.copies);
+    }
+    for (const [name, quantity] of commanders) addByName(name, quantity);
+    if (!matched.length && byName.size === 0) {
+      return "Those cards are already in your binder.";
+    }
+    const idToNames = new Map<string, string[]>();
+    for (const card of matched) {
+      const id = printingIdFor(card);
+      if (!id) continue;
+      const names = idToNames.get(id) ?? [];
+      names.push(card.name.trim());
+      idToNames.set(id, names);
+    }
+    const printed = matched.length
+      ? await addPrintingsToCollection(
+          slug,
+          [...idToNames].map(([scryfallId, names]) => ({
+            scryfallId,
+            quantity: names.reduce((sum, name) => {
+              const card = matched.find((row) => row.name.trim() === name);
+              return sum + Math.max(1, card?.copies ?? 1);
+            }, 0),
+          })),
+        )
+      : { added: 0, failed: 0, failedIds: [] };
+    for (const id of printed.failedIds) {
+      for (const name of idToNames.get(id) ?? []) addByName(name, 1);
+    }
+    const imported = await importNamesIntoBinder(
+      slug,
+      [...byName].map(([name, quantity]) => ({ name, quantity })),
+    );
+    editor.reload();
+    const missedCommanders = imported.missed.filter((name) => commanderKeys.has(normalizeCardName(name)));
+    const commanderSaved = [...commanders.keys()].filter(
+      (name) => !imported.missed.some((missed) => normalizeCardName(missed) === normalizeCardName(name)),
+    ).length;
+    if (missedCommanders.length) {
+      const added = printed.added + imported.saved;
+      return added
+        ? `Added ${added} to your binder. Could not add ${missedCommanders.join(", ")}.`
+        : `Could not add ${missedCommanders.join(", ")}.`;
+    }
+    if (!printed.added && commanderSaved > 0 && imported.saved === commanderSaved) {
+      return commanderSaved === 1
+        ? "Added the commander to your binder."
+        : "Added the commanders to your binder.";
+    }
+    const added = printed.added + imported.saved;
+    if (printed.failed > 0 && imported.missed.length) {
+      return `Added ${added} to your binder. ${imported.missed.length} could not be matched.`;
+    }
+    return added === 1 ? "Added to your binder." : `Added ${added} to your binder.`;
+  };
+
+  const spotlightKeys = useMemo(() => {
+    const keys: DeckOutlineKeysV1 = {
+      user: new Set(),
+      professor: new Set(),
+      game_changer: new Set(),
+      owned: new Set(),
+      buy_here: new Set(),
+      core: new Set(),
+    };
+    if (!deck) return keys;
+    for (const card of deck.cards) {
+      if (card.board !== "mainboard") continue;
+      if (card.origin === "user") keys.user.add(card.cardKey);
+      else keys.professor.add(card.cardKey);
+      if (card.derivedMarkers?.some((marker) => marker.kind === "game_changer")) {
+        keys.game_changer.add(card.cardKey);
+      }
+      if (card.derivedMarkers?.some((marker) => marker.kind === "structural")) {
+        keys.core.add(card.cardKey);
+      }
+      const entry = enrichment.inventoryByName[card.name];
+      const ownedCopies =
+        card.copyOwnership?.owned ??
+        (card.derivedMarkers?.some((marker) => marker.kind === "owned") ? card.copies : 0);
+      if (ownedCopies > 0) keys.owned.add(card.cardKey);
+      const buyCopies = card.copyOwnership
+        ? card.copyOwnership.buyHere
+        : ownedCopies > 0
+          ? 0
+          : entry?.quantity && entry.quantity > 0
+            ? card.copies
+            : 0;
+      if (
+        buyCopies > 0 &&
+        entry?.inventoryItemId &&
+        entry.quantity > 0 &&
+        entry.listPrice != null &&
+        entry.listPrice > 0
+      ) {
+        keys.buy_here.add(card.cardKey);
+      }
+    }
+    return keys;
+  }, [deck, enrichment.inventoryByName]);
+
+  useEffect(() => {
+    spotlightApi?.setKeys(spotlightKeys);
+  }, [spotlightApi, spotlightKeys]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable='true']")) return;
+      const meta = event.metaKey || event.ctrlKey;
+      if (!meta) return;
+      const key = event.key.toLowerCase();
+      if (key === "y" || (key === "z" && event.shiftKey)) {
+        event.preventDefault();
+        editor.redo();
+        return;
+      }
+      if (key !== "z") return;
+      event.preventDefault();
+      editor.undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editor]);
+
+  useEffect(() => {
+    if (hideHeroTitle && payload?.tokens) onTokens?.(payload.tokens);
+  }, [hideHeroTitle, onTokens, payload?.tokens]);
+
+  useEffect(() => {
+    onShopping?.({
+      buyHereCount: ownershipTally.buyHere,
+      needed: cardsStillNeeded,
+      addAll: addBuyHereToCart,
+    });
+  }, [onShopping, ownershipTally.buyHere, cardsStillNeeded, addBuyHereToCart]);
 
   /** The mainboard, which is the only board the bracket and the score read. */
   const mainboardCards = useMemo(
@@ -600,11 +962,20 @@ export function ProfessorDeckEditorPanel({
   // Shared by the Mark menu on a row and by dropping a card on a tag bucket, so
   // the two routes cannot drift into applying a marker differently.
   const toggleMarker = (card: DeckEditorCard, markerId: string, assign: boolean) => {
-    applyOps([
-      assign
-        ? { op: "assignMarker", cardKey: card.cardKey, markerId }
-        : { op: "unassignMarker", cardKey: card.cardKey, markerId },
-    ]);
+    applyOps(
+      [
+        assign
+          ? { op: "assignMarker", cardKey: card.cardKey, markerId }
+          : { op: "unassignMarker", cardKey: card.cardKey, markerId },
+      ],
+      {
+        undo: [
+          assign
+            ? { op: "unassignMarker", cardKey: card.cardKey, markerId }
+            : { op: "assignMarker", cardKey: card.cardKey, markerId },
+        ],
+      },
+    );
   };
 
   /**
@@ -669,6 +1040,7 @@ export function ProfessorDeckEditorPanel({
   }
 
   const facets = payload.markerFacets ?? [];
+  const handBuilt = deck.buildId == null;
 
   /** One full-detail row: costs, markers, prices and the edit actions. */
   const renderTextRow = (card: DeckEditorCard) => (
@@ -676,11 +1048,12 @@ export function ProfessorDeckEditorPanel({
         key={card.cardKey}
         card={card}
         markers={deck.markers ?? []}
-        imageUrl={enrichment.imageUrls[card.name]}
+        imageUrl={displayImageUrls[card.name]}
         inventory={enrichment.inventoryByName[card.name]}
         tcgPrice={tcgPriceForCardName(enrichment.tcgPricesByName, card.name)}
         illegalReason={illegalByCardKey.get(card.cardKey)}
         onMove={(destination) => move(card, destination)}
+        showOrigin={!handBuilt}
         onRemove={() =>
           applyOps([{ op: "removeCard", cardKey: card.cardKey }], {
             // Only user additions can be removed, so re-adding the
@@ -722,6 +1095,14 @@ export function ProfessorDeckEditorPanel({
         synergySelected={synergyKey === card.cardKey}
         synergyDimmed={dimmedKeys?.has(card.cardKey)}
         onReveal={openReveal}
+        slug={slug}
+        onAddToCollection={() => addCardsToCollection([card])}
+        onAddAllToCollection={addAllToCollection}
+        onSetPrinting={(printing) =>
+          applyOps([{ op: "setPrinting", cardKey: card.cardKey, printing }], {
+            undo: [{ op: "setPrinting", cardKey: card.cardKey, printing: card.printing ?? null }],
+          })
+        }
       />
   );
 
@@ -734,7 +1115,7 @@ export function ProfessorDeckEditorPanel({
     if (viewMode === "text") return cards.map(renderTextRow);
     const shared = {
       cards,
-      imageUrls: enrichment.imageUrls,
+      imageUrls: displayImageUrls,
       dimmed: dimmedKeys,
       selectedKey: synergyKey,
       onSelect: (card: DeckEditorCard) => selectForSynergy(card.cardKey),
@@ -749,6 +1130,8 @@ export function ProfessorDeckEditorPanel({
       onMakeCommander: (card: DeckEditorCard) => {
         if (card.canBeCommander && card.oracleId) makeCommanderFromCard(card);
       },
+      onAddToCollection: (card: DeckEditorCard) => addCardsToCollection([card]),
+      onAddAllToCollection: addAllToCollection,
     };
     if (viewMode === "condensed") return <CardCondensedView {...shared} />;
     if (viewMode === "grid") return <CardGridView {...shared} />;
@@ -794,9 +1177,9 @@ export function ProfessorDeckEditorPanel({
     filtering ? `${copiesOfV1(shown)} of ${total}` : String(total);
 
   return (
-    <CardImageUrlsProviderV1 imageUrls={enrichment.imageUrls}>
+    <CardImageUrlsProviderV1 imageUrls={displayImageUrls}>
     <CardGrabProviderV1
-      imageUrls={enrichment.imageUrls}
+      imageUrls={displayImageUrls}
       markers={deck.markers}
       cartEligible={cartEligible}
       canBeCommander={(card) => Boolean(card.canBeCommander && card.oracleId)}
@@ -813,7 +1196,7 @@ export function ProfessorDeckEditorPanel({
           <DeckWorkspaceSummary
             commanderName={deckCommanderLabelV1(deck)}
             commanderImageUrl={
-              enrichment.imageUrls[deck.commander.name] ??
+              displayImageUrls[deck.commander.name] ??
               scryfallNamedImageUrl(deck.commander.name)
             }
             playstyle={playstyleFromDeckName(deck.commander.name, deck.deckName)}
@@ -845,7 +1228,27 @@ export function ProfessorDeckEditorPanel({
             cosProfile={heroCos?.profile}
             colorBalance={colorBalance}
             deckActions={
-              <DeckActionsV1 slug={slug} deckKey={{ deckId: deck.deckId }} deckName={deck.deckName} />
+              <div className="flex flex-col">
+                <DeckActionsV1
+                  slug={slug}
+                  deckKey={{ deckId: deck.deckId }}
+                  deckName={deck.deckName}
+                  commanderName={deck.commander.name}
+                />
+                <DeckShopActionsV1
+                  slug={slug}
+                  commanderName={deckCommanderLabelV1(deck)}
+                  buyHereCount={ownershipTally.buyHere}
+                  needed={cardsStillNeeded}
+                  onAddAll={addBuyHereToCart}
+                  onAddAllToBinder={addDeckToBinder}
+                />
+              </div>
+            }
+            tokens={
+              payload.tokens ? (
+                <DeckTokensStrip tokens={payload.tokens} slug={slug} deckId={deck.deckId} embedded />
+              ) : null
             }
             nameSlot={
               <input
@@ -873,8 +1276,6 @@ export function ProfessorDeckEditorPanel({
           />
         )}
 
-        {payload.tokens ? <DeckTokensStrip tokens={payload.tokens} slug={slug} deckId={deck?.deckId} /> : null}
-
         {synergyKey ? (
           <DeckSynergyBar
             cardName={
@@ -884,7 +1285,7 @@ export function ProfessorDeckEditorPanel({
             loading={synergy.loading}
             error={synergy.error}
             semanticUnavailable={Boolean(synergy.synergy?.semanticUnavailable)}
-            imageUrls={enrichment.imageUrls}
+            imageUrls={displayImageUrls}
             onClear={() => setSynergyKey(null)}
             onSelectCard={selectForSynergy}
           />
@@ -898,6 +1299,20 @@ export function ProfessorDeckEditorPanel({
         <div className="deck-editor-toolbar border-b border-[var(--mtg-stone-border)] px-4 py-2.5 sm:px-5 lg:px-8">
           <div className="deck-editor-toolbar__controls">
             <DeckViewToggleV1 value={viewMode} onChange={setViewMode} />
+            <button type="button" className="deck-toolbar-chip" disabled={!editor.canUndo} onClick={editor.undo}>
+              Undo
+            </button>
+            <button type="button" className="deck-toolbar-chip" disabled={!editor.canRedo} onClick={editor.redo}>
+              Redo
+            </button>
+            <button
+              type="button"
+              className={`deck-toolbar-chip${changeLogOpen ? " deck-toolbar-chip--on" : ""}`}
+              aria-expanded={changeLogOpen}
+              onClick={() => setChangeLogOpen((open) => !open)}
+            >
+              Change log
+            </button>
             <DeckArrangeMenuV1
               groupMode={groupMode}
               sortMode={sortMode}
@@ -919,19 +1334,77 @@ export function ProfessorDeckEditorPanel({
               </button>
             ) : null}
 
+          </div>
+
+          {changeLogOpen ? (
+            <DeckChangeLogV1
+              entries={deck.changeLog ?? []}
+              disabled={editor.saving}
+              onReplay={(ops) => {
+                editor.applyOps(ops, { message: "Saved." });
+              }}
+            />
+          ) : null}
+
+          <div className="deck-editor-toolbar__queries">
             <label className="sr-only" htmlFor="deck-editor-filter">
               Search deck
             </label>
             <input
               id="deck-editor-filter"
               type="search"
-              className="professor-mtg-input deck-toolbar-control w-36 shrink-0 px-3 text-sm sm:w-44"
+              className="professor-mtg-input deck-toolbar-control deck-editor-toolbar__filter px-3 text-sm"
               placeholder="Search deck…"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
             />
+            <div className="deck-editor-toolbar__add min-w-0">
+            <DeckEditorCardSearch
+              slug={slug}
+              buildId={buildId}
+              deckId={deckId}
+              inputRef={searchRef}
+              boardOf={boardOf}
+              onAdd={(hit, destination) =>
+                applyOps([
+                  {
+                    op: "addCard",
+                    oracleId: hit.oracleId,
+                    name: hit.name,
+                    board: destination,
+                    isLand: hit.isLand,
+                  },
+                ])
+              }
+              onMove={(hit, destination) => {
+                const card = deck.cards.find(
+                  (candidate) =>
+                    (hit.oracleId && candidate.oracleId === hit.oracleId) ||
+                    candidate.name.toLowerCase() === hit.name.toLowerCase(),
+                );
+                if (card) move(card, destination);
+              }}
+              onMakeCommander={(hit) =>
+                makeCommander({
+                  oracleId: hit.oracleId,
+                  name: hit.name,
+                  colorIdentity: hit.colorIdentity,
+                })
+              }
+            />
+            </div>
+            <button
+              type="button"
+              className="deck-toolbar-cart shrink-0"
+              aria-expanded={cartOpen}
+              onClick={() => setCartOpen((open) => !open)}
+            >
+              View cart
+              <span className="deck-toolbar-cart__count">{cart.count}</span>
+              <span className="deck-toolbar-cart__total">${(cart.subtotal ?? 0).toFixed(2)}</span>
+            </button>
           </div>
-          <p className="mt-2 text-[10px] leading-snug text-[var(--mtg-parchment-muted)]">
+          <p className="deck-editor-toolbar__tip">
             Tip: open a card or hold one to tag it, move boards, or promote an eligible card to
             commander.
           </p>
@@ -968,55 +1441,6 @@ export function ProfessorDeckEditorPanel({
             </div>
           ) : null}
 
-          <div className="deck-editor-toolbar__search">
-            <div className="min-w-0 flex-1">
-            <DeckEditorCardSearch
-              slug={slug}
-              buildId={buildId}
-              deckId={deckId}
-              inputRef={searchRef}
-              boardOf={boardOf}
-              onAdd={(hit, destination) =>
-                applyOps([
-                  {
-                    op: "addCard",
-                    oracleId: hit.oracleId,
-                    name: hit.name,
-                    board: destination,
-                    isLand: hit.isLand,
-                  },
-                ])
-              }
-              onMove={(hit, destination) => {
-                const card = deck.cards.find(
-                  (candidate) =>
-                    (hit.oracleId && candidate.oracleId === hit.oracleId) ||
-                    candidate.name.toLowerCase() === hit.name.toLowerCase(),
-                );
-                if (card) move(card, destination);
-              }}
-              onMakeCommander={(hit) =>
-                makeCommander({
-                  oracleId: hit.oracleId,
-                  name: hit.name,
-                  colorIdentity: hit.colorIdentity,
-                })
-              }
-            />
-            </div>
-            {cart.count > 0 ? (
-              <button
-                type="button"
-                className="deck-toolbar-cart"
-                aria-expanded={cartOpen}
-                onClick={() => setCartOpen((open) => !open)}
-              >
-                View cart
-                <span className="deck-toolbar-cart__count">{cart.count}</span>
-                <span className="deck-toolbar-cart__total">${(cart.subtotal ?? 0).toFixed(2)}</span>
-              </button>
-            ) : null}
-          </div>
         </div>
 
         {/* Only for decks built by hand. A deck the Professor built already has
@@ -1069,7 +1493,7 @@ export function ProfessorDeckEditorPanel({
           </section>
         ) : null}
 
-        {viewMode === "text" && shownGroups.length > 0 ? <MarkerLegendV1 /> : null}
+        {shownGroups.length > 0 ? <MarkerLegendV1 handBuilt={handBuilt} /> : null}
 
         {showCommander || shownGroups.length > 0 ? (
           // CSS columns rather than a grid: sections vary in height, and a grid
@@ -1085,7 +1509,7 @@ export function ProfessorDeckEditorPanel({
                 ? "columns-1 gap-6"
                 : viewMode === "stacks"
                   ? "deck-editor-role-scroller"
-                  : "columns-1 gap-6 md:columns-2 xl:columns-3 2xl:columns-4"
+                  : "deck-text-columns"
             }`}
           >
             {/* The commander sits outside the 99. It can be swapped: promoting
@@ -1100,8 +1524,7 @@ export function ProfessorDeckEditorPanel({
                     </span>
                     <CardNameHoverPreview
                       name={commander.name}
-                      imageUrl={enrichment.imageUrls[commander.name]}
-                      inStock={Boolean(enrichment.inventoryByName[commander.name]?.quantity)}
+                      imageUrl={displayImageUrls[commander.name]}
                       className="min-w-0 shrink"
                     />
                     <span className="flex-1" />
@@ -1111,7 +1534,7 @@ export function ProfessorDeckEditorPanel({
               </section>
             ) : null}
             {shownGroups.map(([label, cards]) => (
-              <section key={label} className="mb-5 break-inside-avoid">
+              <section key={label} className="mb-5 min-w-0 break-inside-avoid">
                 {sectionHeader(label, String(copiesOfV1(cards)))}
                 {sectionBody(cards)}
               </section>
@@ -1228,6 +1651,22 @@ export function ProfessorDeckEditorPanel({
                 ? () => makeCommanderFromCard(revealCard)
                 : undefined
             }
+            slug={slug}
+            shelfCopies={enrichment.inventoryByName[revealCard.name]?.shelfCopies}
+            displayedPrinting={revealCard.printing ?? enrichment.faces[revealCard.name]}
+            onSetPrinting={(printing) =>
+              applyOps([{ op: "setPrinting", cardKey: revealCard.cardKey, printing }], {
+                undo: [
+                  {
+                    op: "setPrinting",
+                    cardKey: revealCard.cardKey,
+                    printing: revealCard.printing ?? null,
+                  },
+                ],
+              })
+            }
+            showOrigin={!handBuilt}
+            onAddToCollection={() => addCardsToCollection([revealCard])}
             onClose={() => setRevealKey(null)}
           />
         ) : null}
@@ -1252,6 +1691,16 @@ export function ProfessorDeckEditorPanel({
   );
 }
 
+export function ProfessorDeckEditorPanel(props: ComponentProps<typeof ProfessorDeckEditorBody>) {
+  const ready = useHasDeckSpotlight();
+  if (ready) return <ProfessorDeckEditorBody {...props} />;
+  return (
+    <DeckSpotlightProvider>
+      <ProfessorDeckEditorBody {...props} />
+    </DeckSpotlightProvider>
+  );
+}
+
 /**
  * Save state and the last reversible change.
  *
@@ -1259,7 +1708,7 @@ export function ProfessorDeckEditorPanel({
  * confirmation that needs acknowledging is worse than no confirmation.
  */
 function DeckEditorToast({ editor }: { editor: ReturnType<typeof useDeckEditor> }) {
-  const { notice, saving, dismissNotice, applyOps } = editor;
+  const { notice, saving, dismissNotice } = editor;
 
   useEffect(() => {
     if (!notice || notice.kind !== "info") return;
@@ -1286,9 +1735,8 @@ function DeckEditorToast({ editor }: { editor: ReturnType<typeof useDeckEditor> 
             type="button"
             className="professor-mtg-link text-[11px]"
             onClick={() => {
-              const ops = notice.undo!;
               dismissNotice();
-              applyOps(ops);
+              editor.undo();
             }}
           >
             Undo

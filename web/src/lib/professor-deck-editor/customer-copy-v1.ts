@@ -12,6 +12,14 @@ const PLACEHOLDER_WIN_PATH_V1 = /^preserve the imported\b/i;
 const PIPELINE_SENTENCE_V1 =
   /\b(?:allocation|allocated|architect|constructor|requirement realization|slot counts?|package density)\b/i;
 
+const INTERNAL_DECK_NOTE_V1 =
+  /architect allocation|requested count|overlap multiple roles|malformed|could not parse|failed to parse|stack trace|internal note|placeholder|canonical deck|card record|not a usable|unusable entry/i;
+
+/** Build notes about a bad card record, not something a player can act on. */
+export function isInternalDeckNoteV1(text: string | null | undefined): boolean {
+  return Boolean(text?.trim() && (PIPELINE_SENTENCE_V1.test(text) || INTERNAL_DECK_NOTE_V1.test(text)));
+}
+
 /** Win paths worth showing: no placeholders, no trailing stop to double up. */
 export function customerWinPathsV1(lines: readonly string[] | undefined): string[] {
   return (lines ?? [])

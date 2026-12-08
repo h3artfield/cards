@@ -132,6 +132,22 @@ const withdrawn = planCatalogQuantityFromShopify({ ...shelfCard, status: "withdr
 assert(withdrawn.action === "ignore", "withdrawn rows stay withdrawn");
 const buyback = planCatalogQuantityFromShopify(inventoryItem, 2);
 assert(buyback.action === "ignore", "buyback singles are not quantity-synced");
+const shelfOnly: InventoryItem = { ...shelfCard, quantityInStore: 4, quantityOnline: 0 };
+const shelfOnlyDrop = planCatalogQuantityFromShopify(shelfOnly, 0);
+assert(shelfOnlyDrop.action === "unchanged", "Shopify available 0 leaves in-store copies on the shelf");
+const shelfOnlyTracked: InventoryItem = {
+  ...shelfOnly,
+  shopifyListing: { ...shelfCard.shopifyListing!, syncedQuantity: 4 },
+};
+const shelfOnlySale = planCatalogQuantityFromShopify(shelfOnlyTracked, 0);
+assert(shelfOnlySale.action === "sync" && shelfOnlySale.sellOut, "once Shopify knows the shelf count, selling the last copy marks it sold");
+const shelfOnlyEcho = planCatalogQuantityFromShopify(shelfOnlyTracked, 4);
+assert(shelfOnlyEcho.action === "unchanged", "Shopify repeating the whole shelf count is not a sale");
+const mixed: InventoryItem = { ...shelfCard, quantity: 4, quantityOnHand: 4, quantityAvailable: 4, quantityInStore: 3, quantityOnline: 1 };
+const mixedDrop = planCatalogQuantityFromShopify(mixed, 0);
+assert(mixedDrop.action === "sync" && mixedDrop.quantity === 3 && !mixedDrop.sellOut, "an online copy can sell without selling the shelf copies");
+const mixedSame = planCatalogQuantityFromShopify(mixed, 1);
+assert(mixedSame.action === "unchanged", "Shopify available matching the online count is a no-op");
 
 console.log("\nInventory status");
 assert(isInventoryAvailable(inventoryItem), "on_hand is available");

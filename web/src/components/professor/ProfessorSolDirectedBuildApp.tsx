@@ -195,18 +195,26 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
 
   return (
     <ProfessorMtgPageShell>
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 sm:px-8">
-        <CustomerDeckNavV1 slug={slug} />
-        <button
-          type="button"
-          className="professor-mtg-link text-xs"
-          onClick={() => router.push(`/s/${slug}/inventory/professor`)}
-        >
-          {view?.job.userInputs?.mode === "optimize" ? "New optimization" : "New build"}
-        </button>
+      {/* Same column as the deck chamber: max width and page gutter. The menu
+          then takes the commander card's own inline inset, so Dashboard lines
+          up with the card instead of the viewport edge. */}
+      <div className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-3 sm:px-4">
+      <header className="deck-chamber-align pt-3 pb-4">
+        <CustomerDeckNavV1
+          slug={slug}
+          after={
+            <button
+              type="button"
+              className="professor-mtg-link inline-flex min-h-11 items-center text-xs"
+              onClick={() => router.push(`/s/${slug}/inventory/professor`)}
+            >
+              {view?.job.userInputs?.mode === "optimize" ? "New optimization" : "New build"}
+            </button>
+          }
+        />
       </header>
 
-      <main className="mx-auto w-full max-w-[90rem] flex-1 px-3 pb-16 pt-4 sm:px-4">
+      <main className="w-full flex-1 pb-16 pt-4">
         {showProgress ? (
           <ProfessorSolDirectedBuildProgressPanel
             status={status}
@@ -298,6 +306,7 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
           <p className="professor-mtg-muted mt-4 text-center text-sm italic">Connecting…</p>
         ) : null}
       </main>
+      </div>
     </ProfessorMtgPageShell>
   );
 }

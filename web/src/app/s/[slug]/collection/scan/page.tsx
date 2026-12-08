@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   LiveCardScanner,
   type LiveScanMatchPayload,
 } from "@/components/LiveCardScanner";
 import { CustomerAuthShell } from "@/components/CustomerAuthShell";
+import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { useCustomer } from "@/context/CustomerContext";
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -18,14 +19,18 @@ import {
 } from "@/lib/customer-auth-ui";
 import type { CollectionCard } from "@/lib/types";
 import { collectionScannerAppHref } from "@/lib/collection/collection-scanner-app";
+import { addSellDraft, removeSellDraft } from "@/lib/collection/sell-order-draft";
 
 export default function CollectionScanPage() {
   const { slug } = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
+  const selling = searchParams.get("sell") === "1";
   const { customer, loading: customerLoading } = useCustomer();
 
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<CollectionCard[]>([]);
   const [savingCount, setSavingCount] = useState(0);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const handleCardDetected = useCallback(
     async (payload: LiveScanMatchPayload) => {
@@ -45,6 +50,8 @@ export default function CollectionScanPage() {
               displayName: payload.card.name,
               setName: payload.card.setName,
               cardNumber: payload.card.cardNumber,
+              // Each scan is its own card. Two copies can be different conditions.
+              separateCopy: true,
             }
           : { frontImageUrl: payload.frontImageUrl };
 
@@ -55,6 +62,7 @@ export default function CollectionScanPage() {
             body: JSON.stringify(body),
           },
         );
+        if (selling) addSellDraft(slug, [card.id]);
         setAdded((prev) => [
           card,
           ...prev.filter((c) => c.id !== card.id),
@@ -67,7 +75,40 @@ export default function CollectionScanPage() {
         setSavingCount((n) => Math.max(0, n - 1));
       }
     },
-    [slug],
+    [selling, slug],
+  );
+
+  const removeScannedCard = useCallback(
+    async (card: CollectionCard) => {
+      if (removingId) return;
+      setRemovingId(card.id);
+      setError(null);
+      const nextQuantity = Math.max(0, (card.quantity ?? 1) - 1);
+      try {
+        const result = await apiFetch<{ card?: CollectionCard; removed?: string }>(
+          `/api/store/${encodeURIComponent(slug)}/collection/${encodeURIComponent(card.id)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ quantity: nextQuantity }),
+          },
+        );
+        if (result.removed || !result.card) {
+          if (selling) removeSellDraft(slug, card.id);
+          setAdded((prev) => prev.filter((row) => row.id !== card.id));
+          return;
+        }
+        setAdded((prev) =>
+          prev.map((row) => (row.id === result.card!.id ? result.card! : row)),
+        );
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not remove that card.",
+        );
+      } finally {
+        setRemovingId(null);
+      }
+    },
+    [removingId, selling, slug],
   );
 
   if (customerLoading) {
@@ -115,6 +156,7 @@ export default function CollectionScanPage() {
 
   return (
     <div className="fixed inset-0 z-10 flex flex-col bg-neutral-950 text-white pb-[env(safe-area-inset-bottom)] pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <CustomerStoreNavV1 slug={slug} active="collection" mobileOnly />
       <div className="flex shrink-0 items-center justify-between px-3 pb-2">
         <div>
           <p className="text-[11px] font-medium text-neutral-400">
@@ -133,10 +175,10 @@ export default function CollectionScanPage() {
             Scanner app
           </a>
           <Link
-            href={`/s/${slug}/collection`}
+            href={selling ? `/s/${slug}/collection?sell=review` : `/s/${slug}/collection`}
             className="rounded-xl bg-neutral-800 px-3 py-1.5 text-xs font-semibold text-white no-underline hover:bg-neutral-700"
           >
-            Done
+            {selling ? "Review" : "Done"}
           </Link>
         </div>
       </div>
@@ -157,7 +199,9 @@ export default function CollectionScanPage() {
       <div className="shrink-0 border-t border-neutral-800 bg-neutral-900/95 px-3 py-2.5">
         {added.length === 0 ? (
           <p className="text-xs text-neutral-400">
-            Point your camera at a card to add it to your binder immediately.
+            {selling
+              ? "Point the camera at a card. Review shows the printing, not this photo."
+              : "Point your camera at a card to add it to your binder immediately."}
           </p>
         ) : (
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -183,6 +227,16 @@ export default function CollectionScanPage() {
                       .join(" · ") || "In binder"}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  disabled={removingId === card.id}
+                  onClick={() => void removeScannedCard(card)}
+                  className="ml-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg leading-none text-neutral-300 hover:bg-neutral-800 hover:text-red-300 disabled:opacity-40"
+                  aria-label={`Remove ${card.displayName}`}
+                  title="Remove this scan"
+                >
+                  ×
+                </button>
               </div>
             ))}
           </div>

@@ -152,6 +152,37 @@ function parseOne(raw: unknown, index: number): DeckEditOpV1 | string {
       return { op: "setCommander", oracleId, name, colorIdentity };
     }
 
+    case "setPrinting": {
+      const cardKey = asString(input.cardKey);
+      if (!cardKey) return `Operation ${index}: setPrinting needs a cardKey`;
+      if (input.printing == null) return { op: "setPrinting", cardKey, printing: null };
+      if (typeof input.printing !== "object") {
+        return `Operation ${index}: setPrinting needs a printing or null`;
+      }
+      const printing = input.printing as Record<string, unknown>;
+      const scryfallId = asString(printing.scryfallId);
+      const setCode = asString(printing.setCode);
+      const collectorNumber = asString(printing.collectorNumber);
+      const language = asString(printing.language) || "en";
+      const imageNormal = asString(printing.imageNormal);
+      if (!scryfallId || !setCode || !collectorNumber || !imageNormal) {
+        return `Operation ${index}: a printing needs a set, number, and image`;
+      }
+      const setName = asString(printing.setName);
+      return {
+        op: "setPrinting",
+        cardKey,
+        printing: {
+          scryfallId,
+          setCode,
+          collectorNumber,
+          language,
+          imageNormal,
+          ...(setName ? { setName } : {}),
+        },
+      };
+    }
+
     case "revertToBaseline":
       return { op: "revertToBaseline" };
 

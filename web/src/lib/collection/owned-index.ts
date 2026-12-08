@@ -79,8 +79,6 @@ export function buildOwnedCardIndex(
 
   for (const card of cards) {
     if (card.status !== "owned") continue;
-    // Import lines still waiting for a printing pick are not owned yet.
-    if (card.needsReview) continue;
     const qty = collectionCardQuantity(card);
     index.count += qty;
     if (card.scryfallId) index.scryfallIds.add(card.scryfallId);
@@ -109,6 +107,53 @@ export function ownedQuantityFor(
   if (name && index.qtyByName.has(name)) return index.qtyByName.get(name)!;
   if (card.scryfallId && index.scryfallIds.has(card.scryfallId)) return 1;
   return 0;
+}
+
+type RosterIdentity = { name: string; oracleId?: string | null };
+
+/** One row per oracle id, or per name when the deck has no oracle id. */
+function uniqueRoster<T extends RosterIdentity>(roster: readonly T[] | undefined): T[] {
+  const keys = new Set<string>();
+  const rows: T[] = [];
+  for (const card of roster ?? []) {
+    const name = normalizeCardName(card.name);
+    const oracleId = card.oracleId?.trim() ?? "";
+    const key = oracleId || name;
+    if (!key || keys.has(key)) continue;
+    keys.add(key);
+    rows.push(card);
+  }
+  return rows;
+}
+
+/** Same match the ownership ring uses: oracle id, or the card name. */
+export function rosterCardInBinder(card: RosterIdentity, index: OwnedCardIndex): boolean {
+  const name = normalizeCardName(card.name);
+  const oracleId = card.oracleId?.trim() ?? "";
+  return Boolean((oracleId && index.oracleIds.has(oracleId)) || (name && index.names.has(name)));
+}
+
+/** Deck cards the binder does not currently hold. Sold cards are missing. */
+export function missingRosterCards<T extends RosterIdentity>(
+  roster: readonly T[] | undefined,
+  index: OwnedCardIndex,
+): T[] {
+  return uniqueRoster(roster).filter((card) => !rosterCardInBinder(card, index));
+}
+
+/**
+ * Share of a deck's unique card names that are already in the binder.
+ * Copies do not count twice: one Island in the binder covers the Island in the list.
+ * Null when the deck has no card list yet.
+ */
+export function deckOwnershipPercent(
+  roster: readonly RosterIdentity[] | undefined,
+  index: OwnedCardIndex,
+): number | null {
+  const rows = uniqueRoster(roster);
+  if (rows.length === 0) return null;
+  const owned = rows.filter((card) => rosterCardInBinder(card, index)).length;
+  return Math.round((owned / rows.length) * 100);
 }
 
 export function isCardOwned(

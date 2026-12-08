@@ -58,6 +58,16 @@ export type ProfessorCardProvenanceV1 = {
 
 export type DeckCardOriginV1 = "professor" | "user";
 
+/** The printing the player wants to see, and to buy when the shop has that one. */
+export type DeckCardPrintingV1 = {
+  scryfallId: string;
+  setCode: string;
+  collectorNumber: string;
+  language: string;
+  imageNormal: string;
+  setName?: string;
+};
+
 export type EditableDeckCardV1 = {
   /** Stable identity for edit operations. See `deckCardKeyV1`. */
   cardKey: string;
@@ -76,6 +86,11 @@ export type EditableDeckCardV1 = {
   markerIds: string[];
   /** Which marker groups this card when grouping by marker. */
   primaryMarkerId: string | null;
+  /**
+   * Absent means "use the default": the shop's copy when it is in stock,
+   * otherwise an English paper printing.
+   */
+  printing?: DeckCardPrintingV1 | null;
 };
 
 /**
@@ -91,6 +106,15 @@ export type DeckMarkerV1 = {
   id: string;
   label: string;
   scope: DeckMarkerScopeV1;
+};
+
+/** One saved edit, with the operation that puts that change back. */
+export type DeckChangeLogEntryV1 = {
+  id: string;
+  at: string;
+  summary: string;
+  actionLabel: string | null;
+  undo: readonly unknown[];
 };
 
 export type EditableDeckCommanderV1 = {
@@ -129,6 +153,8 @@ export type EditableDeckV1 = {
   editedByUser: boolean;
   /** Incremented per accepted edit batch. Used for optimistic concurrency. */
   revision: number;
+  /** Edits that have been saved, oldest first. The change log reads this. */
+  changeLog?: DeckChangeLogEntryV1[];
   /**
    * The last bracket this deck actually measured, as opposed to the bracket a
    * build was asked for. Absent until someone checks, and stamped with the

@@ -144,7 +144,9 @@ assert.equal(
   false,
 );
 
-assert.equal(collectorNumbersAgree("240", "240p"), true);
+assert.equal(collectorNumbersAgree("240", "240p"), false);
+assert.equal(collectorNumbersAgree("408", "408z"), false);
+assert.equal(collectorNumbersAgree("0188", "188"), true);
 assert.equal(collectorNumbersAgree("240", "391"), false);
 assert.deepEqual(setNamesForImageSearch("Promo Pack: Edge of Eternities"), [
   "Edge of Eternities Promos",

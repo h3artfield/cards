@@ -206,7 +206,7 @@ export function StaffGate() {
               <option value="">{members ? "Pick your name" : "Loading…"}</option>
               {members?.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name}{m.role === "owner" ? " (owner)" : ""}
+                  {m.name}
                 </option>
               ))}
             </select>
@@ -220,13 +220,20 @@ export function StaffGate() {
             {busy ? "Checking…" : "Sign in"}
           </Button>
           <div className="flex justify-between text-xs">
-            {selected?.role === "owner" ? (
-              <button type="button" className="text-indigo-600 hover:underline" onClick={() => { setMode("recover"); setError(null); }}>
-                Forgot owner PIN?
-              </button>
-            ) : (
-              <span className="text-slate-500">Forgot your PIN? Ask the owner.</span>
-            )}
+            <button
+              type="button"
+              className="text-indigo-600 hover:underline"
+              onClick={() => {
+                if (selected?.role === "owner") {
+                  setMode("recover");
+                  setError(null);
+                  return;
+                }
+                setError("Forgot your PIN? Ask someone at the store to reset it.");
+              }}
+            >
+              Forgot your PIN?
+            </button>
             <button type="button" className="text-slate-500 hover:underline" onClick={() => void logout()}>
               Sign out of store
             </button>

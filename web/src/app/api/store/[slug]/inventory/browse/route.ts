@@ -133,16 +133,18 @@ export async function GET(
     });
     const cardType = (sp.get("type") ?? "all") as StoreInventoryTypeFilter;
     const page = parseInt(sp.get("page") ?? "1", 10);
-    const limit = parseInt(sp.get("limit") ?? "100", 10);
-    const sortRaw = sp.get("sort") ?? "name";
+    const limit = parseInt(sp.get("limit") ?? "48", 10);
+    const sortRaw = sp.get("sort") ?? "price_desc";
     const sortBy: StoreInventorySortBy =
       sortRaw === "newest" ||
       sortRaw === "price_asc" ||
       sortRaw === "price_desc" ||
       sortRaw === "cmc_asc" ||
-      sortRaw === "cmc_desc"
+      sortRaw === "cmc_desc" ||
+      sortRaw === "best_deal" ||
+      sortRaw === "best_match"
         ? sortRaw
-        : "name";
+        : "price_desc";
     // The printings catalog is Magic-only, so a catalog request for these games
     // can only ever return zero rows; a stale deep link falls back to inventory.
     const catalogRequestable = game === "magic";
@@ -190,6 +192,23 @@ export async function GET(
       return jsonOk(result);
     }
 
+    const priceMaxRaw = sp.get("priceMax");
+    const priceMinRaw = sp.get("priceMin");
+    const listPriceMax =
+      priceMaxRaw != null && priceMaxRaw !== ""
+        ? Number.parseFloat(priceMaxRaw)
+        : undefined;
+    const listPriceMin =
+      priceMinRaw != null && priceMinRaw !== ""
+        ? Number.parseFloat(priceMinRaw)
+        : undefined;
+    const format = sp.get("format")?.trim().toLowerCase() || undefined;
+    const setName = sp.get("set")?.trim() || undefined;
+    const rarityAny =
+      sp.get("rarity")?.split(",").map((r) => r.trim().toLowerCase()).filter(Boolean) ?? [];
+    const conditionAny =
+      sp.get("condition")?.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean) ?? [];
+
     const result = await browseStoreInventory({
       storeId: store.id,
       storeSlug: slug,
@@ -211,6 +230,12 @@ export async function GET(
       typeLinePartial,
       manaCost,
       baseSemantic,
+      listPriceMax: Number.isFinite(listPriceMax) ? listPriceMax : undefined,
+      listPriceMin: Number.isFinite(listPriceMin) ? listPriceMin : undefined,
+      format,
+      setName,
+      rarityAny,
+      conditionAny,
       pokemonTypes: game === "pokemon" ? parsePokemonFilterIds(sp.get("pokeType"), "type") : [],
       pokemonCards: game === "pokemon" ? parsePokemonFilterIds(sp.get("pokeCard"), "card") : [],
       pokemonStages: game === "pokemon" ? parsePokemonFilterIds(sp.get("pokeStage"), "stage") : [],

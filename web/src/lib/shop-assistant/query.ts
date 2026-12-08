@@ -2,7 +2,7 @@ import { classifyInventoryGame, unitValue } from "../inventory/analytics";
 import { sellPrice } from "../inventory/sell-price";
 import { SHELF_CONDITIONS, shelfConditionLabel, shelfConditionShort, shelfCustomerName } from "../inventory/shelf-row-edit";
 import { inventoryChannelSplit, inventoryEffectiveQuantity, inventoryOnlineQuantity, isCatalogImportItem, isInventoryAvailable } from "../inventory/status";
-import { STORE_TIME_ZONE, buildDailySales, saleEvents, storeDay, type DailySaleLine } from "../reports/daily-reports";
+import { STORE_TIME_ZONE, buildDailySales, saleEvents, stockDropKeys, storeDay, type DailySaleLine } from "../reports/daily-reports";
 import type { InventoryItem } from "../types";
 import { formatMoney, plural, shelfName, tidy } from "./format";
 import { dayLabel, oldestReportDay, periodWords, readPeriodArgs, resolvePeriod } from "./period";
@@ -22,8 +22,10 @@ import type { ShopAnswer, ShopArgsResult, ShopPeriodArgs, ShopQueryArgs, ShopQue
 
 export const QUERY_MAX_CONDITIONS = 6;
 export const QUERY_MAX_MEASURES = 3;
-export const QUERY_MAX_LIMIT = 25;
+/** Cap on rows returned in one stock/sales query answer (tables stay readable). */
+export const QUERY_MAX_LIMIT = 100;
 export const QUERY_MAX_ONE_OF = 10;
+export const QUERY_MAX_OFFSET = 5_000;
 export const QUERY_TEXT_MAX = 80;
 /** Rows read per query. A bigger store gets an answer that says it was cut. */
 export const QUERY_MAX_ROWS_SCANNED = 50_000;
@@ -153,6 +155,8 @@ export type StockQueryRow = {
   name: string;
   copies: number;
   price: number;
+  /** Calendar day the listing first entered stock (store timezone), from ingestedAt ?? acquiredAt. */
+  added: string;
   daysInStock: number | null;
   daysSinceSale: number | null;
   /** No sale of this listing is on record. `daysSinceSale` then counts from the day it came in. */
@@ -168,8 +172,11 @@ export function stockQueryRows(inventory: InventoryItem[], now: Date, options: {
     if (!isCatalogImportItem(item) && !(options.withBuybacks && isInventoryAvailable(item))) continue;
     const copies = inventoryEffectiveQuantity(item);
     if (copies <= 0) continue;
-    const added = Date.parse(item.ingestedAt ?? item.acquiredAt ?? "");
-    const daysInStock = Number.isFinite(added) ? Math.max(0, Math.floor((now.getTime() - added) / DAY_MS)) : null;
+    const addedMs = Date.parse(item.ingestedAt ?? item.acquiredAt ?? "");
+    const daysInStock = Number.isFinite(addedMs)
+      ? Math.max(0, Math.floor((now.getTime() - addedMs) / DAY_MS))
+      : null;
+    const added = Number.isFinite(addedMs) ? storeDay(addedMs) : "";
     let lastSale = Number.NEGATIVE_INFINITY;
     for (const sale of saleEvents(item)) {
       const at = Date.parse(sale.at);
@@ -180,6 +187,7 @@ export function stockQueryRows(inventory: InventoryItem[], now: Date, options: {
       name: shelfCustomerName(item),
       copies,
       price: sellPrice(item),
+      added,
       daysInStock,
       // Never sold: counted from the day it came in, so "no sale in 60 days" finds it.
       daysSinceSale: Number.isFinite(lastSale) ? Math.max(0, Math.floor((now.getTime() - lastSale) / DAY_MS)) : daysInStock,
@@ -267,6 +275,8 @@ const STOCK: Source<StockQueryRow> = {
       also: (r) => (r.item.purchaseType === "trade" ? ["trade", "credit", "trade credit"] : []),
     },
     days_in_stock: { kind: "count", label: "Days in stock", get: (r) => r.daysInStock },
+    // Calendar day the listing entered stock (ingestedAt, else acquiredAt). Sort/filter for "when inputted".
+    added: { kind: "text", label: "Added", get: (r) => r.added },
     // In the form, a card that never sold counts from the day it came in, so "no sale in 60 days" finds it.
     // In SQL that would make "IS NULL" silently find nothing, so the copy leaves it blank and has listing_has_sold.
     days_since_sale: { kind: "count", label: "Days since a sale", get: (r) => r.daysSinceSale, sqlGet: (r) => (r.neverSold ? null : r.daysSinceSale) },
@@ -293,7 +303,7 @@ const STOCK: Source<StockQueryRow> = {
       of: (rows) => (rows.length ? rows.reduce((min, row) => Math.min(min, unitValue(row.item)), Number.POSITIVE_INFINITY) : 0),
     },
   },
-  columns: ["name", "set", "condition", "copies", "price", "shelf"],
+  columns: ["name", "set", "condition", "copies", "price", "shelf", "added"],
   defaultSort: "price",
   defaultMeasure: "copies",
 };
@@ -576,7 +586,10 @@ function readQuery<Row>(source: Source<Row>, input: Record<string, unknown>): Sh
         : "desc";
   const rawLimit = typeof input.limit === "number" && Number.isFinite(input.limit) ? Math.trunc(input.limit) : 10;
   const limit = Math.min(QUERY_MAX_LIMIT, Math.max(1, rawLimit));
-  return { ok: true, args: { where, groupBy, measures, sortBy, direction, limit } };
+  const rawOffset =
+    typeof input.offset === "number" && Number.isFinite(input.offset) ? Math.trunc(input.offset) : 0;
+  const offset = Math.min(QUERY_MAX_OFFSET, Math.max(0, rawOffset));
+  return { ok: true, args: { where, groupBy, measures, sortBy, direction, limit, offset } };
 }
 
 function asRecord(raw: unknown): Record<string, unknown> {
@@ -747,12 +760,13 @@ function runQuery<Row>(source: Source<Row>, allRows: Row[], args: ShopQueryArgs,
       const order = sortIndex >= 0 ? a.values[sortIndex]! - b.values[sortIndex]! : a.key.localeCompare(b.key);
       return sign * order || a.key.localeCompare(b.key);
     });
+    const start = args.offset ?? 0;
     return {
       matching,
       result: {
         columns: [spec.label, ...args.measures.map((name) => source.measures[name]!.label)],
         rows: measured
-          .slice(0, args.limit)
+          .slice(start, start + args.limit)
           .map((group) => [group.key, ...group.values.map((value, i) => showMeasure(source.measures[args.measures[i]!]!.kind, value))]),
         matched: matching.length,
         groups: measured.length,
@@ -775,11 +789,14 @@ function runQuery<Row>(source: Source<Row>, allRows: Row[], args: ShopQueryArgs,
   for (const name of [...args.where.map((condition) => condition.field), args.sortBy]) {
     if (!columns.includes(name)) columns.push(name);
   }
+  const start = args.offset ?? 0;
   return {
     matching,
     result: {
       columns: columns.map((name) => source.fields[name]!.label),
-      rows: sorted.slice(0, args.limit).map((row) => columns.map((name) => source.fields[name]!.cell?.(row) ?? showValue(source.fields[name]!, row))),
+      rows: sorted
+        .slice(start, start + args.limit)
+        .map((row) => columns.map((name) => source.fields[name]!.cell?.(row) ?? showValue(source.fields[name]!, row))),
       matched: matching.length,
       hints,
       cut,
@@ -796,9 +813,17 @@ function titleFor<Row>(source: Source<Row>, lead: string, args: ShopQueryArgs): 
 function shownNote(result: QueryResult, args: ShopQueryArgs, what: string): string {
   const total = result.groups ?? result.matched;
   const sortLabel = args.sortBy;
-  return total > result.rows.length
-    ? `Showing ${result.rows.length} of ${total} ${what}, by ${sortLabel.replace(/_/g, " ")}, ${args.direction === "asc" ? "lowest first" : "highest first"}.`
-    : "";
+  const offset = args.offset ?? 0;
+  if (total <= result.rows.length && offset === 0) return "";
+  const from = offset + 1;
+  const to = offset + result.rows.length;
+  const window =
+    result.rows.length === 0
+      ? `Showing none of ${total}`
+      : offset > 0
+        ? `Showing ${from}–${to} of ${total}`
+        : `Showing ${result.rows.length} of ${total}`;
+  return `${window} ${what}, by ${sortLabel.replace(/_/g, " ")}, ${args.direction === "asc" ? "lowest first" : "highest first"}.`;
 }
 
 /** "Which mythics over $20 do we have, by set?" */
@@ -880,7 +905,7 @@ export function salesQueryAnswer(sales: ShopSaleRow[], inventory: InventoryItem[
   const period = resolvePeriod(args, today, { anyAge: true });
   if (!period.ok) return { title: "Sales", lines: [period.message], asOf };
   const words = periodWords(args, period);
-  const everything = salesQueryRows(sales);
+  const everything = salesQueryRows(sales).filter((row) => !row.inferred);
   const all = everything.filter((row) => row.shopDay >= period.from && row.shopDay <= period.to);
   const { result, matching } = runQuery(SALES, all, args, (row) => `${row.line.at}\u0000${row.line.name}\u0000${row.line.inventoryItemId}`);
   const base = {
@@ -897,7 +922,7 @@ export function salesQueryAnswer(sales: ShopSaleRow[], inventory: InventoryItem[
   // Where the Daily report still covers the whole period, its total is checked against these records.
   let disagreement = "";
   if (period.from >= oldestReportDay(today)) {
-    const daily = buildDailySales(inventory).filter((day) => day.date >= period.from && day.date <= period.to);
+    const daily = buildDailySales(inventory, stockDropKeys(sales)).filter((day) => day.date >= period.from && day.date <= period.to);
     const dailyUnits = daily.reduce((sum, day) => sum + day.sales.units, 0);
     const dailyRevenue = round2(daily.reduce((sum, day) => sum + day.sales.lines.reduce((s, line) => s + line.quantity * line.unitPrice, 0), 0));
     if (dailyUnits !== sumUnits(all) || Math.abs(dailyRevenue - sumRevenue(all)) >= 0.005) {
@@ -911,7 +936,6 @@ export function salesQueryAnswer(sales: ShopSaleRow[], inventory: InventoryItem[
       lines: [all.length ? `No sales ${words} match that.` : `No sales ${words}.`, ...(all.length ? result.hints : []), ...[startsBefore, disagreement].filter(Boolean)],
     };
   }
-  const guessed = matching.filter((row) => row.inferred);
   const lines = [`${plural(sumUnits(matching), "card", "cards")} sold ${words}, ${formatMoney(sumRevenue(matching))}, in ${plural(matching.length, "sale", "sales")}.`];
   if (result.groups !== undefined) lines.push(`${plural(result.groups, "group", "groups")} by ${SALES.fields[args.groupBy!]!.label.toLowerCase()}.`);
   if (disagreement) lines.push(disagreement);
@@ -921,10 +945,7 @@ export function salesQueryAnswer(sales: ShopSaleRow[], inventory: InventoryItem[
     columns: result.columns,
     rows: result.rows,
     note: [
-      "Counted from the store's sale records.",
-      guessed.length
-        ? `${plural(guessed.length, "sale was", "sales were")} worked out from a drop in online stock with no order behind ${guessed.length === 1 ? "it" : "them"} (${plural(sumUnits(guessed), "card", "cards")}, ${formatMoney(sumRevenue(guessed))}); ${guessed.length === 1 ? "its price is" : "their prices are"} a guess.`
-        : "",
+      "Counted from the store's sale records. A Shopify stock drop with no order is not a sale.",
       startsBefore,
       shownNote(result, args, result.groups !== undefined ? "groups" : "sales"),
       result.cut ? `Only the first ${QUERY_MAX_ROWS_SCANNED} sales were read.` : "",

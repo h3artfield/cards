@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { OrderSubmittedScreen } from "@/components/OrderSubmittedScreen";
+import { CancelOrderButton } from "@/components/CancelOrderButton";
 import { Button } from "@/components/Button";
 import { isOrderLockedForScanning } from "@/lib/customer-order-display";
+import { customerCanCancelOrder } from "@/lib/orders/customer-can-cancel";
 import type { BuybackOrder, Customer } from "@/lib/types";
 
 export default function OrderPage() {
@@ -51,23 +54,38 @@ export default function OrderPage() {
 
   const isDraft = !isOrderLockedForScanning(order.status);
 
+  function markCancelled() {
+    setOrder((current) => (current ? { ...current, status: "cancelled" } : current));
+  }
+
   if (isDraft) {
     return (
-      <Shell>
+      <Shell slug={order.storeSlug}>
         <h1 className="text-2xl font-bold">{order.orderNumber}</h1>
         <p className="mt-2 text-sm text-[var(--text)]">Continue scanning your cards.</p>
         <Link href={`/order/${id}/scan`} className="mt-6 block">
           <Button fullWidth>Continue Scanning</Button>
         </Link>
+        {customerCanCancelOrder(order.status) ? (
+          <div className="mt-3">
+            <CancelOrderButton orderId={order.id} onCancelled={markCancelled} />
+          </div>
+        ) : null}
       </Shell>
     );
   }
 
   return (
-    <Shell>
+    <Shell slug={order.storeSlug}>
       <OrderSubmittedScreen
+        orderId={order.id}
         orderNumber={order.orderNumber}
         customerEmail={customer?.email}
+        arrivalNote={order.customerNotes}
+        storeSlug={order.storeSlug}
+        canCancel={customerCanCancelOrder(order.status)}
+        cancelled={order.status === "cancelled"}
+        onCancelled={markCancelled}
       />
     </Shell>
   );
@@ -75,10 +93,13 @@ export default function OrderPage() {
 
 // Like the account page, this had no background of its own and so rendered on
 // the browser-default light body in the middle of a dark customer journey.
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, slug }: { children: React.ReactNode; slug?: string }) {
   return (
     <div className="storefront-theme min-h-screen bg-[var(--ink-850)] text-[var(--text)]">
-      <div className="mx-auto max-w-lg px-6 py-10">{children}</div>
+      <div className="mx-auto max-w-lg px-6 pt-3 pb-10">
+        {slug ? <CustomerStoreNavV1 slug={slug} active="orders" /> : null}
+        {children}
+      </div>
     </div>
   );
 }

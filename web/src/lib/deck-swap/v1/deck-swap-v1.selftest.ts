@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { scoreDeckFitV1, type DeckFitCardV1 } from "./deck-fit-v1";
 import { filterSwapCandidates, sharedRoles } from "./filter-candidates";
 import { describeVerdict, swapVerdict } from "./verdict";
 import type { SwapCandidate, SwapStock } from "./types";
@@ -240,6 +241,51 @@ check("candidates with no measured distance sort last, not first", () => {
     constraints: GOLGARI,
   });
   assert.deepEqual(kept.map((c) => c.name), ["Close Neighbor", "Role Match"]);
+});
+
+check("a hand-size rock loses to a rock in a deck that does not draw", () => {
+  const base = (name: string, oracleId: string, text: string, roles: string[]): DeckFitCardV1 => ({
+    oracleId,
+    name,
+    manaValue: 2,
+    manaCost: "{2}",
+    typeLine: "Artifact",
+    types: ["Artifact"],
+    subtypes: [],
+    colorIdentity: [],
+    derivedRoles: roles,
+    oracleText: text,
+  });
+  const deck = [
+    base("Sol Ring", "sol", "{T}: Add {C}{C}.", ["ramp"]),
+    base("Arcane Signet", "signet", "{T}: Add one mana of any color in your commander's color identity.", ["ramp"]),
+  ];
+  const outgoing = base("Mind Stone", "mind", "{T}: Add {C}. {2}, {T}, Sacrifice: Draw a card.", ["ramp"]);
+  const vessel = base(
+    "Thought Vessel",
+    "vessel",
+    "You have no maximum hand size. {T}: Add {C}.",
+    ["ramp"],
+  );
+  const fellwar = base("Fellwar Stone", "fellwar", "{T}: Add one mana of any color that a land an opponent controls could produce.", ["ramp"]);
+  const vesselScore = scoreDeckFitV1({
+    outgoing,
+    incoming: vessel,
+    deck,
+    playRate: 0.4,
+    synergy: 0.2,
+    inclusion: 0.3,
+  });
+  const fellwarScore = scoreDeckFitV1({
+    outgoing,
+    incoming: fellwar,
+    deck,
+    playRate: 0.35,
+    synergy: 0.2,
+    inclusion: 0.3,
+  });
+  assert.ok(vesselScore.score < fellwarScore.score);
+  assert.match(vesselScore.notes.join(" "), /maximum hand size/i);
 });
 
 console.log(`\ndeck-swap-v1 selftest passed (${n} checks)`);

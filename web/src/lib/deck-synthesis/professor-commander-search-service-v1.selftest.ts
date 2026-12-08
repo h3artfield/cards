@@ -255,6 +255,27 @@ function testModalCardSlugUsesFrontFace() {
   );
 }
 
+function testColorGateKeepsCommandersWhoCanCastTheCard() {
+  const specs: CardSpec[] = [
+    { name: "Goreclaw, Terror of Qal Sisma", colorIdentity: ["G"], rank: 20 },
+    { name: "Karametra, God of Harvests", colorIdentity: ["W", "G"], rank: 40 },
+    { name: "Heliod, Sun-Crowned", colorIdentity: ["W"], rank: 10 },
+  ];
+  const index = indexOf(specs);
+  const green = searchProfessorCommanderIndexForTest(index, "", ["G"]);
+  assert.deepEqual(
+    green.results.map((row) => row.name).sort(),
+    ["Goreclaw, Terror of Qal Sisma", "Karametra, God of Harvests"],
+  );
+  const both = searchProfessorCommanderIndexForTest(index, "", ["W", "G"]);
+  assert.deepEqual(
+    both.results.map((row) => row.name),
+    ["Karametra, God of Harvests"],
+  );
+  const any = searchProfessorCommanderIndexForTest(index, "", []);
+  assert.equal(any.total, 3);
+}
+
 function testEdhrecSlugIsPreferredWhenKnown() {
   const { results } = search([{ name: "Teysa Karlov", rank: 54 }], "teysa");
 
@@ -276,6 +297,7 @@ const tests = [
   testSearchTotalCountsMatchesBeyondTheLimit,
   testBrowseLeadsWithPopularCommanders,
   testModalCardSlugUsesFrontFace,
+  testColorGateKeepsCommandersWhoCanCastTheCard,
   testEdhrecSlugIsPreferredWhenKnown,
 ];
 

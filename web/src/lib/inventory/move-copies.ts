@@ -38,6 +38,8 @@ export type CopyMoveInput = {
   condition: ConditionEstimate;
   /** Shelf price for a new row. Left out, the copies keep the price they had. An existing row keeps its own. */
   price?: number;
+  /** Market price behind that shelf price, stored on a new row. */
+  marketPrice?: number;
   movedBy?: string;
   /** Caller-supplied so tests stay deterministic. */
   id?: string;
@@ -53,6 +55,24 @@ export type CopyMove = {
   /** Said to the clerk when the old line also comes from TCGplayer, whose next import would put the copies back. */
   warning?: string;
 };
+
+/**
+ * The shelf price for copies moved onto a different printing. The market price
+ * wins. A price the clerk typed, different from the line they moved off, is kept.
+ */
+export function priceForMovedPrinting(input: {
+  sourcePrice?: number;
+  typedPrice?: number;
+  quotedShelfPrice?: number | null;
+}): number {
+  const quoted = input.quotedShelfPrice;
+  const typed = input.typedPrice;
+  const source = input.sourcePrice;
+  const untouched = typed == null || !Number.isFinite(typed) || typed === source;
+  if (quoted != null && quoted > 0 && untouched) return quoted;
+  if (typed != null && Number.isFinite(typed) && typed >= 0) return typed;
+  return source ?? 0;
+}
 
 /** The condition a row was entered with, as one of the five grades; Near Mint when it can't be told. */
 export function rowConditionEstimate(item: InventoryItem): ConditionEstimate {
@@ -108,6 +128,7 @@ export function planCopyMove(input: CopyMoveInput): CopyMove {
     imageUrl: input.printing.imageUrl,
     quantity: input.quantity,
     price,
+    marketPrice: input.marketPrice,
     unitCost: source.purchasePrice,
     addedBy: input.movedBy,
     id: input.id,
@@ -123,7 +144,7 @@ export function planCopyMove(input: CopyMoveInput): CopyMove {
     throw new ManualAddError("That's the card this line already is. Pick the printing, condition or finish the copies really are.", "printing");
   }
 
-  const left = applyShelfRowEdit(source, { quantity: copies - input.quantity }, now);
+  const left = applyShelfRowEdit(source, { quantity: copies - input.quantity }, now, input.movedBy);
   if (!left.ok) throw new ManualAddError(left.error, "quantity");
 
   const others = input.inventory.filter((row) => row.id !== source.id);
@@ -132,22 +153,29 @@ export function planCopyMove(input: CopyMoveInput): CopyMove {
   const toLabel = lineLabel(existing ?? built);
   const n = input.quantity;
 
-  const nextSource = withChangeEntries(left.item, [
-    { at: now, field: "moved", from: "", to: `${n} moved to ${toLabel}` },
-  ]);
+  const nextSource = withChangeEntries(
+    left.item,
+    [{ at: now, field: "moved", from: "", to: `${n} moved to ${toLabel}` }],
+    input.movedBy,
+  );
 
   let target: InventoryItem;
   if (existing) {
     const before = inventoryEffectiveQuantity(existing);
     const merged = mergeManualAdd(existing, built);
-    target = withChangeEntries(merged, [
-      { at: now, field: "quantity", from: String(before), to: String(inventoryEffectiveQuantity(merged)) },
-      { at: now, field: "moved", from: "", to: `${n} moved in from ${fromLabel}` },
-    ]);
+    target = withChangeEntries(
+      merged,
+      [
+        { at: now, field: "quantity", from: String(before), to: String(inventoryEffectiveQuantity(merged)) },
+        { at: now, field: "moved", from: "", to: `${n} moved in from ${fromLabel}` },
+      ],
+      input.movedBy,
+    );
   } else {
     target = withChangeEntries(
       { ...built, shelfLocation: source.shelfLocation },
       [{ at: now, field: "moved", from: "", to: `${n} moved in from ${fromLabel}` }],
+      input.movedBy,
     );
   }
 

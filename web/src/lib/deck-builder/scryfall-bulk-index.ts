@@ -2,7 +2,6 @@ import { createGunzip } from "node:zlib";
 import { Readable } from "node:stream";
 import readline from "node:readline";
 import type { InventoryItem } from "../types";
-import { normalizeScryfallCollectorNumber } from "../processing/scryfall-client";
 import { normalizeCardNameForMatch } from "../store-inventory/clerk-tools/magic-commander-inventory";
 import { cardNameFromInventoryItem } from "../inventory/image-fallback";
 import {
@@ -46,8 +45,8 @@ function setCnKey(setKey: string, cn: string): string {
 function collectorKeys(cn: string): string[] {
   const trimmed = cn.trim().toLowerCase();
   const keys = new Set<string>([trimmed]);
-  const digits = normalizeScryfallCollectorNumber(cn);
-  if (digits) keys.add(digits.toLowerCase());
+  const noLeading = trimmed.replace(/^0+(?=\d)/, "");
+  if (noLeading !== trimmed) keys.add(noLeading);
   return [...keys];
 }
 

@@ -46,19 +46,20 @@ export function googleRedirectUri(): string {
   return `${base.replace(/\/$/, "")}/api/auth/google/callback`;
 }
 
-/** OAuth callback must match the host the user started on or the session cookie won't stick. */
+/**
+ * Always prefer the registered GOOGLE_REDIRECT_URI so Google accepts the
+ * callback on every public host (kiosk subdomain, Cloud Run URL, etc.).
+ * Session cookies are restored on the start host via customer-auth handoff.
+ */
 export function googleRedirectUriForRequest(req: NextRequest): string {
+  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  if (configured) return configured;
   const origin = getPublicRequestOriginFromParts({
     url: req.url,
     forwardedHost: req.headers.get("x-forwarded-host"),
     forwardedProto: req.headers.get("x-forwarded-proto"),
     host: req.headers.get("host"),
   });
-  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
-  if (configured) {
-    const configuredOrigin = new URL(configured).origin;
-    if (origin === configuredOrigin) return configured;
-  }
   return `${origin.replace(/\/$/, "")}/api/auth/google/callback`;
 }
 
@@ -73,6 +74,47 @@ export function publicRequestOrigin(req: NextRequest): string {
 
 export function originFromGoogleRedirectUri(redirectUri: string): string {
   return new URL(redirectUri).origin;
+}
+
+function originFromEnvUrl(value: string | undefined): string | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Hosts that may receive the post-Google session (kiosk, APP_URL, etc.). */
+export function allowedAuthReturnOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const candidates = [
+    process.env.GOOGLE_REDIRECT_URI,
+    process.env.APP_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.CARD_LINK_BASE_URL,
+    process.env.NEXT_PUBLIC_CARD_LINK_BASE_URL,
+    process.env.WEB_URL,
+  ];
+  for (const candidate of candidates) {
+    const origin = originFromEnvUrl(candidate);
+    if (origin) origins.add(origin);
+  }
+  return origins;
+}
+
+export function isAllowedAuthReturnOrigin(origin: string): boolean {
+  try {
+    const normalized = new URL(origin).origin;
+    if (allowedAuthReturnOrigins().has(normalized)) return true;
+    // Local / tunnel development: allow any http(s) localhost origin.
+    const host = new URL(normalized).hostname;
+    if (host === "localhost" || host === "127.0.0.1") return true;
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export function googleAuthErrorMessage(code: string): string {

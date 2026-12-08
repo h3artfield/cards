@@ -1,6 +1,6 @@
 /** Where reserved cards are on the shelf. No network.  npx tsx scripts/test-pickup-shelf-locations.ts */
 import assert from "node:assert/strict";
-import { pickupShelfLocations } from "../src/lib/pickup/shelf-locations";
+import { pickupLineKey, pickupLinesSoldElsewhere, pickupShelfLocations } from "../src/lib/pickup/shelf-locations";
 import type { PickupReservation } from "../src/lib/types";
 
 const r = (id: string, status: PickupReservation["status"], items: string[], more: Partial<PickupReservation> = {}) =>
@@ -23,5 +23,32 @@ assert.deepEqual(
 assert.deepEqual(pickupShelfLocations([r("1", "active", ["e"])], inventory, "s"), {}, "another store's inventory row is never read, even when a reservation names it");
 assert.deepEqual(pickupShelfLocations([r("1", "active", ["a"], { storeId: "other" })], inventory, "s"), {}, "nor another store's reservation");
 assert.deepEqual(pickupShelfLocations([], inventory, "s"), {});
+
+// Cards sold on some other order after the hold (#D44: Annie Joins Up rung up elsewhere two days later).
+const held = { createdAt: "2026-11-21T02:17:27.780Z" };
+const stock = [
+  { id: "annie", storeId: "s", quantity: 0, soldAt: "2026-11-23T00:47:38.287Z", soldOrderId: "7557098766648", soldChannel: "shopify" as const },
+  { id: "before", storeId: "s", quantity: 0, soldAt: "2026-11-20T00:00:00.000Z", soldOrderId: "1" },
+  { id: "spare", storeId: "s", quantity: 1, soldAt: "2026-11-22T00:00:00.000Z", soldOrderId: "2" },
+  { id: "ours", storeId: "s", quantity: 0, soldAt: "2026-11-22T00:00:00.000Z", soldOrderId: "555" },
+  { id: "listed", storeId: "s", quantity: 1 },
+  { id: "elsewhere", storeId: "other", quantity: 0, soldAt: "2026-11-23T00:00:00.000Z", soldOrderId: "3" },
+];
+assert.deepEqual(
+  pickupLinesSoldElsewhere([r("1", "active", ["annie", "before", "spare", "listed", "elsewhere"], held)], stock, "s"),
+  { "1:annie": { soldAt: "2026-11-23T00:47:38.287Z", orderId: "7557098766648", channel: "shopify" } },
+  "a held card that sold out after the hold is flagged; one sold before the hold, one with a copy left, one still listed, and another store's row are not",
+);
+assert.deepEqual(
+  pickupLinesSoldElsewhere([r("2", "completed", ["ours"], { ...held, payOnline: true, shopifyOrderId: "gid://shopify/Order/555" })], stock, "s"),
+  {},
+  "a paid-online pickup's own sale is not 'sold elsewhere'",
+);
+assert.deepEqual(
+  pickupLinesSoldElsewhere([r("3", "completed", ["annie"], held), r("4", "cancelled", ["annie"], held)], stock, "s"),
+  {},
+  "finished and cancelled pickups are not checked",
+);
+assert.equal(pickupLineKey("1", "annie"), "1:annie");
 
 console.log("pickup shelf locations: all assertions passed");

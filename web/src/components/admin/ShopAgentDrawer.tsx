@@ -205,7 +205,9 @@ export function ShopAgentDrawer({
               Ask about sales, stock, shelves, what to pay for a card, or what needs to move. Follow-up
               questions work.
             </p>
-            <p className="mt-1 text-xs text-slate-500">It can look things up. It can&apos;t change anything.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              A calendar event it drafts shows up as a card in this chat. Type your PIN on the card and press Approve and add. The conversation stays when you change pages.
+            </p>
             <div className="mt-3 flex flex-col items-start gap-2">
               {STARTERS.map((starter) => (
                 <button

@@ -41,7 +41,7 @@ function StoreInventoryContent() {
     return <InventoryLoadingShell />;
   }
 
-  return <StoreInventoryApp slug={slug} />;
+  return <StoreInventoryApp slug={slug} initialSearch={searchParams.toString()} />;
 }
 
 export default function StoreInventoryPage() {

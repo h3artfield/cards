@@ -100,6 +100,20 @@ export function SignInForm() {
   const submittingRef = useRef(false);
 
   useEffect(() => {
+    // The shop page scrolls the window around a tall inventory frame. A
+    // sign-in that stays in that frame opens wherever the shelf was.
+    try {
+      if (window.top && window.top !== window.self) {
+        window.top.location.replace(window.location.href);
+        return;
+      }
+    } catch {
+      /* top is still navigable from a frame */
+    }
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
     if (storeSlugParam) {
       setStoreSlug(storeSlugParam);
       try {

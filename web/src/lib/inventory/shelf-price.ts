@@ -1,7 +1,7 @@
 /**
  * The store's selling price for a single, from its TCG market price:
  * $1.00 and up sells at market; below that the price snaps to a floor so
- * bulk is never priced in odd cents.
+ * a card under a dollar is never priced in odd cents.
  */
 export function shelfPriceFromMarketV1(market: number | null | undefined): number | null {
   if (market == null || !Number.isFinite(market) || market <= 0) return null;

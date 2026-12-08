@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useDeckSpotlightApi, useDeckSpotlightState, type DeckOutlineKindV1 } from "./deck-spotlight-v1";
 import { createPortal } from "react-dom";
 import type { DerivedMarkerKindV1, DerivedMarkerV1 } from "@/lib/professor-deck-editor/derived-markers-v1";
 import type { DeckMarkerV1 } from "@/lib/professor-deck-editor/types-v1";
@@ -80,9 +81,26 @@ function initialsFor(label: string): string {
   return (words[0] ?? "?").slice(0, 2).toUpperCase();
 }
 
-export const MARKER_LEGEND_V1: ReadonlyArray<{ symbol: string; meaning: string; className: string }> = [
-  { symbol: "U", meaning: "User addition", className: "deck-origin-badge deck-origin-badge--user" },
-  { symbol: "P", meaning: "Professor addition", className: "deck-origin-badge deck-origin-badge--professor" },
+const LEGEND_OUTLINE: Partial<Record<ChipKind, DeckOutlineKindV1>> = {
+  game_changer: "game_changer",
+  owned: "owned",
+  in_stock: "buy_here",
+  structural: "core",
+};
+
+export const MARKER_LEGEND_V1: ReadonlyArray<{
+  symbol: string;
+  meaning: string;
+  className: string;
+  outline: DeckOutlineKindV1;
+}> = [
+  { symbol: "U", meaning: "User addition", className: "deck-origin-badge deck-origin-badge--user", outline: "user" },
+  {
+    symbol: "P",
+    meaning: "Professor addition",
+    className: "deck-origin-badge deck-origin-badge--professor",
+    outline: "professor",
+  },
   ...(Object.entries(FIXED_SYMBOLS) as Array<[ChipKind, string]>).map(([kind, symbol]) => ({
     symbol,
     meaning:
@@ -94,6 +112,7 @@ export const MARKER_LEGEND_V1: ReadonlyArray<{ symbol: string; meaning: string; 
             ? "Buy here"
             : "Core to the plan",
     className: `professor-mtg-chip deck-symbol ${CHIP_CLASS[kind]}`,
+    outline: LEGEND_OUTLINE[kind] ?? "core",
   })),
 ];
 
@@ -212,10 +231,13 @@ export function MarkerChips({
   card,
   markers,
   full = false,
+  showOrigin = true,
 }: {
   card: DeckEditorCard;
   markers: readonly DeckMarkerV1[];
   full?: boolean;
+  /** False on a hand-built deck, where every card is the player's. */
+  showOrigin?: boolean;
 }) {
   // "Need elsewhere" is left off rows: it is on nearly every card of a new
   // deck, so it is noise there. The overlay still says it.
@@ -225,7 +247,7 @@ export function MarkerChips({
 
   return (
     <span className={`flex shrink-0 items-center gap-1 ${full ? "flex-wrap" : ""}`}>
-      <OriginBadge card={card} />
+      {showOrigin ? <OriginBadge card={card} /> : null}
       {chips.map((chip) =>
         full ? (
           <span key={chip.key} className={`professor-mtg-chip ${CHIP_CLASS[chip.kind]}`} title={chip.title}>
@@ -246,17 +268,33 @@ export function MarkerChips({
 }
 
 /** One line above the list saying what each symbol means. */
-export function MarkerLegendV1() {
+export function MarkerLegendV1({ handBuilt = false }: { handBuilt?: boolean }) {
+  const spotlight = useDeckSpotlightApi();
+  const state = useDeckSpotlightState();
+  const entries = MARKER_LEGEND_V1.filter((entry) => !(handBuilt && (entry.symbol === "U" || entry.symbol === "P")));
   return (
     <p className="deck-symbol-legend">
-      {MARKER_LEGEND_V1.map((entry) => (
-        <span key={entry.symbol} className="deck-symbol-legend__item">
-          <span className={entry.className}>{entry.symbol}</span>
-          {entry.meaning}
-        </span>
-      ))}
+      {entries.map((entry) => {
+        const on = state?.outlines.has(entry.outline) ?? false;
+        return (
+          <button
+            key={entry.symbol}
+            type="button"
+            className={`deck-symbol-legend__item${on ? " deck-symbol-legend__item--on" : ""}`}
+            aria-pressed={on}
+            title={on ? `Hide the ${entry.meaning} outlines` : `Outline ${entry.meaning} cards`}
+            onMouseEnter={() => spotlight?.setSpotlight(entry.outline)}
+            onMouseLeave={() => spotlight?.setSpotlight(null)}
+            onClick={() => spotlight?.toggleOutline(entry.outline)}
+          >
+            <span className={entry.className}>{entry.symbol}</span>
+            {entry.meaning}
+          </button>
+        );
+      })}
       <span className="deck-symbol-legend__item deck-symbol-legend__note">
-        Other letters: the Professor&apos;s role or package. Hover any symbol for its meaning.
+        Other letters: the Professor&apos;s role or package. Hover a symbol to light those cards.
+        Click it to outline them.
       </span>
     </p>
   );

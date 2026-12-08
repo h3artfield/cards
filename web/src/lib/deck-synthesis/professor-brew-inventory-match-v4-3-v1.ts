@@ -14,12 +14,28 @@ import type { InventoryItem } from "../types";
 export const PROFESSOR_BREW_INVENTORY_MATCH_V4_3_V1_VERSION =
   "professor-brew-inventory-match-v4-3-v1";
 
+export type ProfessorDeckShelfCopyV43 = {
+  scryfallId?: string;
+  inventoryItemId: string;
+  setName?: string;
+  setCode?: string;
+  collectorNumber?: string;
+  quantity: number;
+  listPrice: number | null;
+};
+
 export type ProfessorDeckInventoryEntryV43 = {
   listPrice: number | null;
   quantity: number;
   /** Shelf item backing this match, so the deck editor can add it to the cart. */
   inventoryItemId?: string;
   setName?: string;
+  /** Printing of the copy the cart would sell. The deck picture uses this when the player has not chosen one. */
+  scryfallId?: string;
+  setCode?: string;
+  collectorNumber?: string;
+  /** Every in-stock printing of this card, so a chosen printing can be the one added to the cart. */
+  shelfCopies?: ProfessorDeckShelfCopyV43[];
 };
 
 export type ProfessorBrewInventoryMatchResultV43 = {
@@ -81,16 +97,30 @@ function exactInventoryNameMatch(
   return normalizeCardNameForMatch(cardNameFromInventoryItem(item)) === deckKey ? item : null;
 }
 
-function inventoryEntryFromItem(item: InventoryItem): ProfessorDeckInventoryEntryV43 {
-  const quantity =
-    item.quantityOnHand ??
-    item.quantity ??
-    inventoryEffectiveQuantity(item);
+function shelfCopyFromItem(item: InventoryItem): ProfessorDeckShelfCopyV43 {
+  const quantity = item.quantityOnHand ?? item.quantity ?? inventoryEffectiveQuantity(item);
   return {
-    listPrice: item.listPrice ?? null,
-    quantity: Math.max(0, quantity),
+    scryfallId: item.catalogScryfallId?.trim() || undefined,
     inventoryItemId: item.id,
     setName: item.setName,
+    setCode: item.catalogSetCode,
+    collectorNumber: item.cardNumber,
+    quantity: Math.max(0, quantity),
+    listPrice: item.listPrice ?? null,
+  };
+}
+
+function inventoryEntryFromItem(item: InventoryItem): ProfessorDeckInventoryEntryV43 {
+  const copy = shelfCopyFromItem(item);
+  return {
+    listPrice: copy.listPrice,
+    quantity: copy.quantity,
+    inventoryItemId: copy.inventoryItemId,
+    setName: copy.setName,
+    scryfallId: copy.scryfallId,
+    setCode: copy.setCode,
+    collectorNumber: copy.collectorNumber,
+    shelfCopies: copy.quantity > 0 ? [copy] : [],
   };
 }
 
@@ -141,6 +171,16 @@ export async function matchProfessorDeckCardsInStoreInventory(args: {
       if (!item) return null;
       const entry = inventoryEntryFromItem(item);
       if (entry.quantity <= 0) return null;
+      const key = normalizeCardNameForMatch(name);
+      const oracle = item.catalogOracleId?.trim();
+      entry.shelfCopies = candidates
+        .filter((candidate) => {
+          const candidateName = normalizeCardNameForMatch(cardNameFromInventoryItem(candidate));
+          const candidateOracle = candidate.catalogOracleId?.trim();
+          return candidateName === key || Boolean(oracle && candidateOracle === oracle);
+        })
+        .map(shelfCopyFromItem)
+        .filter((copy) => copy.quantity > 0);
       inventoryByName[name] = entry;
       return name;
     }),

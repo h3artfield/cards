@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useCustomer } from "@/context/CustomerContext";
+import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { CustomerTradeCreditPanel } from "@/components/CustomerTradeCreditPanel";
 import { OrderStatusBadge } from "@/components/OrderStatusBadge";
 import { Button } from "@/components/Button";
@@ -11,11 +12,16 @@ import { usePublicStoreBranding } from "@/hooks/usePublicStoreBranding";
 import { useStoreHomeHref } from "@/hooks/useStoreHomeHref";
 import { glassLink } from "@/lib/glass-styles";
 import { STORE_SLUG_SESSION_KEY } from "@/lib/store-slug";
-import {
-  createCustomerOrder,
-  goToOrderScan,
-} from "@/lib/create-customer-order";
 import type { BuybackOrder } from "@/lib/types";
+
+type CustomerPurchase = {
+  id: string;
+  at: string;
+  title: string;
+  status: string;
+  total: number;
+  lines: { name: string; quantity: number }[];
+};
 
 function readStoredStoreSlug(): string | null {
   try {
@@ -33,9 +39,9 @@ export default function OrdersPage() {
     canViewOrderHistory,
   } = useCustomer();
   const [orders, setOrders] = useState<BuybackOrder[]>([]);
+  const [purchases, setPurchases] = useState<CustomerPurchase[]>([]);
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [accessError, setAccessError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
 
   // Which store the visitor came from is browser-only state, so it is read
   // through an external store rather than mirrored into React state.
@@ -65,28 +71,18 @@ export default function OrdersPage() {
           return;
         }
         setOrders(d.orders ?? []);
+        setPurchases(d.purchases ?? []);
       })
       .finally(() => setOrdersLoaded(true));
   }, [customer, customerLoading, slug]);
 
-  async function handleCreateOrder() {
-    if (!customer) return;
-    setCreating(true);
-    try {
-      const order = await createCustomerOrder(customer.id, slug);
-      goToOrderScan(order.id);
-    } finally {
-      setCreating(false);
-    }
-  }
-
   if (loading) {
-    return <PageShell>Loading account...</PageShell>;
+    return <PageShell slug={slug}>Loading account...</PageShell>;
   }
 
   if (!customer) {
     return (
-      <PageShell>
+      <PageShell slug={slug}>
         <p className="text-[var(--text)]">Sign in to view your account.</p>
         <Link href={signInHref}>
           <Button fullWidth className="mt-4">
@@ -99,7 +95,7 @@ export default function OrdersPage() {
 
   if (!canViewOrderHistory || accessError) {
     return (
-      <PageShell>
+      <PageShell slug={slug}>
         <h1 className="text-2xl font-bold">Verify your email</h1>
         <p className="mt-2 text-sm text-[var(--text)]">
           {accessError ??
@@ -121,20 +117,17 @@ export default function OrdersPage() {
   }
 
   return (
-    <PageShell>
+    <PageShell slug={slug}>
       <h1 className="text-2xl font-bold">Account</h1>
       <p className="mt-1 text-sm text-[var(--text)]">
         {customer.firstName} {customer.lastName} · {customer.email}
       </p>
 
-      <Button
-        fullWidth
-        className="mt-6"
-        disabled={creating}
-        onClick={() => void handleCreateOrder()}
-      >
-        {creating ? "Starting…" : "Create another order"}
-      </Button>
+      <Link href={slug ? `/s/${encodeURIComponent(slug)}/collection?sell=start` : "/"}>
+        <Button fullWidth className="mt-6">
+          Create another order
+        </Button>
+      </Link>
 
       {store ? (
         <>
@@ -181,11 +174,45 @@ export default function OrdersPage() {
           ))}
         </ul>
       )}
+
+      <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-[var(--text-lo)]">
+        Purchases
+      </h2>
+      {purchases.length === 0 ? (
+        <p className="mt-4 text-[var(--text-lo)]">No purchases yet.</p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {purchases.map((purchase) => (
+            <li
+              key={purchase.id}
+              className="rounded-xl border border-[var(--line-subtle)] bg-[var(--ink-800)] p-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-semibold text-[var(--text-hi)]">{purchase.title}</p>
+                <p className="shrink-0 text-sm font-semibold text-[var(--text-hi)]">
+                  ${purchase.total.toFixed(2)}
+                </p>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-lo)]">
+                {purchase.status} · {new Date(purchase.at).toLocaleString()}
+              </p>
+              <ul className="mt-2 space-y-1">
+                {purchase.lines.slice(0, 8).map((line, index) => (
+                  <li key={`${purchase.id}-${index}`} className="text-sm text-[var(--text)]">
+                    {line.quantity > 1 ? `${line.quantity}× ` : ""}
+                    {line.name}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </PageShell>
   );
 }
 
-function PageShell({ children }: { children: React.ReactNode }) {
+function PageShell({ children, slug }: { children: React.ReactNode; slug?: string | null }) {
   const { branding } = usePublicStoreBranding();
   const homeHref = useStoreHomeHref();
 
@@ -195,7 +222,8 @@ function PageShell({ children }: { children: React.ReactNode }) {
   // would have disappeared here, so it moves to the shared `auth` lockup.
   return (
     <div className="storefront-theme min-h-screen bg-[var(--ink-850)] text-[var(--text)]">
-      <div className="mx-auto max-w-lg px-6 py-10">
+      <div className="mx-auto max-w-lg px-6 pt-3 pb-10">
+        {slug ? <CustomerStoreNavV1 slug={slug} active="orders" /> : null}
         <StoreBrandMark
           storeName={branding.storeName}
           logoUrl={branding.storeLogoUrl}

@@ -38,7 +38,7 @@ const WORDS: Record<Kind, { label: string; title: string; open: string; approve:
     approve: "Approve and add",
     sending: "Adding it and making flyers…",
     decline: "Decline",
-    help: "It goes on the Shopify calendar and the Events tab with the store's Discord link, and portrait and landscape flyers are made. Times are the store's own.",
+    help: "Review it on this card. Anyone signed in adds it with their own PIN. It then shows on the Events tab and on the Shopify page.",
     done: {
       executed: "Added to the calendar.",
       declined: "Declined. Nothing was added.",
@@ -81,6 +81,17 @@ const WORDS: Record<Kind, { label: string; title: string; open: string; approve:
   },
 };
 
+function eventFieldProblem(event: ChatEventDraft): string | null {
+  if (!event.title.trim()) return "The event needs a name.";
+  if (event.title.length > EVENT_CARD_TITLE_MAX) return `The name is ${event.title.length} characters. Keep it to ${EVENT_CARD_TITLE_MAX}.`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(event.date)) return "Pick the day.";
+  if (!/^\d{2}:\d{2}$/.test(event.startTime)) return "Pick a start time.";
+  if (!/^\d{2}:\d{2}$/.test(event.endTime)) return "Pick an end time.";
+  if (!(event.endTime > event.startTime || (event.endTime === "00:00" && event.startTime > "00:00"))) return "The end has to be later the same day, or midnight.";
+  if (event.description.length > EVENT_CARD_DESCRIPTION_MAX) return `The description is ${event.description.length} characters. Keep it to ${EVENT_CARD_DESCRIPTION_MAX}.`;
+  return null;
+}
+
 /**
  * Something the assistant has drafted for the owner to decide on: a Discord
  * post (approved with the owner's PIN) or a note about the store (saved with
@@ -103,31 +114,45 @@ export function ShopProposalCard({
   const pinId = useId();
   const topicId = useId();
   const noteId = useId();
-  const words = WORDS[proposal.kind];
   const isPost = proposal.kind === "discord_post";
   const isEvent = proposal.kind === "calendar_event";
   const isFlyers = proposal.kind === "event_flyers";
-  /** Everything that leaves the store or costs money takes the owner's PIN. A note does not. */
-  const needsPin = isPost || isEvent || isFlyers;
   const event = proposal.event;
+  const changing = isEvent && Boolean(event?.replacesId) && !event?.remove;
+  const removing = isEvent && Boolean(event?.remove);
+  const baseWords = WORDS[proposal.kind];
+  const words = removing
+    ? {
+        ...baseWords,
+        title: "Remove this event",
+        open: "On the calendar",
+        approve: "Approve and remove",
+        sending: "Removing…",
+        help: `This takes it off the calendar.${event?.series ? " The later dates in that weekly series come off too." : ""} It does not add a new event.`,
+        done: { ...baseWords.done, executed: "Removed from the calendar.", declined: "Declined. It is still on the calendar.", failed: "The calendar refused. Nothing was removed." },
+      }
+    : changing
+      ? {
+          ...baseWords,
+          title: "Change this event",
+          open: "Already on the calendar",
+          approve: "Approve and update",
+          sending: "Updating…",
+          help: `This changes the event already on the calendar.${event?.series ? " The later dates in that weekly series change too." : ""} It does not add a second one.`,
+          done: { ...baseWords.done, executed: "Updated on the calendar.", declined: "Declined. Nothing was changed.", failed: "The calendar refused. Nothing was changed." },
+        }
+      : baseWords;
+  /** Everything that leaves the store or costs money takes a PIN. A note does not. */
+  const needsPin = isPost || isEvent || isFlyers;
   const max = isPost ? PROPOSAL_MAX_CHARS : NOTE_CARD_MAX_CHARS;
   const open = proposal.status === "pending" || proposal.status === "sending";
   const sending = proposal.status === "sending";
   const tooLong = !isEvent && !isFlyers && proposal.text.length > max;
-  const eventReady =
-    !isEvent ||
-    Boolean(
-      event &&
-        event.title.trim() &&
-        event.title.length <= EVENT_CARD_TITLE_MAX &&
-        /^\d{4}-\d{2}-\d{2}$/.test(event.date) &&
-        /^\d{2}:\d{2}$/.test(event.startTime) &&
-        /^\d{2}:\d{2}$/.test(event.endTime) &&
-        event.endTime > event.startTime &&
-        event.description.length <= EVENT_CARD_DESCRIPTION_MAX,
-    );
+  const eventProblem = !isEvent || !event ? null : eventFieldProblem(event);
+  const eventReady = !isEvent || eventProblem === null;
+  const pinReady = /^\d{4,6}$/.test(pin);
   const ready = open && !sending && Boolean(proposal.text.trim()) && !tooLong && eventReady;
-  const canApprove = needsPin ? ready && proposal.connected && /^\d{4,6}$/.test(pin) : ready;
+  const canApprove = needsPin ? ready && (isEvent || proposal.connected) && pinReady : ready;
   const editEvent = (change: Partial<ChatEventDraft>) => {
     if (event) onEdit(proposal.text, undefined, { ...event, ...change });
   };
@@ -159,36 +184,56 @@ export function ShopProposalCard({
               <label htmlFor={`${textId}-title`} className="block text-xs font-medium text-slate-700">
                 Event name
               </label>
-              <input id={`${textId}-title`} type="text" className={fieldClass} value={event.title} maxLength={EVENT_CARD_TITLE_MAX} disabled={sending} onChange={(e) => editEvent({ title: e.target.value })} />
+              <input id={`${textId}-title`} type="text" className={fieldClass} value={event.title} maxLength={EVENT_CARD_TITLE_MAX} disabled={sending || removing} onChange={(e) => editEvent({ title: e.target.value })} />
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
                 <label htmlFor={`${textId}-date`} className="block text-xs font-medium text-slate-700">
                   Day
                 </label>
-                <input id={`${textId}-date`} type="date" className={fieldClass} value={event.date} disabled={sending} onChange={(e) => editEvent({ date: e.target.value })} />
+                <input id={`${textId}-date`} type="date" className={fieldClass} value={event.date} disabled={sending || changing || removing} onChange={(e) => editEvent({ date: e.target.value })} />
               </div>
               <div>
                 <label htmlFor={`${textId}-start`} className="block text-xs font-medium text-slate-700">
                   Starts
                 </label>
-                <input id={`${textId}-start`} type="time" className={fieldClass} value={event.startTime} disabled={sending} onChange={(e) => editEvent({ startTime: e.target.value })} />
+                <input id={`${textId}-start`} type="time" className={fieldClass} value={event.startTime} disabled={sending || removing} onChange={(e) => editEvent({ startTime: e.target.value })} />
               </div>
               <div>
                 <label htmlFor={`${textId}-end`} className="block text-xs font-medium text-slate-700">
                   Ends
                 </label>
-                <input id={`${textId}-end`} type="time" className={fieldClass} value={event.endTime} disabled={sending} onChange={(e) => editEvent({ endTime: e.target.value })} />
+                <input id={`${textId}-end`} type="time" className={fieldClass} value={event.endTime} disabled={sending || removing} onChange={(e) => editEvent({ endTime: e.target.value })} />
               </div>
             </div>
-            {event.endTime && event.startTime && event.endTime <= event.startTime ? (
+            {event.endTime && event.startTime && event.endTime <= event.startTime && !(event.endTime === "00:00" && event.startTime > "00:00") ? (
               <p className="text-xs font-medium text-slate-900">It has to end later the same day than it starts.</p>
             ) : null}
+            {changing || removing ? null : (
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input type="checkbox" checked={event.weekly === true} disabled={sending} onChange={(e) => editEvent({ weekly: e.target.checked })} />
+              Every week
+            </label>
+            )}
+            {event.weekly ? (
+              <div>
+                <label htmlFor={`${textId}-until`} className="block text-xs font-medium text-slate-700">
+                  Last day
+                </label>
+                <input id={`${textId}-until`} type="date" className={fieldClass} value={event.until ?? ""} disabled={sending} onChange={(e) => editEvent({ until: e.target.value })} />
+              </div>
+            ) : null}
+            {removing ? null : (
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input type="checkbox" checked={event.makeFlyers === true} disabled={sending} onChange={(e) => editEvent({ makeFlyers: e.target.checked })} />
+              Make an image
+            </label>
+            )}
             <div>
               <label htmlFor={`${textId}-category`} className="block text-xs font-medium text-slate-700">
                 Category
               </label>
-              <select id={`${textId}-category`} className={fieldClass} value={event.category} disabled={sending} onChange={(e) => editEvent({ category: e.target.value })}>
+              <select id={`${textId}-category`} className={fieldClass} value={event.category} disabled={sending || removing} onChange={(e) => editEvent({ category: e.target.value })}>
                 {(EVENT_CARD_CATEGORIES.some((entry) => entry.id === event.category) ? EVENT_CARD_CATEGORIES : [...EVENT_CARD_CATEGORIES, { id: event.category, label: event.category }]).map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.label}
@@ -200,7 +245,7 @@ export function ShopProposalCard({
               <label htmlFor={`${textId}-description`} className="block text-xs font-medium text-slate-700">
                 Description (optional)
               </label>
-              <textarea id={`${textId}-description`} className={fieldClass} rows={3} value={event.description} disabled={sending} onChange={(e) => editEvent({ description: e.target.value })} />
+              <textarea id={`${textId}-description`} className={fieldClass} rows={3} value={event.description} disabled={sending || removing} onChange={(e) => editEvent({ description: e.target.value })} />
               <p className={`mt-1 text-xs ${event.description.length > EVENT_CARD_DESCRIPTION_MAX ? "font-medium text-slate-900" : "text-slate-500"}`}>
                 {event.description.length} of {EVENT_CARD_DESCRIPTION_MAX} characters.
               </p>
@@ -276,7 +321,7 @@ export function ShopProposalCard({
         </ul>
       ) : null}
 
-      {open && needsPin && !proposal.connected ? (
+      {open && needsPin && !isEvent && !proposal.connected ? (
         <p className="mt-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
           {isPost
             ? "Discord isn't connected, so this can't be posted yet."
@@ -297,7 +342,7 @@ export function ShopProposalCard({
           {needsPin ? (
             <div>
               <label htmlFor={pinId} className="block text-xs font-medium text-slate-700">
-                Owner PIN
+                Your PIN
               </label>
               <input
                 id={pinId}
@@ -307,7 +352,7 @@ export function ShopProposalCard({
                 maxLength={6}
                 className="mt-1 w-28 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                 value={pin}
-                disabled={sending || !proposal.connected}
+                disabled={sending || (!isEvent && !proposal.connected)}
                 onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
               />
             </div>
@@ -315,7 +360,7 @@ export function ShopProposalCard({
           <button
             type="submit"
             disabled={!canApprove}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-500"
           >
             {sending ? words.sending : words.approve}
           </button>
@@ -330,6 +375,9 @@ export function ShopProposalCard({
           >
             {words.decline}
           </button>
+          {needsPin && open && !canApprove ? (
+            <p className="w-full text-xs text-slate-600">{eventProblem ?? (pinReady ? "Something on the card still needs a change." : "Type your 4 to 6 digit PIN. The button turns blue when it is complete.")}</p>
+          ) : null}
         </form>
       ) : null}
 

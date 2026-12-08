@@ -205,7 +205,11 @@ export async function runNightlyPriceRefreshV1(input: {
           await dataStore.saveInventoryItem({ ...item, marketPriceAt: stamp });
           continue;
         }
-        const shelf = shelfPriceFromMarketV1(market)!;
+        const quoted = shelfPriceFromMarketV1(market)!;
+        // A locked shelf price stays where staff set it. Market still updates,
+        // so the sheet can show that the market moved.
+        const locked = item.priceLocked === true && item.listPrice != null;
+        const shelf = locked ? item.listPrice! : quoted;
         const previous = item.listPrice ?? null;
         const next: InventoryItem = {
           ...item,
@@ -219,12 +223,12 @@ export async function runNightlyPriceRefreshV1(input: {
         if (next.suggestedLocation && next.suggestedLocation !== item.suggestedLocation) report.toMove += 1;
         await dataStore.saveInventoryItem(next);
         report.priced += 1;
-        if (previous == null || Math.abs(previous - shelf) >= 0.005) {
+        if (!locked && (previous == null || Math.abs(previous - shelf) >= 0.005)) {
           report.changed += 1;
           changedItems.push(next);
         }
 
-        const ratio = priceChangeRatioV1(previous, shelf);
+        const ratio = locked ? null : priceChangeRatioV1(previous, shelf);
         if (ratio != null && Math.abs(ratio) > PRICE_ALERT_THRESHOLD_V1) {
           const id = `${input.storeId}_${item.id}_${runDate}`;
           const alert: InventoryPriceAlertV1 = {

@@ -65,8 +65,9 @@ export function salesSummaryAnswer(
   inventory: InventoryItem[],
   args: ShopToolArgs["sales_summary"],
   now: Date,
+  omitStockDrops?: ReadonlySet<string>,
 ): ShopAnswer {
-  const days = buildDailySales(inventory);
+  const days = buildDailySales(inventory, omitStockDrops);
   const today = storeDay(now);
   const asOf = now.toISOString();
   const note = "Same numbers as the Daily report. Days are cut at midnight, shop time.";

@@ -45,7 +45,8 @@ export async function GET(
       }
       cards.push(enriched);
     }
-    return jsonOk({ order, customer, cards });
+    const priceNotes = await dataStore.listOfferPriceNotesForOrder(id);
+    return jsonOk({ order, customer, cards, priceNotes });
   }
 
   if (!customerSession || !customerOwnsOrder(customerSession, order)) {

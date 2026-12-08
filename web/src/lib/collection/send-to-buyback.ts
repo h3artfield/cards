@@ -9,6 +9,7 @@ import type {
   StoreSettings,
 } from "../types";
 import { UNIDENTIFIED_COLLECTION_CARD_NAME } from "./collection-intake";
+import { collectionPrintingImage } from "./collection-printing-image";
 
 export type SendableSelection = {
   sendable: CollectionCard[];
@@ -63,17 +64,34 @@ export function collectionCardToScannedCard(
   return {
     id: uuidv4(),
     orderId,
-    frontImageUrl: card.frontImageUrl,
+    frontImageUrl: collectionPrintingImage(card),
     backImageUrl: card.backImageUrl ?? "",
     itemType: card.itemType,
     category: card.category,
     detectedName,
     setName: card.setName,
     cardNumber: card.cardNumber,
+    catalogSource: card.catalogSource,
+    catalogId: card.catalogId ?? card.scryfallId,
     conditionEstimate: card.conditionEstimate,
+    finish: card.finish,
+    quantity: 1,
     status: "pending",
     createdAt: now,
   };
+}
+
+/**
+ * One binder row can still say "2" from an older add. Each copy becomes its own
+ * order line so the shop can grade them separately.
+ */
+export function collectionCardCopiesToScannedCards(
+  card: CollectionCard,
+  orderId: string,
+  now: string,
+): ScannedCard[] {
+  const copies = Math.max(1, Math.floor(card.quantity ?? 1) || 1);
+  return Array.from({ length: copies }, () => collectionCardToScannedCard(card, orderId, now));
 }
 
 /**
@@ -119,18 +137,45 @@ export async function sendCollectionCardsToBuyback(args: {
 
   const cards: ScannedCard[] = [];
   for (const collectionCard of sendable) {
-    const scanned = collectionCardToScannedCard(collectionCard, order.id, now);
-    const saved = await dataStore.saveCard(scanned);
-    cards.push(saved);
+    const copies = collectionCardCopiesToScannedCards(collectionCard, order.id, now);
+    let firstId: string | undefined;
+    for (const scanned of copies) {
+      const saved = await dataStore.saveCard(scanned);
+      cards.push(saved);
+      firstId ??= saved.id;
+    }
     await dataStore.saveCollectionCard({
       ...collectionCard,
       status: "sent_to_buyback",
       buybackOrderId: order.id,
-      buybackCardId: saved.id,
+      buybackCardId: firstId,
       sentToBuybackAt: now,
       updatedAt: now,
     });
   }
 
   return { order, cards, skipped };
+}
+
+/** Create the buyback and record the day the cards will be at the counter. */
+export async function submitCollectionSellOrder(args: {
+  store: StoreSettings;
+  customer: Customer;
+  cardIds: string[];
+  dropOffDate: string;
+  arrivalNote: string;
+}): Promise<{
+  order: BuybackOrder;
+  cards: ScannedCard[];
+  skipped: SendableSelection["skipped"];
+}> {
+  const result = await sendCollectionCardsToBuyback(args);
+  const order = await dataStore.saveOrder({
+    ...result.order,
+    status: "under_review",
+    submittedAt: new Date().toISOString(),
+    dropOffDate: args.dropOffDate,
+    customerNotes: args.arrivalNote,
+  });
+  return { ...result, order };
 }

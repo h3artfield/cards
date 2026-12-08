@@ -13,6 +13,8 @@ import type {
   ScannedCard,
   ShopTicket,
   StoreRule,
+  InventoryRemovalNote,
+  OfferPriceNote,
   StoreSettings,
   TradeCreditEntry,
 } from "../types";
@@ -40,6 +42,8 @@ export interface DevMemoryState {
   orderCounters: Record<string, number>;
   ticketCounters: Record<string, number>;
   adminLogs: Record<string, unknown>[];
+  offerPriceNotes: OfferPriceNote[];
+  inventoryRemovals: InventoryRemovalNote[];
   storeEvents: StoreEvent[];
   storeEventSignups: StoreEventSignup[];
   inventoryImportSnapshots: InventoryImportSnapshot[];
@@ -74,6 +78,8 @@ export function defaultDevMemoryState(): DevMemoryState {
     orderCounters: {},
     ticketCounters: {},
     adminLogs: [],
+    offerPriceNotes: [],
+    inventoryRemovals: [],
     storeEvents: [],
     storeEventSignups: [],
     inventoryImportSnapshots: [],

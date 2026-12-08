@@ -8,6 +8,8 @@ import {
   pickDeckCommander,
 } from "./collection-binder";
 import { parseCollectionGame } from "./collection-game";
+import { binderPriceGap } from "./collection-finish";
+import { buildOwnedCardIndex, deckOwnershipPercent } from "./owned-index";
 import type { CollectionCard } from "../types";
 
 function card(partial: Partial<CollectionCard> & { id: string; displayName: string }): CollectionCard {
@@ -95,7 +97,7 @@ const magicView = filterBinderCards([atra, bolt, pika, review], {
 });
 assert.deepEqual(
   magicView.map((row) => row.displayName),
-  ["Atraxa, Praetors' Voice", "Lightning Bolt"],
+  ["Atraxa, Praetors' Voice", "Black Lotus", "Lightning Bolt"],
 );
 
 const commanders = filterBinderCards([atra, bolt], {
@@ -104,6 +106,12 @@ const commanders = filterBinderCards([atra, bolt], {
 });
 assert.equal(commanders.length, 1);
 assert.equal(commanders[0]?.id, "1");
+
+const red = filterBinderCards(
+  [card({ ...bolt, colors: ["R"], colorIdentity: ["R"] }), card({ ...atra, colors: ["W", "U", "B", "G"], colorIdentity: ["W", "U", "B", "G"] })],
+  { game: "magic", browse: { colors: ["R"], colorMode: "exact" } },
+);
+assert.deepEqual(red.map((row) => row.id), ["2"]);
 
 assert.equal(defaultBinderMode([review, atra]), "import");
 assert.equal(defaultBinderMode([atra, bolt]), "view");
@@ -114,5 +122,49 @@ assert.equal(
   collectionDecklistText([atra, bolt], atra.id),
   "3 Lightning Bolt",
 );
+
+const owned = buildOwnedCardIndex([bolt]);
+assert.equal(
+  deckOwnershipPercent(
+    [{ name: "Lightning Bolt" }, { name: "Atraxa, Praetors' Voice" }, { name: "Island" }],
+    owned,
+  ),
+  33,
+);
+assert.equal(deckOwnershipPercent([], owned), null);
+const ownedByOracle = buildOwnedCardIndex([
+  card({
+    id: "9",
+    displayName: "Captain Sisay",
+    oracleId: "sisay-oracle",
+    category: "magic",
+  }),
+]);
+assert.equal(
+  deckOwnershipPercent(
+    [
+      { name: "Sisay, Weatherlight Captain", oracleId: "sisay-oracle" },
+      { name: "Sol Ring" },
+    ],
+    ownedByOracle,
+  ),
+  50,
+);
+
+assert.equal(binderPriceGap({}), "Needs condition and finish");
+assert.equal(binderPriceGap({ finish: "foil" }), "Needs a condition");
+assert.equal(binderPriceGap({ conditionEstimate: "NM" }), "Needs a finish");
+assert.equal(binderPriceGap({ conditionEstimate: "NM", finish: "nonfoil" }), null);
+
+const priced = filterBinderCards(
+  [card({ ...bolt, finish: "foil", oracleText: "Draw a card." })],
+  { game: "magic", browse: { finish: "nonfoil" } },
+);
+assert.equal(priced.length, 0);
+const roles = filterBinderCards(
+  [card({ ...bolt, oracleText: "Draw a card." })],
+  { game: "magic", browse: { rolesAny: ["draw"] } },
+);
+assert.equal(roles.length, 1);
 
 console.log("PASS  collection binder game filter + commander deck seed");

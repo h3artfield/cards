@@ -1,3 +1,4 @@
+import { inferInventoryFinish, inventoryFinishBadgeLabel } from "./inventory-finish-v1";
 import { shelfLocationV1 } from "./shelf-location";
 import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "./status";
 import type { ConditionEstimate, InventoryChangeLogEntry, InventoryItem } from "../types";
@@ -15,13 +16,25 @@ export const SHELF_CONDITIONS: ReadonlyArray<{
   { label: "Damaged", condition: "DMG" },
 ];
 
+export const SHELF_FINISHES = ["nonfoil", "foil", "etched"] as const;
+export type ShelfFinish = (typeof SHELF_FINISHES)[number];
+
+export const SHELF_FINISH_LABELS: Record<ShelfFinish, string> = {
+  nonfoil: "Non-foil",
+  foil: "Foil",
+  etched: "Etched",
+};
+
 export type ShelfRowEdit = {
   displayName?: string;
   listPrice?: number;
+  /** Overnight refresh will not replace the shelf price while this is true. */
+  priceLocked?: boolean;
   quantity?: number;
   /** Copies that can be bought online; the rest are in-store only. */
   onlineQuantity?: number;
   condition?: string;
+  finish?: ShelfFinish;
   shelfLocation?: string;
   staffNote?: string;
 };
@@ -44,9 +57,11 @@ export function shelfConditionLabel(
 const CHANGE_FIELD_LABEL: Record<InventoryChangeLogEntry["field"], string> = {
   location: "Location",
   condition: "Condition",
+  finish: "Finish",
   online: "Online copies",
   quantity: "Qty",
   price: "Price",
+  lock: "Price lock",
   name: "Name",
   note: "Note",
   moved: "Moved",
@@ -67,13 +82,53 @@ export function shelfConditionShort(label: string): string {
   return out;
 }
 
-function conditionFields(label: string): Pick<InventoryItem, "tcgplayerCondition" | "condition"> {
-  const trimmed = label.replace(/\s+/g, " ").trim();
+const CONDITION_LANGUAGE =
+  /\s+-\s+(Japanese|Chinese|Korean|German|French|Italian|Spanish|Portuguese|Russian)\s*$/i;
+const FINISH_PHRASE =
+  /\b(reverse\s+holo(?:foil)?|holofoil|surge\s+foil|galaxy\s+foil|textured\s+foil|rainbow\s+foil|cold\s+foil|gold\s+foil|foil[\s-]?etched|etched[\s-]?foil|etched(?:\s+foil)?|(?:traditional\s+)?foil)\b/i;
+
+function splitShelfCondition(raw: string): { grade: string; finishWords: string; lang: string } {
+  const trimmed = raw.replace(/\s+/g, " ").trim();
+  const langMatch = trimmed.match(CONDITION_LANGUAGE);
+  const lang = langMatch?.[0] ?? "";
+  const body = lang ? trimmed.slice(0, trimmed.length - lang.length) : trimmed;
+  const finishMatch = body.match(FINISH_PHRASE);
+  const finishWords = finishMatch?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const gradeBody = body
+    .replace(/\bnon[\s-]?foil\b/gi, " ")
+    .replace(FINISH_PHRASE, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   const known = SHELF_CONDITIONS.find(
-    (row) => row.label.toLowerCase() === trimmed.toLowerCase() || row.condition === trimmed,
+    (row) => row.label.toLowerCase() === gradeBody.toLowerCase() || row.condition.toLowerCase() === gradeBody.toLowerCase(),
   );
+  return { grade: known?.label || gradeBody, finishWords, lang };
+}
+
+/** The wear grade on its own, so "Near Mint Foil" reads as Near Mint. */
+export function shelfConditionGrade(item: Pick<InventoryItem, "tcgplayerCondition" | "condition">): string {
+  return splitShelfCondition(shelfConditionLabel(item)).grade;
+}
+
+export function shelfFinishLabel(item: Pick<InventoryItem, "productName" | "displayName" | "rarity" | "tcgplayerCondition" | "condition">): string {
+  return inventoryFinishBadgeLabel(inferInventoryFinish(item)) ?? "Non-foil";
+}
+
+function finishWordsFor(finish: ShelfFinish): string {
+  if (finish === "foil") return "Foil";
+  if (finish === "etched") return "Etched Foil";
+  return "";
+}
+
+function conditionText(grade: string, finishWords: string, lang: string): string {
+  return [grade, finishWords].filter(Boolean).join(" ") + lang;
+}
+
+function conditionFields(text: string): Pick<InventoryItem, "tcgplayerCondition" | "condition"> {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  const known = SHELF_CONDITIONS.find((row) => row.label === splitShelfCondition(trimmed).grade);
   if (!known) return { tcgplayerCondition: trimmed };
-  return { tcgplayerCondition: known.label, condition: known.condition };
+  return { tcgplayerCondition: trimmed, condition: known.condition };
 }
 
 function withCustomerName(item: InventoryItem, name: string): InventoryItem {
@@ -112,6 +167,7 @@ export function applyShelfRowEdit(
   item: InventoryItem,
   edit: ShelfRowEdit,
   now: string = new Date().toISOString(),
+  by?: string,
 ): { ok: true; item: InventoryItem } | { ok: false; error: string } {
   let next = item;
 
@@ -127,6 +183,10 @@ export function applyShelfRowEdit(
       return { ok: false, error: "Price must be zero or more" };
     }
     next = { ...next, listPrice: Math.round(edit.listPrice * 100) / 100 };
+  }
+
+  if (edit.priceLocked != null) {
+    next = { ...next, priceLocked: edit.priceLocked };
   }
 
   if (edit.quantity != null) {
@@ -150,10 +210,25 @@ export function applyShelfRowEdit(
     next = withOnlineSplit(next, edit.onlineQuantity, total);
   }
 
-  if (edit.condition != null) {
-    const label = edit.condition.replace(/\s+/g, " ").trim();
-    if (!label) return { ok: false, error: "Condition is required" };
-    next = { ...next, ...conditionFields(label) };
+  if (edit.condition != null || edit.finish != null) {
+    const current = splitShelfCondition(shelfConditionLabel(next));
+    let grade = current.grade;
+    let finishWords = current.finishWords;
+    let lang = current.lang;
+    if (edit.condition != null) {
+      const label = edit.condition.replace(/\s+/g, " ").trim();
+      if (!label) return { ok: false, error: "Condition is required" };
+      const submitted = splitShelfCondition(label);
+      grade = submitted.grade || label;
+      if (!edit.finish && submitted.finishWords) finishWords = submitted.finishWords;
+      if (submitted.lang) lang = submitted.lang;
+    }
+    if (edit.finish != null) {
+      if (!SHELF_FINISHES.includes(edit.finish)) return { ok: false, error: "Pick a finish" };
+      finishWords = finishWordsFor(edit.finish);
+    }
+    if (!grade) return { ok: false, error: "Condition is required" };
+    next = { ...next, ...conditionFields(conditionText(grade, finishWords, lang)) };
   }
 
   if (edit.shelfLocation != null) {
@@ -169,7 +244,7 @@ export function applyShelfRowEdit(
     next = { ...next, staffNote: note };
   }
 
-  return { ok: true, item: withChangeLog(item, next, now) };
+  return { ok: true, item: withChangeLog(item, next, now, by) };
 }
 
 /**
@@ -195,24 +270,33 @@ function withManualLocation(item: InventoryItem, location: string): InventoryIte
 
 const MAX_CHANGE_LOG = 30;
 
-function withChangeLog(before: InventoryItem, after: InventoryItem, now: string): InventoryItem {
+function withChangeLog(before: InventoryItem, after: InventoryItem, now: string, by?: string): InventoryItem {
   const changes: InventoryChangeLogEntry[] = [];
+  const who = by?.trim();
   const add = (field: InventoryChangeLogEntry["field"], from: string, to: string) => {
-    if (from !== to) changes.push({ at: now, field, from, to });
+    if (from !== to) changes.push({ at: now, field, from, to, ...(who ? { by: who } : {}) });
   };
   add("location", before.shelfLocation?.trim() ?? "", after.shelfLocation?.trim() ?? "");
-  add("condition", shelfConditionLabel(before), shelfConditionLabel(after));
+  add("condition", shelfConditionGrade(before), shelfConditionGrade(after));
+  add("finish", shelfFinishLabel(before), shelfFinishLabel(after));
   add("online", String(inventoryOnlineQuantity(before)), String(inventoryOnlineQuantity(after)));
   add("quantity", String(inventoryEffectiveQuantity(before)), String(inventoryEffectiveQuantity(after)));
   add("price", before.listPrice?.toFixed(2) ?? "", after.listPrice?.toFixed(2) ?? "");
+  add("lock", before.priceLocked ? "Locked" : "", after.priceLocked ? "Locked" : "");
   add("name", shelfCustomerName(before), shelfCustomerName(after));
   add("note", before.staffNote ?? "", after.staffNote ?? "");
   if (!changes.length) return after;
   return { ...after, changeLog: [...(before.changeLog ?? []), ...changes].slice(-MAX_CHANGE_LOG) };
 }
 
-/** Adds entries to a row's history, keeping the newest. */
-export function withChangeEntries(item: InventoryItem, entries: InventoryChangeLogEntry[]): InventoryItem {
+/** Adds entries to a row's history, keeping the newest. `by` fills in any entry that doesn't name someone. */
+export function withChangeEntries(
+  item: InventoryItem,
+  entries: InventoryChangeLogEntry[],
+  by?: string,
+): InventoryItem {
   if (!entries.length) return item;
-  return { ...item, changeLog: [...(item.changeLog ?? []), ...entries].slice(-MAX_CHANGE_LOG) };
+  const who = by?.trim();
+  const stamped = who ? entries.map((entry) => (entry.by?.trim() ? entry : { ...entry, by: who })) : entries;
+  return { ...item, changeLog: [...(item.changeLog ?? []), ...stamped].slice(-MAX_CHANGE_LOG) };
 }

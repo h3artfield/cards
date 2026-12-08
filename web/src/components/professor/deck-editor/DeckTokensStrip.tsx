@@ -55,15 +55,26 @@ function TokenTile({ token, designHref }: { token: DeckTokenV1; designHref: stri
   );
 }
 
-export function DeckTokensStrip({ tokens, slug, deckId }: { tokens: DeckTokensV1; slug?: string; deckId?: string }) {
+export function DeckTokensStrip({
+  tokens,
+  slug,
+  deckId,
+  embedded = false,
+}: {
+  tokens: DeckTokensV1;
+  slug?: string;
+  deckId?: string;
+  /** Sits in the commander header instead of on its own row. */
+  embedded?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const tokenCount = tokens.tokens.length;
   const emblemCount = tokens.emblems.length;
   const href = (token: DeckTokenV1) => (slug ? tokenCreatorHref(slug, deckId, token) : null);
 
   return (
-    <div className="border-b border-[var(--mtg-stone-border)] px-4 pb-4 pt-3 sm:px-5 lg:px-8">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className={embedded ? `deck-tokens-embed${open ? " deck-tokens-embed--open" : ""}` : "border-b border-[var(--mtg-stone-border)] px-4 pb-4 pt-3 sm:px-5 lg:px-8"}>
+      <div className={embedded ? "deck-tokens-embed__buttons" : "flex flex-wrap items-center gap-2"}>
         <button
           type="button"
           className={`deck-toolbar-chip${open ? " deck-toolbar-chip--on" : ""}`}
@@ -87,7 +98,7 @@ export function DeckTokensStrip({ tokens, slug, deckId }: { tokens: DeckTokensV1
         ) : null}
       </div>
       {open ? (
-        <div className="mt-2 space-y-3">
+        <div className={embedded ? "deck-tokens-embed__list space-y-3" : "mt-2 space-y-3"}>
           {slug ? (
             <p className="professor-mtg-muted text-[11px]">
               Pick a token to design a custom printed card for it — $5 each.

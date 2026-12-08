@@ -5,6 +5,7 @@ import {
   loadCustomer,
   resolveStoreForSlug,
 } from "@/lib/auth/customer-auth";
+import { pickupContactProblem } from "@/lib/pickup/contact";
 import {
   createPickupReservation,
   reservedQuantities,
@@ -32,9 +33,6 @@ export async function POST(
 
     const session = getCustomerSession(req);
     const customer = session ? await loadCustomer(session.customerId) : null;
-    if (!customer) {
-      return jsonError("Sign in to reserve cards for pickup.", 401);
-    }
 
     const integration = store.shopifyIntegration;
     if (!integration?.enabled || !integration.shopDomain) {
@@ -44,7 +42,14 @@ export async function POST(
       );
     }
 
-    const body = (await req.json()) as { items?: unknown };
+    const body = (await req.json()) as {
+      items?: unknown;
+      guest?: {
+        name?: string;
+        email?: string;
+        phone?: string;
+      };
+    };
     const requested: CartCheckoutRequestLine[] = Array.isArray(body.items)
       ? body.items
           .filter(
@@ -69,14 +74,16 @@ export async function POST(
 
     await syncPickupReservationsIfStale(store.id);
     const reservations = await dataStore.getPickupReservations(store.id);
-    const mine = reservations.filter(
-      (r) => r.status === "active" && r.customerId === customer.id,
-    );
-    if (mine.length >= MAX_ACTIVE_PER_CUSTOMER) {
-      return jsonError(
-        `You already have ${mine.length} pickup orders waiting — pick those up or ask staff to combine them.`,
-        409,
+    if (customer) {
+      const mine = reservations.filter(
+        (r) => r.status === "active" && r.customerId === customer.id,
       );
+      if (mine.length >= MAX_ACTIVE_PER_CUSTOMER) {
+        return jsonError(
+          `You already have ${mine.length} pickup orders waiting — pick those up or ask staff to combine them.`,
+          409,
+        );
+      }
     }
 
     const inventory = await dataStore.getInventory(store.id);
@@ -93,17 +100,56 @@ export async function POST(
       });
     }
 
+    let contact: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone?: string;
+    };
+    let customerId: string | undefined;
+    if (customer) {
+      const contactProblem = pickupContactProblem(customer);
+      if (contactProblem) return jsonError(contactProblem, 400);
+      contact = {
+        firstName: customer.firstName.trim(),
+        lastName: customer.lastName.trim(),
+        email: customer.email.trim(),
+        phone: customer.phone?.trim() || undefined,
+      };
+      customerId = customer.id;
+    } else {
+      const guestName = body.guest?.name?.trim() ?? "";
+      const guestEmail = body.guest?.email?.trim() ?? "";
+      const guestPhone = body.guest?.phone?.trim() ?? "";
+      const nameParts = guestName.split(/\s+/).filter(Boolean);
+      const firstName = nameParts[0] ?? "";
+      const lastName = nameParts.slice(1).join(" ");
+      const contactProblem = pickupContactProblem({
+        firstName,
+        lastName: lastName || firstName,
+        email: guestEmail,
+        phone: guestPhone,
+      });
+      if (contactProblem) {
+        return jsonError(
+          "Name, email, and a 10-digit phone are required to reserve for pickup.",
+          400,
+        );
+      }
+      contact = {
+        firstName,
+        lastName: lastName || firstName,
+        email: guestEmail,
+        phone: guestPhone || undefined,
+      };
+    }
+
     let reservation;
     try {
       reservation = await createPickupReservation({
         store,
-        customerId: customer.id,
-        contact: {
-          firstName: customer.firstName,
-          lastName: customer.lastName,
-          email: customer.email || undefined,
-          phone: customer.phone || undefined,
-        },
+        customerId,
+        contact,
         lines: validation.lines,
       });
     } catch (err) {

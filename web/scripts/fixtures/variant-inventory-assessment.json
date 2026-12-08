@@ -1,0 +1,83 @@
+{
+  "readAt": "2026-12-07T22:41:17.998Z",
+  "project": "trading-card-buyback-dev",
+  "wroteFirestore": false,
+  "inventoryRows": 2820,
+  "specialtyNamedInText": 40,
+  "specialtyTextOnTraditionalFoilBarcode": 40,
+  "foilWordPresent": 883,
+  "missingCollectorNumber": 13,
+  "collectorNumberHasLetters": 64,
+  "orderLinkedRows": 51,
+  "shopifyLinkedRows": 2571,
+  "noLanguageWord": 2812,
+  "duplicateBarcodeKeys": 16,
+  "duplicateBarcodeExamples": [
+    {
+      "key": "552274-nm",
+      "rows": 2
+    },
+    {
+      "key": "222409-nm",
+      "rows": 2
+    },
+    {
+      "key": "559800-nm",
+      "rows": 2
+    },
+    {
+      "key": "552814-nm-f",
+      "rows": 2
+    },
+    {
+      "key": "696671-nm",
+      "rows": 2
+    },
+    {
+      "key": "660532-nm",
+      "rows": 2
+    },
+    {
+      "key": "242370-nm",
+      "rows": 2
+    },
+    {
+      "key": "541261-nm",
+      "rows": 2
+    }
+  ],
+  "languageNamed": 8,
+  "examples": {
+    "specialtyOnTraditionalKey": [
+      "a6334cdd-8086-4e70-909e-f5b47dff5afd 7431251-nm-f Sol Ring (Retro Frame) (Foil Etched)",
+      "580f6f72-6d7f-4e2d-8a06-f8e16b3ece1a 226831-nm-f Tymna the Weaver",
+      "9285fc02-a5f2-42c0-8be3-88ea6ae1de3f 240826-nm-f Imperial Recruiter",
+      "01e480a9-70f6-472a-ba2a-00432446d33f 286424-nm-f Cryptothrall (Surge Foil)",
+      "17f9e4f1-e952-439e-8c5e-cdbc24c73581 709005-nm-f Gloin the Mighty (Showcase) (Surge Foil)",
+      "3e92b073-6d02-451e-ba42-185cfe9729f8 285806-nm-f Imotekh the Stormlord (Surge Foil)",
+      "6748593d-0c77-4c80-af13-9231006388bc 725121-nm-f Lt. Cmdr. Geordi La Forge (Showcase) (Surge Foil)",
+      "cd6051c8-e1d1-427a-8387-c531369974c0 679588-nm-f Swift Demise (Surge Foil)"
+    ],
+    "duplicateBarcode": [
+      "580f6f72-6d7f-4e2d-8a06-f8e16b3ece1a stored 226831-nm-f rebuilt 226831-nm-etched",
+      "9285fc02-a5f2-42c0-8be3-88ea6ae1de3f stored 240826-nm-f rebuilt 240826-nm-etched",
+      "4fcf07af-09a7-41cf-bd98-0b59a04295af stored 1527-nm rebuilt 1527-lp",
+      "4ccec5aa-7478-4391-bc1c-88bc78fed2fb stored 1527-mp rebuilt 1527-lp",
+      "f57a6d93-f28b-4895-8da3-75de22a73ada stored 1597-mp rebuilt 1597-lp",
+      "89904749-11ff-47f6-8d99-54ffa819dace stored 11076-nm rebuilt 11076-mp",
+      "26f0ed2a-0f93-4611-99d2-3567ec319495 stored 663125-nm-f rebuilt 663125-nm",
+      "5d1dfe6b-5f21-4681-a0e7-156e5a1cb13b stored 709623-lp-f rebuilt 709623-nm-f"
+    ],
+    "suffixedNumber": [
+      "MH3-169 Six",
+      "USG-151 Rain of Filth",
+      "2XM-296 Sword of Feast and Famine",
+      "THB-71 Thassa, Deep-Dwelling",
+      "100p Maha, Its Feathers Night",
+      "63p Jace, Mirror Mage — Near Mint Foil",
+      "278p Vraska, the Cutting Glare — Near Mint Foil",
+      "264p Tarrian's Soulcleaver — Near Mint Foil"
+    ]
+  },
+  "note": "Foil without a specialty word is not counted as a missing treatment. Language is unconfirmed when the row does not name one; English was not assumed."
+}

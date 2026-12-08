@@ -14,6 +14,7 @@ import {
   stockQueryAnswer,
 } from "./query";
 import { salesByShelfAnswer, topSellersAnswer } from "./tools/sales-breakdown";
+import { stockDropKeys } from "../reports/daily-reports";
 import { salesSummaryAnswer } from "./tools/sales-summary";
 import { slowStockAnswer } from "./tools/slow-stock";
 import { valuableStockAnswer } from "./tools/valuable-stock";
@@ -21,6 +22,8 @@ import { shelfPerformanceAnswer } from "./tools/shelf-performance";
 import { storeCreditAnswer } from "./tools/store-credit";
 import { stuckOrdersAnswer } from "./tools/stuck-orders";
 import { calendarEventsAnswer, readCalendarArgs } from "./tools/calendar-events";
+import { inventoryRemovalsAnswer, readInventoryRemovalArgs } from "./tools/inventory-removals";
+import { offerPriceNotesAnswer, readOfferPriceNoteArgs } from "./tools/offer-price-notes";
 import type { ConditionEstimate } from "../types";
 import type {
   ShopAnswer,
@@ -99,9 +102,9 @@ const salesSummary: ShopTool<"sales_summary"> = {
   describe:
     "How much the store sold: cards and dollars, in store and online, by day. " + PERIOD_ARGS_HELP,
   sensitive: false,
-  needs: ["inventory"],
+  needs: ["inventory", "sales"],
   validateArgs: (raw) => readPeriodArgs(asRecord(raw)),
-  run: (args, data, ctx) => salesSummaryAnswer(data.inventory, args, ctx.now),
+  run: (args, data, ctx) => salesSummaryAnswer(data.inventory, args, ctx.now, stockDropKeys(data.sales)),
 };
 
 const topSellersTool: ShopTool<"top_sellers"> = {
@@ -111,7 +114,7 @@ const topSellersTool: ShopTool<"top_sellers"> = {
     PERIOD_ARGS_HELP +
     ' Also optional by "revenue" or "units", and limit 1 to 20.',
   sensitive: false,
-  needs: ["inventory"],
+  needs: ["inventory", "sales"],
   validateArgs(raw) {
     const input = asRecord(raw);
     const period = readPeriodArgs(input);
@@ -119,7 +122,7 @@ const topSellersTool: ShopTool<"top_sellers"> = {
     const by = input.by === "units" ? "units" : "revenue";
     return { ok: true, args: { ...period.args, by, limit: clampInt(input.limit, 1, 20, 10) } };
   },
-  run: (args, data, ctx) => topSellersAnswer(data.inventory, args, ctx.now),
+  run: (args, data, ctx) => topSellersAnswer(data.inventory, args, ctx.now, stockDropKeys(data.sales)),
 };
 
 const salesByShelfTool: ShopTool<"sales_by_shelf"> = {
@@ -129,7 +132,7 @@ const salesByShelfTool: ShopTool<"sales_by_shelf"> = {
     PERIOD_ARGS_HELP +
     ' Also optional kind "case", "binder" or "any".',
   sensitive: false,
-  needs: ["inventory"],
+  needs: ["inventory", "sales"],
   validateArgs(raw) {
     const input = asRecord(raw);
     const period = readPeriodArgs(input);
@@ -137,7 +140,7 @@ const salesByShelfTool: ShopTool<"sales_by_shelf"> = {
     const kind = input.kind === "case" || input.kind === "binder" ? input.kind : "any";
     return { ok: true, args: { ...period.args, kind } };
   },
-  run: (args, data, ctx) => salesByShelfAnswer(data.inventory, args, ctx.now),
+  run: (args, data, ctx) => salesByShelfAnswer(data.inventory, args, ctx.now, stockDropKeys(data.sales)),
 };
 
 const slowStockTool: ShopTool<"slow_stock"> = {
@@ -274,12 +277,13 @@ const SALES_QUERY_PERIOD_HELP =
 const QUERY_FORM_HELP =
   "Args: where, a list of up to 6 conditions {field, op, value} that must all hold " +
   '(text fields take "is", "is_not", "contains", "one_of"; number fields take "is", "is_not", "at_least", "at_most"); ' +
-  "optional groupBy (one text field) with measures; optional sortBy, direction and limit 1 to 25. ";
+  "optional groupBy (one text field) with measures; optional sortBy, direction, limit 1 to 100, and offset to page further. ";
 
 const stockQueryTool: ShopTool<"stock_query"> = {
   id: "stock_query",
   describe:
     "Any other question about what is in stock now: filter, group and sort the stock by the fields below. " +
+    'For "list the stock / when was it added / inputted", sort by added (newest first) with limit 100; use offset for the next page. ' +
     "Use it only when no other stock tool fits. " +
     QUERY_FORM_HELP +
     `Fields: ${STOCK_QUERY_FIELDS.join(", ")}. Measures: ${STOCK_QUERY_MEASURES.join(", ")}.`,
@@ -330,6 +334,31 @@ const calendarEventsTool: ShopTool<"calendar_events"> = {
   run: (args, data, ctx) => calendarEventsAnswer(data.events, args, ctx.now),
 };
 
+const offerPriceNotesTool: ShopTool<"offer_price_notes"> = {
+  id: "offer_price_notes",
+  describe:
+    "Every note a manager wrote when they overrode an offer price: who changed it, when, the order, the card, the cash and store credit, and the note itself. " +
+    "Args: optionally orderNumber, to limit the list to one order. It only reads. Notes cannot be erased.",
+  sensitive: false,
+  chatOnly: true,
+  needs: ["priceNotes"],
+  validateArgs: readOfferPriceNoteArgs,
+  run: (args, data, ctx) => offerPriceNotesAnswer(data.priceNotes ?? [], args, ctx.now),
+};
+
+const inventoryRemovalsTool: ShopTool<"inventory_removals"> = {
+  id: "inventory_removals",
+  describe:
+    "Every copy a clerk removed from inventory while taking it off a pickup, because it was already sold or was not on the shelf. " +
+    "Lists the date, the person's name, the pickup order, and the card. Args: optionally orderNumber, to limit the list to one order. " +
+    "It only reads. These records cannot be erased.",
+  sensitive: false,
+  chatOnly: true,
+  needs: ["inventoryRemovals"],
+  validateArgs: readInventoryRemovalArgs,
+  run: (args, data, ctx) => inventoryRemovalsAnswer(data.inventoryRemovals ?? [], args, ctx.now),
+};
+
 /** One member per tool id, each keeping its own argument type. */
 export type AnyShopTool = { [Id in ShopToolId]: ShopTool<Id> }[ShopToolId];
 
@@ -347,6 +376,8 @@ const SHOP_TOOLS: ReadonlyArray<AnyShopTool> = [
   valuableStockTool,
   stuckOrdersTool,
   calendarEventsTool,
+  offerPriceNotesTool,
+  inventoryRemovalsTool,
   stockQueryTool,
   salesQueryTool,
 ];

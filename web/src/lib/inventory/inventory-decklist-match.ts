@@ -23,6 +23,8 @@ export type DecklistMatchCard = {
   setName?: string;
   /** Copies the pasted list asked for, already capped by shelf stock. */
   addQuantity?: number;
+  /** Copies the shopper asked for before capping to shelf stock. */
+  requestedQuantity?: number;
 };
 
 export type DecklistMatchResult = {
@@ -176,10 +178,15 @@ export async function matchDecklistToStoreInventory(args: {
     const take = Math.max(1, Math.min(row.quantity, qty));
     const already = inStockById.get(item.id);
     if (already) {
-      already.addQuantity = Math.min(qty, (already.addQuantity ?? 1) + row.quantity);
+      already.requestedQuantity = (already.requestedQuantity ?? 0) + row.quantity;
+      already.addQuantity = Math.min(qty, (already.addQuantity ?? 0) + row.quantity);
       continue;
     }
-    const card = { ...toMatchCard(item, args.storeSlug), addQuantity: take };
+    const card = {
+      ...toMatchCard(item, args.storeSlug),
+      addQuantity: take,
+      requestedQuantity: row.quantity,
+    };
     inStockById.set(item.id, card);
     inStock.push(card);
   }

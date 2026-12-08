@@ -4,7 +4,9 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { adminFetch } from "@/lib/api-client";
 import {
   SHELF_CONDITIONS,
-  shelfConditionLabel,
+  SHELF_FINISH_LABELS,
+  SHELF_FINISHES,
+  shelfConditionGrade,
   describeShelfChange,
   shelfConditionShort,
   shelfCustomerName,
@@ -45,9 +47,7 @@ const LOCATION_GROUPS = [
 ];
 
 function locationOptionLabel(spot: string): string {
-  const contents = SHELF_CONTENTS_V1[spot]?.label;
-  const bare = spot.replace(/^Binder /, "").replace(/ Binder$/, "");
-  return contents && contents !== bare ? `${spot} · ${contents}` : spot;
+  return spot.replace(/^Binder /, "");
 }
 
 function changeDate(iso: string): string {
@@ -224,7 +224,7 @@ export function InventoryShelfTable({
   const show = (id: ColumnId) => visible.has(id);
 
   return (
-    <div className="mt-4">
+    <div className="mt-4 min-w-0 max-w-full">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className="text-xs font-medium text-slate-600">Columns</p>
         {COLUMNS.map((column) => (
@@ -239,7 +239,7 @@ export function InventoryShelfTable({
           </label>
         ))}
       </div>
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 max-w-full text-xs leading-relaxed text-slate-500">
         Name, location, condition, quantity, online copies, price, and notes save on this
         inventory, and every change is kept in the card&apos;s history. Search finds cards by
         name, location, or note. Shopify checkout still charges the last exported price.
@@ -250,9 +250,9 @@ export function InventoryShelfTable({
       <div
         ref={sheetRef}
         onMouseLeave={() => setHovered(null)}
-        className="mt-3 overflow-x-auto rounded-lg border border-slate-200"
+        className="mt-3 w-full max-w-full overflow-x-auto rounded-lg border border-slate-200"
       >
-        <table className="min-w-full border-collapse text-left text-sm">
+        <table className="w-max min-w-full border-collapse text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-2 py-2 font-medium">
@@ -272,15 +272,17 @@ export function InventoryShelfTable({
                 </th>
               ) : null}
               {show("price") ? <th className="px-2 py-2 font-medium" aria-sort={sorted("price")}>{heading("Price", "price")}</th> : null}
-              {show("notes") ? <th className="px-2 py-2 font-medium">Notes</th> : null}
+              {show("notes") ? <th className="w-36 px-2 py-2 font-medium">Notes</th> : null}
             </tr>
           </thead>
           <tbody>
             {items.map((item) => {
               const qty = inventoryEffectiveQuantity(item);
               const online = inventoryOnlineQuantity(item);
-              const condition = shelfConditionLabel(item);
-              const finish = inventoryFinishBadgeLabel(inferInventoryFinish(item));
+              const condition = shelfConditionGrade(item);
+              const finishKind = inferInventoryFinish(item);
+              const finishValue =
+                finishKind === "foil_etched" ? "etched" : finishKind === "nonfoil" || finishKind === "foil" ? finishKind : finishKind;
               const src = thumbSrc(item);
               const busy = saving === item.id;
               const location = item.shelfLocation?.trim() ?? "";
@@ -354,9 +356,10 @@ export function InventoryShelfTable({
                     </td>
                   ) : null}
                   {show("location") ? (
-                    <td className="min-w-40 px-2 py-1.5">
+                    <td className="w-28 px-2 py-1.5">
                       <select
                         aria-label={`Location for ${shelfCustomerName(item)}`}
+                        title={SHELF_CONTENTS_V1[location]?.label ?? location}
                         className="w-full rounded border border-transparent bg-transparent px-1 py-1 font-medium hover:border-slate-200 focus:border-indigo-400 focus:outline-none"
                         value={location}
                         disabled={busy}
@@ -392,7 +395,28 @@ export function InventoryShelfTable({
                     </td>
                   ) : null}
                   {show("finish") ? (
-                    <td className="px-2 py-1.5 text-slate-600">{finish ?? "—"}</td>
+                    <td className="min-w-28 px-2 py-1.5">
+                      <select
+                        aria-label={`Finish for ${shelfCustomerName(item)}`}
+                        className="w-full rounded border border-transparent bg-transparent px-1 py-1 hover:border-slate-200 focus:border-indigo-400 focus:outline-none"
+                        value={finishValue}
+                        disabled={busy}
+                        onChange={(event) => {
+                          const finish = event.target.value;
+                          if (finish !== "nonfoil" && finish !== "foil" && finish !== "etched") return;
+                          void save(item, { finish });
+                        }}
+                      >
+                        {finishValue !== "nonfoil" && finishValue !== "foil" && finishValue !== "etched" ? (
+                          <option value={finishValue}>{inventoryFinishBadgeLabel(finishKind) ?? finishValue}</option>
+                        ) : null}
+                        {SHELF_FINISHES.map((id) => (
+                          <option key={id} value={id}>
+                            {SHELF_FINISH_LABELS[id]}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
                   ) : null}
                   {show("condition") ? (
                     <td className="px-2 py-1.5">
@@ -417,7 +441,7 @@ export function InventoryShelfTable({
                     </td>
                   ) : null}
                   {show("qty") ? (
-                    <td className="w-20 px-2 py-1.5">
+                    <td className="w-14 px-2 py-1.5">
                       <DraftInput
                         ariaLabel={`Quantity for ${shelfCustomerName(item)}`}
                         value={String(qty)}
@@ -463,7 +487,7 @@ export function InventoryShelfTable({
                     </td>
                   ) : null}
                   {show("price") ? (
-                    <td className="w-24 px-2 py-1.5">
+                    <td className="w-36 px-2 py-1.5">
                       <DraftInput
                         ariaLabel={`Price for ${shelfCustomerName(item)}`}
                         value={item.listPrice != null ? item.listPrice.toFixed(2) : ""}
@@ -475,10 +499,20 @@ export function InventoryShelfTable({
                           void save(item, { listPrice });
                         }}
                       />
+                      <label className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                        <input
+                          type="checkbox"
+                          checked={item.priceLocked === true}
+                          disabled={busy}
+                          onChange={(event) => void save(item, { priceLocked: event.target.checked })}
+                          aria-label={`Lock price for ${shelfCustomerName(item)}`}
+                        />
+                        Lock
+                      </label>
                     </td>
                   ) : null}
                   {show("notes") ? (
-                    <td className="min-w-56 px-2 py-1.5">
+                    <td className="w-36 px-2 py-1.5">
                       <DraftInput
                         ariaLabel={`Notes for ${shelfCustomerName(item)}`}
                         value={item.staffNote ?? ""}
@@ -493,7 +527,7 @@ export function InventoryShelfTable({
                           className="mt-0.5 block max-w-64 truncate text-left text-[11px] text-slate-500 hover:text-slate-800"
                           title="Show every change"
                         >
-                          {changeDate(lastChange.at)} · {describeShelfChange(lastChange)}
+                          {[changeDate(lastChange.at), lastChange.by, describeShelfChange(lastChange)].filter(Boolean).join(" · ")}
                           {changes.length > 1 ? ` (+${changes.length - 1})` : ""}
                         </button>
                       ) : null}
@@ -523,8 +557,8 @@ export function InventoryShelfTable({
                       <ul className="mt-1 space-y-0.5 text-xs text-slate-700">
                         {[...changes].reverse().map((c, idx) => (
                           <li key={`${c.at}-${c.field}-${idx}`}>
-                            <span className="tabular-nums text-slate-500">{changeDate(c.at)}</span> ·{" "}
-                            {describeShelfChange(c)}
+                            <span className="tabular-nums text-slate-500">{changeDate(c.at)}</span>
+                            {c.by ? <span className="text-slate-600"> · {c.by}</span> : null} · {describeShelfChange(c)}
                           </li>
                         ))}
                       </ul>

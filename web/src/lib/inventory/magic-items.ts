@@ -64,11 +64,16 @@ export function isInventoryCatalogUnresolved(item: InventoryItem): boolean {
   return item.catalogMatchMethod === "unresolved" && Boolean(item.catalogSyncedAt);
 }
 
-/** Linked rows missing expanded golden-table fields (oracle text, tags, etc.). */
+/** Linked rows missing expanded golden-table fields (oracle text, tags, colors, etc.). */
 export function needsGoldenTableBackfill(item: InventoryItem): boolean {
   if (!item.catalogScryfallId || !item.catalogSyncedAt) return false;
-  // Keywords array is always set (possibly empty) once golden-table enrichment ran.
-  return item.catalogKeywords == null;
+  // Keywords / color arrays are always set (possibly empty) once golden-table enrichment ran.
+  // Older links may have a Scryfall id without denormalized colors — browse filters need them.
+  return (
+    item.catalogKeywords == null ||
+    item.catalogColors == null ||
+    item.catalogColorIdentity == null
+  );
 }
 
 export function markInventoryCatalogSkipped(item: InventoryItem): InventoryItem {

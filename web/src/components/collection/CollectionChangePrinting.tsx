@@ -11,30 +11,41 @@ export function CollectionChangePrinting({
   slug,
   card,
   onChanged,
+  requestKey = 0,
+  hideTrigger = false,
 }: {
   slug: string;
   card: CollectionCard;
   onChanged: (card: CollectionCard) => void;
+  /** Bump this to open the picker from a menu. */
+  requestKey?: number;
+  hideTrigger?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState<CollectionImportCandidate[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (requestKey > 0) setOpen(true);
+  }, [requestKey]);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
     setLoading(true);
     setError(null);
-    apiFetch<{ results?: CollectionImportCandidate[] }>(
+    apiFetch<{ results?: CollectionImportCandidate[]; total?: number }>(
       `/api/store/${encodeURIComponent(slug)}/collection/card-search?q=${encodeURIComponent(
-        `!"${card.displayName}"`,
-      )}&limit=80`,
+        card.displayName,
+      )}`,
     )
       .then((data) => {
         if (!active) return;
         setHits(data.results ?? []);
+        setTotal(data.total ?? data.results?.length ?? 0);
         if (!data.results?.length) setError("No other printings found.");
       })
       .catch((err) => {
@@ -71,13 +82,15 @@ export function CollectionChangePrinting({
 
   return (
     <div className="mt-2">
-      <button
-        type="button"
-        className="text-xs text-neutral-400 underline underline-offset-4"
-        onClick={() => setOpen((current) => !current)}
-      >
-        {open ? "Cancel" : "Change printing"}
-      </button>
+      {hideTrigger ? null : (
+        <button
+          type="button"
+          className="text-xs text-neutral-400 underline underline-offset-4"
+          onClick={() => setOpen((current) => !current)}
+        >
+          {open ? "Cancel" : "Change printing"}
+        </button>
+      )}
       {open ? (
         <div className="mt-2 w-full border border-neutral-800 bg-neutral-950 p-3">
           <p className={authSubtext}>
@@ -88,6 +101,7 @@ export function CollectionChangePrinting({
           {!loading ? (
             <CollectionPrintingPicker
               candidates={hits.filter((hit) => hit.scryfallId !== card.scryfallId)}
+              total={total}
               busyId={saving}
               onPick={(id, finish) => void pick(id, finish)}
             />

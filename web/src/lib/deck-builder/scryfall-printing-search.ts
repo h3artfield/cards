@@ -10,12 +10,23 @@ export interface ScryfallPrintingSearchHit {
   collectorNumber: string;
   rarity?: string;
   imageNormal?: string;
+  language?: string;
   typeLine?: string;
   finishes?: Array<"nonfoil" | "foil" | "etched">;
+  promoTypes?: string[];
+  frameEffects?: string[];
+  prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null };
   /** TCGplayer's product id for the non-foil and foil of this printing, when Scryfall has it. */
   tcgplayerId?: string;
   /** TCGplayer's product id for the etched foil, which it lists as a product of its own. */
   tcgplayerEtchedId?: string;
+}
+
+/** A Scryfall row that was never printed on paper. */
+export function isDigitalScryfallPrinting(raw: Record<string, unknown>): boolean {
+  if (raw.digital === true) return true;
+  const games = raw.games;
+  return Array.isArray(games) && games.length > 0 && !games.includes("paper");
 }
 
 function productId(value: unknown): string | undefined {
@@ -31,8 +42,12 @@ function toHit(card: CatalogCard, raw: Record<string, unknown>): ScryfallPrintin
     collectorNumber: card.collectorNumber,
     rarity: card.rarity,
     imageNormal: card.imageNormal,
+    language: typeof raw.lang === "string" ? raw.lang : undefined,
     typeLine: card.typeLine,
     finishes: card.finishes?.length ? card.finishes : ["nonfoil"],
+    promoTypes: card.promoTypes,
+    frameEffects: card.frameEffects,
+    prices: raw.prices as ScryfallPrintingSearchHit["prices"],
     tcgplayerId: productId(raw.tcgplayer_id),
     tcgplayerEtchedId: productId(raw.tcgplayer_etched_id),
   };
@@ -42,16 +57,19 @@ function toHit(card: CatalogCard, raw: Record<string, unknown>): ScryfallPrintin
 export async function searchScryfallPrintings(input: {
   query: string;
   limit?: number;
+  /** Newest paper printing first. Used when a list line has to guess a printing. */
+  order?: "released";
 }): Promise<ScryfallPrintingSearchHit[]> {
   const query = input.query.trim();
   if (!query) return [];
 
   const limit = Math.min(80, Math.max(1, input.limit ?? 12));
+  const order = input.order === "released" ? "&order=released" : "";
 
   try {
     // unique:prints is required: Scryfall defaults to one result per name.
     let url: string | null =
-      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`${query} game:paper unique:prints`)}`;
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`${query} game:paper unique:prints`)}${order}`;
     const hits: ScryfallPrintingSearchHit[] = [];
     while (url && hits.length < limit) {
       const res = await scryfallFetch(url);
@@ -72,6 +90,49 @@ export async function searchScryfallPrintings(input: {
     return hits;
   } catch {
     return [];
+  }
+}
+
+const ALL_PAPER_PRINTING_CAP = 800;
+
+/** Every English-or-queried paper printing, past the short picker cap. */
+export async function searchAllScryfallPaperPrintings(query: string): Promise<{
+  hits: ScryfallPrintingSearchHit[];
+  total: number;
+}> {
+  const q = query.trim();
+  if (!q) return { hits: [], total: 0 };
+
+  try {
+    let url: string | null =
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`${q} game:paper unique:prints`)}`;
+    const hits: ScryfallPrintingSearchHit[] = [];
+    let total = 0;
+    while (url && hits.length < ALL_PAPER_PRINTING_CAP) {
+      const res = await scryfallFetch(url);
+      if (!res.ok) break;
+      const body = (await res.json()) as {
+        data?: Record<string, unknown>[];
+        has_more?: boolean;
+        next_page?: string;
+        total_cards?: number;
+      };
+      if (typeof body.total_cards === "number") total = body.total_cards;
+      for (const raw of body.data ?? []) {
+        if (isDigitalScryfallPrinting(raw)) continue;
+        const card = catalogCardFromScryfall(raw);
+        if (!card) continue;
+        hits.push(toHit(card, raw));
+        if (hits.length >= ALL_PAPER_PRINTING_CAP) break;
+      }
+      url =
+        body.has_more && body.next_page && hits.length < ALL_PAPER_PRINTING_CAP
+          ? body.next_page
+          : null;
+    }
+    return { hits, total: total || hits.length };
+  } catch {
+    return { hits: [], total: 0 };
   }
 }
 
@@ -117,6 +178,13 @@ export interface CardNameHit {
 }
 
 const plainName = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** True when the card name contains the whole typed text, in order. */
+export function cardNameHoldsPhrase(name: string, query: string): boolean {
+  const typed = plainName(query).replace(/\s+/g, " ").trim();
+  if (typed.length < CARD_NAME_MIN_CHARS) return false;
+  return plainName(name).replace(/\s+/g, " ").includes(typed);
+}
 
 /** The other names a card Scryfall sent says it has been printed under (whole card and each face). */
 function otherPrintedNames(raw: Record<string, unknown>): string[] {
@@ -165,11 +233,33 @@ export function cardNameQuery(query: string): string | null {
   return `${words.map((word) => `"${word}"`).join(" ")} game:paper`;
 }
 
-/** Names that start with what was typed come first, then the rest; each group in name order. */
+/** Names that start with what was typed come first, then the rest; each group in name order. Accents are ignored, so "seance" puts Séance first. */
 export function orderCardNames<T extends { name: string }>(hits: T[], query: string): T[] {
-  const typed = cardNameWords(query).join(" ").toLowerCase();
-  const rank = (name: string) => (typed && name.toLowerCase().startsWith(typed) ? 0 : 1);
+  const typed = plainName(cardNameWords(query).join(" "));
+  const rank = (name: string) => (typed && plainName(name).startsWith(typed) ? 0 : 1);
   return [...hits].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Scryfall's typeahead. A quoted name search misses Séance when the clerk types "seance";
+ * this catalog does not.
+ */
+export async function autocompleteScryfallCardNames(query: string, fetcher?: Fetcher): Promise<string[]> {
+  const q = query.trim();
+  if (q.length < CARD_NAME_MIN_CHARS) return [];
+  try {
+    const res = await (fetcher ?? scryfallFetch)(
+      `https://api.scryfall.com/cards/autocomplete?q=${encodeURIComponent(q.slice(0, 80))}`,
+    );
+    if (!res.ok) return [];
+    const body = (await res.json()) as { data?: unknown };
+    const data = Array.isArray(body.data) ? body.data : [];
+    return data
+      .filter((name): name is string => typeof name === "string" && name.trim().length > 0)
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
 }
 
 type ScryfallPage = { data?: Record<string, unknown>[]; has_more?: boolean; next_page?: string; total_cards?: number };
@@ -226,8 +316,34 @@ export async function searchScryfallCardNames(input: { query: string; fetcher?: 
       const card = catalogCardFromScryfall(raw);
       names.push({ name, typeLine: card?.typeLine ?? (typeof raw.type_line === "string" ? raw.type_line : undefined), imageNormal: card?.imageNormal, ...cardNameMatchNote(raw, input.query) });
     }
-    return { names: orderCardNames(names, input.query), total: Math.max(read.total, names.length), truncated: read.more, failed: read.failed };
-  } catch {
+    // A search that 429s used to hide the name the typeahead had already returned.
+    if (names.length === 0) {
+      const hinted = await autocompleteScryfallCardNames(input.query, input.fetcher);
+      if (hinted.length) {
+        return {
+          names: hinted.map((name) => ({ name })),
+          total: hinted.length,
+          truncated: false,
+          failed: false,
+        };
+      }
+    }
+    return {
+      names: orderCardNames(names, input.query),
+      total: Math.max(read.total, names.length),
+      truncated: read.more,
+      failed: read.failed && names.length === 0,
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") throw err;
+    try {
+      const hinted = await autocompleteScryfallCardNames(input.query, input.fetcher);
+      if (hinted.length) {
+        return { names: hinted.map((name) => ({ name })), total: hinted.length, truncated: false, failed: false };
+      }
+    } catch {
+      /* the typeahead missed too */
+    }
     return { names: [], total: 0, truncated: false, failed: true };
   }
 }
@@ -241,13 +357,80 @@ export async function listScryfallPrintingsByName(input: { name: string; fetcher
   try {
     const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`!"${name}" game:paper`)}&unique=prints&order=released&dir=desc`;
     const read = await readPages(url, CARD_PRINTING_PAGES, input.fetcher ?? scryfallFetch);
-    const printings: CardPrintingList["printings"] = [];
-    for (const raw of read.cards) {
-      const card = catalogCardFromScryfall(raw);
-      if (card) printings.push({ ...toHit(card, raw), releasedAt: typeof raw.released_at === "string" ? raw.released_at : undefined });
+    const printings = printingsFromCards(read.cards);
+    if (printings.length === 0 && read.failed) {
+      const one = await onePrintingFromExactName(name, input.fetcher ?? scryfallFetch);
+      if (one) return one;
+      return { printings: [], total: 0, truncated: false, failed: true };
     }
-    return { printings, total: Math.max(read.total, printings.length), truncated: read.more, failed: read.failed };
-  } catch {
+    if (printings.length === 0) {
+      const named = await printingsFromExactName(name, input.fetcher ?? scryfallFetch);
+      if (named) return named;
+    }
+    return {
+      printings,
+      total: Math.max(read.total, printings.length),
+      truncated: read.more,
+      failed: read.failed && printings.length === 0,
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") throw err;
+    try {
+      const one = await onePrintingFromExactName(name, input.fetcher ?? scryfallFetch);
+      if (one) return one;
+    } catch (fallbackErr) {
+      if (fallbackErr instanceof Error && fallbackErr.name === "AbortError") throw fallbackErr;
+    }
     return { printings: [], total: 0, truncated: false, failed: true };
   }
+}
+
+function printingsFromCards(cards: Record<string, unknown>[]): CardPrintingList["printings"] {
+  const printings: CardPrintingList["printings"] = [];
+  for (const raw of cards) {
+    const card = catalogCardFromScryfall(raw);
+    if (card) printings.push({ ...toHit(card, raw), releasedAt: typeof raw.released_at === "string" ? raw.released_at : undefined });
+  }
+  return printings;
+}
+
+/** One printing, without a second search, when the full list was refused. */
+async function onePrintingFromExactName(name: string, fetcher: Fetcher): Promise<CardPrintingList | null> {
+  const res = await fetcher(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}`);
+  if (!res.ok) return null;
+  const raw = (await res.json()) as Record<string, unknown>;
+  if (isDigitalScryfallPrinting(raw)) return null;
+  const card = catalogCardFromScryfall(raw);
+  if (!card) return null;
+  return {
+    printings: [{ ...toHit(card, raw), releasedAt: typeof raw.released_at === "string" ? raw.released_at : undefined }],
+    total: 1,
+    truncated: false,
+    failed: false,
+  };
+}
+
+/** When the printing search is refused, one exact-name lookup still opens the card. */
+async function printingsFromExactName(name: string, fetcher: Fetcher): Promise<CardPrintingList | null> {
+  const res = await fetcher(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}`);
+  if (!res.ok) return null;
+  const raw = (await res.json()) as Record<string, unknown>;
+  const oracleId = typeof raw.oracle_id === "string" ? raw.oracle_id.trim() : "";
+  if (oracleId) {
+    const url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`oracleid:${oracleId} game:paper`)}&unique=prints&order=released&dir=desc`;
+    const read = await readPages(url, CARD_PRINTING_PAGES, fetcher);
+    const printings = printingsFromCards(read.cards);
+    if (printings.length) {
+      return { printings, total: Math.max(read.total, printings.length), truncated: read.more, failed: false };
+    }
+  }
+  if (isDigitalScryfallPrinting(raw)) return null;
+  const card = catalogCardFromScryfall(raw);
+  if (!card) return null;
+  return {
+    printings: [{ ...toHit(card, raw), releasedAt: typeof raw.released_at === "string" ? raw.released_at : undefined }],
+    total: 1,
+    truncated: false,
+    failed: false,
+  };
 }

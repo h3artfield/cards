@@ -161,7 +161,7 @@ const moveAnswer = keep(cardsToMoveAnswer(moving, NOW));
 assert(moveAnswer.lines[0] === "3 cards to move.", "says how many");
 same(moveAnswer.rows![0], ["Abhorrent Oculus", "Near Mint", "3", "$9.02", "Binder U · Blue → 1-2 · Blue"], "row reads card, condition, qty, market, move");
 assert(moveAnswer.rows![1]![4] === "No location → Bulk", "a card with no shelf says so");
-assert(moveAnswer.note!.includes("$6 for cabinets") && moveAnswer.note!.includes("60¢ for bulk"), "note states the shelf lines");
+assert(moveAnswer.note!.includes("$6 and up for cabinets") && moveAnswer.note!.includes("under that, a binder"), "note states the shelf lines");
 const nothing = keep(cardsToMoveAnswer([moving[3]!, moving[4]!], NOW));
 assert(nothing.lines[0] === "Nothing to move right now." && !nothing.rows, "empty answer when nothing moves");
 const manyMoves = Array.from({ length: 18 }, (_, i) => card(`Mover ${String(i).padStart(2, "0")}`, { shelfLocation: "Binder U", suggestedLocation: "Bulk" }));
@@ -220,6 +220,7 @@ assert(rankNameMatch("Lightning Bolt", "bolt") === 2, "whole word inside the nam
 assert(rankNameMatch("Thunderbolt", "bolt") === 1 && rankNameMatch("Boltwave", "bolt") === 1, "part of a word only");
 assert(rankNameMatch("Forest", "bolt") === 0 && rankNameMatch("Forest", "   ") === 0, "no match");
 assert(rankNameMatch("Lim-Dûl's Vault", "lim-dul’s vault") === 4, "accents and curly apostrophes do not matter");
+assert(rankNameMatch("Gandalf, Goblins' Bane (Borderless)", "Gandalf Goblins' Bane") === 4, "a comma in the card name still matches");
 
 const stock: InventoryItem[] = [
   card("Lightning Bolt", { setName: "Magic 2011", cardNumber: "149", shelfLocation: "2-2", quantity: 3, quantityInStore: 2, listPrice: 2.5 }),

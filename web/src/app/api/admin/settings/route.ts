@@ -9,9 +9,24 @@ import { normalizeStoreSlug } from "@/lib/store-slug";
 import { persistStoreLogo } from "@/lib/storage/store-logo";
 import { syncStoreOwnerEmail } from "@/lib/auth/sync-store-owner";
 import { validateStoreOwnerEmail } from "@/lib/auth/ensure-store-owner";
-import { requireStoreOwner, settingsPatchNeedsOwner } from "@/lib/staff/owner-access";
+import { getStaffContext, requireStoreSettings, settingsPatchNeedsOwner } from "@/lib/staff/owner-access";
+import { canOpenStoreSettings } from "@/lib/staff/settings-access";
 import type { StoreSettings } from "@/lib/types";
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
+
+/** Calendar and the rest of the counter can read store settings. Tokens stay off this response. */
+function settingsWithoutSecrets(settings: StoreSettings): StoreSettings {
+  const next: StoreSettings = { ...settings, shopifyIntegration: undefined };
+  if (settings.subscription) {
+    next.subscription = {
+      provider: settings.subscription.provider,
+      status: settings.subscription.status,
+      currentPeriodEnd: settings.subscription.currentPeriodEnd,
+      updatedAt: settings.subscription.updatedAt,
+    };
+  }
+  return next;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,7 +37,9 @@ export async function GET(req: NextRequest) {
     if (scope instanceof Response) return scope;
 
     const settings = await dataStore.getSettings(scope.storeId);
-    return jsonOk({ settings });
+    const ctx = await getStaffContext(req, scope.storeId);
+    const seesSecrets = canOpenStoreSettings({ staffName: ctx.staff?.name, email: auth.email });
+    return jsonOk({ settings: seesSecrets ? settings : settingsWithoutSecrets(settings) });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -38,7 +55,7 @@ export async function PATCH(req: NextRequest) {
 
     const body = await req.json();
     if (settingsPatchNeedsOwner(body)) {
-      const forbidden = await requireStoreOwner(req, auth, scope.storeId);
+      const forbidden = await requireStoreSettings(req, auth, scope.storeId);
       if (forbidden) return forbidden;
     }
     const current = await dataStore.getSettings(scope.storeId);

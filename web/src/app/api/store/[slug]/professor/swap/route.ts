@@ -103,7 +103,8 @@ export async function POST(
         maxPriceUsd: body.maxPriceUsd ?? null,
       },
       stockByOracleId,
-      rankBy: body.rankBy ?? "play_rate",
+      rankBy: body.rankBy ?? "fit",
+      commanderName,
       suggestionLimit: 8,
     });
 

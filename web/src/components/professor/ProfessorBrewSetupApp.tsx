@@ -47,6 +47,7 @@ import {
 } from "@/lib/deck-synthesis/professor-imported-decklist-v1-1-1";
 import { CommanderPickerV1 } from "./CommanderPickerV1";
 import type { CommanderPickResultV1 } from "./CommanderPickerV1";
+import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { CustomerDeckNavV1 } from "./CustomerDeckNavV1";
 import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
 
@@ -84,11 +85,21 @@ function ThemeChip({
   );
 }
 
-export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
+export function ProfessorBrewSetupApp({
+  slug,
+  initialCommander,
+  initialAdvanced = false,
+}: {
+  slug: string;
+  initialCommander?: string;
+  initialAdvanced?: boolean;
+}) {
   const router = useRouter();
   const apiBase = `/api/store/${slug}/professor/brew`;
 
-  const [commander, setCommander] = useState<CommanderResult | null>(null);
+  const [commander, setCommander] = useState<CommanderResult | null>(
+    initialCommander ? { slug: initialCommander.toLowerCase().replace(/\s+/g, "-"), name: initialCommander } : null,
+  );
   const [bracket, setBracket] = useState<CommanderBracket>(DEFAULT_PROFESSOR_BREW_BRACKET);
   const [playstyleId, setPlaystyleId] = useState("");
   const [professorChoosesThemes, setProfessorChoosesThemes] = useState(true);
@@ -105,16 +116,66 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pilePrefillNote, setPilePrefillNote] = useState<string | null>(null);
   const [setupMode, setSetupMode] = useState<"build" | "optimize">("build");
+  // The Professor builds the deck by default. The 3D table is the other way, chosen here.
+  // Coming back from the table's advanced link keeps that choice selected.
+  const [builder, setBuilder] = useState<"professor" | "table">(initialAdvanced ? "table" : "professor");
   const [importText, setImportText] = useState("");
   const [importPreview, setImportPreview] = useState<ProfessorImportedDeckPreviewV111 | null>(null);
   const [importLoading, setImportLoading] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  // On the 3D table, bracket, tempo, commander reliance and budget are sliders; the rest waits behind this link.
+  const [showAdvanced, setShowAdvanced] = useState(initialAdvanced);
 
   const themeLimitReached = selectedThemeIds.length >= MAX_PROFESSOR_DECK_THEME_SELECTIONS_V111;
+  const buildMode = setupMode === "build";
+  const useWarTable = buildMode && builder === "table";
+  const showFullForm = !useWarTable || showAdvanced;
 
   useEffect(() => {
     const prefill = readProfessorSetupPrefill(slug);
     if (!prefill) return;
+    clearProfessorSetupPrefill(slug);
+
+    if (prefill.commanderName && prefill.decklist?.trim()) {
+      let cancelled = false;
+      setLoading(true);
+      void (async () => {
+        try {
+          const res = await fetch(`/api/store/${encodeURIComponent(slug)}/professor/deck-editor`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({
+              commanderName: prefill.commanderName,
+              deckName: `${prefill.commanderName} — cart`,
+              decklist: prefill.decklist,
+            }),
+          });
+          const data = (await res.json().catch(() => null)) as {
+            error?: string;
+            deck?: { deckId?: string };
+          } | null;
+          if (cancelled) return;
+          if (!res.ok || !data?.deck?.deckId) {
+            setCommander({
+              slug: prefill.commanderName!.toLowerCase().replace(/\s+/g, "-"),
+              name: prefill.commanderName!,
+            });
+            if (prefill.deckPreferences) setDeckPreferencesText(prefill.deckPreferences);
+            setError(data?.error ?? "Could not save this deck.");
+            return;
+          }
+          router.push(`/s/${slug}/decks/${data.deck.deckId}`);
+        } catch {
+          if (!cancelled) setError("Could not save this deck.");
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
 
     if (prefill.commanderName) {
       setCommander({ slug: prefill.commanderName.toLowerCase().replace(/\s+/g, "-"), name: prefill.commanderName });
@@ -123,12 +184,12 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
       setDeckPreferencesText(prefill.deckPreferences);
     }
     setPilePrefillNote(
-      prefill.cardNames.length > 0
-        ? `Loaded ${prefill.cardNames.length} card${prefill.cardNames.length === 1 ? "" : "s"} from your inventory pile.`
-        : null,
+      prefill.note?.trim() ||
+        (prefill.cardNames.length > 0
+          ? `Loaded ${prefill.cardNames.length} card${prefill.cardNames.length === 1 ? "" : "s"} from your inventory pile.`
+          : null),
     );
-    clearProfessorSetupPrefill(slug);
-  }, [slug]);
+  }, [router, slug]);
 
   function toggleTheme(themeId: string) {
     setProfessorChoosesThemes(false);
@@ -250,6 +311,19 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
         return;
       }
 
+      // The 3D table is opt-in. The Professor path below is the default.
+      if (useWarTable) {
+        const table = new URLSearchParams({ commander: commander.name });
+        if (playstyleId) table.set("style", playstyleId);
+        if (winPreferenceId) table.set("win", winPreferenceId);
+        if (!professorChoosesThemes && selectedThemeIds.length) table.set("themes", selectedThemeIds.join(","));
+        if (preferSemanticIds.length) table.set("prefer", preferSemanticIds.join(","));
+        if (avoidSemanticIds.length) table.set("avoid", avoidSemanticIds.join(","));
+        if (deckPreferencesText.trim()) table.set("prefs", deckPreferencesText.trim().slice(0, 300));
+        window.location.assign(`/s/${encodeURIComponent(slug)}/table?${table.toString()}`);
+        return;
+      }
+
       if (solDirectedEnabled) {
         saveSolDirectedPendingBuild(slug, {
           commanderName: commander.name,
@@ -338,10 +412,11 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
       {/* Width follows content: a lone search box does not want 1400px, but the
           configured form is two columns and a 42rem ribbon wastes the screen. */}
       <main
-        className={`mx-auto flex w-full flex-1 flex-col px-4 pb-16 pt-10 transition-[max-width] duration-300 ${
+        className={`mx-auto flex w-full flex-1 flex-col px-4 pb-16 pt-3 transition-[max-width] duration-300 ${
           commander ? "max-w-5xl" : "max-w-2xl"
         }`}
       >
+        <CustomerStoreNavV1 slug={slug} active="decks" mobileOnly />
         <CustomerDeckNavV1 slug={slug} />
 
         <div className="mt-6 text-center">
@@ -351,7 +426,9 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
           <p className="professor-mtg-muted mt-3 text-sm italic">
             {setupMode === "optimize"
               ? "Paste a list you already have · bracket · playstyle"
-              : "Paper-legal commanders · bracket · your playstyle"}
+              : useWarTable
+                ? "Pick a commander · the plan is set at the 3D table"
+                : "Pick a commander · the Professor builds it with you"}
           </p>
           <p className="mt-3">
             <Link
@@ -399,6 +476,33 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                 Import list
               </button>
             </div>
+
+            {buildMode ? (
+              <div className="mb-6 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBuilder("professor")}
+                  className={`rounded-lg border px-3 py-2.5 text-sm transition ${
+                    builder === "professor"
+                      ? "border-[var(--accent-lo)] bg-[var(--accent-wash)] text-[var(--text-hi)]"
+                      : "border-[var(--mtg-stone-border)] text-[var(--mtg-parchment-muted)] hover:border-[var(--mtg-gold)]/60"
+                  }`}
+                >
+                  Professor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBuilder("table")}
+                  className={`rounded-lg border px-3 py-2.5 text-sm transition ${
+                    builder === "table"
+                      ? "border-[var(--accent-lo)] bg-[var(--accent-wash)] text-[var(--text-hi)]"
+                      : "border-[var(--mtg-stone-border)] text-[var(--mtg-parchment-muted)] hover:border-[var(--mtg-gold)]/60"
+                  }`}
+                >
+                  3D deck builder
+                </button>
+              </div>
+            ) : null}
 
             {setupMode === "optimize" ? (
               <div className="mb-6">
@@ -470,7 +574,11 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
             </div>
 
             {commander ? (
-              <div className="mt-6 grid gap-x-10 gap-y-5 border-t border-[var(--mtg-stone-border)] pt-6 lg:grid-cols-2">
+              <div
+                className={`mt-6 grid gap-x-10 gap-y-5 border-t border-[var(--mtg-stone-border)] pt-6 ${
+                  showFullForm ? "lg:grid-cols-2" : ""
+                }`}
+              >
                 <div className="space-y-4">
                 {/* Confirms the pick with the card's own art, and gives the
                     selects column something to sit under so it does not
@@ -490,6 +598,25 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                   </p>
                 </div>
 
+                {useWarTable ? (
+                  <div className="space-y-2">
+                    <p className="professor-mtg-body text-sm leading-relaxed">
+                      At the 3D table you set four sliders (bracket, tempo, how much the deck leans on {commander.name.split(",")[0]},
+                      and a price per card), watch the Professor study the commander, and see the battle plan before the
+                      first pick.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvanced((open) => !open)}
+                      aria-expanded={showAdvanced}
+                      className="professor-mtg-link text-xs"
+                    >
+                      {showAdvanced ? "▾" : "▸"} Advanced options: themes, win style, card preferences
+                    </button>
+                  </div>
+                ) : null}
+
+                {!useWarTable ? (
                 <label className="block">
                   <span className="professor-mtg-label">Target bracket</span>
                   <select
@@ -507,7 +634,10 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                     {PROFESSOR_BREW_BRACKET_OPTIONS.find((option) => option.value === bracket)?.philosophy}
                   </p>
                 </label>
+                ) : null}
 
+                {showFullForm ? (
+                <>
                 <p className="professor-mtg-label">Tell the Professor how you want to play</p>
 
                 <label className="block">
@@ -525,7 +655,9 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                     ))}
                   </select>
                   <p className="professor-mtg-muted mt-2 text-[11px] leading-relaxed">
-                    How should the game feel while you&apos;re playing it?
+                    {useWarTable
+                      ? "Aggressive or controlling is the Tempo slider at the table; pick a style here for anything else."
+                      : "How should the game feel while you're playing it?"}
                   </p>
                 </label>
 
@@ -545,6 +677,7 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                   </select>
                 </label>
 
+                {!useWarTable ? (
                 <label className="block">
                   <span className="professor-mtg-label">Commander style</span>
                   <select
@@ -563,8 +696,12 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                     How much should the deck depend on and revolve around the commander?
                   </p>
                 </label>
+                ) : null}
+                </>
+                ) : null}
                 </div>
 
+                {showFullForm ? (
                 <div className="space-y-4">
                 <div className="block">
                   <span className="professor-mtg-label">Strategy / theme</span>
@@ -613,8 +750,8 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                       className="professor-mtg-input mt-2 w-full px-3 py-3 text-sm"
                     />
                     <p className="professor-mtg-muted mt-2 text-[11px] leading-relaxed">
-                      Optional constraints the Architect and Critic should respect — colors, themes, staples, or cards
-                      to avoid.
+                      Optional. The Professor keeps these in mind for every card he offers
+                      {useWarTable ? ", and you can change them at the table by telling him" : ""}.
                     </p>
                   </label>
                 ) : null}
@@ -679,6 +816,7 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                   </div>
                 ) : null}
                 </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -701,12 +839,16 @@ export function ProfessorBrewSetupApp({ slug }: { slug: string }) {
                       : "Starting professors…"
                   : setupMode === "optimize"
                     ? "Save and have the Professor review it"
-                    : "Build deck"}
+                    : useWarTable
+                      ? "Take it to the 3D table"
+                      : "Build with the Professor"}
               </button>
               <p className="professor-mtg-muted text-center text-xs italic">
                 {setupMode === "optimize"
                   ? "Saved to My decks. The Professor grades it and suggests swaps; you choose which to apply."
-                  : "Swap cards after the full list is built"}
+                  : useWarTable
+                    ? "Set the plan with four sliders, let the Professor study your commander, then pick each card rank by rank"
+                    : "The Professor builds the list from the plan on this page. Switch to the 3D deck builder to pick at the table."}
               </p>
             </div>
 

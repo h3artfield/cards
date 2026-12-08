@@ -2,11 +2,14 @@
 
 import { useMemo, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
+import Link from "next/link";
+import { CollectionCardSearch } from "@/components/collection/CollectionCardSearch";
 import {
   authButton,
   authButtonSecondary,
-  authError,
+  authInput,
   authSubtext,
+  storeAccentButton,
 } from "@/lib/customer-auth-ui";
 import { CollectionPrintingPicker } from "@/components/collection/CollectionPrintingPicker";
 import {
@@ -46,6 +49,7 @@ export function CollectionBinderImport({
   onCards,
   onNotice,
   onError,
+  layout = "composer",
 }: {
   slug: string;
   game: CollectionGame;
@@ -53,9 +57,12 @@ export function CollectionBinderImport({
   onCards: (cards: CollectionCard[], options?: { leaveImport?: boolean }) => void;
   onNotice: (message: string) => void;
   onError: (message: string | null) => void;
+  /** Binder row: type a card, upload a list, paste a link, or open the camera. */
+  layout?: "composer" | "line";
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
+  const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -93,6 +100,29 @@ export function CollectionBinderImport({
       setText("");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not import that list");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importUrl() {
+    const next = url.trim();
+    if (!next) {
+      onError("Paste a Moxfield, Archidekt, MTGGoldfish, DeckCheck, or CubeCobra link");
+      return;
+    }
+    setBusy(true);
+    onError(null);
+    try {
+      const summary = await apiFetch<ImportSummary>(
+        `/api/store/${encodeURIComponent(slug)}/collection/import-url`,
+        { method: "POST", body: JSON.stringify({ url: next, game }) },
+      );
+      onCards(summary.cards, { leaveImport: summary.needsReview === 0 });
+      onNotice(recapLine(summary));
+      setUrl("");
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not import that link");
     } finally {
       setBusy(false);
     }
@@ -154,53 +184,103 @@ export function CollectionBinderImport({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <p className={authSubtext}>
-          {game === "magic"
-            ? "Upload a Moxfield, Archidekt, CSV, or text list into this Magic binder — not the shop pile. We match paper printings."
-            : `Upload a list into your ${COLLECTION_GAME_LABELS[game]} binder. Names are saved as this game — we will not look them up in Magic.`}
-        </p>
-        <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          rows={4}
-          placeholder={
-            game === "magic"
-              ? "1 Sol Ring\n1 Lightning Bolt (lea) 161"
-              : game === "pokemon"
-                ? "1 Pikachu\n1 Charizard"
-                : game === "yugioh"
-                  ? "1 Dark Magician"
-                  : "1 Card Name"
-          }
-          className="w-full resize-y border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white placeholder:text-neutral-600"
-        />
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={authButton}
-            disabled={busy || !text.trim()}
-            onClick={() => void importText(text)}
-          >
-            {busy ? "Importing…" : "Import list"}
-          </button>
-          <button
-            type="button"
-            className={authButtonSecondary}
-            disabled={busy}
-            onClick={() => fileRef.current?.click()}
-          >
-            Upload file
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".txt,.csv,.dek,text/plain,text/csv"
-            className="hidden"
-            onChange={(event) => void onFile(event.target.files?.[0])}
-          />
+      {layout === "line" ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {game === "magic" ? (
+              <CollectionCardSearch
+                slug={slug}
+                compact
+                onAdded={(card) => {
+                  onCards([card]);
+                  onNotice(`${card.displayName} added to your collection.`);
+                }}
+              />
+            ) : (
+              <p className={`min-w-0 flex-1 ${authSubtext}`}>
+                Add-by-name is Magic-only. Upload a list or scan a card for this game.
+              </p>
+            )}
+            <button
+              type="button"
+              className={`${storeAccentButton} inline-flex h-12 shrink-0 items-center !py-0`}
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+            >
+              Upload list
+            </button>
+            <input
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="Moxfield, Archidekt, Goldfish, DeckCheck, CubeCobra link"
+              className={`${authInput} !mt-0 h-12 min-w-[12rem] flex-1 !py-0 lg:max-w-xs`}
+              aria-label="Collection link"
+            />
+            <button
+              type="button"
+              className={`${storeAccentButton} inline-flex h-12 shrink-0 items-center !py-0`}
+              disabled={busy || !url.trim()}
+              onClick={() => void importUrl()}
+            >
+              {busy ? "Importing…" : "Import link"}
+            </button>
+            <Link href={`/s/${slug}/collection/scan`} className={`${storeAccentButton} inline-flex h-12 shrink-0 items-center !py-0 no-underline`}>
+              Scan
+            </Link>
+          </div>
+          <p className={authSubtext}>
+            ManaBox, Deckbox, Delver Lens, and TCGPlayer collections upload as a CSV. A public deck link pulls the list in.
+          </p>
         </div>
-      </div>
+      ) : (
+        <div className="space-y-2">
+          <p className={authSubtext}>
+            {game === "magic"
+              ? "Upload a Moxfield, Archidekt, CSV, or text list into this Magic binder — not the shop pile. We match paper printings."
+              : `Upload a list into your ${COLLECTION_GAME_LABELS[game]} binder. Names are saved as this game — we will not look them up in Magic.`}
+          </p>
+          <textarea
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            rows={4}
+            placeholder={
+              game === "magic"
+                ? "1 Sol Ring\n1 Lightning Bolt (lea) 161"
+                : game === "pokemon"
+                  ? "1 Pikachu\n1 Charizard"
+                  : game === "yugioh"
+                    ? "1 Dark Magician"
+                    : "1 Card Name"
+            }
+            className="w-full resize-y border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white placeholder:text-neutral-600"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={authButton}
+              disabled={busy || !text.trim()}
+              onClick={() => void importText(text)}
+            >
+              {busy ? "Importing…" : "Import list"}
+            </button>
+            <button
+              type="button"
+              className={authButtonSecondary}
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+            >
+              Upload file
+            </button>
+          </div>
+        </div>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".txt,.csv,.dek,text/plain,text/csv"
+        className="hidden"
+        onChange={(event) => void onFile(event.target.files?.[0])}
+      />
 
       {current ? (
         <div className="border border-neutral-800 px-4 py-3">
@@ -212,8 +292,7 @@ export function CollectionBinderImport({
             {current.quantity && current.quantity > 1 ? ` · ×${current.quantity}` : ""}
           </p>
           <p className={`mt-1 ${authSubtext}`}>
-            Pick the set, art, and foil. This line is not owned on decks until
-            you do.
+            Pick the set, art, and foil. This line is not owned on decks until you do.
           </p>
           <CollectionPrintingPicker
             candidates={candidates}
@@ -222,7 +301,7 @@ export function CollectionBinderImport({
           />
           <button
             type="button"
-            className={`mt-3 ${authButtonSecondary}`}
+            className={`mt-3 ${storeAccentButton}`}
             disabled={resolvingId !== null}
             onClick={() => void skipCurrent()}
           >

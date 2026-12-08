@@ -1,27 +1,18 @@
 import { NextRequest } from "next/server";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { handleRouteError, jsonOk } from "@/lib/api-utils";
-import { syncCaleeEventsIntoStore } from "@/lib/store-calendar/calee-sync";
-import { dataStore } from "@/lib/storage/data-store";
 
-/** Pull the Shopify Calee calendar into the app Events tab. */
+/**
+ * The app calendar is the store calendar. Pulling the old Shopify list back in
+ * restored events that had been deleted, so this no longer changes anything.
+ */
 export async function POST(request: NextRequest) {
   try {
     const auth = requireAdminSession(request);
     if (auth instanceof Response) return auth;
     const scope = requireStoreScope(auth, request);
     if (scope instanceof Response) return scope;
-
-    const result = await syncCaleeEventsIntoStore(scope.storeId);
-    await dataStore.logAdminAction({
-      action: "sync_calee_calendar",
-      upserted: result.upserted,
-      removed: result.removed,
-      removedAppOnly: result.removedAppOnly,
-      totalFromCalee: result.totalFromCalee,
-      totalOccurrences: result.totalOccurrences,
-    });
-    return jsonOk(result);
+    return jsonOk({ disabled: true, upserted: 0, removed: 0 });
   } catch (err) {
     return handleRouteError(err);
   }

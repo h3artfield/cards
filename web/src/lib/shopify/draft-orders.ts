@@ -113,7 +113,8 @@ export async function createPickupDraftOrder(
   input: {
     customerId?: string;
     email?: string;
-    lines: Array<{ variantId: string; quantity: number }>;
+    /** unitPrice is what the customer was shown; it overrides the listing's catalog price. */
+    lines: Array<{ variantId: string; quantity: number; unitPrice?: number }>;
     reserveUntil: string;
     note: string;
     tags: string[];
@@ -121,14 +122,17 @@ export async function createPickupDraftOrder(
     pickupShippingTitle?: string;
   },
 ): Promise<CreatedDraftOrder> {
-  let shippingLine: Record<string, unknown> | undefined;
-  if (input.pickupShippingTitle) {
-    const shop = await gql<{ shop: { currencyCode: string } }>(conn, `query { shop { currencyCode } }`);
-    shippingLine = {
-      title: input.pickupShippingTitle,
-      priceWithCurrency: { amount: "0.00", currencyCode: shop.shop.currencyCode },
-    };
-  }
+  const needsCurrency =
+    Boolean(input.pickupShippingTitle) || input.lines.some((l) => l.unitPrice != null);
+  const currencyCode = needsCurrency
+    ? (await gql<{ shop: { currencyCode: string } }>(conn, `query { shop { currencyCode } }`)).shop.currencyCode
+    : undefined;
+  const shippingLine = input.pickupShippingTitle
+    ? {
+        title: input.pickupShippingTitle,
+        priceWithCurrency: { amount: "0.00", currencyCode },
+      }
+    : undefined;
   const data = await gql<{
     draftOrderCreate: {
       draftOrder: { id: string; name: string; invoiceUrl?: string } | null;
@@ -153,6 +157,10 @@ export async function createPickupDraftOrder(
             ? l.variantId
             : `gid://shopify/ProductVariant/${l.variantId}`,
           quantity: l.quantity,
+          // The Shopify listing's price can lag ours; the draft charges what the customer saw.
+          ...(l.unitPrice != null && Number.isFinite(l.unitPrice)
+            ? { priceOverride: { amount: l.unitPrice.toFixed(2), currencyCode } }
+            : {}),
         })),
         reserveInventoryUntil: input.reserveUntil,
         note: input.note,
@@ -260,4 +268,42 @@ export async function deleteDraftOrder(conn: Conn, draftOrderId: string): Promis
     { input: { id: draftOrderId } },
   );
   throwOnUserErrors(data.draftOrderDelete);
+}
+
+/** Replaces the draft's cards. An empty list is a cancel; the caller deletes the draft. */
+export async function replaceDraftOrderLines(
+  conn: Conn,
+  draftOrderId: string,
+  lines: Array<{ variantId: string; quantity: number; unitPrice?: number }>,
+): Promise<void> {
+  const currencyCode = (
+    await gql<{ shop: { currencyCode: string } }>(conn, `query { shop { currencyCode } }`)
+  ).shop.currencyCode;
+  const data = await gql<{
+    draftOrderUpdate: {
+      draftOrder: { id: string } | null;
+      userErrors: ShopifyGraphqlError[];
+    };
+  }>(
+    conn,
+    `mutation UpdatePickupDraftLines($id: ID!, $input: DraftOrderInput!) {
+      draftOrderUpdate(id: $id, input: $input) {
+        draftOrder { id }
+        userErrors { field message }
+      }
+    }`,
+    {
+      id: draftOrderId,
+      input: {
+        lineItems: lines.map((l) => ({
+          variantId: l.variantId.startsWith("gid://") ? l.variantId : `gid://shopify/ProductVariant/${l.variantId}`,
+          quantity: l.quantity,
+          ...(l.unitPrice != null && Number.isFinite(l.unitPrice)
+            ? { priceOverride: { amount: l.unitPrice.toFixed(2), currencyCode } }
+            : {}),
+        })),
+      },
+    },
+  );
+  throwOnUserErrors(data.draftOrderUpdate);
 }

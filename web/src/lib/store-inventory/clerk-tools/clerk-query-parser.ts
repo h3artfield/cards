@@ -268,6 +268,21 @@ const ORACLE_TAG_PHRASES: Array<{
     tags: ["removal"],
   },
   {
+    pattern: /\bburn\b/i,
+    tags: ["removal"],
+    oracleTextAny: [
+      "deals damage to any target",
+      "deal damage to any target",
+      "deals damage to target",
+      "deal 3 damage",
+      "deal 2 damage",
+      "deal 1 damage",
+      "deals 3 damage",
+      "deals 2 damage",
+      "lightning bolt",
+    ],
+  },
+  {
     pattern: /\bcounterspell?s?\b/i,
     tags: ["counterspell"],
     keywordsAny: ["Counter"],
@@ -422,13 +437,32 @@ function parseColorIdentitySemanticsFromQuery(q: string): {
   }
 
   const containsMatch = q.match(
-    /\b(white|blue|black|red|green)\s+(?:cards?|spells?|commanders?|options?)\b/i,
+    /\b(white|blue|black|red|green)(?:\s+\w+){0,3}\s+(?:cards?|spells?|commanders?|options?)\b/i,
   );
   if (containsMatch) {
     const letter = colorNameToLetter(containsMatch[1]);
     if (letter) {
       semantic.colorIdentityContainsAny = [letter];
-      stripped = stripped.replace(containsMatch[0], " ");
+      stripped = stripped.replace(
+        new RegExp(`\\b${containsMatch[1]}\\b`, "i"),
+        " ",
+      );
+      return { semantic, stripped };
+    }
+  }
+
+  // "red burn", "blue counterspells", bare color + theme words
+  const themeColor = q.match(
+    /\b(white|blue|black|red|green)\s+(?:burn|removal|ramp|draw|aggro|control|midrange|stompy|tokens?)\b/i,
+  );
+  if (themeColor) {
+    const letter = colorNameToLetter(themeColor[1]);
+    if (letter) {
+      semantic.colorIdentityContainsAny = [letter];
+      stripped = stripped.replace(
+        new RegExp(`\\b${themeColor[1]}\\b`, "i"),
+        " ",
+      );
       return { semantic, stripped };
     }
   }
@@ -680,6 +714,33 @@ function isConversationalInventoryRemainder(q: string): boolean {
   );
 }
 
+/**
+ * After filters are peeled off, leftover text is only kept as a name search when
+ * it still looks like a card title — not "burn", "red burn", "spells", etc.
+ */
+function looksLikeResidualCardName(q: string): boolean {
+  const normalized = q.replace(/[?.!,]/g, "").trim();
+  if (!normalized || normalized.length < 3) return false;
+  if (isConversationalInventoryRemainder(normalized)) return false;
+  if (
+    /\b(ramp|removal|burn|draw|tutor|wipe|counter|reanimation|graveyard|hate|spells?|cards?|instant|sorcery|creature|enchantment|artifact|land)\b/i.test(
+      normalized,
+    )
+  ) {
+    return false;
+  }
+  if (/\b(white|blue|black|red|green|colorless|mono)\b/i.test(normalized)) {
+    return false;
+  }
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 6) return false;
+  // Card names are usually Capitalized words, not a loose lowercase phrase.
+  const titled = words.filter((w) => /^[A-Z]/.test(w)).length;
+  if (titled >= Math.ceil(words.length / 2)) return true;
+  // Short unique-looking tokens (e.g. "bolas") can still be a name fragment.
+  return words.length <= 2 && !/^(the|a|an|of|and|or)$/i.test(normalized);
+}
+
 /** Parse a customer question into browse/clerk search params. */
 export function parseClerkInventoryQuery(input: {
   userQuestion: string;
@@ -789,6 +850,18 @@ export function parseClerkInventoryQuery(input: {
       q = "";
       semanticOnly = true;
     }
+  }
+
+  // Leftover tokens like "red burn" after filters are extracted cancel real matches.
+  // Keep q only when it still looks like an actual card name (or was supplied as one).
+  if (
+    !input.cardNames?.length &&
+    q &&
+    (hasNonColorSemantic || hasColorSemantic || color || maxPrice != null) &&
+    !looksLikeResidualCardName(q)
+  ) {
+    q = "";
+    semanticOnly = true;
   }
 
   if (semanticOnly) q = "";

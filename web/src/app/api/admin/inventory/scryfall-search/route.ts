@@ -2,15 +2,18 @@ import { NextRequest } from "next/server";
 import { requireAdminSession } from "@/lib/admin-auth";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
 import {
+  autocompleteScryfallCardNames,
   listScryfallPrintingsByName,
   lookupScryfallPrintingById,
   searchScryfallCardNames,
   searchScryfallPrintings,
 } from "@/lib/deck-builder/scryfall-printing-search";
+import { scryfallFetch } from "@/lib/processing/scryfall-client";
 
 /**
  * Card search for the admin.
  *  - `?q=…` (and `limit`): printings, as the catalog match picker uses it.
+ *  - `?q=…&suggest=1`: typeahead names, accents included when the clerk did not type them.
  *  - `?q=…&names=1`: every card with those words in its name, one per name.
  *  - `?name=…`: every printing of that exact card.
  */
@@ -22,14 +25,24 @@ export async function GET(req: NextRequest) {
     const params = req.nextUrl.searchParams;
 
     // Add cards, step two: every printing of one exact card name, newest first.
+    const clerk = (attempts: number) => (url: string) =>
+      scryfallFetch(url, { signal: req.signal, attempts });
+
     const name = params.get("name")?.trim();
-    if (name) return jsonOk(await listScryfallPrintingsByName({ name }));
+    if (name) return jsonOk(await listScryfallPrintingsByName({ name, fetcher: clerk(2) }));
 
     const q = params.get("q")?.trim();
     if (!q) return jsonError("q is required");
 
+    // Add cards, as they type: official names, including ones whose accent they have not typed.
+    if (params.get("suggest") === "1") {
+      return jsonOk({ names: await autocompleteScryfallCardNames(q.slice(0, 80), clerk(1)) });
+    }
+
     // Add cards, step one: every card with the typed words in its name, one row per name.
-    if (params.get("names") === "1") return jsonOk(await searchScryfallCardNames({ query: q.slice(0, 120) }));
+    if (params.get("names") === "1") {
+      return jsonOk(await searchScryfallCardNames({ query: q.slice(0, 120), fetcher: clerk(2) }));
+    }
 
     const limit = Math.min(24, Math.max(1, Number(params.get("limit") ?? 12)));
 
@@ -43,6 +56,9 @@ export async function GET(req: NextRequest) {
     const results = await searchScryfallPrintings({ query: q, limit });
     return jsonOk({ results });
   } catch (err) {
+    if (req.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+      return new Response(null, { status: 499 });
+    }
     return handleRouteError(err);
   }
 }

@@ -58,8 +58,8 @@ export function CardsToMovePanel({ refreshKey = 0 }: { refreshKey?: number }) {
             Cards to move{cards.length ? ` (${cards.length})` : ""}
           </h3>
           <p className="mt-1 text-sm text-slate-600">
-            A price change put these cards over a line ($6 for cabinets, 60¢ for bulk). Their location stays as is until
-            you mark them moved.
+            A price change put these cards over the $6 cabinet line, or into a different binder. Their location stays as
+            is until you mark them moved.
           </p>
         </div>
         {cards.length ? (

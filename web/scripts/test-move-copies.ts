@@ -1,6 +1,6 @@
 import { cardLinkKeyV1 } from "../src/lib/inventory/card-link-key";
 import { ManualAddError } from "../src/lib/inventory/manual-add";
-import { catalogSearchName, planCopyMove, rowConditionEstimate, type CopyMoveInput } from "../src/lib/inventory/move-copies";
+import { catalogSearchName, planCopyMove, priceForMovedPrinting, rowConditionEstimate, type CopyMoveInput } from "../src/lib/inventory/move-copies";
 import { describeShelfChange } from "../src/lib/inventory/shelf-row-edit";
 import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "../src/lib/inventory/status";
 import type { InventoryItem } from "../src/lib/types";
@@ -127,6 +127,12 @@ assert(catalogSearchName("Aang and Katara (Borderless)") === "Aang and Katara", 
 assert(catalogSearchName("Sol Ring [Foil Etched] (Showcase)") === "Sol Ring", "drops brackets and several tags");
 assert(catalogSearchName("Lightning Bolt") === "Lightning Bolt", "a plain name stays the same");
 assert(catalogSearchName("(Borderless)") === "(Borderless)", "never searches for nothing");
+
+console.log("price follows the new printing");
+assert(priceForMovedPrinting({ sourcePrice: 2.5, typedPrice: 2.5, quotedShelfPrice: 9 }) === 9, "the old line's price is replaced by the new printing's price");
+assert(priceForMovedPrinting({ sourcePrice: 2.5, typedPrice: undefined, quotedShelfPrice: 9 }) === 9, "no typed price uses the quote");
+assert(priceForMovedPrinting({ sourcePrice: 2.5, typedPrice: 4, quotedShelfPrice: 9 }) === 4, "a price typed by hand is kept");
+assert(priceForMovedPrinting({ sourcePrice: 2.5, typedPrice: 2.5, quotedShelfPrice: null }) === 2.5, "no quote leaves the old price");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

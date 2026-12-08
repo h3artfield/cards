@@ -36,11 +36,14 @@ export async function createRecurringStoreEvents(
     throw new Error("repeatUntil must be a valid date");
   }
 
+  const settings = await dataStore.getSettings(storeId);
+  const timeZone = settings.calendarSettings?.timezone ?? DEFAULT_CALENDAR_SETTINGS.timezone;
   const occurrences = expandWeeklyOccurrences({
     anchorStartAt,
     anchorEndAt,
     weekday: weekday as WeekdayIndex,
     until,
+    timeZone,
     skipDates: Array.isArray(body.skipDates)
       ? body.skipDates.map(String)
       : undefined,

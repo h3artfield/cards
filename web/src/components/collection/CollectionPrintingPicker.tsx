@@ -14,10 +14,13 @@ export function printingMeta(hit: CollectionImportCandidate): string {
 
 export function CollectionPrintingPicker({
   candidates,
+  total,
   busyId,
   onPick,
 }: {
   candidates: CollectionImportCandidate[];
+  /** Paper printings of this name. May be higher than `candidates` when the list is capped. */
+  total?: number;
   busyId?: string | null;
   onPick: (scryfallId: string, finish: CollectionFinish) => void;
 }) {
@@ -25,7 +28,15 @@ export function CollectionPrintingPicker({
     return <p className="mt-3 text-sm text-neutral-500">No printings found.</p>;
   }
 
+  const count = total && total > candidates.length ? total : candidates.length;
+  const label =
+    count === candidates.length
+      ? `${count} printing${count === 1 ? "" : "s"}`
+      : `${candidates.length} of ${count} printings`;
+
   return (
+    <>
+    <p className="mt-3 text-sm font-semibold text-white">{label}</p>
     <ul className="mt-3 max-h-[36rem] space-y-2 overflow-y-auto">
       {candidates.map((hit) => {
         const finishes = finishesFromUnknown(hit.finishes);
@@ -69,5 +80,6 @@ export function CollectionPrintingPicker({
         );
       })}
     </ul>
+    </>
   );
 }

@@ -26,6 +26,8 @@ export default function StaffConfirmationQueuePage() {
   const { loading: authLoading, activeStore } = useAdmin();
   const [queue, setQueue] = useState<StaffConfirmationQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await adminFetch("/api/admin/v2/staff-confirmation-queue");
@@ -39,6 +41,34 @@ export default function StaffConfirmationQueuePage() {
     void load().finally(() => setLoading(false));
   }, [authLoading, activeStore, load]);
 
+  async function clearQueue() {
+    if (clearing || queue.length === 0) return;
+    if (
+      !window.confirm(
+        `Clear all ${queue.length} card${queue.length === 1 ? "" : "s"} from the staff queue? They leave the queue without confirming a printing.`,
+      )
+    ) {
+      return;
+    }
+    setClearing(true);
+    setClearError(null);
+    try {
+      const r = await adminFetch("/api/admin/v2/staff-confirmation-queue", {
+        method: "DELETE",
+      });
+      const d = (await r.json().catch(() => null)) as { cleared?: number; error?: string } | null;
+      if (!r.ok) {
+        setClearError(d?.error ?? "Could not clear the queue.");
+        return;
+      }
+      await load();
+    } catch {
+      setClearError("Could not reach the server.");
+    } finally {
+      setClearing(false);
+    }
+  }
+
   return (
     <AdminLayout>
       <AdminPricingHeader />
@@ -47,15 +77,30 @@ export default function StaffConfirmationQueuePage() {
         <AdminPricingSubNav />
       </div>
 
-      <h1 className="mb-2 mt-6 text-xl font-semibold">Staff Confirmation Queue</h1>
-      <p className="mb-4 text-sm text-gray-600">
-        Cards waiting for staff to confirm the exact printing before pricing preview.
-      </p>
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="mb-2 text-xl font-semibold">Staff Confirmation Queue</h1>
+          <p className="text-sm text-gray-600">
+            Cards waiting for staff to confirm the exact printing before pricing preview.
+          </p>
+        </div>
+        {queue.length > 0 ? (
+          <button
+            type="button"
+            disabled={clearing || loading}
+            onClick={() => void clearQueue()}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {clearing ? "Clearing…" : `Clear all (${queue.length})`}
+          </button>
+        ) : null}
+      </div>
+      {clearError ? <p className="mt-2 text-sm text-rose-600">{clearError}</p> : null}
 
       {loading ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <p className="mt-4 text-sm text-gray-500">Loading…</p>
       ) : queue.length === 0 ? (
-        <p className="text-sm text-gray-500">No cards in queue.</p>
+        <p className="mt-4 text-sm text-gray-500">No cards in queue.</p>
       ) : (
         <div className="space-y-3">
           {queue.map((item) => (

@@ -6,6 +6,7 @@ import {
   type InventoryPriceAlertV1,
   type PriceRunReportV1,
 } from "../pricing/nightly-price-refresh";
+import { createSaleRecordStore } from "../inventory/sale-records";
 import { dataStore } from "../storage/data-store";
 import type { InventoryChangeLogEntry, InventoryItem, InventorySalesChannel } from "../types";
 
@@ -99,6 +100,22 @@ function round2(n: number): number {
  * with no log, the one sale. The Daily report and the assistant both count
  * sales through this.
  */
+/** A sale log line that matches a Shopify quantity drop, so Sales can leave it out. */
+export function stockDropKey(inventoryItemId: string, at: string): string {
+  return `${inventoryItemId}\n${at}`;
+}
+
+/** Keys for quantity drops that have no paid order behind them. */
+export function stockDropKeys(
+  rows: ReadonlyArray<{ inventoryItemId: string; at: string; inferred?: boolean }>,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const row of rows ?? []) {
+    if (row.inferred) keys.add(stockDropKey(row.inventoryItemId, row.at));
+  }
+  return keys;
+}
+
 export function saleEvents(item: InventoryItem): Array<{ at: string; quantity: number; unitPrice: number; channel: InventorySalesChannel; location?: string }> {
   if (item.saleLog?.length) return item.saleLog;
   if (item.soldAt) {
@@ -120,11 +137,16 @@ function emptySales(): DailySales {
  * Every sale in inventory, grouped by shop day. Revenue is not rounded and
  * lines are not sorted yet; `finishDailySales` does both.
  */
-export function collectDailySales(inventory: InventoryItem[]): Map<string, DailySales> {
+export function collectDailySales(
+  inventory: InventoryItem[],
+  /** Quantity drops with no order. They stay on the card; they are not sales. */
+  omitStockDrops?: ReadonlySet<string>,
+): Map<string, DailySales> {
   const byDay = new Map<string, DailySales>();
   for (const item of inventory) {
     const name = shelfCustomerName(item);
     for (const sale of saleEvents(item)) {
+      if (omitStockDrops?.has(stockDropKey(item.id, sale.at))) continue;
       const date = storeDay(sale.at);
       let sales = byDay.get(date);
       if (!sales) {
@@ -180,8 +202,8 @@ export function finishDailySales(ordered: DailySalesDay[]): void {
  * sale, oldest first. `buildDailyReports` is built from the same two functions,
  * so these numbers are the report's numbers.
  */
-export function buildDailySales(inventory: InventoryItem[]): DailySalesDay[] {
-  const ordered: DailySalesDay[] = [...collectDailySales(inventory)]
+export function buildDailySales(inventory: InventoryItem[], omitStockDrops?: ReadonlySet<string>): DailySalesDay[] {
+  const ordered: DailySalesDay[] = [...collectDailySales(inventory, omitStockDrops)]
     .map(([date, sales]) => ({ date, sales, monthToDate: { units: 0, revenue: 0 } }))
     .sort((a, b) => a.date.localeCompare(b.date));
   finishDailySales(ordered);
@@ -209,7 +231,12 @@ export async function buildDailyReports(storeId: string, now = new Date()): Prom
   };
   day(storeDay(now));
 
-  for (const [date, sales] of collectDailySales(inventory)) {
+  const drops = stockDropKeys(
+    (await createSaleRecordStore().list(storeId)).filter(
+      (record) => record.origin === "shopify_quantity" && !record.shopifyOrderId,
+    ),
+  );
+  for (const [date, sales] of collectDailySales(inventory, drops)) {
     day(date).sales = sales;
   }
 

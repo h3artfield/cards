@@ -12,6 +12,7 @@ import { deckBuilderStore } from "@/lib/deck-builder/deck-builder-store";
 import type { EdhrecCommanderMeta } from "@/lib/deck-builder/types";
 import { commanderNameToSlug } from "@/lib/deck-builder/edhrec-client";
 import { normalizeOracleName } from "@/lib/deck-builder/golden-catalog/normalize-name";
+import { commanderCanIncludeCard } from "./commander-color-gate-v1";
 import {
   getCommanderSearchCatalogRuntime,
   isPaperEligibleCommanderNameFast,
@@ -184,12 +185,29 @@ export type ProfessorCommanderSearchPageV1 = {
   total: number;
 };
 
-function searchIndex(index: CommanderIndexV1, query: string): ProfessorCommanderSearchPageV1 {
+function poolForColors(index: CommanderIndexV1, requiredColors: readonly string[]): CommanderIndexV1 {
+  if (!requiredColors.length) return index;
+  const entries = index.entries.filter((entry) =>
+    commanderCanIncludeCard(entry.result.colorIdentity, requiredColors),
+  );
+  return {
+    entries,
+    browse: entries.slice(0, COMMANDER_BROWSE_LIMIT).map((entry) => entry.result),
+    poolSize: entries.length,
+  };
+}
+
+function searchIndex(
+  index: CommanderIndexV1,
+  query: string,
+  requiredColors: readonly string[] = [],
+): ProfessorCommanderSearchPageV1 {
+  const pool = poolForColors(index, requiredColors);
   const key = normalizeOracleName(query);
-  if (!key) return { results: index.browse, total: index.poolSize };
+  if (!key) return { results: pool.browse, total: pool.poolSize };
 
   const matches: Array<{ tier: number; entry: CommanderIndexEntryV1 }> = [];
-  for (const entry of index.entries) {
+  for (const entry of pool.entries) {
     const tier = matchTier(entry, key);
     if (tier !== null) matches.push({ tier, entry });
   }
@@ -210,8 +228,11 @@ function searchIndex(index: CommanderIndexV1, query: string): ProfessorCommander
   };
 }
 
-export async function searchProfessorCommandersV1(query: string): Promise<ProfessorCommanderSearchPageV1> {
-  return searchIndex(await getCommanderIndexV1(), query);
+export async function searchProfessorCommandersV1(
+  query: string,
+  requiredColors: readonly string[] = [],
+): Promise<ProfessorCommanderSearchPageV1> {
+  return searchIndex(await getCommanderIndexV1(), query, requiredColors);
 }
 
 /** Exposed for auditing how complete the picker's universe actually is. */
@@ -230,8 +251,9 @@ export function buildProfessorCommanderIndexForTest(
 export function searchProfessorCommanderIndexForTest(
   index: CommanderIndexV1,
   query: string,
+  requiredColors: readonly string[] = [],
 ): ProfessorCommanderSearchPageV1 {
-  return searchIndex(index, query);
+  return searchIndex(index, query, requiredColors);
 }
 
 export function clearProfessorCommanderBrowseCacheForTest(): void {

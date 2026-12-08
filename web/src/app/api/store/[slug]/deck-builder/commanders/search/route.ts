@@ -16,6 +16,10 @@ export async function GET(
     if (!store) return jsonError("Store not found", 404);
 
     const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
+    const colors = (req.nextUrl.searchParams.get("colors") ?? "")
+      .split(/[^A-Za-z]+/)
+      .map((color) => color.trim().toUpperCase())
+      .filter((color) => color === "W" || color === "U" || color === "B" || color === "R" || color === "G");
     const prefetch = req.nextUrl.searchParams.get("prefetch") === "1";
 
     if (prefetch && !q) {
@@ -23,7 +27,7 @@ export async function GET(
       return jsonOk({ results: [], total: 0, warming: true, paperEligibleOnly: true });
     }
 
-    const { results, total } = await searchProfessorCommandersV1(q);
+    const { results, total } = await searchProfessorCommandersV1(q, colors);
     return jsonOk({ results, total, paperEligibleOnly: true });
   } catch (err) {
     return handleRouteError(err);

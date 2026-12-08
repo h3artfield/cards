@@ -10,9 +10,12 @@
  * Everything here is pure. No catalog, no network, no clock beyond the caller's
  * timestamp, so the whole edit surface is testable without infrastructure.
  */
+import { describeDeckChangeV1 } from "./change-log-v1";
 import { deckCardKeyV1, deckMarkerIdV1, isBasicLandNameV1 } from "./types-v1";
 import type {
   DeckBoardV1,
+  DeckCardPrintingV1,
+  DeckChangeLogEntryV1,
   DeckMarkerScopeV1,
   DeckMarkerV1,
   EditableDeckCardV1,
@@ -40,6 +43,7 @@ export type DeckEditOpV1 =
   | { op: "unassignMarker"; cardKey: string; markerId: string }
   | { op: "setPrimaryMarker"; cardKey: string; markerId: string | null }
   | { op: "renameDeck"; deckName: string }
+  | { op: "setPrinting"; cardKey: string; printing: DeckCardPrintingV1 | null }
   | {
       /**
        * Promote a card to the command zone. The current commander is demoted
@@ -71,6 +75,24 @@ export type DeckEditOutcomeV1 = {
 const MAX_COPIES_V1 = 99;
 const MAX_MARKER_LABEL_V1 = 40;
 const MAX_DECK_NAME_V1 = 120;
+
+function sanitizePrinting(raw: DeckCardPrintingV1): DeckCardPrintingV1 | null {
+  const scryfallId = raw.scryfallId?.trim() ?? "";
+  const imageNormal = raw.imageNormal?.trim() ?? "";
+  const setCode = raw.setCode?.trim() ?? "";
+  const collectorNumber = raw.collectorNumber?.trim() ?? "";
+  const language = (raw.language?.trim() || "en").toLowerCase();
+  if (!scryfallId || !imageNormal || !setCode || !collectorNumber) return null;
+  if (imageNormal.length > 500 || scryfallId.length > 80) return null;
+  return {
+    scryfallId,
+    imageNormal,
+    setCode: setCode.slice(0, 12),
+    collectorNumber: collectorNumber.slice(0, 12),
+    language: language.slice(0, 8),
+    setName: raw.setName?.trim().slice(0, 80) || undefined,
+  };
+}
 
 function findCard(deck: EditableDeckV1, cardKey: string): EditableDeckCardV1 | undefined {
   return deck.cards.find((card) => card.cardKey === cardKey);
@@ -250,6 +272,24 @@ function applyOne(
       return { deck: replaceCard(deck, op.cardKey, (c) => ({ ...c, primaryMarkerId: op.markerId })) };
     }
 
+    case "setPrinting": {
+      const card = findCard(deck, op.cardKey);
+      if (!card) return { deck, reason: "That card is not in this deck" };
+      if (op.printing == null) {
+        if (!card.printing) return { deck, reason: `${card.name} is already using the default printing` };
+        return { deck: replaceCard(deck, op.cardKey, (c) => ({ ...c, printing: null })) };
+      }
+      const printing = sanitizePrinting(op.printing);
+      if (!printing) return { deck, reason: "That printing is missing an image" };
+      if (
+        card.printing?.scryfallId === printing.scryfallId &&
+        card.printing.imageNormal === printing.imageNormal
+      ) {
+        return { deck, reason: `${card.name} is already showing that printing` };
+      }
+      return { deck: replaceCard(deck, op.cardKey, (c) => ({ ...c, printing })) };
+    }
+
     case "renameDeck": {
       const deckName = op.deckName.trim();
       if (!deckName) return { deck, reason: "A deck name is required" };
@@ -353,16 +393,29 @@ export function applyDeckEditOpsV1(args: {
   deck: EditableDeckV1;
   ops: readonly DeckEditOpV1[];
   now: string;
+  /** False for the first import, which is the deck's starting list rather than an edit. */
+  recordChangeLog?: boolean;
 }): DeckEditOutcomeV1 {
   let deck = args.deck;
   let applied = 0;
   const rejected: DeckEditRejectionV1[] = [];
+  const changeLog: DeckChangeLogEntryV1[] = [...(args.deck.changeLog ?? [])];
 
   args.ops.forEach((op, index) => {
     const result = applyOne(deck, op);
     if (result.reason) {
       rejected.push({ index, op: op.op, reason: result.reason });
       return;
+    }
+    if (args.recordChangeLog !== false) {
+      const described = describeDeckChangeV1(deck, op);
+      changeLog.push({
+        id: `${args.deck.revision + 1}-${index}-${op.op}`,
+        at: args.now,
+        summary: described.summary,
+        actionLabel: described.undo.length ? described.actionLabel : null,
+        undo: described.undo,
+      });
     }
     deck = result.deck;
     applied += 1;
@@ -382,6 +435,7 @@ export function applyDeckEditOpsV1(args: {
       editedByUser: !onlyReverted,
       revision: deck.revision + 1,
       updatedAt: args.now,
+      changeLog: changeLog.slice(-200),
     },
     applied,
     rejected,

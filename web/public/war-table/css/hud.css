@@ -1,0 +1,249 @@
+/* The table is the screen. The stage fills the window and every other part floats over it, each one foldable. */
+:root{--glass:rgba(24,18,13,.84);--glass-solid:rgba(24,18,13,.96);--top:96px}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#07080b}
+:root{--glass:rgba(24,18,13,.92);--glass-solid:rgba(24,18,13,.97)}
+.stage{position:fixed;inset:0;border:0;aspect-ratio:auto;z-index:0}
+.hud{position:fixed;inset:0;z-index:5;pointer-events:none}
+.hud>*,.hud-top>*,.right-col>*{pointer-events:auto}
+.hud .panel,.hud .ask,.hud .dock,.hud .drawer,.titlebox,.lit,.meter,.views{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+/* Top: who and what on the left, the meters on the right. */
+.hud-top{position:absolute;left:12px;right:12px;top:10px;display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:flex-start;gap:12px;border:0;padding:0;pointer-events:none}
+.titlebox{background:var(--glass);border:1px solid var(--rule);padding:6px 12px 8px;flex:0 1 auto;max-width:min(44vw,640px)}
+.hud-top .meters{flex:1 1 0;min-width:0}
+.titlebox h1{font-size:22px}
+.titlebox .sub{font-size:13.5px;margin:3px 0 0;color:var(--dim)}
+.crumbs{font-size:12.5px;gap:14px;margin-bottom:2px}
+.meters{display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;justify-content:flex-end;pointer-events:none}
+.meters>*{pointer-events:auto}
+.lit{background:var(--glass);border:1px solid var(--rule);padding:4px 12px;font-size:18px}
+.meter{background:var(--glass);border:1px solid var(--rule);padding:0;position:relative}
+.meter>summary{list-style:none;cursor:pointer;padding:5px 12px;font-family:var(--display);font-style:italic;font-size:15px;color:var(--brass);display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+.meter>summary::-webkit-details-marker{display:none}
+.meter>summary:hover{color:var(--vellum)}
+.score.meter .n{font-size:22px;line-height:1.1;font-style:normal;color:var(--vellum)}
+.meter #bracketN{font-family:var(--display);font-size:22px;font-weight:400;font-style:normal;color:var(--vellum)}
+.meter #bracketName{font-family:var(--body);font-style:normal;font-size:13px;color:var(--vellum);max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.meter-body{position:absolute;right:-1px;top:100%;width:min(360px,86vw);max-height:62vh;overflow:auto;background:var(--glass-solid);border:1px solid var(--brass);padding:8px 12px 12px;z-index:3}
+.meter .track{margin-top:6px}
+details.meter:not([open])>.meter-body{display:none}
+.views,.finish{display:flex;gap:4px;background:var(--glass);border:1px solid var(--rule);padding:3px}
+.views .act,.finish .act{padding:4px 9px;font-size:13px}
+/* Bracket: the aim the player chose and the bracket the cards measure, side by side. */
+.meter.heat summary .aim,.meter.heat summary .measured{font-family:var(--body);font-style:normal;font-size:13px;color:var(--dim)}
+.meter.heat summary b{font-family:var(--display);font-size:20px;font-weight:400;color:var(--vellum);margin-left:3px}
+.meter.heat summary .dot{color:var(--dim)}
+/* Combos: the count in the top bar, and the panel with what is in the deck and what is one card away. */
+.meter.combos.has .n{color:#f3d27a}
+.combo-body h3{font-family:var(--display);font-weight:400;font-size:17px;color:var(--brass);margin:8px 0 4px}
+.combo-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-top:1px solid var(--rule);font-size:13.5px}
+.combo-row b{font-weight:600;color:var(--vellum)}.combo-row span{grid-column:1;color:var(--dim)}
+.combo-row a,.combo-row .act{grid-column:2;grid-row:1/span 2;align-self:center;color:var(--brass)}
+.combo-body .note a{color:var(--brass)}
+.act.ghost{background:none;border-color:transparent;color:var(--dim)}
+/* The hovered card's full image beside the cursor. */
+.card-peek{position:fixed;left:0;top:0;width:220px;height:307px;border-radius:12px;z-index:6;pointer-events:none;box-shadow:0 14px 40px rgba(0,0,0,.6);background:#18120d}
+.card-peek[hidden]{display:none}
+.act.icon{width:34px;height:30px;padding:0;display:grid;place-items:center}
+.act.icon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Leather panels edged in brass: a dark inner line, a faint brass one, and a soft shadow on the desk. */
+.titlebox,.lit,.meter,.views,.finish,.lens,.panel,.ask,.dock,.drawer,.read-key,.callout,.lens-legend,.tip,.banner{box-shadow:inset 0 0 0 1px #0b0806,inset 0 0 0 2px rgba(217,176,97,.18),0 6px 18px rgba(0,0,0,.55)}
+/* One row across the top: the meters never wrap; the bracket's name and the plan line give way first on narrower windows. */
+.hud-top .meters{flex:0 0 auto;flex-wrap:nowrap}
+.hud-top .titlebox{flex:1 1 auto;min-width:140px;max-width:640px}
+.titlebox .crumbs{white-space:nowrap;overflow:hidden}
+@media (max-width:1500px){.titlebox .crumbs{display:none}}
+.titlebox .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The commander's name is never cut: "at the war table" gives way first, then the type shrinks, then the name wraps. */
+.titlebox h1{display:flex;align-items:baseline;min-width:0;white-space:nowrap}
+.titlebox h1 #cmdTitle{flex:0 0 auto}
+.titlebox h1 em{flex:0 1 auto;min-width:0;overflow:hidden;white-space:pre}
+.titlebox h1.wrap{white-space:normal;display:block}.titlebox h1.wrap em{display:none}
+.finish .act{white-space:nowrap}
+@media (max-width:1760px){.meter #bracketName{display:none}.finish .long{display:none}}
+@media (max-width:1400px){.hud-top .word{display:none}.hud-top .lens{padding:3px 6px}}
+@media (max-width:1200px){.hud-top{gap:8px}.hud-top .meters{gap:4px}.hud-top .titlebox{min-width:104px}
+  .stock-n{font-size:10.5px}.hud-top .lens select{max-width:80px}.views .act.icon{width:30px}}
+@media (max-width:1250px){.titlebox .crumbs{display:none}.lit{font-size:16px;padding:4px 9px}.titlebox h1{font-size:19px}}
+.views .act[aria-pressed="true"]#handTab,.views .act[aria-pressed="true"]#hudTab{border-color:var(--rule);color:var(--brass)}
+.views .act[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}
+
+/* Sides: the Professor on the left; the plan and the ranks on the right. */
+.panel{position:absolute;background:var(--glass);border:1px solid var(--rule)}
+.panel>summary{list-style:none;cursor:pointer;padding:7px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.panel>summary::-webkit-details-marker{display:none}
+.panel>summary h2{margin:0}
+.panel>summary::after{content:"Fold";font-size:12px;color:var(--dim);letter-spacing:.06em}
+.panel:not([open])>summary::after{content:"Open"}
+.prof-panel{left:12px;top:var(--top);width:clamp(210px,19vw,276px);max-height:min(48vh,calc(100vh - var(--top) - 190px));overflow:auto}
+/* The 3D hand carries the three offers; their buttons stay for keyboards and screen readers but take no room on screen. */
+body.ready3d #recruit{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.prof-panel .prof{border-left:0;padding:0 14px 12px}
+.prof-panel .readout{font-size:14px;min-height:0;margin-top:4px}
+.right-col{position:absolute;right:12px;top:var(--top);width:min(270px,26vw);max-height:calc(100vh - var(--top) - 72px);display:flex;flex-direction:column;gap:8px;overflow:auto;pointer-events:none}
+.right-col .panel{position:static}
+/* Folded, the plan and the areas are two small tabs in the corner and the table gets the width. */
+.right-col.folded{width:auto;flex-direction:row;gap:4px;overflow:visible}
+.right-col.folded .panel>summary{padding:4px 10px}
+.right-col.folded .panel>summary h2{font-size:15px}
+.right-col.folded .panel>summary::after{content:none}
+/* The combos list docks to the right edge in place of the folded panels, so the map stays in view. */
+#comboBox>.meter-body{position:absolute;width:min(320px,26vw);z-index:4}
+body.combos-open .right-col{display:none}
+@keyframes chipPulse{0%{box-shadow:0 0 0 0 rgba(243,210,122,.9)}60%{box-shadow:0 0 0 12px rgba(243,210,122,0)}100%{box-shadow:0 0 0 0 rgba(243,210,122,0)}}
+.meter.combos.pulse{animation:chipPulse .8s ease-out 3}
+.meter.combos.pulse .n{color:#fff3c4;text-shadow:0 0 12px rgba(243,210,122,.9)}
+.panel.plan{padding:0;gap:0;display:block}
+.plan-body{padding:0 14px 12px;display:flex;flex-direction:column;gap:6px}
+.ranks .regions{padding:0 10px 10px;grid-template-columns:1fr}
+.ranks .reg{padding:4px 8px}
+.ranks .area-key{margin:0 14px 6px;font-size:12.5px}
+/* Each area in the list: name, slots filled, and its Popular and Synergy lines, the same as on its ring. */
+.ranks .reg .rn{color:var(--vellum)}
+.ranks .reg .rd{color:var(--dim)}
+.ranks .reg .bar i{background:var(--brass)}
+.area-detail{margin:0 10px 12px;padding:10px 12px;border:1px solid var(--brass);background:var(--ink-2)}
+.area-detail h3{margin:0 0 4px;font-family:var(--display);font-weight:400;font-size:22px;color:var(--brass)}
+.area-detail .weakest .tag-text{display:inline-block;border:1px solid var(--brass);color:var(--brass);padding:0 7px;margin-right:4px;font-size:12.5px;letter-spacing:.04em}
+.area-detail dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:4px 0 8px;font-size:14px}
+.area-detail dt{color:var(--dim)}.area-detail dd{margin:0}
+.area-detail p{margin:0 0 8px;font-size:14px}
+/* Colour means mana colour and nothing else: every other signal on the table is brass, or grey when empty. */
+.working li.next{color:var(--dim)}
+.reg.weak .rd,.dc-watch{color:var(--brass)}
+.stamp{border-color:var(--brass);color:var(--brass)}
+.score.hot .n{color:#f3d27a;text-shadow:0 0 14px rgba(217,176,97,.8)}
+.heat .needle.out{border-top-color:var(--brass)}
+.chip:hover,.act.danger:hover{border-color:var(--brass);color:var(--brass)}
+.whatif{border-color:var(--brass)}.whatif small{color:var(--brass)}
+/* How to read the table: one line per thing on it. */
+.read-key{position:absolute;left:50%;top:calc(var(--top) + 36px);transform:translateX(-50%);z-index:4;width:min(560px,calc(100vw - 2*min(300px,28vw) - 60px));min-width:min(420px,94vw);
+  max-height:calc(100vh - var(--top) - 190px);overflow:auto;background:var(--glass-solid);border:1px solid var(--brass);padding:12px 16px 14px;box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.read-key h2{margin:0 0 6px}
+.read-key dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0 0 8px;font-size:14.5px}
+.read-key dt{color:var(--brass);white-space:nowrap}.read-key dd{margin:0}
+/* Callouts the first time a card lies on the table: one at a time, each pointing at its subject with a small notch. */
+.callouts{position:fixed;inset:0;z-index:7;pointer-events:none}
+.callouts[hidden]{display:none!important}
+.callout{position:absolute;left:0;top:0;width:270px;padding:9px 12px 8px;background:var(--glass-solid);border:1px solid var(--brass);font-size:13.5px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:auto;--ax:50%}
+.callout p{margin:0 0 7px}
+.callout b{color:var(--brass);font-weight:600}
+.callout-acts{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--vellum-dim,#b9b09a)}
+.callout::before{content:"";position:absolute;width:12px;height:12px;background:var(--glass-solid);border:1px solid var(--brass);transform:rotate(45deg)}
+.callout[data-side="below"]::before{top:-7px;left:calc(var(--ax) - 6px);border-right:0;border-bottom:0}
+.callout[data-side="above"]::before{bottom:-7px;left:calc(var(--ax) - 6px);border-left:0;border-top:0}
+.callout[data-side="right"]::before{left:-7px;top:calc(var(--ax) - 6px);border-top:0;border-right:0}
+.callout[data-side="left"]::before{right:-7px;top:calc(var(--ax) - 6px);border-bottom:0;border-left:0}
+/* Bands between areas carry their count, printed in ink on the parchment like the bands themselves. */
+/* The Professor keeps it to two sentences; the rest opens from this link. */
+.say-more-link{background:none;border:0;padding:0;margin-top:2px;color:var(--brass);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer}
+.say-more[hidden]{display:none}
+.lens.bands{color:var(--vellum)}.lens.bands input{accent-color:var(--brass)}
+/* Lenses: a picker in the top bar and a legend under it whenever one is on. */
+.lens{display:flex;align-items:center;gap:6px;background:var(--glass);border:1px solid var(--rule);padding:3px 8px;font-size:13.5px;color:var(--brass)}
+.lens select{background:var(--ink-2);color:var(--vellum);border:1px solid var(--rule);padding:2px 4px}
+.lens-legend{position:absolute;left:50%;top:calc(var(--top) - 2px);transform:translateX(-50%);z-index:3;margin:0;display:flex;align-items:center;gap:8px;
+  background:var(--glass-solid);border:1px solid var(--brass);padding:4px 12px;font-size:13px;color:var(--vellum);flex-wrap:wrap;justify-content:center;
+  max-width:calc(100vw - 2*min(300px,28vw) - 70px);box-sizing:border-box;text-align:center}
+.lens-legend b{font-family:var(--display);font-style:italic;font-weight:400;color:var(--brass);font-size:15px}
+.lens-legend .grad{display:inline-block;width:110px;height:8px;border-radius:4px}
+
+/* Bottom: ask in one corner, the drawers in the other; the hand docks between them (drawn in 3D). */
+.ask{position:absolute;left:12px;bottom:12px;width:clamp(280px,24vw,380px);background:var(--glass);gap:5px;padding:8px 10px}
+.ask label{font-size:15px}
+.ask input{padding:7px 10px;font-size:15px}
+.ask-chips{max-height:1.9em;overflow:hidden}
+.ask:focus-within .ask-chips{max-height:none}
+.dock{position:absolute;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:min(420px,40vw);background:var(--glass);border:1px solid var(--rule);padding:4px}
+.dock .act{padding:4px 9px;font-size:13px}
+.dock .act[aria-expanded="true"]{border-color:var(--brass);color:var(--brass)}
+.drawer{position:absolute;right:calc(min(270px,26vw) + 24px);bottom:66px;width:min(440px,calc(100vw - min(270px,26vw) - min(420px,36vw) - 60px));max-height:min(62vh,560px);overflow:auto;background:var(--glass-solid);border:1px solid var(--brass);padding:12px 14px;z-index:2;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.drawer h2{margin-top:2px}
+.drawer .legend{flex-direction:column;align-items:flex-start;gap:8px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 10px;font-size:14px}
+.keys dt{color:var(--brass);white-space:nowrap}.keys dd{margin:0;color:var(--vellum)}
+.finale{margin-bottom:10px}
+
+/* Over the stage: the selected piece and a what-if sit top centre, clear of the side panels and the hand. */
+.selbar{left:50%;right:auto;top:calc(var(--top) + 36px);transform:translateX(-50%);max-width:min(460px,calc(100vw - 2*min(330px,32vw) - 60px))}
+.whatif{left:50%;right:auto;bottom:auto;top:calc(var(--top) + 128px);transform:translateX(-50%)}
+.stage .tags{z-index:2}
+.study.plan{bottom:118px;width:min(44vw,560px)}
+@media (max-aspect-ratio:5/4){.study:not(.plan){left:4%;right:4%;top:auto;bottom:3%;transform:none;width:auto}}
+
+/* Phases: the study takes the stage; panels that would cover it step away. */
+body[data-phase="study"] .right-col,body[data-phase="study"] .prof-panel,body[data-phase="study"] .dock,body[data-phase="study"] .drawer{display:none}
+body[data-phase="setup"] .dock>[data-drawer],body[data-phase="study"] .ask{visibility:hidden}
+
+/* U hides every panel for a clear view; the one button left brings them back. */
+body.bare .hud>*:not(.hud-top),body.bare .hud-top>*:not(.meters),body.bare .meters>*:not(.views),body.bare .views>*:not(#hudTab){display:none}
+body.bare .views{background:none;border-color:transparent}
+body:not([data-phase="build"]) #handTab{display:none}
+
+@media (max-width:900px){
+  :root{--top:118px}
+  .titlebox{max-width:58vw}.titlebox h1{font-size:18px}
+  .prof-panel{width:min(330px,46vw)}.right-col{width:min(300px,46vw)}
+  .ask{width:min(420px,48vw)}.dock{max-width:48vw}
+}
+
+/* ----- On foot in the Lodge: the table's panels step aside; a slim bar, the prompt, the cart and touch controls remain. ----- */
+body.walking .hud,body.walking .study,body.walking .selbar,body.walking .whatif,body.walking .banner,body.walking .lens-legend,body.walking .callouts,body.walking .card-peek{display:none!important}
+.walk-hud{position:fixed;inset:0;z-index:6;pointer-events:none}
+.walk-hud[hidden]{display:none}
+.walk-hud>*{pointer-events:auto}
+.walk-top{position:absolute;left:12px;right:12px;top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none}
+.walk-top>*{pointer-events:auto}
+.walk-help{background:var(--glass);border:1px solid var(--rule);padding:5px 12px;font-size:13.5px;color:var(--vellum);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.walk-tools{display:flex;gap:6px}
+.walk-tools .act,.walk-top>.act{white-space:nowrap}
+.walk-prompt{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);margin:0;background:var(--glass-solid);border:1px solid var(--brass);padding:8px 16px;font-family:var(--display);font-size:19px;color:var(--vellum);max-width:min(640px,90vw);text-align:center}
+.walk-prompt:empty{display:none}
+.walk-loading{position:absolute;left:50%;top:44%;transform:translateX(-50%);font-family:var(--display);font-style:italic;font-size:22px;color:var(--brass);text-shadow:0 2px 12px #000}
+.walk-loading[hidden]{display:none}
+.stock-n{display:block;font-size:11.5px;line-height:1.2;color:var(--brass);white-space:nowrap}
+.stock-n:empty{display:none}
+#stepAway{display:inline-flex;align-items:center;gap:5px}
+#stepAway[hidden]{display:none}
+#stepAway svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Touch: a stick under the left thumb, Use and Run under the right; the rest of the screen looks around. */
+.touch-pad{display:none}
+@media (pointer:coarse){.touch-pad{display:block}.walk-help{display:none}}
+.touch-pad .stick{position:absolute;left:24px;bottom:24px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(217,176,97,.6);background:rgba(24,18,13,.45);touch-action:none}
+.touch-pad .stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(217,176,97,.75)}
+.touch-btns{position:absolute;right:24px;bottom:28px;display:flex;gap:12px}
+.touch-btns button{width:72px;height:72px;border-radius:50%;border:2px solid var(--brass);background:rgba(24,18,13,.7);color:var(--vellum);font:600 16px var(--body)}
+.touch-btns button[aria-pressed="true"]{background:var(--brass);color:#1a130c}
+/* The cart, the binder's pages and the ledger open over the room. */
+.cart-panel,.binder-ui,.ledger-ui{position:fixed;z-index:8;background:var(--glass-solid);border:1px solid var(--brass);box-shadow:0 16px 48px rgba(0,0,0,.6);color:var(--vellum)}
+.cart-panel[hidden],.binder-ui[hidden],.ledger-ui[hidden]{display:none}
+.cart-panel{right:12px;top:58px;width:min(380px,92vw);max-height:calc(100vh - 80px);overflow:auto;padding:12px 14px}
+.cart-panel h3{font-family:var(--display);font-weight:400;font-size:22px;color:var(--brass);margin:0 0 8px}
+.cart-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 0;border-top:1px solid var(--rule);font-size:14px}
+.cart-row .meta{grid-column:1;color:var(--dim);font-size:12.5px}
+.cart-row .qty{grid-column:2;grid-row:1/span 2;display:flex;align-items:center;gap:4px}
+.cart-row .qty button{width:26px;height:26px;padding:0}
+.cart-total{display:flex;justify-content:space-between;font-size:16px;margin:10px 0;border-top:1px solid var(--brass);padding-top:8px}
+.cart-acts{display:flex;gap:8px;flex-wrap:wrap}
+.cart-note{font-size:13px;color:var(--dim);margin:8px 0 0}
+.cart-error{font-size:13.5px;color:#f0b8a8;margin:8px 0 0}
+.binder-ui{left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,96vw);max-height:94vh;display:flex;flex-direction:column;padding:12px 14px}
+.binder-ui header,.ledger-ui header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.binder-ui h2,.ledger-ui h2{margin:0;font-family:var(--display);font-weight:400;color:var(--brass)}
+.binder-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0;overflow:auto;padding:8px;background:#2a1a10;border:1px solid #4a3220;perspective:1400px}
+.binder-grid.flipL{animation:flipL .32s ease-out}.binder-grid.flipR{animation:flipR .32s ease-out}
+@keyframes flipL{from{transform:rotateY(-16deg);opacity:.4}to{transform:none;opacity:1}}
+@keyframes flipR{from{transform:rotateY(16deg);opacity:.4}to{transform:none;opacity:1}}
+.pocket{display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);border-radius:8px;color:var(--vellum);font:13px var(--body);text-align:center;cursor:pointer}
+.pocket:disabled{cursor:default;opacity:.35}
+.pocket img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:6px;background:#111}
+.pocket .ph{width:100%;aspect-ratio:63/88;border-radius:6px;background:#1d140c;display:grid;place-items:center;padding:6px;font-family:var(--display);font-size:15px}
+.pocket.want{border:2px solid #f3d27a;box-shadow:0 0 14px rgba(243,210,122,.6)}
+.pocket b{font-weight:600;font-size:13px}
+.pocket .sub{color:var(--dim);font-size:12px}
+.binder-ui footer{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px}
+.ledger-ui{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;padding:14px 16px}
+.ledger-ui ul{list-style:none;margin:10px 0 0;padding:0}
+.ledger-ui li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--rule)}
+.ledger-ui li small{display:block;color:var(--dim)}

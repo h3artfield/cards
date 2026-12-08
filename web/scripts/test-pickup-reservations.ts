@@ -3,7 +3,7 @@
  * Run: npx tsx scripts/test-pickup-reservations.ts
  */
 import assert from "node:assert/strict";
-import { reservedQuantities } from "../src/lib/pickup/reservations";
+import { pickupSubtotal, reservedQuantities, withoutOnePickupCopy } from "../src/lib/pickup/reservations";
 import { toE164Phone } from "../src/lib/shopify/draft-orders";
 import { validateCartForCheckout } from "../src/lib/store-inventory/validate-cart";
 import type { InventoryItem, PickupReservation } from "../src/lib/types";
@@ -61,6 +61,13 @@ const held = reservedQuantities([
 assert.equal(held.get("a"), 2, "active holds add up");
 assert.equal(held.get("b"), 2, "expired holds are ignored");
 assert.equal(held.has("c"), false, "completed holds are ignored");
+
+const two = reservation("active", [["a", 2], ["b", 1]]);
+const oneLess = withoutOnePickupCopy(two.lines, "a");
+assert.equal(oneLess?.find((line) => line.inventoryItemId === "a")?.quantity, 1);
+assert.equal(withoutOnePickupCopy(oneLess ?? [], "b")?.some((line) => line.inventoryItemId === "b"), false);
+assert.equal(withoutOnePickupCopy(two.lines, "missing"), null);
+assert.equal(pickupSubtotal(oneLess ?? []), 10);
 
 const inventory = [item("a", 3), item("b", 2), item("d", 1)];
 const result = validateCartForCheckout(

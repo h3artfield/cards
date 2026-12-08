@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { jsonOk, handleRouteError } from "@/lib/api-utils";
-import { resolveProfessorBrewCardImageMap } from "@/lib/deck-synthesis/professor-brew-card-images-server-v4-3-v1";
+import { resolveProfessorBrewCardFaces } from "@/lib/deck-synthesis/professor-brew-card-images-server-v4-3-v1";
 
 export const maxDuration = 120;
 
@@ -16,12 +16,14 @@ export async function POST(
       : [];
 
     if (cardNames.length === 0) {
-      return jsonOk({ imageUrls: {} });
+      return jsonOk({ imageUrls: {}, faces: {} });
     }
 
-    const imageUrls = await resolveProfessorBrewCardImageMap(cardNames);
+    const faces = await resolveProfessorBrewCardFaces(cardNames);
+    const imageUrls: Record<string, string> = {};
+    for (const [name, face] of Object.entries(faces)) imageUrls[name] = face.imageNormal;
 
-    return jsonOk({ imageUrls });
+    return jsonOk({ imageUrls, faces });
   } catch (err) {
     return handleRouteError(err);
   }

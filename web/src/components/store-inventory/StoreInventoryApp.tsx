@@ -31,10 +31,29 @@ import { gatheringCardToCartLine } from "@/components/store-inventory/clerk-gath
 import type { ClerkDeckList } from "@/lib/store-inventory/clerk-types";
 import { appendClerkSearchBaseParam, appendInventoryBrowseParams } from "@/lib/store-inventory/inventory-browse-filter-params";
 import type { StoreInventorySemanticFilter } from "@/lib/deck-builder/store-inventory-semantic";
+import {
+  isAllowedSinglesParentOrigin,
+  isEmbeddedSinglesFrame,
+  postToSinglesParent,
+  reportSinglesContentHeight,
+  setEmbedViewport,
+  TGL_SINGLES_SOURCE,
+  type EmbedFrameViewport,
+  type TglSinglesInboundMessage,
+} from "@/lib/store-inventory/singles-embed-bridge";
+import {
+  InventoryCardDetail,
+  type InventoryCardDetailData,
+} from "@/components/store-inventory/InventoryCardDetail";
+import { EmbedPinned } from "@/components/store-inventory/EmbedPinned";
+import {
+  inventoryUiPathQuery,
+  inventoryUiStateFromSearchParams,
+} from "@/lib/store-inventory/inventory-ui-url-state";
 import { useCart } from "@/hooks/useCart";
 import { usePile } from "@/hooks/usePile";
 
-const BROWSE_PAGE_SIZE = 100;
+const BROWSE_PAGE_SIZE = 48;
 
 function titleFromSlug(slug: string): string {
   return slug
@@ -73,10 +92,11 @@ function browseFiltersActive(_filters: InventoryFilterState, _committedQ: string
   return true;
 }
 
-function queryBaseNote(asked?: string, fallback?: string): string | null {
-  const label = asked?.trim() || fallback?.trim();
-  if (!label) return null;
-  return `“${label}” is the base. Filters narrow this list.`;
+
+function manaColors(colors: string[]): InventoryFilterState["selectedColors"] {
+  return colors.filter((c): c is InventoryFilterState["selectedColors"][number] =>
+    ["W", "U", "B", "R", "G", "C"].includes(c),
+  );
 }
 
 function clerkGameToBrowseGame(game?: string): InventoryFilterState["game"] {
@@ -104,31 +124,79 @@ function browseEmptyMessage(
   return "No cards match your search.";
 }
 
+type OpenCardState = {
+  card: InventoryGridCard;
+  detail?: InventoryCardDetailData;
+  /** This card's URL was pushed onto history, so Close goes Back. */
+  pushed: boolean;
+};
+
+function detailToGridCard(d: InventoryCardDetailData): InventoryGridCard {
+  return {
+    inventoryItemId: d.inventoryItemId ?? "",
+    name: d.name,
+    imageProxyUrl: d.imageProxyUrl,
+    qty: d.qty ?? 0,
+    listPrice: d.listPrice,
+    setName: d.setName,
+    cardNumber: d.collectorNumber,
+    condition: d.condition,
+    rarity: d.rarity,
+    manaCost: d.manaCost,
+    typeLine: d.typeLine,
+    oracleText: d.oracleText,
+    colorIdentity: d.colorIdentity ?? [],
+    finishLabel: d.finishLabel ?? undefined,
+    isFoil: d.isFoil,
+    onlineQty: d.quantityOnline,
+    cardLinkKey: d.cardLinkKey,
+    versions: d.versions,
+  };
+}
+
 export function StoreInventoryApp({
   slug,
   storeName: storeNameProp,
+  initialSearch = "",
+  initialCardKey,
 }: {
   slug: string;
   storeName?: string;
   logoUrl?: string | null;
+  /** Query string from the server render, so the first client render matches it. */
+  initialSearch?: string;
+  /** Direct card link (/s/[slug]/c/[key]): open this card over the list. */
+  initialCardKey?: string;
 }) {
   const { customer } = useCustomer();
   const [storeName, setStoreName] = useState(storeNameProp ?? titleFromSlug(slug));
-  const [filters, setFilters] = useState<InventoryFilterState>({
-    ...DEFAULT_INVENTORY_FILTERS,
-    sortBy: "name",
-  });
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [committedQ, setCommittedQ] = useState("");
-  const [page, setPage] = useState(1);
+  const [initialUi] = useState(() =>
+    inventoryUiStateFromSearchParams(new URLSearchParams(initialSearch)),
+  );
+  const [filters, setFilters] = useState<InventoryFilterState>(initialUi.filters);
+  const [debouncedQ, setDebouncedQ] = useState(initialUi.filters.q);
+  const [committedQ, setCommittedQ] = useState(initialUi.filters.q);
+  const [page, setPage] = useState(initialUi.page);
+  const urlSyncReady = useRef(false);
+  const zeroRetryKey = useRef<string | null>(null);
   const [data, setData] = useState<BrowseResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [highlightIds, setHighlightIds] = useState<Set<string>>(new Set());
-  const [clerkFilterNote, setClerkFilterNote] = useState<string | null>(null);
+  /** Shopper-facing “Results for: …” label; cleared on each new search. */
+  const [resultsLabel, setResultsLabel] = useState<string | null>(initialUi.asked ?? null);
+  const [embedded, setEmbedded] = useState(false);
+  /** Set once the store page's bridge script reports where the frame is on screen. */
+  const [parentViewport, setParentViewport] = useState<EmbedFrameViewport | null>(null);
+  const parentSized = embedded && parentViewport != null;
+  const [openCard, setOpenCard] = useState<OpenCardState | null>(null);
+  const openCardRef = useRef<OpenCardState | null>(null);
+  openCardRef.current = openCard;
   const [clerkDeck, setClerkDeck] = useState<ClerkDeckList | null>(null);
   const [clerkPicks, setClerkPicks] = useState<ClerkPickCard[]>([]);
-  const [queryBase, setQueryBase] = useState<StoreInventorySemanticFilter | undefined>();
+  const [queryBase, setQueryBase] = useState<StoreInventorySemanticFilter | undefined>(
+    initialUi.queryBase,
+  );
   const queryBaseKey = queryBase ? JSON.stringify(queryBase) : "";
   const cart = useCart(slug);
   const pile = usePile(slug);
@@ -180,7 +248,6 @@ export function StoreInventoryApp({
     if (line) cart.add(line);
   }
   const [retryNonce, setRetryNonce] = useState(0);
-  const [pasteListOpen, setPasteListOpen] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   // On a phone the detailed filters (text, type, colours, mana) start folded away, so the first
   // screen is the store's name, the search box and cards. Wide screens always show them.
@@ -235,10 +302,196 @@ export function StoreInventoryApp({
     return () => controller.abort();
   }, [apiBase, slug, storeNameProp]);
 
+  const pathQuery = useMemo(
+    () => inventoryUiPathQuery({ filters, page, queryBase, asked: resultsLabel }),
+    [filters, page, queryBase, resultsLabel],
+  );
+  const pathQueryRef = useRef(pathQuery);
+  pathQueryRef.current = pathQuery;
+  /** The store page's bridge has sent its address; from then on it owns the visible URL. */
+  const parentApplied = useRef(false);
+  const [cardMissing, setCardMissing] = useState(false);
+  const openCardKey = openCard?.card.cardLinkKey;
+
+  const postParentState = useCallback(
+    (mode: "push" | "replace", cardKey?: string) => {
+      postToSinglesParent({
+        source: "tgl-singles",
+        type: "state",
+        mode,
+        pathQuery: inventoryUiPathQuery({
+          filters,
+          page,
+          queryBase,
+          asked: resultsLabel,
+          cardKey,
+        }),
+      });
+    },
+    [filters, page, queryBase, resultsLabel],
+  );
+
+  const setCardUrl = useCallback(
+    (key: string | undefined, mode: "push" | "replace") => {
+      if (parentApplied.current) {
+        postParentState(mode, key);
+        return;
+      }
+      const path = key
+        ? `/s/${encodeURIComponent(slug)}/c/${encodeURIComponent(key)}`
+        : `/s/${encodeURIComponent(slug)}/inventory`;
+      const url = `${path}${pathQueryRef.current}`;
+      if (mode === "push") window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
+    },
+    [postParentState, slug],
+  );
+
+  const openCardByKey = useCallback(
+    async (key: string, mode: "push" | "replace" | "none") => {
+      setCardMissing(false);
+      try {
+        const res = await fetch(
+          `${apiBase}/inventory/card?key=${encodeURIComponent(key)}`,
+          { cache: "no-store" },
+        );
+        if (!res.ok) throw new Error("not found");
+        const detail = (await res.json()) as InventoryCardDetailData;
+        if (!detail.inventoryItemId) throw new Error("not found");
+        const replacingPushed = mode === "replace" && Boolean(openCardRef.current?.pushed);
+        setOpenCard({
+          card: detailToGridCard(detail),
+          detail,
+          pushed: mode === "push" || replacingPushed,
+        });
+        if (mode !== "none") setCardUrl(key, mode);
+      } catch {
+        setCardMissing(true);
+      }
+    },
+    [apiBase, setCardUrl],
+  );
+  const openCardByKeyRef = useRef(openCardByKey);
+  openCardByKeyRef.current = openCardByKey;
+
+  /** Tile click: the window opens at once from the data the grid already has. */
+  function openCardInPlace(card: InventoryGridCard) {
+    setCardMissing(false);
+    const key = card.cardLinkKey;
+    setOpenCard({ card, pushed: Boolean(key) });
+    if (key) setCardUrl(key, "push");
+  }
+
+  function closeCard() {
+    const open = openCardRef.current;
+    setOpenCard(null);
+    if (open?.pushed) {
+      window.history.back();
+      return;
+    }
+    setCardUrl(undefined, "replace");
+  }
+
+  const applyPathQuery = useCallback((incoming: string) => {
+    const next = inventoryUiStateFromSearchParams(new URLSearchParams(incoming));
+    const withoutCard = inventoryUiPathQuery({
+      filters: next.filters,
+      page: next.page,
+      queryBase: next.queryBase,
+      asked: next.asked,
+    });
+    if (withoutCard !== pathQueryRef.current) {
+      setFilters(next.filters);
+      setDebouncedQ(next.filters.q);
+      setCommittedQ(next.filters.q);
+      setPage(next.page);
+      setQueryBase(next.queryBase);
+      setResultsLabel(next.asked ?? null);
+      setClerkPicks([]);
+      setClerkDeck(null);
+    }
+    const open = openCardRef.current;
+    if (next.cardKey) {
+      if (open?.card.cardLinkKey !== next.cardKey) {
+        void openCardByKeyRef.current(next.cardKey, "none");
+      }
+    } else if (open) {
+      setOpenCard(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    const isEmbedded = isEmbeddedSinglesFrame();
+    setEmbedded(isEmbedded);
+    if (!isEmbedded) return;
+    function onMessage(event: MessageEvent) {
+      if (!isAllowedSinglesParentOrigin(event.origin)) return;
+      const message = event.data as TglSinglesInboundMessage | null;
+      if (!message || message.source !== TGL_SINGLES_SOURCE) return;
+      if (message.type === "viewport") {
+        if (Number.isFinite(message.top) && Number.isFinite(message.height)) {
+          setEmbedViewport({ top: message.top, height: message.height });
+          setParentViewport((prev) => prev ?? { top: message.top, height: message.height });
+        }
+        return;
+      }
+      if (typeof message.pathQuery === "string") {
+        parentApplied.current = true;
+        applyPathQuery(message.pathQuery);
+      }
+    }
+    window.addEventListener("message", onMessage);
+    postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "ready" });
+    return () => window.removeEventListener("message", onMessage);
+  }, [applyPathQuery]);
+
+  useEffect(() => {
+    if (!initialCardKey) return;
+    void openCardByKeyRef.current(initialCardKey, "none");
+  }, [initialCardKey]);
+
+  // Back/Forward between the list and a card opened in place.
+  useEffect(() => {
+    function onPopState() {
+      const match = window.location.pathname.match(/\/c\/([^/]+)\/?$/);
+      const open = openCardRef.current;
+      if (match) {
+        const key = decodeURIComponent(match[1]!);
+        if (open?.card.cardLinkKey !== key) void openCardByKeyRef.current(key, "none");
+      } else if (open) {
+        setOpenCard(null);
+      }
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!embedded) return;
+    reportSinglesContentHeight(true);
+    const timer = window.setInterval(() => reportSinglesContentHeight(), 500);
+    return () => window.clearInterval(timer);
+  }, [embedded, parentSized, data, filters, page, resultsLabel, openCard]);
+
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(filters.q.trim()), 500);
     return () => clearTimeout(t);
   }, [filters.q]);
+
+  // Keep the address bar in sync with filters/page. The frame's own URL is kept
+  // too, so opening a card (or reloading the frame) never starts from a stale query.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!urlSyncReady.current) {
+      urlSyncReady.current = true;
+      return;
+    }
+    const next = `${window.location.pathname}${pathQuery}`;
+    if (`${window.location.pathname}${window.location.search}` !== next) {
+      window.history.replaceState(window.history.state, "", next);
+    }
+    if (parentApplied.current) postParentState("replace", openCardKey);
+  }, [pathQuery, openCardKey, postParentState]);
 
   useEffect(() => {
     setCommittedQ(debouncedQ);
@@ -304,7 +557,38 @@ export function StoreInventoryApp({
         return body as BrowseResponse;
       })
       .then((body) => {
-        if (!cancelled) setData(body);
+        if (cancelled) return;
+        setData(body);
+        // Zero-result retry: drop the loosest constraint once per query and say what changed.
+        const retryKey = `${committedQ}|${filters.listPriceMin}|${filters.listPriceMax}|${filters.format}|${filters.rarityAny.join(",")}|${filters.conditionAny.join(",")}`;
+        if (
+          body.total === 0 &&
+          page === 1 &&
+          zeroRetryKey.current !== retryKey
+        ) {
+          zeroRetryKey.current = retryKey;
+          if (filters.listPriceMax != null || filters.listPriceMin != null) {
+            setResultsLabel((prev) =>
+              prev ? `${prev} · price filter relaxed` : "Price filter relaxed",
+            );
+            setFilters((f) => ({ ...f, listPriceMax: null, listPriceMin: null }));
+          } else if (filters.conditionAny.length) {
+            setResultsLabel((prev) =>
+              prev ? `${prev} · condition filter dropped` : "Condition filter dropped",
+            );
+            setFilters((f) => ({ ...f, conditionAny: [] }));
+          } else if (filters.rarityAny.length) {
+            setResultsLabel((prev) =>
+              prev ? `${prev} · rarity filter dropped` : "Rarity filter dropped",
+            );
+            setFilters((f) => ({ ...f, rarityAny: [] }));
+          } else if (filters.format) {
+            setResultsLabel((prev) =>
+              prev ? `${prev} · format filter dropped` : "Format filter dropped",
+            );
+            setFilters((f) => ({ ...f, format: "" }));
+          }
+        }
       })
       .catch((e) => {
         if (cancelled) return;
@@ -357,13 +641,20 @@ export function StoreInventoryApp({
     textQueryFilters.typeLine,
     filters.typeLinePartial,
     textQueryFilters.manaCost,
+    filters.listPriceMin,
+    filters.listPriceMax,
+    filters.format,
+    filters.setName,
+    filters.rarityAny.join(","),
+    filters.conditionAny.join(","),
     committedQ,
     queryBaseKey,
     retryNonce,
   ]);
 
   const commitSearch = useCallback((q: string) => {
-    setCommittedQ(q.trim());
+    const next = q.trim();
+    setCommittedQ(next);
     setPage(1);
   }, []);
 
@@ -411,7 +702,13 @@ export function StoreInventoryApp({
       next.pokemonTypes != null ||
       next.pokemonCards != null ||
       next.pokemonStages != null ||
-      next.pokemonTrainers != null
+      next.pokemonTrainers != null ||
+      next.listPriceMin != null ||
+      next.listPriceMax != null ||
+      next.format != null ||
+      next.setName != null ||
+      next.rarityAny != null ||
+      next.conditionAny != null
     ) {
       setPage(1);
     }
@@ -419,7 +716,10 @@ export function StoreInventoryApp({
 
   return (
     <div
-      className="storefront-theme flex min-h-screen flex-col bg-neutral-950 text-[var(--text)] lg:h-dvh lg:overflow-hidden"
+      data-singles-root
+      className={`storefront-theme lodge-singles flex flex-col bg-neutral-950 text-[var(--text)] ${
+        parentSized ? "" : "min-h-screen lg:h-dvh lg:overflow-hidden"
+      }`}
       // The inline background/colour that used to sit here was a hard-coded
       // pure grey, which overrode the themed class and pinned this page to the
       // old palette. The class alone is enough; the belt-and-braces literal was
@@ -427,30 +727,53 @@ export function StoreInventoryApp({
       // rules above already cover.
       style={{ backgroundColor: "var(--ink-850)" }}
     >
-      {customer ? (
-        <div className="shrink-0 px-4 pt-3">
-          <CustomerStoreNavV1 slug={slug} active="shop" loggedIn />
-        </div>
-      ) : null}
-      {/* A shopper who scanned a shelf label lands here on a phone: say whose store it is before anything else. */}
-      <header className="shrink-0 px-3 pt-3 lg:hidden">
-        <h1 className="text-lg font-semibold text-neutral-100">{storeName}</h1>
-        <p className="text-xs text-neutral-400">Singles in stock. Tap a card to add it to your cart.</p>
-      </header>
+      <a
+        href="#inventory-results"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[var(--accent)] focus:px-3 focus:py-2 focus:text-[var(--ink-900)]"
+      >
+        Skip to results
+      </a>
+      <div className="shrink-0 px-4 pt-3">
+        <CustomerStoreNavV1 slug={slug} active="shop" loggedIn={Boolean(customer)} />
+      </div>
+      {/* Embedded in the store Singles page: hide duplicate title. Direct visits get a back link. */}
+      {!embedded ? (
+        <header className="shrink-0 px-3 pt-3">
+          <a
+            href="https://thegamelodge.store/pages/singles"
+            className="text-xs text-neutral-400 underline decoration-neutral-600 underline-offset-2 hover:text-neutral-200"
+          >
+            Back to The Game Lodge
+          </a>
+          <h1 className="mt-1 text-lg font-semibold text-neutral-100 lg:hidden">{storeName}</h1>
+          <p className="text-xs text-neutral-400 lg:hidden">
+            Singles in stock. Open a card for details, or tap Add.
+          </p>
+        </header>
+      ) : (
+        <p className="shrink-0 px-3 pt-2 text-xs text-neutral-400">
+          Pickup at the Lodge, Lebanon TN. Reserve online, pay in store or now.
+        </p>
+      )}
       <main
-        className={`inventory-page-grid grid min-h-0 flex-1 grid-cols-1 gap-3 px-3 py-3 lg:overflow-hidden ${
+        className={`inventory-page-grid grid min-h-0 flex-1 grid-cols-1 gap-3 px-3 py-3 ${
+          parentSized ? "" : "lg:overflow-hidden"
+        } ${
           filtersCollapsed ? "inventory-filters-collapsed" : ""
-        }`}
+        } ${cart.count === 0 ? "inventory-cart-collapsed" : ""}`}
       >
         {filtersCollapsed ? null : (
         <div
           id="inventory-search-filters"
-          className="min-h-0 min-w-0 space-y-2 lg:overflow-y-auto lg:pr-1"
+          className={`min-h-0 min-w-0 space-y-2 ${parentSized ? "" : "lg:overflow-y-auto lg:pr-1"}`}
         >
             <InventoryGameSourceBar
               filters={filters}
               onChange={patchFilters}
               facets={data?.facets}
+              showGame={
+                Object.values(data?.facets?.games ?? {}).filter((n) => n > 0).length > 1
+              }
               showBrowse={false}
             />
             <StoreClerkChat
@@ -460,17 +783,18 @@ export function StoreInventoryApp({
               variant="queryBar"
               seedQuery={filters.q}
               onAddToGathering={addCardToCart}
-              pasteListOpen={pasteListOpen}
-              onPasteList={() => {
-                setPasteListOpen((open) => !open);
-              }}
               onApplyClerk={(clerk) => {
+            if (clerk.keepFilters && !clerk.deckList) {
+              setHighlightIds(new Set(clerk.highlightIds ?? []));
+              setClerkPicks(clerk.picks ?? []);
+              return;
+            }
             if (clerk.clearSearch && !clerk.deckList && !clerk.browseFilterPatch) {
               setQueryBase(undefined);
               setClerkDeck(null);
               setClerkPicks([]);
               setHighlightIds(new Set());
-              setClerkFilterNote(null);
+              setResultsLabel(null);
               setData(null);
               patchFilters({ q: "" });
               return;
@@ -486,7 +810,7 @@ export function StoreInventoryApp({
                 colorCount: "all",
                 cardType: "all",
               });
-              setClerkFilterNote(
+              setResultsLabel(
                 clerk.deckList.game === "magic"
                   ? `${clerk.deckList.archetype} — ${clerk.deckList.mainDeckCount ?? clerk.deckList.inStockCards}/99 maindeck from stock`
                   : `${clerk.deckList.archetype} — ${clerk.deckList.inStockCards} deck cards highlighted below`,
@@ -500,50 +824,74 @@ export function StoreInventoryApp({
             setClerkDeck(null);
             const patch = clerk.browseFilterPatch;
             if (patch) {
-              const next: Partial<InventoryFilterState> = { q: patch.q };
+              // A new search starts from a clean slate: anything the words did not
+              // ask for (last search's colors, types, price…) is cleared.
+              const next: Partial<InventoryFilterState> = {
+                q: patch.q,
+                selectedColors: manaColors(patch.selectedColors),
+                colorCount: patch.colorCount ?? "all",
+                colorMode: patch.colorMode ?? "exact",
+                cardType: patch.cardType === "commander" ? "commander" : "all",
+                cardTypes: patch.cardTypes ?? [],
+                typeLine: patch.typeLine ?? "",
+                typeLinePartial: Boolean(patch.typeLinePartial),
+                rulesText: patch.rulesText ?? "",
+                manaCost: "",
+                manaValuePreset: patch.manaValuePreset ?? "all",
+                commanderColors: manaColors(patch.commanderColors ?? []),
+                listPriceMax: patch.listPriceMax ?? null,
+                listPriceMin: patch.listPriceMin ?? null,
+                format: patch.format ?? "",
+                rarityAny: patch.rarityAny ?? [],
+                conditionAny: [],
+                finish: patch.finish ?? "all",
+                oracleActions: [],
+                primitiveActions: [],
+                abilityTypes: [],
+                zones: [],
+                semanticOwners: [],
+                sortBy: patch.sortBy && patch.sortBy !== "best_match" ? patch.sortBy : "price_desc",
+              };
               if (patch.gameInQuery) next.game = patch.game;
-              if (patch.colorInQuery) {
-                next.selectedColors = patch.selectedColors;
-                next.colorCount = patch.colorCount;
-                if (patch.colorMode) next.colorMode = patch.colorMode;
-              }
-              if (patch.cardType && patch.cardType !== "all") next.cardType = patch.cardType;
-              if (patch.typeLine) next.typeLine = patch.typeLine;
-              if (patch.commanderColors?.length) {
-                next.commanderColors = patch.commanderColors.filter(
-                  (color): color is InventoryFilterState["commanderColors"][number] =>
-                    color === "W" ||
-                    color === "U" ||
-                    color === "B" ||
-                    color === "R" ||
-                    color === "G" ||
-                    color === "C",
-                );
-              }
-              if (patch.manaValuePreset) next.manaValuePreset = patch.manaValuePreset;
               patchFilters(next);
+              setTextQueryFilters({
+                rulesText: next.rulesText ?? "",
+                typeLine: next.typeLine ?? "",
+                manaCost: "",
+              });
               setCommittedQ(patch.q);
               setDebouncedQ(patch.q);
               setQueryBase(patch.baseSemantic);
               setData(null);
               setClerkPicks([]);
-              setClerkFilterNote(queryBaseNote(clerk.asked, patch.q));
+              setResultsLabel(clerk.asked?.trim() || patch.q || null);
             } else if (clerk.clearBrowseFilters) {
+              const q = clerk.searchQuery ?? "";
               patchFilters({
-                q: clerk.searchQuery ?? "",
+                q,
                 game: clerkGameToBrowseGame(clerk.game),
                 selectedColors: [],
                 colorCount: "all",
                 cardType: "all",
+                listPriceMax: null,
+                listPriceMin: null,
               });
+              setCommittedQ(q);
+              setDebouncedQ(q);
               setQueryBase(undefined);
               setData(null);
               setClerkPicks([]);
-              setClerkFilterNote(queryBaseNote(clerk.asked, clerk.searchQuery));
+              setResultsLabel(clerk.asked?.trim() || q || null);
             } else {
               setQueryBase(undefined);
               setData(null);
               setClerkPicks([]);
+              const nextQ =
+                clerk.clearSearch
+                  ? ""
+                  : clerk.searchQuery != null
+                    ? clerk.searchQuery
+                    : undefined;
               patchFilters({
                 ...(clerk.clearSearch ? { q: "" } : {}),
                 ...(clerk.searchQuery != null && !clerk.clearSearch
@@ -555,11 +903,13 @@ export function StoreInventoryApp({
                   : {}),
                 ...(clerk.cardType ? { cardType: clerk.cardType } : {}),
               });
-              if (clerk.searchQuery) {
-                setClerkFilterNote(`Showing results for “${clerk.searchQuery}”`);
-              } else {
-                setClerkFilterNote(null);
+              if (nextQ != null) {
+                setCommittedQ(nextQ);
+                setDebouncedQ(nextQ);
               }
+              setResultsLabel(
+                clerk.clearSearch ? null : clerk.asked?.trim() || clerk.searchQuery || null,
+              );
             }
             if (clerk.highlightIds?.length) {
               setHighlightIds(new Set(clerk.highlightIds));
@@ -569,12 +919,7 @@ export function StoreInventoryApp({
           }}
             />
 
-            <InventoryDecklistImport
-              slug={slug}
-              onAddMany={addManyToCart}
-              open={pasteListOpen}
-              onOpenChange={setPasteListOpen}
-            />
+            <InventoryDecklistImport slug={slug} onAddMany={addManyToCart} />
 
             <button
               type="button"
@@ -583,9 +928,12 @@ export function StoreInventoryApp({
               onClick={() => setPhoneFiltersOpen((open) => !open)}
               className="w-full rounded-lg border border-neutral-700 px-3 py-2 text-sm font-medium text-neutral-200 hover:border-neutral-500 lg:hidden"
             >
-              {phoneFiltersOpen ? "Hide filters" : "Filters: text, type, colour, mana"}
+              {phoneFiltersOpen ? "Hide filters" : "Filters"}
             </button>
             <div id="inventory-more-filters" className={phoneFiltersOpen ? "" : "hidden lg:block"}>
+            <p className="mb-2 mt-1 border-t border-neutral-800 pt-3 text-[13px] font-semibold uppercase tracking-wide text-neutral-300">
+              Filters
+            </p>
             <InventoryFilterBar
               slug={slug}
               filters={filters}
@@ -600,12 +948,59 @@ export function StoreInventoryApp({
           </div>
         )}
 
-          <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:overflow-hidden">
-            {clerkFilterNote ? (
-              <p className="shrink-0 text-xs text-indigo-400">{clerkFilterNote}</p>
+          <div
+            id="inventory-results"
+            className={`flex min-h-0 min-w-0 flex-col gap-2 ${parentSized ? "" : "lg:overflow-hidden"}`}
+          >
+            {/* On a phone the count and the sort menu share one line. */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {resultsLabel || typeof data?.total === "number" ? (
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px] text-neutral-300 sm:basis-full">
+                <p className="min-w-0 flex-1" role="status" aria-live="polite">
+                  {loading
+                    ? "Searching…"
+                    : resultsLabel
+                      ? `Results for: ${resultsLabel}${
+                          typeof data?.total === "number"
+                            ? ` · ${data.total.toLocaleString()} card${data.total === 1 ? "" : "s"}`
+                            : ""
+                        }`
+                      : typeof data?.total === "number"
+                        ? `${data.total.toLocaleString()} card${data.total === 1 ? "" : "s"}`
+                        : null}
+                </p>
+                {resultsLabel ? (
+                  <button
+                    type="button"
+                    className="shrink-0 text-indigo-300 underline decoration-neutral-600 underline-offset-2 hover:text-white"
+                    onClick={() => {
+                      setResultsLabel(null);
+                      setQueryBase(undefined);
+                      setClerkPicks([]);
+                      setClerkDeck(null);
+                      patchFilters({
+                        q: "",
+                        selectedColors: [],
+                        colorCount: "all",
+                        cardType: "all",
+                        cardTypes: [],
+                        oracleActions: [],
+                        primitiveActions: [],
+                        typeLine: "",
+                        listPriceMax: null,
+                        listPriceMin: null,
+                      });
+                      setCommittedQ("");
+                      setDebouncedQ("");
+                    }}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
             ) : null}
 
-            <div className="flex shrink-0 items-start gap-2">
+            <div className="flex shrink-0 items-start gap-2 sm:basis-full">
               <button
                 type="button"
                 aria-expanded={!filtersCollapsed}
@@ -624,8 +1019,9 @@ export function StoreInventoryApp({
             />
               </div>
             </div>
+            </div>
 
-            <div className="min-h-0 flex-1 lg:overflow-y-auto lg:pr-1">
+            <div className={`min-h-0 flex-1 ${parentSized ? "" : "lg:overflow-y-auto lg:pr-1"}`}>
             <div className="inventory-card-stage space-y-2">
             {clerkDeck ? (
               <ClerkDeckPanel deck={clerkDeck} onAddToGathering={addCardToCart} />
@@ -669,6 +1065,8 @@ export function StoreInventoryApp({
                   pileIds={cartIds}
                   pileQty={cartQtyById}
                   onSelect={toggleCart}
+                  onOpenCard={openCardInPlace}
+                  onSetQuantity={cart.setQuantity}
                   draggable
                   size="large"
                   storeSlug={slug}
@@ -713,16 +1111,34 @@ export function StoreInventoryApp({
             </div>
           </div>
 
-          <aside className="hidden min-h-0 lg:flex lg:flex-col lg:overflow-hidden">
-            <GatheringDesk
-              slug={slug}
-              game={filters.game}
-              onAdd={addCardToCart}
-              fillViewport
-            />
-          </aside>
+          {cart.count > 0 ? (
+            <aside className="hidden min-h-0 lg:flex lg:flex-col lg:overflow-hidden">
+              <EmbedPinned className="flex min-h-0 flex-1 flex-col">
+                <GatheringDesk
+                  slug={slug}
+                  game={filters.game}
+                  onAdd={addCardToCart}
+                  fillViewport
+                />
+              </EmbedPinned>
+            </aside>
+          ) : null}
       </main>
       <CartJumpButton slug={slug} targetId="store-cart" />
+      {openCard ? (
+        <InventoryCardDetail
+          slug={slug}
+          card={openCard.card}
+          initialDetail={openCard.detail}
+          onClose={closeCard}
+          onOpenKey={(key) => void openCardByKey(key, "replace")}
+        />
+      ) : null}
+      {cardMissing ? (
+        <div className="fixed inset-x-0 top-4 z-50 mx-auto w-fit rounded-lg border border-neutral-700 bg-neutral-900 px-4 py-2 text-sm text-neutral-200 shadow-xl">
+          That card isn&apos;t in stock anymore. Here&apos;s everything else we have.
+        </div>
+      ) : null}
     </div>
   );
 }

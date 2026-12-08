@@ -5,6 +5,8 @@ import type {
   InventoryItem,
   StoreRule,
   StoreSettings,
+  InventoryRemovalNote,
+  OfferPriceNote,
   TradeCreditEntry,
 } from "../types";
 
@@ -30,6 +32,8 @@ export const SHOP_TOOL_IDS = [
   "sales_query",
   "stuck_orders",
   "calendar_events",
+  "offer_price_notes",
+  "inventory_removals",
 ] as const;
 
 export type ShopToolId = (typeof SHOP_TOOL_IDS)[number];
@@ -68,6 +72,8 @@ export type ShopQueryArgs = {
   sortBy: string;
   direction: "asc" | "desc";
   limit: number;
+  /** Skip this many matching rows before the limit (for paging a long stock list). */
+  offset?: number;
 };
 
 export type ShopToolArgs = {
@@ -93,6 +99,8 @@ export type ShopToolArgs = {
   sales_query: ShopPeriodArgs & ShopQueryArgs;
   stuck_orders: Record<string, never>;
   calendar_events: ShopCalendarArgs;
+  offer_price_notes: { orderNumber?: string };
+  inventory_removals: { orderNumber?: string };
 };
 
 /**
@@ -183,6 +191,8 @@ export type ShopCalendarEvent = {
   /** True when the event came from, or was put on, the Shopify calendar. */
   onShopify: boolean;
   syncedAt?: string;
+  /** Shared by the dates of one weekly series. Left out of the table the person sees. */
+  seriesId?: string;
 };
 
 /** Everything a tool may read. `load.ts` fills only what the tool asks for. */
@@ -201,6 +211,10 @@ export type ShopToolData = {
   openOrders: ShopOpenOrder[];
   /** The store's published calendar events. Empty when the route gives no way to read them. */
   events: ShopCalendarEvent[];
+  /** Manager price overrides. Empty when the tool did not ask for them. */
+  priceNotes?: OfferPriceNote[];
+  /** Copies a clerk removed from inventory off a pickup. Empty when the tool did not ask for them. */
+  inventoryRemovals?: InventoryRemovalNote[];
 };
 
 export type ShopToolNeed =
@@ -211,7 +225,9 @@ export type ShopToolNeed =
   | "settings"
   | "rules"
   | "openOrders"
-  | "events";
+  | "events"
+  | "priceNotes"
+  | "inventoryRemovals";
 
 export type ShopToolContext = {
   /** Injected so tests are repeatable. */

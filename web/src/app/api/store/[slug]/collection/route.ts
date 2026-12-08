@@ -43,6 +43,7 @@ export async function POST(
     if (context instanceof NextResponse) return context;
 
     const body = (await req.json()) as Record<string, unknown>;
+    const separateCopy = body.separateCopy === true;
     const catalogAdd = parseCollectionCatalogAdd(body);
     if (catalogAdd) {
       try {
@@ -50,6 +51,7 @@ export async function POST(
           storeId: context.store.id,
           customerId: context.customer.id,
           input: catalogAdd,
+          separate: separateCopy,
         });
         return jsonOk({ card: await withBinderDeckHint(card) }, 201);
       } catch (err) {
@@ -64,14 +66,20 @@ export async function POST(
       typeof body.scryfallId === "string" ? body.scryfallId.trim() : "";
     if (scryfallId) {
       try {
+        const quantity =
+          typeof body.quantity === "number" && Number.isFinite(body.quantity)
+            ? Math.max(1, Math.min(99, Math.floor(body.quantity)))
+            : undefined;
         const card = await addPrintingToCollection({
           storeId: context.store.id,
           customerId: context.customer.id,
           scryfallId,
+          quantity: separateCopy ? 1 : quantity,
+          separate: separateCopy,
           finish:
-            body.finish === "foil" || body.finish === "etched"
+            body.finish === "foil" || body.finish === "etched" || body.finish === "nonfoil"
               ? body.finish
-              : "nonfoil",
+              : undefined,
         });
         return jsonOk({ card: await withBinderDeckHint(card) }, 201);
       } catch (err) {

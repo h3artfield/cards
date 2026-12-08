@@ -3,15 +3,19 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CustomerAuthShell } from "@/components/CustomerAuthShell";
+import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { StoreBrandMark } from "@/components/StoreBrandMark";
+import { LodgeNightSky } from "@/components/storefront/LodgeNightSky";
 import { useCustomer } from "@/context/CustomerContext";
 import {
   authButton,
   authButtonSecondary,
+  storeAccentButton,
   authError,
   authSubtext,
 } from "@/lib/customer-auth-ui";
 import { googleAuthErrorMessage } from "@/lib/customer-auth-config";
+import { storeHomeTheme } from "@/lib/store-home-theme";
 import { STORE_SLUG_SESSION_KEY } from "@/lib/store-slug";
 
 type StoreAuthConfig = {
@@ -110,7 +114,8 @@ export function StoreHomePage({
   const shellBusy = loading || customerLoading;
 
   return (
-    <CustomerAuthShell wide>
+    <CustomerAuthShell wide backdrop={storeHomeTheme(slug) === "lodge-night" ? <LodgeNightSky /> : undefined}>
+      <CustomerStoreNavV1 slug={slug} active="dashboard" loggedIn={loggedIn} hideDesktop />
       <StoreBrandMark
         storeName={storeName || "Your store"}
         logoUrl={logoUrl}
@@ -126,7 +131,7 @@ export function StoreHomePage({
 
       {loggedIn && customer && !shellBusy ? (
         <div className="mt-8 text-center">
-          <p className="text-sm text-white">
+          <p className="text-sm text-[var(--text-hi)]">
             {customer.firstName} {customer.lastName}
           </p>
           <p className="mt-1 text-xs text-neutral-500">{customer.email}</p>
@@ -140,45 +145,33 @@ export function StoreHomePage({
           {loggedIn ? (
             <>
               <Link
-                href={`/s/${slug}/decks/new`}
-                className={`block ${authButton} text-center no-underline`}
-              >
-                Start a deck
-              </Link>
-              <Link
-                href={`/s/${slug}/decks`}
-                className={`block ${authButtonSecondary} text-center no-underline`}
-              >
-                My decks
-              </Link>
-              <Link
-                href={`/s/${slug}/tokens/create`}
-                className={`block ${authButtonSecondary} text-center no-underline`}
-              >
-                Token Creator
-              </Link>
-              <Link
                 href={`/s/${slug}/inventory`}
-                className={`block ${authButtonSecondary} text-center no-underline`}
+                className={`block ${storeAccentButton} no-underline`}
               >
                 Shop
               </Link>
               <Link
                 href={`/s/${slug}/calendar`}
-                className={`block ${authButtonSecondary} text-center no-underline`}
+                className={`block ${storeAccentButton} no-underline`}
               >
                 Events
               </Link>
               <Link
                 href={`/s/${slug}/collection`}
-                className={`block ${authButtonSecondary} text-center no-underline`}
+                className={`block ${storeAccentButton} no-underline`}
               >
                 My collection
+              </Link>
+              <Link
+                href={`/s/${slug}/tokens/create`}
+                className={`block ${storeAccentButton} no-underline`}
+              >
+                Token Creator
               </Link>
               {canViewOrderHistory ? (
                 <Link
                   href="/orders"
-                  className={`block ${authButtonSecondary} text-center no-underline`}
+                  className={`block ${storeAccentButton} no-underline`}
                 >
                   Orders
                 </Link>
@@ -195,13 +188,13 @@ export function StoreHomePage({
             <>
               <Link
                 href={`/s/${slug}/inventory`}
-                className={`block ${authButtonSecondary} text-center no-underline`}
+                className={`block ${storeAccentButton} no-underline`}
               >
                 Shop
               </Link>
               <Link
                 href={`/s/${slug}/calendar`}
-                className={`block ${authButtonSecondary} text-center no-underline`}
+                className={`block ${storeAccentButton} no-underline`}
               >
                 Events
               </Link>

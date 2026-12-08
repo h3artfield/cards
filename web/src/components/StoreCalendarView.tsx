@@ -110,7 +110,7 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
   if (!published && !loading) {
     return (
       <div className={pageClass}>
-        <div className={embed ? "" : "mx-auto max-w-6xl px-4 py-8"}>
+        <div className={embed ? "" : "mx-auto max-w-6xl px-4 pt-3 pb-8"}>
           {!embed ? (
             <CustomerStoreNavV1
               slug={slug}
@@ -128,7 +128,7 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
 
   return (
     <div className={pageClass}>
-      <div className={embed ? "" : "mx-auto max-w-6xl px-4 py-8"}>
+      <div className={embed ? "" : "mx-auto max-w-6xl px-4 pt-3 pb-8"}>
         {!embed ? (
           <div className="mb-6">
             <CustomerStoreNavV1

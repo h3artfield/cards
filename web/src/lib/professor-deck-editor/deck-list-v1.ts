@@ -10,7 +10,7 @@
 import { professorPlaystyleShortLabelV1 } from "./deck-list-display-v1";
 import { eventRegistrationBracketV1 } from "./event-registration-bracket-v1";
 import { editableDeckIdV1 } from "./from-build-v1";
-import { deckCommanderLabelV1, mainboardLibraryCountV1 } from "./types-v1";
+import { deckCardKeyV1, deckCommanderLabelV1, deckCommandersV1, mainboardLibraryCountV1 } from "./types-v1";
 import type { DeckListCosSnapshotV1 } from "./deck-list-cos-v1";
 import type { EditableDeckV1 } from "./types-v1";
 import type { CustomerSavedDeck } from "../customer-saved-decks/customer-saved-deck-store";
@@ -44,9 +44,36 @@ export type CustomerDeckListEntryV1 = {
   cosSnapshot: DeckListCosSnapshotV1 | null;
   /** Upcoming events this deck is registered for at this store. */
   eventAssignments?: DeckEventAssignmentV1[];
+  /**
+   * Commander plus the mainboard, when this list has been opened in the editor.
+   * The binder uses it for ownership and for the cards still missing.
+   */
+  roster?: DeckRosterCardV1[];
   createdAt: string;
   updatedAt: string;
 };
+
+export type DeckRosterCardV1 = {
+  name: string;
+  cardKey: string;
+  oracleId: string | null;
+};
+
+function rosterFromEditableDeck(deck: EditableDeckV1): DeckRosterCardV1[] {
+  const commanders = deckCommandersV1(deck).map((commander) => ({
+    name: commander.name,
+    cardKey: deckCardKeyV1({ oracleId: commander.oracleId, name: commander.name }),
+    oracleId: commander.oracleId,
+  }));
+  const library = deck.cards
+    .filter((card) => card.board === "mainboard")
+    .map((card) => ({
+      name: card.name,
+      cardKey: card.cardKey,
+      oracleId: card.oracleId,
+    }));
+  return [...commanders, ...library];
+}
 
 function listEntryFromEditableV1(
   deck: EditableDeckV1,
@@ -74,6 +101,7 @@ function listEntryFromEditableV1(
     deckRating,
     playstyleLabel,
     libraryCount: mainboardLibraryCountV1(deck),
+    roster: rosterFromEditableDeck(deck),
     cosSnapshot,
     createdAt: deck.createdAt,
     updatedAt: deck.updatedAt,
@@ -124,6 +152,7 @@ export function deckListEntryFromProfessorV1(
     deckRating: saved.deckRating,
     playstyleLabel,
     libraryCount: null,
+    roster: [],
     cosSnapshot: null,
     createdAt: saved.createdAt,
     updatedAt: saved.updatedAt,

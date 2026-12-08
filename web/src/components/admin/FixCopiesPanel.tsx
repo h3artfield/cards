@@ -79,6 +79,8 @@ export function FixCopiesPanel({
   const [condition, setCondition] = useState<ConditionEstimate>(rowConditionEstimate(item));
   const [finish, setFinish] = useState<ManualFinish>("nonfoil");
   const [price, setPrice] = useState(item.listPrice != null ? item.listPrice.toFixed(2) : "");
+  const [priceNote, setPriceNote] = useState<string | null>(null);
+  const [pricing, setPricing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Moved | null>(null);
@@ -155,6 +157,44 @@ export function FixCopiesPanel({
     setFinish(finishChoices(hit)[0]!);
     setError(null);
   }
+
+  // A different printing, finish, or condition is a different market price.
+  useEffect(() => {
+    if (!selected) return;
+    let active = true;
+    setPricing(true);
+    setPriceNote(null);
+    void adminFetch("/api/admin/inventory/manual-add/price", {
+      method: "POST",
+      body: JSON.stringify({ scryfallId: selected.scryfallId, condition, finish }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!active) return;
+        if (!res.ok) throw new Error(data.error ?? "Could not price this printing");
+        const quote = data.quote as { shelfPrice: number; market: number; note?: string } | null;
+        if (!quote) {
+          setPriceNote("No market price for this printing. The price shown is the old line's.");
+          return;
+        }
+        setPrice(quote.shelfPrice.toFixed(2));
+        setPriceNote(
+          quote.note
+            ? `${quote.note} · market $${quote.market.toFixed(2)}`
+            : `From market $${quote.market.toFixed(2)}`,
+        );
+      })
+      .catch((err) => {
+        if (!active) return;
+        setPriceNote(err instanceof Error ? err.message : "Could not price this printing");
+      })
+      .finally(() => {
+        if (active) setPricing(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selected, condition, finish]);
 
   async function move() {
     if (!selected) return;
@@ -456,13 +496,15 @@ export function FixCopiesPanel({
                 className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
               />
               <span className="mt-0.5 block font-normal text-slate-500">
-                Used if you don&apos;t stock this card yet. If you do, the copies join it at its price.
+                {pricing
+                  ? "Looking up the price…"
+                  : priceNote ?? "Priced for this printing. If you already stock it, the copies join that line at its price."}
               </span>
             </label>
           </div>
           <div className="mt-3">
-            <Button onClick={() => void move()} disabled={busy !== null || !count.trim()}>
-              {busy === "move" ? "Moving…" : `Move ${Number(count) || 0} ${Number(count) === 1 ? "copy" : "copies"} to this card`}
+            <Button onClick={() => void move()} disabled={busy !== null || pricing || !count.trim()}>
+              {busy === "move" ? "Moving…" : pricing ? "Pricing…" : `Move ${Number(count) || 0} ${Number(count) === 1 ? "copy" : "copies"} to this card`}
             </Button>
           </div>
         </div>

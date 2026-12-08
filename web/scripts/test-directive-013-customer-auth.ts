@@ -16,7 +16,17 @@ import {
 import type { Customer } from "../src/lib/types";
 import { getPublicRequestOriginFromParts } from "../src/lib/app-url";
 import { mergeGoogleOAuthCustomer } from "../src/lib/auth/google-oauth-customer";
-import { originFromGoogleRedirectUri } from "../src/lib/customer-auth-config";
+import {
+  allowedAuthReturnOrigins,
+  googleRedirectUriForRequest,
+  isAllowedAuthReturnOrigin,
+  originFromGoogleRedirectUri,
+} from "../src/lib/customer-auth-config";
+import {
+  createCustomerAuthHandoffToken,
+  parseCustomerAuthHandoffToken,
+} from "../src/lib/auth/customer-auth-handoff";
+import type { NextRequest } from "next/server";
 
 let passed = 0;
 let failed = 0;
@@ -113,9 +123,11 @@ function runGoogleRedirect() {
   console.log("\n6. Google OAuth redirect host");
   const prevRedirect = process.env.GOOGLE_REDIRECT_URI;
   const prevAppUrl = process.env.APP_URL;
+  const prevCardLink = process.env.CARD_LINK_BASE_URL;
   process.env.GOOGLE_REDIRECT_URI =
     "https://cardscanner9000.com/api/auth/google/callback";
   process.env.APP_URL = "https://buyback-web-staging-rrogeqxyea-uc.a.run.app";
+  process.env.CARD_LINK_BASE_URL = "https://kiosk.thegamelodge.store";
 
   const custom = getPublicRequestOriginFromParts({
     url: "https://0.0.0.0:8080/api/auth/google?store=the-game-lodge",
@@ -155,10 +167,52 @@ function runGoogleRedirect() {
     "derives post-auth origin from redirect URI",
   );
 
+  const kioskReq = {
+    url: "https://0.0.0.0:8080/api/auth/google?store=the-game-lodge",
+    headers: {
+      get(name: string) {
+        if (name === "x-forwarded-host") return "kiosk.thegamelodge.store";
+        if (name === "x-forwarded-proto") return "https";
+        if (name === "host") return "0.0.0.0:8080";
+        return null;
+      },
+    },
+  } as NextRequest;
+  assert(
+    googleRedirectUriForRequest(kioskReq) ===
+      "https://cardscanner9000.com/api/auth/google/callback",
+    "kiosk start still uses registered Google redirect URI",
+  );
+
+  const origins = allowedAuthReturnOrigins();
+  assert(origins.has("https://kiosk.thegamelodge.store"), "allowlists kiosk CARD_LINK host");
+  assert(
+    isAllowedAuthReturnOrigin("https://kiosk.thegamelodge.store"),
+    "kiosk is an allowed return origin",
+  );
+  assert(
+    !isAllowedAuthReturnOrigin("https://evil.example"),
+    "rejects unknown return origins",
+  );
+
+  const handoff = createCustomerAuthHandoffToken({
+    session: { customerId: "c1", email: "a@example.com", role: "customer" },
+    nextPath: "/s/the-game-lodge/inventory",
+  });
+  const redeemed = parseCustomerAuthHandoffToken(handoff);
+  assert(redeemed?.customerId === "c1", "handoff token round-trips");
+  assert(
+    redeemed?.nextPath === "/s/the-game-lodge/inventory",
+    "handoff keeps next path",
+  );
+  assert(parseCustomerAuthHandoffToken("bad.token") === null, "rejects bad handoff");
+
   if (prevRedirect === undefined) delete process.env.GOOGLE_REDIRECT_URI;
   else process.env.GOOGLE_REDIRECT_URI = prevRedirect;
   if (prevAppUrl === undefined) delete process.env.APP_URL;
   else process.env.APP_URL = prevAppUrl;
+  if (prevCardLink === undefined) delete process.env.CARD_LINK_BASE_URL;
+  else process.env.CARD_LINK_BASE_URL = prevCardLink;
 }
 
 function runGoogleOAuthMerge() {

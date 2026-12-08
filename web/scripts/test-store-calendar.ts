@@ -57,6 +57,24 @@ function testEventOverlap() {
       day,
     ),
   );
+  const friday = new Date(2026, 11, 4);
+  const saturday = new Date(2026, 11, 5);
+  const untilMidnight = {
+    startAt: new Date(2026, 11, 4, 19, 0).toISOString(),
+    endAt: new Date(2026, 11, 5, 0, 0).toISOString(),
+  };
+  assert.equal(eventOverlapsDay(untilMidnight, friday), true);
+  assert.equal(eventOverlapsDay(untilMidnight, saturday), false);
+  assert.equal(
+    eventOverlapsDay(
+      {
+        startAt: new Date(2026, 11, 4, 19, 0).toISOString(),
+        endAt: new Date(2026, 11, 5, 14, 0).toISOString(),
+      },
+      saturday,
+    ),
+    true,
+  );
 }
 
 function testNormalizeEventInput() {
@@ -157,6 +175,23 @@ function testWeeklyRecurrence() {
     endTime: "17:00",
   });
   assert.ok(occ.length >= 3);
+  const chicago = expandWeeklyOccurrences({
+    anchorStartAt: "2026-12-05T01:00:00.000Z",
+    anchorEndAt: "2026-12-05T06:00:00.000Z",
+    weekday: 5,
+    until: new Date("2026-12-18T23:59:59.000Z"),
+    startTime: "19:00",
+    endTime: "00:00",
+    timeZone: "America/Chicago",
+  });
+  assert.deepEqual(
+    chicago.map((item) => [item.startAt, item.endAt]),
+    [
+      ["2026-12-05T01:00:00.000Z", "2026-12-05T06:00:00.000Z"],
+      ["2026-12-12T01:00:00.000Z", "2026-12-12T06:00:00.000Z"],
+      ["2026-12-19T01:00:00.000Z", "2026-12-19T06:00:00.000Z"],
+    ],
+  );
 }
 
 testMonthRangeIso();

@@ -11,7 +11,7 @@ import { classifyInventoryGame } from "./analytics";
 import { isEnrichableMagicSingle } from "./magic-items";
 import { fetchTcgplayerProductDetails } from "../card-flow-v2/tcgplayer-japan-catalog";
 import { fetchTcgplayerCdnImage } from "../tcgplayer-inventory/cdn-image-fetch";
-import { normalizeScryfallCollectorNumber, scryfallFetch } from "../processing/scryfall-client";
+import { scryfallFetch } from "../processing/scryfall-client";
 import {
   INVENTORY_IMAGE_FETCH_TIMEOUT_MS,
   catalogMatchesInventoryItem,
@@ -20,6 +20,11 @@ import {
 } from "./resolve-display-image";
 import type { CatalogCard } from "../deck-builder/types";
 import type { InventoryItem } from "../types";
+
+/** Image cache waits behind a clerk who is searching for a card to add. */
+function scryfallShelfFetch(url: string): Promise<Response> {
+  return scryfallFetch(url, { background: true });
+}
 
 /** Strip condition suffix and promo SKU tails from TCGplayer display names. */
 export function cardNameFromInventoryItem(item: InventoryItem): string {
@@ -655,12 +660,13 @@ function listReprintNumberAgrees(
   shelfNumber: string | undefined,
   scryfallNumber: string | undefined,
 ): boolean {
-  const shelf = normalizeScryfallCollectorNumber(shelfNumber);
+  const shelf = shelfNumber?.trim();
   const raw = scryfallNumber?.trim();
   if (!shelf || !raw) return false;
-  const match = raw.match(/^([a-z0-9]+)-(\d+)[a-z★*]*$/i);
+  const match = raw.match(/^([a-z0-9]+)-(\d+[a-z★*]*)/i);
   if (!match?.[1] || !match[2] || !/[a-z]/i.test(match[1])) return false;
-  return normalizeScryfallCollectorNumber(match[2]) === shelf;
+  // Image candidate only. The suffix stays, so 408z is not 408. Leading zeros still agree.
+  return collectorNumbersAgree(shelf, match[2]);
 }
 
 function shelfCollectorNumbersAgree(
@@ -670,7 +676,14 @@ function shelfCollectorNumbersAgree(
   if (isListShelfSet(item.setName) && scryfallNumber?.includes("-")) {
     return listReprintNumberAgrees(item.cardNumber, scryfallNumber);
   }
-  return collectorNumbersAgree(item.cardNumber, scryfallNumber);
+  if (collectorNumbersAgree(item.cardNumber, scryfallNumber)) return true;
+  const shelf = item.cardNumber?.trim().toLowerCase().replace(/^0+(?=\d)/, "") ?? "";
+  const catalog = scryfallNumber?.trim().toLowerCase() ?? "";
+  if (!shelf || !catalog) return false;
+  // Image choice only. Identity confirmation does not treat these as the same printing.
+  if (/\bpromo\b/i.test(item.setName ?? "") && catalog === `${shelf}p`) return true;
+  if (catalog === `${shelf}★` || catalog === `${shelf}*`) return true;
+  return false;
 }
 
 function pickScryfallShelfCard(
@@ -751,7 +764,7 @@ async function shelfCardFromQuery(
   setNames: string[],
   face: "front" | "back" = "front",
 ): Promise<ScryfallCardImageJson | undefined> {
-  const searchRes = await scryfallFetch(
+  const searchRes = await scryfallShelfFetch(
     `https://api.scryfall.com/cards/search?q=${encodeURIComponent(query.q)}&unique=prints`,
   );
   if (!searchRes.ok) return undefined;
@@ -795,7 +808,7 @@ async function lookupTokenShelfCard(
   const faceName = faces[index];
   const number = numbers[index];
   if (!faceName || !number) return undefined;
-  const searchRes = await scryfallFetch(
+  const searchRes = await scryfallShelfFetch(
     `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`!"${faceName.replace(/"/g, "")}" cn:${number}`)}&unique=prints&include_extras=true`,
   );
   if (!searchRes.ok) return undefined;
@@ -812,7 +825,7 @@ async function lookupScryfallShelfCard(
 
   const productId = item.tcgplayerProductId?.trim();
   if (productId) {
-    const byProduct = await scryfallFetch(
+    const byProduct = await scryfallShelfFetch(
       `https://api.scryfall.com/cards/tcgplayer/${encodeURIComponent(productId)}`,
     );
     if (byProduct.ok) {
@@ -839,7 +852,7 @@ async function lookupScryfallShelfCard(
   // was attached, so that result is left unused.
   if (!productId && !searchableCollectorNumber(item.cardNumber) && setNames.length === 0) {
     for (const cardName of names) {
-      const searchRes = await scryfallFetch(
+      const searchRes = await scryfallShelfFetch(
         `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`!"${cardName}"`)}&unique=prints`,
       );
       if (!searchRes.ok) continue;
@@ -851,7 +864,7 @@ async function lookupScryfallShelfCard(
 
   const scryfallId = item.catalogScryfallId?.trim();
   if (scryfallId) {
-    const res = await scryfallFetch(
+    const res = await scryfallShelfFetch(
       `https://api.scryfall.com/cards/${encodeURIComponent(scryfallId)}`,
     );
     if (res.ok) {

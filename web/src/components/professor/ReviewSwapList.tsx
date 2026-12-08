@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isInternalDeckNoteV1 } from "@/lib/professor-deck-editor/customer-copy-v1";
 import { CardMentionV1 } from "./CardNameHoverPreview";
 
 type Swap = { cut: string; add: string; reason: string };
@@ -30,7 +31,9 @@ export function ReviewSwapList({
         <div>
           <p className="professor-mtg-label text-xs">What the Professor would fix</p>
           <ul className="professor-mtg-body mt-2 list-disc space-y-1 pl-5 text-sm">
-            {requiredChanges.map((change) => (
+            {requiredChanges
+              .filter((change) => !isInternalDeckNoteV1(change))
+              .map((change) => (
               <li key={change}>{change}</li>
             ))}
           </ul>

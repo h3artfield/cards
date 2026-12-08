@@ -19,8 +19,9 @@ import {
 } from "@/lib/auth/customer-store-binding";
 import { resolveStoreCustomerSettings } from "@/lib/customer-auth-config";
 import { dataStore } from "@/lib/storage/data-store";
+import { createSaleRecordStore } from "@/lib/inventory/sale-records";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
-import type { BuybackOrder } from "@/lib/types";
+import type { BuybackOrder, PickupReservation } from "@/lib/types";
 import { NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -81,6 +82,71 @@ export async function POST(req: NextRequest) {
   }
 }
 
+type CustomerPurchase = {
+  id: string;
+  at: string;
+  title: string;
+  status: string;
+  total: number;
+  lines: { name: string; quantity: number }[];
+};
+
+function purchaseStatus(status: PickupReservation["status"]): string {
+  if (status === "completed") return "Picked up";
+  if (status === "active") return "Ready for pickup";
+  if (status === "cancelled") return "Cancelled";
+  return "Expired";
+}
+
+/** Cards this customer bought at the store: pickup orders, then register sales not already listed. */
+async function customerPurchases(storeSlug: string, customerId: string): Promise<CustomerPurchase[]> {
+  const store = await resolveStoreForSlug(storeSlug);
+  if (!store) return [];
+  const reservations = (await dataStore.getPickupReservations(store.id)).filter(
+    (reservation) => reservation.customerId === customerId,
+  );
+  const coveredOrders = new Set(
+    reservations.map((reservation) => reservation.shopifyOrderId).filter((id): id is string => Boolean(id)),
+  );
+  const fromReservations: CustomerPurchase[] = reservations.map((reservation) => ({
+    id: reservation.id,
+    at: reservation.createdAt,
+    title: reservation.draftOrderName?.trim() || "Purchase",
+    status: purchaseStatus(reservation.status),
+    total: reservation.subtotal,
+    lines: reservation.lines.map((line) => ({ name: line.displayName, quantity: line.quantity })),
+  }));
+  let fromSales: CustomerPurchase[] = [];
+  try {
+    const sales = await createSaleRecordStore().listForCustomer(store.id, customerId);
+    const groups = new Map<string, typeof sales>();
+    for (const sale of sales) {
+      if (sale.shopifyOrderId && coveredOrders.has(sale.shopifyOrderId)) continue;
+      const key = sale.shopifyOrderId || sale.id;
+      const group = groups.get(key) ?? [];
+      group.push(sale);
+      groups.set(key, group);
+    }
+    fromSales = [...groups.values()].map((group) => {
+      const first = group[0];
+      const total = group.reduce((sum, sale) => sum + sale.unitPrice * sale.quantity, 0);
+      return {
+        id: first.shopifyOrderId || first.id,
+        at: first.at,
+        title: group.length === 1 ? first.productName || first.name : `${group.length} cards`,
+        status: "Purchased",
+        total: Math.round(total * 100) / 100,
+        lines: group.map((sale) => ({ name: sale.productName || sale.name, quantity: sale.quantity })),
+      };
+    });
+  } catch {
+    fromSales = [];
+  }
+  return [...fromReservations, ...fromSales]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 50);
+}
+
 export async function GET(req: NextRequest) {
   try {
     const customerIdParam = req.nextUrl.searchParams.get("customerId");
@@ -118,7 +184,10 @@ export async function GET(req: NextRequest) {
     }
 
     const orders = await dataStore.getOrdersByCustomer(customerSession.customerId);
-    return jsonOk({ orders });
+    const purchases = storeSlug
+      ? await customerPurchases(storeSlug, customerSession.customerId)
+      : [];
+    return jsonOk({ orders, purchases });
   } catch (err) {
     return handleRouteError(err);
   }

@@ -235,7 +235,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
   }
 
   return (
-    <div className="rounded-xl border bg-white p-4 shadow-sm">
+    <div className="min-w-0 max-w-full rounded-xl border bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-slate-900">Inventory sheet</p>

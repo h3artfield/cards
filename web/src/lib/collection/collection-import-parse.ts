@@ -149,9 +149,11 @@ export function parseCollectionImportText(text: string): CollectionImportLine[] 
   for (const raw of trimmed.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith("//") || line.startsWith("#")) continue;
-    if (/^(commander|mainboard|sideboard|deck|maybeboard):?$/i.test(line)) continue;
+    if (/^(commanders?|cmdr|mainboard|sideboard|deck|maybeboard|companion):?$/i.test(line)) continue;
+    const labeled = line.match(/^(?:commanders?|cmdr)\s*:\s*(.+)$/i);
+    const cardLine = (labeled?.[1] ?? line).replace(/^SB:\s*/i, "").trim();
     if (/^~~?/.test(line)) continue;
-    const parsed = parseNameSet(line);
+    const parsed = parseNameSet(cardLine);
     if (!parsed) continue;
     const key = [
       parsed.name.toLowerCase(),

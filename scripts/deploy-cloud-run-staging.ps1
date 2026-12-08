@@ -1,7 +1,12 @@
-# Staging Cloud Run deployment for trading-card-buyback-dev
-# Usage (from repo root): .\scripts\deploy-cloud-run-staging.ps1
-
+# Staging Cloud Run deployment for trading-card-buyback-dev.
+# buyback-web-staging is the live store.
+param(
+  [switch]$ConfirmProductionTraffic
+)
 $ErrorActionPreference = "Stop"
+if (-not $ConfirmProductionTraffic) {
+  throw "buyback-web-staging is the live store. This script is not a development deploy. Use scripts/workflows, and pass -ConfirmProductionTraffic only after an explicit production release approval."
+}
 if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
   $PSNativeCommandUseErrorActionPreference = $false
 }

@@ -65,19 +65,38 @@ export async function PATCH(
       scryfallId?: string;
       quantity?: number;
       finish?: string;
+      condition?: string;
     };
-    if (body.quantity != null) {
-      const quantity = Math.floor(Number(body.quantity));
-      if (!Number.isFinite(quantity) || quantity < 0) {
-        return jsonError("Quantity must be a whole number");
+    const conditions = new Set(["NM", "LP", "MP", "HP", "DMG"]);
+    const finishes = new Set(["nonfoil", "foil", "etched"]);
+    if (body.quantity != null || body.condition != null || (body.finish != null && !body.scryfallId?.trim())) {
+      let quantity = card.quantity;
+      if (body.quantity != null) {
+        quantity = Math.floor(Number(body.quantity));
+        if (!Number.isFinite(quantity) || quantity < 0) {
+          return jsonError("Quantity must be a whole number");
+        }
+        if (quantity === 0) {
+          await dataStore.deleteCollectionCard(cardId);
+          return jsonOk({ removed: cardId });
+        }
       }
-      if (quantity === 0) {
-        await dataStore.deleteCollectionCard(cardId);
-        return jsonOk({ removed: cardId });
+      let conditionEstimate = card.conditionEstimate;
+      if (body.condition != null) {
+        if (!conditions.has(body.condition)) return jsonError("Pick a condition");
+        conditionEstimate = body.condition as typeof conditionEstimate;
+      }
+      let finish = card.finish;
+      if (body.finish != null) {
+        if (!finishes.has(body.finish)) return jsonError("Pick a finish");
+        finish = body.finish as typeof finish;
       }
       const updated = await dataStore.saveCollectionCard({
         ...card,
         quantity,
+        conditionEstimate,
+        finish,
+        detailsChosen: body.condition != null || body.finish != null ? true : card.detailsChosen,
         updatedAt: new Date().toISOString(),
       });
       return jsonOk({ card: await withBinderDeckHint(updated) });
@@ -92,7 +111,13 @@ export async function PATCH(
         scryfallId,
         finish: body.finish === "foil" || body.finish === "etched" ? body.finish : "nonfoil",
       });
-      return jsonOk({ card: await withBinderDeckHint(resolved) });
+      const hinted = await Promise.race([
+        withBinderDeckHint(resolved),
+        new Promise<typeof resolved>((resolve) => {
+          setTimeout(() => resolve(resolved), 1500);
+        }),
+      ]);
+      return jsonOk({ card: hinted });
     } catch (err) {
       if (err instanceof CollectionPrintingNotFoundError) {
         return jsonError(err.message, 404);

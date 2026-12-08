@@ -3,17 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { CollectionBinderGallery } from "@/components/collection/CollectionBinderGallery";
+import { MyDecksApp } from "@/components/professor/MyDecksApp";
 import { CollectionBinderValue } from "@/components/collection/CollectionBinderValue";
 import { CollectionBinderImport } from "@/components/collection/CollectionBinderImport";
-import { CollectionCardSearch } from "@/components/collection/CollectionCardSearch";
+import { SellOrderFlow } from "@/components/collection/SellOrderFlow";
 import { CustomerAuthShell } from "@/components/CustomerAuthShell";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { useCustomer } from "@/context/CustomerContext";
 import { apiFetch } from "@/lib/api-client";
 import {
-  cardNeedsPrintingPick,
+  isAllowedSinglesParentOrigin,
+  isEmbeddedSinglesFrame,
+  postToSinglesParent,
+  reportSinglesContentHeight,
+  setEmbedViewport,
+  TGL_SINGLES_SOURCE,
+  type TglSinglesInboundMessage,
+} from "@/lib/store-inventory/singles-embed-bridge";
+import {
   cardMatchesCollectionGame,
   collectionDecklistText,
   defaultBinderMode,
@@ -21,9 +30,15 @@ import {
   pickDeckCommander,
   type CollectionBinderMode,
 } from "@/lib/collection/collection-binder";
+import { writeSellDraft } from "@/lib/collection/sell-order-draft";
+import { buildOwnedCardIndex, normalizeCardName } from "@/lib/collection/owned-index";
+import {
+  prefillProfessorAroundCard,
+  professorSetupPath,
+} from "@/lib/collection/collection-professor-build";
+import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-list-v1";
 import {
   COLLECTION_GAME_LABELS,
-  COLLECTION_GAMES,
   parseCollectionGame,
   readCollectionGame,
   writeCollectionGame,
@@ -38,21 +53,35 @@ import {
   authLink,
   authSubtext,
 } from "@/lib/customer-auth-ui";
-import type { BuybackOrder, CollectionCard } from "@/lib/types";
+import type { CollectionCard } from "@/lib/types";
 
 export default function CollectionPage() {
   const { slug } = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
+  const sellQuery = searchParams.get("sell");
+  const startAtReview = sellQuery === "review";
+  const startSell = sellQuery === "start" || startAtReview;
   const router = useRouter();
   const { customer, loading: customerLoading } = useCustomer();
 
   const [cards, setCards] = useState<CollectionCard[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [game, setGame] = useState<CollectionGame>("magic");
-  const [mode, setMode] = useState<CollectionBinderMode | null>(null);
+  const [mode, setMode] = useState<CollectionBinderMode | null>(startSell ? "sell" : null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [reviewToken, setReviewToken] = useState(0);
+  const [decks, setDecks] = useState<CustomerDeckListEntryV1[]>([]);
+  const [decksToken, setDecksToken] = useState(0);
+  const [binderPrices, setBinderPrices] = useState<Record<string, number> | null>(null);
+  const [binderTotal, setBinderTotal] = useState<number | null>(null);
+  const [binderDeckId, setBinderDeckId] = useState("");
+  const [deckIntent, setDeckIntent] = useState<"browse" | "filter" | "add">("browse");
+  const [pendingAdd, setPendingAdd] = useState<CollectionCard[] | null>(null);
+  const [buildAsk, setBuildAsk] = useState<CollectionCard[] | null>(null);
+  const view = searchParams.get("view") === "decks" ? "decks" : "binder";
 
   const reload = useCallback(async () => {
     const data = await apiFetch<{ cards: CollectionCard[] }>(
@@ -62,7 +91,9 @@ export default function CollectionPage() {
   }, [slug]);
 
   useEffect(() => {
-    setGame(readCollectionGame(slug));
+    const stored = readCollectionGame(slug);
+    if (stored !== "magic") writeCollectionGame(slug, "magic");
+    setGame("magic");
   }, [slug]);
 
   useEffect(() => {
@@ -90,6 +121,47 @@ export default function CollectionPage() {
     };
   }, [slug, customer, customerLoading]);
 
+  useEffect(() => {
+    if (customerLoading || !customer) return;
+    let active = true;
+    fetch(`/api/store/${encodeURIComponent(slug)}/decks`, { credentials: "include" })
+      .then((res) => res.json())
+      .then((data: { decks?: CustomerDeckListEntryV1[] }) => {
+        if (active) setDecks(data.decks ?? []);
+      })
+      .catch(() => {
+        if (active) setDecks([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, customer, customerLoading, decksToken, view]);
+
+  useEffect(() => {
+    if (!isEmbeddedSinglesFrame()) return;
+    function onMessage(event: MessageEvent) {
+      if (!isAllowedSinglesParentOrigin(event.origin)) return;
+      const message = event.data as TglSinglesInboundMessage | null;
+      if (!message || message.source !== TGL_SINGLES_SOURCE || message.type !== "viewport") return;
+      if (Number.isFinite(message.top) && Number.isFinite(message.height)) {
+        setEmbedViewport({ top: message.top, height: message.height });
+      }
+    }
+    window.addEventListener("message", onMessage);
+    postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "ready" });
+    reportSinglesContentHeight(true);
+    const timer = window.setInterval(() => reportSinglesContentHeight(), 500);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearInterval(timer);
+    };
+  }, [cards.length, view]);
+
+  const ownedIndex = useMemo(
+    () => buildOwnedCardIndex(cards.filter((card) => cardMatchesCollectionGame(card, "magic"))),
+    [cards],
+  );
+
   const inGame = useMemo(
     () => cards.filter((card) => cardMatchesCollectionGame(card, game)),
     [cards, game],
@@ -98,15 +170,110 @@ export default function CollectionPage() {
     () => inGame.filter(isVerifiedBinderCard),
     [inGame],
   );
-  const reviewCount = useMemo(
-    () => inGame.filter(cardNeedsPrintingPick).length,
-    [inGame],
-  );
   const sent = useMemo(
     () => cards.filter((c) => c.status !== "owned"),
     [cards],
   );
   const resolvedMode = mode ?? defaultBinderMode(inGame);
+
+  useEffect(() => {
+    if (startSell) setMode("sell");
+  }, [startSell]);
+
+  function setView(next: "decks" | "binder") {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "decks") params.set("view", "decks");
+    else params.delete("view");
+    const query = params.toString();
+    router.replace(`/s/${encodeURIComponent(slug)}/collection${query ? `?${query}` : ""}`, { scroll: false });
+  }
+
+  function openDecks(intent: "browse" | "filter" | "add") {
+    if (intent !== "add") setPendingAdd(null);
+    setDeckIntent(intent);
+    setView("decks");
+  }
+
+  function stageAdd(cardsToAdd: CollectionCard[]) {
+    setPendingAdd(cardsToAdd);
+    openDecks("add");
+  }
+
+  async function pickDeck(deck: CustomerDeckListEntryV1) {
+    if (deckIntent === "add") {
+      const chosen = pendingAdd?.length
+        ? pendingAdd
+        : inGame.filter((card) => selected.has(card.id));
+      if (!chosen.length) {
+        setNotice("Select cards in the binder, then pick a deck.");
+      } else {
+        setBusy(true);
+        setError(null);
+        try {
+          await apiFetch(`/api/store/${encodeURIComponent(slug)}/professor/deck-editor`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              deckId: deck.deckId,
+              ops: chosen.map((card) => ({
+                op: "addCard",
+                oracleId: card.oracleId ?? null,
+                name: card.displayName,
+                board: "mainboard",
+                copies: 1,
+              })),
+            }),
+          });
+          setNotice(
+            chosen.length === 1
+              ? `Added ${chosen[0].displayName} to ${deck.deckName}.`
+              : `Added ${chosen.length} cards to ${deck.deckName}.`,
+          );
+          setDecksToken((current) => current + 1);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Could not add those cards to the deck");
+        } finally {
+          setBusy(false);
+        }
+      }
+    }
+    if (deckIntent === "filter") setBinderDeckId(deck.deckId);
+    setPendingAdd(null);
+    setDeckIntent("browse");
+    setView("binder");
+  }
+
+  function buildAroundCard(args: { commanderName: string; includeName?: string; professor: boolean }) {
+    const include =
+      args.includeName &&
+      normalizeCardName(args.includeName) !== normalizeCardName(args.commanderName)
+        ? args.includeName
+        : undefined;
+    if (args.professor) {
+      prefillProfessorAroundCard(slug, args.commanderName, include);
+      router.push(professorSetupPath(slug));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    void apiFetch<{ deck: { deckId: string } }>(
+      `/api/store/${encodeURIComponent(slug)}/professor/deck-editor`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          commanderName: args.commanderName,
+          decklist: include ? `1 ${include}` : undefined,
+        }),
+      },
+    )
+      .then((data) => {
+        router.push(`/s/${encodeURIComponent(slug)}/decks/${encodeURIComponent(data.deck.deckId)}`);
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : "Could not start that deck");
+        setBusy(false);
+      });
+  }
 
   function changeGame(next: CollectionGame) {
     const parsed = parseCollectionGame(next);
@@ -126,10 +293,7 @@ export default function CollectionPage() {
   }
 
   function toggleAll(ids: string[]) {
-    setSelected((prev) => {
-      const allOn = ids.length > 0 && ids.every((id) => prev.has(id));
-      return allOn ? new Set() : new Set(ids);
-    });
+    setSelected(new Set(ids));
   }
 
   function mergeCards(incoming: CollectionCard[]) {
@@ -142,6 +306,25 @@ export default function CollectionPage() {
       for (const card of incoming) byId.set(card.id, card);
       return [...byId.values()];
     });
+  }
+
+  function confirmBuild(professor: boolean) {
+    const seed = buildAsk ?? [];
+    const commander = pickDeckCommander(seed);
+    setBuildAsk(null);
+    if (!commander) {
+      setError("Pick a commander in your binder, or include one in the selection.");
+      return;
+    }
+    if (professor) {
+      const extras = seed
+        .filter((card) => card.id !== commander.id)
+        .map((card) => card.displayName);
+      prefillProfessorAroundCard(slug, commander.displayName, extras.length ? extras.join(", ") : undefined);
+      router.push(professorSetupPath(slug));
+      return;
+    }
+    void startDeck(seed);
   }
 
   async function startDeck(seed: CollectionCard[]) {
@@ -174,42 +357,60 @@ export default function CollectionPage() {
     }
   }
 
-  async function sendSelected() {
-    if (!selected.size) return;
+  async function addMissing(names: string[]) {
+    const unique = [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+    if (!unique.length) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const { order } = await apiFetch<{ order: BuybackOrder }>(
-        `/api/store/${encodeURIComponent(slug)}/collection/send-to-buyback`,
-        {
-          method: "POST",
-          body: JSON.stringify({ cardIds: [...selected] }),
-        },
+      const summary = await apiFetch<{
+        locked: number;
+        needsReview: number;
+        unmatched: string[];
+        cards: CollectionCard[];
+      }>(`/api/store/${encodeURIComponent(slug)}/collection/import`, {
+        method: "POST",
+        body: JSON.stringify({
+          text: unique.map((name) => `1 ${name}`).join("\n"),
+          game,
+        }),
+      });
+      mergeCards(summary.cards ?? []);
+      await reload();
+      const waiting = summary.needsReview
+        ? ` ${summary.needsReview} still need a printing.`
+        : "";
+      setNotice(
+        `Added ${summary.locked} card${summary.locked === 1 ? "" : "s"} to your collection.${waiting}`,
       );
-      window.location.assign(`/order/${order.id}`);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not send those cards",
-      );
+      try {
+        await reload();
+      } catch {
+        // The binder keeps whatever it already had.
+      }
+      setError(err instanceof Error ? err.message : "Could not add those cards");
+      throw err;
+    } finally {
       setBusy(false);
     }
   }
 
-  async function removeSelected() {
-    if (!selected.size) return;
+  async function removeSelected(ids = [...selected]) {
+    if (!ids.length) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      for (const id of selected) {
+      for (const id of ids) {
         await apiFetch(
           `/api/store/${encodeURIComponent(slug)}/collection/${encodeURIComponent(id)}`,
           { method: "DELETE" },
         );
       }
       setNotice(
-        `Removed ${selected.size} card${selected.size === 1 ? "" : "s"}.`,
+        `Removed ${ids.length} card${ids.length === 1 ? "" : "s"}.`,
       );
       setSelected(new Set());
       await reload();
@@ -231,6 +432,7 @@ export default function CollectionPage() {
   if (!customer) {
     return (
       <CustomerAuthShell>
+        <CustomerStoreNavV1 slug={slug} active="collection" loggedIn={false} />
         <h1 className={authHeading}>Sign in to see your collection</h1>
         <p className={`mt-3 ${authSubtext}`}>
           Your binder is tied to your account at this store.
@@ -246,16 +448,8 @@ export default function CollectionPage() {
   }
 
   return (
-    <CustomerAuthShell roomy>
+    <CustomerAuthShell edge>
       <CustomerStoreNavV1 slug={slug} active="collection" />
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-        <h1 className={authHeading}>Collection</h1>
-      </div>
-      <p className={`mt-3 ${authSubtext}`}>
-        This is your binder — cards you already own. The shop pile on the
-        store page is only a maybe-buy list and is not this binder.
-      </p>
-
       <label className={`mt-6 block ${authLabel}`} htmlFor="collection-game">
         Game
       </label>
@@ -265,108 +459,149 @@ export default function CollectionPage() {
         onChange={(event) => changeGame(parseCollectionGame(event.target.value))}
         className={authInput}
       >
-        {COLLECTION_GAMES.map((value) => (
-          <option key={value} value={value}>
-            {COLLECTION_GAME_LABELS[value]}
-          </option>
-        ))}
+        <option value="magic">{COLLECTION_GAME_LABELS.magic}</option>
       </select>
-      <p className={`mt-2 ${authSubtext}`}>
-        Imports and the binder below are for {COLLECTION_GAME_LABELS[game]}
-        {game === "magic"
-          ? " — lists are matched to paper printings, not another game."
-          : " — lists stay in this game and are not looked up in Magic."}
-      </p>
 
-      <div className="mt-6 grid grid-cols-2 gap-2">
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
         <button
           type="button"
-          className={`rounded-md px-4 py-3 text-sm font-semibold uppercase tracking-wide ${
-            resolvedMode === "view"
-              ? "bg-[var(--accent)] text-[var(--ink-900)]"
-              : "border border-neutral-700 text-neutral-300"
+          className={`rounded-md px-3 py-3 text-sm font-semibold uppercase tracking-wide ${
+            view === "decks"
+              ? "bg-[#f2913d] text-[#07080c]"
+              : "border border-[#f2913d] text-[#ffb06a]"
           }`}
-          onClick={() => setMode("view")}
+          onClick={() => openDecks("browse")}
         >
-          View binder
+          Decks
         </button>
         <button
           type="button"
-          className={`rounded-md px-4 py-3 text-sm font-semibold uppercase tracking-wide ${
-            resolvedMode === "import"
-              ? "bg-[var(--accent)] text-[var(--ink-900)]"
-              : "border border-neutral-700 text-neutral-300"
+          className={`flex items-center justify-between gap-3 rounded-md px-3 py-2 text-sm font-semibold uppercase tracking-wide ${
+            view === "binder"
+              ? "bg-[#f2913d] text-[#07080c]"
+              : "border border-[#f2913d] text-[#ffb06a]"
           }`}
-          onClick={() => setMode("import")}
+          onClick={() => {
+            setPendingAdd(null);
+            setDeckIntent("browse");
+            setView("binder");
+          }}
         >
-          Import{reviewCount ? ` · ${reviewCount}` : ""}
+          <span>Binder</span>
+          <span
+            className="binder-lcd"
+            aria-label={
+              loading
+                ? "Loading your binder"
+                : binderTotal == null
+                  ? `${owned.length} cards`
+                  : `$${binderTotal.toFixed(2)}, ${owned.length} cards`
+            }
+          >
+            <span className="binder-lcd__glass" aria-hidden />
+            <span className="binder-lcd__text">
+              <span>{binderTotal == null ? "…" : `$${binderTotal.toFixed(2)}`}</span>
+              <span>{loading ? "…" : owned.length}</span>
+            </span>
+          </span>
         </button>
       </div>
+      <CollectionBinderValue
+        slug={slug}
+        game={game}
+        headless
+        revision={owned
+          .map((card) => `${card.id}:${card.updatedAt ?? ""}:${card.scryfallId ?? ""}:${card.conditionEstimate ?? ""}:${card.finish ?? ""}`)
+          .join(",")}
+        onPriced={setBinderPrices}
+        onTotal={setBinderTotal}
+      />
 
-      <p className={`mt-4 ${authSubtext}`}>
-        {owned.length} card{owned.length === 1 ? "" : "s"} in your{" "}
-        {COLLECTION_GAME_LABELS[game]} binder
-        {reviewCount
-          ? ` · ${reviewCount} still need a printing`
-          : owned.length > 0
-            ? " — printings are locked in"
-            : ""}
-        .
-      </p>
+      {view === "decks" ? (
+        <MyDecksApp
+          slug={slug}
+          embedded
+          ownedIndex={ownedIndex}
+          onPickDeck={deckIntent === "browse" ? undefined : (deck) => void pickDeck(deck)}
+          onShowInBinder={
+            deckIntent === "browse"
+              ? (deck) => {
+                  setBinderDeckId(deck.deckId);
+                  setDeckIntent("browse");
+                  setView("binder");
+                }
+              : undefined
+          }
+          pickHint={
+            deckIntent === "add"
+              ? pendingAdd?.length === 1
+                ? `Pick a deck for ${pendingAdd[0]?.displayName}. It goes in, then you come back to the binder.`
+                : "Pick a deck. The selected cards go in, then you come back to the binder."
+              : deckIntent === "filter"
+                ? "Pick a deck. The binder opens on it."
+                : null
+          }
+        />
+      ) : (
+      <>
+      {resolvedMode === "sell" ? (
+        <p className={`mt-2 ${authSubtext}`}>
+          Scan, import a list, or type a name. You'll check the printings, then
+          pick the day you're bringing the cards in.
+        </p>
+      ) : null}
 
       {error && <p className={`mt-6 ${authError}`}>{error}</p>}
       {notice && (
-        <p className="mt-6 border border-neutral-700 px-4 py-3 text-sm text-neutral-300">
+        <p className="mt-6 border border-neutral-700 bg-[var(--ink-900)]/85 px-4 py-3 text-sm text-neutral-300 backdrop-blur-md">
           {notice}
         </p>
       )}
 
-      {resolvedMode === "import" ? (
-        <div className="mt-8 space-y-3">
-          <Link
-            href={`/s/${slug}/collection/scan`}
-            className={`block ${authButton} no-underline`}
+      {resolvedMode === "sell" ? (
+        <div className="mt-6">
+          <button
+            type="button"
+            className="text-xs uppercase tracking-wide text-[var(--accent-hi)] underline"
+            onClick={() => {
+              setMode("view");
+              const params = new URLSearchParams(searchParams.toString());
+              params.delete("sell");
+              const query = params.toString();
+              router.replace(`/s/${encodeURIComponent(slug)}/collection${query ? `?${query}` : ""}`, { scroll: false });
+            }}
           >
-            Scan cards
-          </Link>
-          {game === "magic" ? (
-            <CollectionCardSearch
-              slug={slug}
-              onAdded={(card) => {
-                setCards((current) => [card, ...current.filter((row) => row.id !== card.id)]);
-                setNotice(`${card.displayName} added to your collection.`);
-                setError(null);
-              }}
-            />
-          ) : (
-            <p className={authSubtext}>
-              Add-by-name printing search is Magic-only. Scan a card or paste a
-              list for this game.
-            </p>
-          )}
-          <CollectionBinderImport
+            Back to binder
+          </button>
+          <SellOrderFlow
             slug={slug}
             game={game}
-            cards={inGame}
-            onCards={(incoming, options) => {
-              mergeCards(incoming);
-              setError(null);
-              if (options?.leaveImport) setMode("view");
-            }}
+            cards={cards}
+            startAtReview={startAtReview}
+            reviewToken={reviewToken}
+            onCards={mergeCards}
             onNotice={setNotice}
             onError={setError}
           />
         </div>
       ) : loading ? (
         <p className={`mt-8 ${authSubtext}`}>Loading your cards…</p>
-      ) : owned.length === 0 ? (
-        <p className={`mt-8 ${authSubtext}`}>
-          Nothing in this binder yet. Switch to Import to scan, add by name, or
-          upload a list.
-        </p>
       ) : (
         <>
-        <CollectionBinderValue slug={slug} game={game} />
+        <div className="mt-6">
+          <CollectionBinderImport
+            slug={slug}
+            game={game}
+            layout="line"
+            cards={inGame}
+            onCards={(incoming) => {
+              mergeCards(incoming);
+              setError(null);
+            }}
+            onNotice={setNotice}
+            onError={setError}
+          />
+        </div>
         <CollectionBinderGallery
           slug={slug}
           game={game}
@@ -384,17 +619,55 @@ export default function CollectionPage() {
             );
             setError(null);
           }}
-          onBuildCard={(card) => void startDeck([card])}
+          onAssigned={(next) => {
+            setCards((current) => {
+              const byId = new Map(current.map((row) => [row.id, row]));
+              for (const card of next) byId.set(card.id, card);
+              return [...byId.values()];
+            });
+            setNotice(
+              next.length === 1
+                ? `Updated ${next[0]?.displayName ?? "that card"}.`
+                : `Updated ${next.length} cards.`,
+            );
+            setError(null);
+          }}
+          onBuildDeck={buildAroundCard}
           onBuildSelected={() =>
-            void startDeck(inGame.filter((card) => selected.has(card.id)))
+            setBuildAsk(inGame.filter((card) => selected.has(card.id)))
           }
-          onSellSelected={() => void sendSelected()}
+          onSellSelected={() => {
+            writeSellDraft(slug, [...selected]);
+            setSelected(new Set());
+            setReviewToken((current) => current + 1);
+            setMode("sell");
+            setError(null);
+          }}
           onRemoveSelected={() => void removeSelected()}
+          onRemoveIds={(ids) => void removeSelected(ids)}
+          decks={decks}
+          onDecksChanged={() => setDecksToken((current) => current + 1)}
+          prices={binderPrices}
+          onAddMissing={(names) => addMissing(names)}
+          deckId={binderDeckId}
+          onDeckChange={setBinderDeckId}
+          onChooseDeck={() => openDecks("filter")}
+          onAddToDeck={() => {
+            const chosen = inGame.filter((card) => selected.has(card.id));
+            if (!chosen.length) {
+              setNotice("Select cards in the binder, then pick a deck.");
+              return;
+            }
+            stageAdd(chosen);
+          }}
+          onAddCardToDeck={(card) => stageAdd([card])}
         />
         </>
       )}
+      </>
+      )}
 
-      {sent.length > 0 && (
+      {view === "binder" && sent.length > 0 && (
         <div className="mt-10">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
             Sent to the store
@@ -421,6 +694,30 @@ export default function CollectionPage() {
           </ul>
         </div>
       )}
+
+      {buildAsk ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl border border-[#e0d6c4] bg-[#fffdf8] p-5 text-[#14110e] shadow-xl">
+            <p className="text-base font-semibold">
+              Build a deck with {pickDeckCommander(buildAsk)?.displayName ?? "this commander"}?
+            </p>
+            <p className="mt-2 text-sm text-[#3a3128]">
+              The Professor builds the rest of the deck. Or start the list yourself with the cards you selected.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className={authButton} onClick={() => confirmBuild(true)}>
+                Professor build
+              </button>
+              <button type="button" className={authButton} onClick={() => confirmBuild(false)}>
+                I'll build it
+              </button>
+              <button type="button" className="text-sm text-[#3a3128] underline" onClick={() => setBuildAsk(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <Link href={`/s/${slug}`} className={`mt-10 block text-center ${authLink}`}>
         Back to store

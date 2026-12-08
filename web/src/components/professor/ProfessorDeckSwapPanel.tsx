@@ -19,10 +19,15 @@ type Suggestion = {
 
 type RejectedSwap = { oracleId: string; name: string; code: string; detail: string };
 
-type Intent = "play_rate" | "price";
+type Intent = "fit" | "play_rate" | "price";
 
 const INTENTS: Array<{ id: Intent; label: string; hint: string }> = [
-  { id: "play_rate", label: "Stronger", hint: "Ranked by how often tournament players run it." },
+  {
+    id: "fit",
+    label: "Fits this deck",
+    hint: "Curve, colors, the job it does here, and whether the text actually works.",
+  },
+  { id: "play_rate", label: "Popular", hint: "Ranked by how often tournament players run it." },
   { id: "price", label: "Cheaper", hint: "Ranked by your shelf price, closest function first." },
 ];
 
@@ -40,7 +45,7 @@ export function ProfessorDeckSwapPanel({
   requestedBracket?: number | null;
 }) {
   const [swapOut, setSwapOut] = useState("");
-  const [intent, setIntent] = useState<Intent>("play_rate");
+  const [intent, setIntent] = useState<Intent>("fit");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,8 +97,8 @@ export function ProfessorDeckSwapPanel({
     <div>
       <p className="professor-mtg-label">Swap a card</p>
       <p className="professor-mtg-muted mt-1 text-xs leading-relaxed">
-        Every option below is legal in this commander&apos;s colors and shows what it would do to
-        the deck&apos;s bracket.
+        Every option below is legal in this commander&apos;s colors. Fits this deck weighs the
+        mana curve, the colors, and whether the card&apos;s text does anything in this list.
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

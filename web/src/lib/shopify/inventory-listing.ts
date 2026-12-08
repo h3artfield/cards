@@ -25,7 +25,8 @@ export type CatalogExportReason =
   | "out_of_stock"
   | "missing_price"
   | "missing_location"
-  | "already_exported";
+  | "already_exported"
+  | "instore_only";
 
 export type CatalogExportEligibility = {
   eligible: boolean;
@@ -285,7 +286,9 @@ export function planCatalogListingSync(
   integration: ShopifyIntegration,
 ): CatalogSyncPlan {
   const listing = item.shopifyListing;
-  const quantity = isInventorySold(item) ? 0 : catalogExportQuantity(item);
+  // The register scans every copy in the building. Online is only which of
+  // those can ship; a shelf-only card still has to show a count at the gun.
+  const quantity = catalogExportQuantity(item);
   const price = resolveCatalogExportPrice(item, integration);
   // Out of stock always leaves the storefront. In stock returns to whatever the
   // store chose as its default, so a shop that stages exports as drafts keeps

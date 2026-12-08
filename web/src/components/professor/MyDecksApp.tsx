@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { deckOwnershipPercent, missingRosterCards } from "@/lib/collection/owned-index";
+import type { OwnedCardIndex } from "@/lib/collection/owned-index";
 import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-list-v1";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
-import { DeckDeleteConfirmDialog } from "./DeckDeleteConfirmDialog";
 import { MyDeckShelf } from "./MyDeckShelf";
 import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
 
@@ -15,15 +16,29 @@ import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
  * render the empty state, which meant a missing Firestore index looked exactly
  * like having never built a deck — and the customer had eleven.
  */
-export function MyDecksApp({ slug }: { slug: string }) {
+export function MyDecksApp({
+  slug,
+  embedded = false,
+  ownedIndex,
+  onPickDeck,
+  onShowInBinder,
+  pickHint,
+}: {
+  slug: string;
+  /** Renders under Collection instead of as its own page. */
+  embedded?: boolean;
+  ownedIndex?: OwnedCardIndex;
+  /** A binder action is waiting on a deck. Clicking a card chooses it and returns. */
+  onPickDeck?: (deck: CustomerDeckListEntryV1) => void;
+  /** Opens the binder with this deck's missing cards listed first. */
+  onShowInBinder?: (deck: CustomerDeckListEntryV1) => void;
+  pickHint?: string | null;
+}) {
   const [decks, setDecks] = useState<CustomerDeckListEntryV1[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   /** Set when one of the two deck collections loaded and the other did not. */
   const [partial, setPartial] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<CustomerDeckListEntryV1 | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,54 +70,64 @@ export function MyDecksApp({ slug }: { slug: string }) {
     };
   }, [slug]);
 
-  const confirmDelete = async () => {
-    if (!pendingDelete) return;
-    setDeleteBusy(true);
-    setDeleteError(null);
-    try {
-      const res = await fetch(
-        `/api/store/${encodeURIComponent(slug)}/decks/${encodeURIComponent(pendingDelete.deckId)}`,
-        {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            origin: pendingDelete.origin,
-            listKey: pendingDelete.key,
-          }),
-        },
-      );
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) {
-        setDeleteError(data?.error ?? "We could not delete that deck just now.");
-        return;
-      }
-      setDecks((current) => current.filter((deck) => deck.key !== pendingDelete.key));
-      setPendingDelete(null);
-    } catch {
-      setDeleteError("We could not reach the server. Check your connection.");
-    } finally {
-      setDeleteBusy(false);
-    }
-  };
+  const ownedPercentByDeckId = new Map(
+    decks.map((deck) => [
+      deck.deckId,
+      !ownedIndex
+        ? null
+        : deck.libraryCount === 0
+          ? 0
+          : deckOwnershipPercent(deck.roster, ownedIndex),
+    ]),
+  );
+  const missingNamesByDeckId = new Map(
+    decks.map((deck) => [
+      deck.deckId,
+      !ownedIndex || deck.libraryCount === 0
+        ? []
+        : missingRosterCards(deck.roster, ownedIndex).map((card) => card.name),
+    ]),
+  );
 
-  return (
-    <ProfessorMtgPageShell>
-      <div className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-10 sm:px-6 lg:px-10">
-        <CustomerStoreNavV1 slug={slug} active="decks" />
+  const body = (
+      <div className={embedded ? "mt-6" : "mx-auto w-full max-w-[90rem] flex-1 px-4 pt-3 pb-10 sm:px-6 lg:px-10"}>
+        {embedded ? null : <CustomerStoreNavV1 slug={slug} active="collection" />}
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="professor-mtg-title text-3xl">My decks</h1>
-            <p className="professor-mtg-muted mt-2 text-sm">
-              Decks the Professor built for you, and decks you built yourself.
-            </p>
+            {embedded ? (
+              <p className="professor-mtg-muted text-sm">
+                {pickHint ?? "The ring is how much of that deck is already in your binder."}
+              </p>
+            ) : (
+              <>
+                <h1 className="professor-mtg-title text-3xl">My decks</h1>
+                <p className="professor-mtg-muted mt-2 text-sm">
+                  The ring is how much of that deck is already in your binder.
+                </p>
+              </>
+            )}
           </div>
-          <Link
-            href={`/s/${encodeURIComponent(slug)}/decks/new`}
-            className="professor-mtg-btn professor-mtg-btn--primary shrink-0 px-4 py-2 text-xs no-underline"
-          >
-            Create new deck
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/s/${encodeURIComponent(slug)}/decks/import-moxfield`}
+              className="professor-mtg-btn shrink-0 px-4 py-2 text-xs no-underline"
+            >
+              Import from Moxfield
+            </Link>
+            <Link
+              href={`/s/${encodeURIComponent(slug)}/decks/import-deckcheck`}
+              className="professor-mtg-btn shrink-0 px-4 py-2 text-xs no-underline"
+            >
+              Import from DeckCheck
+            </Link>
+            <Link
+              href={`/s/${encodeURIComponent(slug)}/decks/new`}
+              className="professor-mtg-btn professor-mtg-btn--primary shrink-0 px-4 py-2 text-xs no-underline"
+            >
+              Create new deck
+            </Link>
+          </div>
         </div>
 
         {partial ? (
@@ -122,31 +147,40 @@ export function MyDecksApp({ slug }: { slug: string }) {
               Have the Professor build one from a commander, or start an empty list and search for
               the cards yourself.
             </p>
-            <Link
-              href={`/s/${encodeURIComponent(slug)}/decks/new`}
-              className="professor-mtg-btn professor-mtg-btn--primary mt-4 inline-block px-4 py-2 text-xs no-underline"
-            >
-              Create new deck
-            </Link>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link
+                href={`/s/${encodeURIComponent(slug)}/decks/import-moxfield`}
+                className="professor-mtg-btn inline-block px-4 py-2 text-xs no-underline"
+              >
+                Import from Moxfield
+              </Link>
+              <Link
+                href={`/s/${encodeURIComponent(slug)}/decks/import-deckcheck`}
+                className="professor-mtg-btn inline-block px-4 py-2 text-xs no-underline"
+              >
+                Import from DeckCheck
+              </Link>
+              <Link
+                href={`/s/${encodeURIComponent(slug)}/decks/new`}
+                className="professor-mtg-btn professor-mtg-btn--primary inline-block px-4 py-2 text-xs no-underline"
+              >
+                Create new deck
+              </Link>
+            </div>
           </div>
         ) : (
-          <MyDeckShelf slug={slug} decks={decks} onRequestDelete={setPendingDelete} />
-        )}
-
-        {pendingDelete ? (
-          <DeckDeleteConfirmDialog
-            deck={pendingDelete}
-            busy={deleteBusy}
-            error={deleteError}
-            onCancel={() => {
-              if (deleteBusy) return;
-              setPendingDelete(null);
-              setDeleteError(null);
-            }}
-            onConfirm={() => void confirmDelete()}
+          <MyDeckShelf
+            slug={slug}
+            decks={decks}
+            onPick={onPickDeck}
+            onShowInBinder={onShowInBinder}
+            ownedPercentByDeckId={ownedPercentByDeckId}
+            missingNamesByDeckId={missingNamesByDeckId}
           />
-        ) : null}
+        )}
       </div>
-    </ProfessorMtgPageShell>
   );
+
+  if (embedded) return body;
+  return <ProfessorMtgPageShell>{body}</ProfessorMtgPageShell>;
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readStaffSessionFromRequest, type StaffSession } from "../auth/staff-session";
 import type { AdminSession } from "../types";
+import { canOpenStoreSettings } from "./settings-access";
 import { activeOwnerCount, getStaffMember, listStaffMembers } from "./staff-members";
 
 /** Settings a clerk may save; any other field in the PATCH needs the owner. */
@@ -54,6 +55,20 @@ export async function requireStoreOwner(
   }
   return NextResponse.json(
     { error: "Only the owner can change this. Ask the owner to sign in with their PIN.", code: "OWNER_REQUIRED" },
+    { status: 403 },
+  );
+}
+
+/** Settings, Shopify tokens, and the other store-secrets page. `null` when this person may open it. */
+export async function requireStoreSettings(
+  req: Request,
+  session: AdminSession,
+  storeId: string,
+): Promise<NextResponse | null> {
+  const ctx = await getStaffContext(req, storeId);
+  if (canOpenStoreSettings({ staffName: ctx.staff?.name, email: session.email })) return null;
+  return NextResponse.json(
+    { error: "Store settings are limited to Heartfield and Cody.", code: "SETTINGS_REQUIRED" },
     { status: 403 },
   );
 }

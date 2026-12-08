@@ -1,4 +1,5 @@
 import { STORE_TIME_ZONE } from "../../reports/daily-reports";
+import { readClockTime, readEventDraft, type EventDraft } from "../calendar-event";
 import type { ShopAnswer, ShopCalendarArgs, ShopCalendarEvent } from "../types";
 
 /** The longest stretch of calendar one question may read. */
@@ -52,6 +53,167 @@ export function eventMatchesCategory(event: Pick<ShopCalendarEvent, "category" |
   return false;
 }
 
+/** The clock time of a moment in the shop's zone, "13:00". Empty when the moment cannot be read. */
+export function clockOf(iso: string, timeZone: string = STORE_TIME_ZONE): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "";
+  const h = hour === "24" ? "00" : hour;
+  return /^\d{2}$/.test(h) && /^\d{2}$/.test(minute) ? `${h}:${minute}` : "";
+}
+
+/**
+ * The one event on that shop day. A start time picks among several. The model never names an id:
+ * a day with two events and no start time comes back as a list to ask about.
+ */
+export function pickCalendarEvent(
+  events: ReadonlyArray<ShopCalendarEvent>,
+  input: { date: string; startTime?: string; timeZone?: string },
+): { ok: true; event: ShopCalendarEvent } | { ok: false; problems: string[] } {
+  const timeZone = input.timeZone ?? STORE_TIME_ZONE;
+  const onDay = events.filter((event) => calendarDayOf(event.startAt, timeZone) === input.date);
+  const listed = (rows: ReadonlyArray<ShopCalendarEvent>) => rows.map((event) => `${clockOf(event.startAt, timeZone)} ${event.title}`).join("; ");
+  if (!onDay.length) return { ok: false, problems: [`Nothing is on the calendar on ${input.date}.`] };
+  const start = input.startTime ?? "";
+  const matches = start ? onDay.filter((event) => clockOf(event.startAt, timeZone) === start) : onDay;
+  if (matches.length === 1) return { ok: true, event: matches[0]! };
+  if (start && !matches.length) return { ok: false, problems: [`Nothing on ${input.date} starts at ${start}. On that day: ${listed(onDay)}.`] };
+  return { ok: false, problems: [`More than one event is on the calendar that day. Say which start time: ${listed(matches)}.`] };
+}
+
+/**
+ * A card that changes or removes an event already on the calendar. The event is found by the day
+ * and, when the day has more than one, the start time. An id in the arguments is ignored.
+ */
+export function draftCalendarChange(
+  raw: unknown,
+  events: ReadonlyArray<ShopCalendarEvent>,
+  timeZone: string,
+  mode: "edit" | "remove",
+): { ok: true; draft: EventDraft } | { ok: false; problems: string[] } {
+  const from = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const date = typeof from.date === "string" ? from.date.trim() : "";
+  const matchRaw = from.match_start_time ?? from.matchStartTime;
+  const matchStart = readClockTime(matchRaw);
+  const matchEndRaw = from.match_end_time ?? from.matchEndTime;
+  const matchEnd = readClockTime(matchEndRaw);
+  const titleHint = typeof from.title === "string" ? from.title : "";
+  if (typeof matchRaw === "string" && matchRaw.trim() && !matchStart) {
+    return { ok: false, problems: ["The start time to match isn't one the calendar can read. Use a time like 1:00 PM."] };
+  }
+  if (typeof matchEndRaw === "string" && matchEndRaw.trim() && !matchEnd) {
+    return { ok: false, problems: ["The end time to match isn't one the calendar can read. Use a time like 6:00 PM."] };
+  }
+  const seriesWanted = from.scope !== "this_day";
+  let event: ShopCalendarEvent | undefined;
+  let seriesFrom = date;
+  if (date) {
+    const picked = pickCalendarEvent(events, { date, startTime: matchStart, timeZone });
+    if (picked.ok && (!matchStart || clockOf(picked.event.startAt, timeZone) === matchStart)) event = picked.event;
+    else if (!matchStart || !seriesWanted) return picked.ok ? { ok: false, problems: [`Nothing on ${date} starts at ${matchStart}.`] } : picked;
+  }
+  if (!event && matchStart && seriesWanted) {
+    const found = upcomingSlot(events, { fromDay: date, startTime: matchStart, endTime: matchEnd, title: titleHint, timeZone });
+    if (!found.ok) return found;
+    event = found.event;
+    seriesFrom = calendarDayOf(event.startAt, timeZone);
+  }
+  if (!event) {
+    if (!date) return { ok: false, problems: ["Say which day, or the start time of the weekly event."] };
+    const picked = pickCalendarEvent(events, { date, startTime: matchStart, timeZone });
+    if (!picked.ok) return picked;
+    event = picked.event;
+  }
+  const currentStart = clockOf(event.startAt, timeZone);
+  const currentEnd = clockOf(event.endAt, timeZone);
+  const read = readEventDraft(
+    mode === "remove" ? { title: event.title, date, start_time: currentStart, end_time: currentEnd, category: event.category } : from,
+  );
+  const draft: EventDraft = {
+    title: mode === "remove" ? event.title : read.draft.title || event.title,
+    date: seriesFrom || date,
+    startTime: mode === "remove" ? currentStart : read.draft.startTime || currentStart,
+    endTime: mode === "remove" || read.endAssumed || !read.draft.endTime ? currentEnd : read.draft.endTime,
+    replacesId: event.id,
+  };
+  const category = mode === "remove" ? event.category : read.draft.category || event.category;
+  if (category) draft.category = category;
+  if (mode === "edit" && read.draft.description) draft.description = read.draft.description;
+  if (mode === "edit" && read.draft.cost != null) draft.cost = read.draft.cost;
+  if (mode === "edit" && read.draft.makeFlyers) draft.makeFlyers = true;
+  if (seriesWanted && seriesTargets(event, events, timeZone, seriesFrom || date, true).length > 1) draft.series = true;
+  if (mode === "remove") draft.remove = true;
+  return { ok: true, draft };
+}
+
+/**
+ * The dates a series change covers. A shared series id counts, and so does every later date with
+ * the same name, weekday and hours. Imported Fridays are often one row each, with a series id that
+ * only that row has.
+ */
+export function seriesTargets<T extends { id: string; title: string; startAt: string; endAt: string; seriesId?: string }>(
+  event: T,
+  all: readonly T[],
+  timeZone: string,
+  fromDay: string,
+  series: boolean,
+): T[] {
+  if (!series) return [event];
+  const key = weeklySlotKey(event, timeZone);
+  const pool = all.some((candidate) => candidate.id === event.id) ? all : [event, ...all];
+  return pool.filter((candidate) => {
+    const day = calendarDayOf(candidate.startAt, timeZone);
+    if (!day || day < fromDay) return false;
+    if (event.seriesId && candidate.seriesId === event.seriesId) return true;
+    return weeklySlotKey(candidate, timeZone) === key;
+  });
+}
+
+function looseTitle(title: string, hint: string): boolean {
+  const name = title.toLowerCase();
+  const wanted = hint.toLowerCase().trim();
+  if (!wanted) return true;
+  if (name.includes(wanted)) return true;
+  if (/\b(fnm|friday night magic)\b/.test(wanted) && /\b(fnm|friday night magic)\b/.test(name)) return true;
+  const words = wanted.split(/[^a-z0-9]+/).filter((word) => word.length > 3);
+  return words.length > 0 && words.every((word) => name.includes(word));
+}
+
+/** The next date, on or after `fromDay`, with those hours. A missing day does not hide later Fridays. */
+function upcomingSlot(
+  events: ReadonlyArray<ShopCalendarEvent>,
+  input: { fromDay: string; startTime: string; endTime: string; title: string; timeZone: string },
+): { ok: true; event: ShopCalendarEvent } | { ok: false; problems: string[] } {
+  const rows = events
+    .filter((event) => {
+      const day = calendarDayOf(event.startAt, input.timeZone);
+      if (!day || (input.fromDay && day < input.fromDay)) return false;
+      if (clockOf(event.startAt, input.timeZone) !== input.startTime) return false;
+      if (input.endTime && clockOf(event.endAt, input.timeZone) !== input.endTime) return false;
+      return looseTitle(event.title, input.title);
+    })
+    .sort((a, b) => a.startAt.localeCompare(b.startAt));
+  if (!rows.length) {
+    const when = input.fromDay ? ` on or after ${input.fromDay}` : "";
+    const end = input.endTime ? ` and ends at ${input.endTime}` : "";
+    return { ok: false, problems: [`No event${when} starts at ${input.startTime}${end}.`] };
+  }
+  const keys = new Set(rows.map((event) => weeklySlotKey(event, input.timeZone)));
+  if (keys.size > 1) {
+    const listed = rows.slice(0, 6).map((event) => `${calendarDayOf(event.startAt, input.timeZone)} ${clockOf(event.startAt, input.timeZone)} ${event.title}`).join("; ");
+    return { ok: false, problems: [`More than one repeating event matches those hours. Say which: ${listed}.`] };
+  }
+  return { ok: true, event: rows[0]! };
+}
+
+function weeklySlotKey(event: { title: string; startAt: string; endAt: string }, timeZone: string): string {
+  const day = calendarDayOf(event.startAt, timeZone);
+  const weekday = day ? new Date(`${day}T12:00:00Z`).getUTCDay() : -1;
+  return `${event.title.trim().toLowerCase().replace(/\s+/g, " ")}|${weekday}|${clockOf(event.startAt, timeZone)}|${clockOf(event.endAt, timeZone)}`;
+}
+
 /**
  * The published events that start on a day in the range, soonest first. The one filter both the
  * lookup and the flyer draft use, so "the Pokémon events next week" means the same events to both.
@@ -84,9 +246,8 @@ export function calendarEventsAnswer(events: ReadonlyArray<ShopCalendarEvent>, a
   const found = filterCalendarEvents(events, args, timeZone);
   const what = args.category ? `${args.category.replace(/_/g, " ")} events` : "events";
   const base = { title: `On the calendar: ${rangeWords(args)}`, href: "/admin/calendar", hrefLabel: "Open Events", asOf: now.toISOString() };
-  // The app's copy of the Shopify calendar is refreshed when someone opens the Events tab. Say how old it is.
   const synced = events.map((event) => event.syncedAt ?? "").filter(Boolean).sort().pop();
-  const syncNote = synced ? `Copied from the Shopify calendar ${dayWords(synced, timeZone)} at ${clockWords(synced, timeZone)}. Open the Events tab to refresh it.` : "";
+  const syncNote = synced ? `As of ${dayWords(synced, timeZone)} at ${clockWords(synced, timeZone)}.` : "";
   if (!found.length) return { ...base, lines: [`No ${what} are on the calendar for ${rangeWords(args)}.`], ...(syncNote ? { note: syncNote } : {}) };
   const shown = found.slice(0, CALENDAR_MAX_ROWS);
   return {

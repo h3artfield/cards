@@ -1,44 +1,16 @@
 import { dataStore } from "@/lib/storage/data-store";
 import { categoryMeta, slugifyCategoryId } from "./categories";
 import {
-  createCaleeEvent,
   expandCaleeEventsForSync,
   fetchCaleeFrontEvents,
   type CaleeEvent,
   type CaleeTag,
 } from "./calee-client";
+import { normalizeStoreEventInput } from "./normalize";
+import { localWallTimeToIso } from "./date-utils";
 import { DEFAULT_CALENDAR_SETTINGS, type StoreEvent } from "./types";
 
-/** Wall-clock local time in `timeZone` → ISO UTC. */
-export function localWallTimeToIso(local: string, timeZone: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local.trim());
-  if (!m) throw new Error(`Bad local time: ${local}`);
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  const h = Number(m[4]);
-  const mi = Number(m[5]);
-  const s = Number(m[6] ?? 0);
-  let guess = Date.UTC(y, mo - 1, d, h, mi, s);
-  for (let i = 0; i < 4; i += 1) {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(new Date(guess));
-    const get = (type: Intl.DateTimeFormatPartTypes) =>
-      Number(parts.find((p) => p.type === type)?.value);
-    const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
-    const wanted = Date.UTC(y, mo - 1, d, h, mi, s);
-    guess += wanted - asUtc;
-  }
-  return new Date(guess).toISOString();
-}
+export { localWallTimeToIso };
 
 export function isoToLocalParts(iso: string, timeZone: string): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -227,61 +199,30 @@ export type CreateStoreAndCaleeEventInput = {
 };
 
 /**
- * Creates the event on Calee (Shopify calendar) and mirrors it in the app.
- * Flyer generation is separate so the caller can request portrait/landscape.
+ * Saves the event on the store calendar. The Shopify page reads this list.
+ * The name is kept so older callers still compile; nothing is sent to Calee.
  */
 export async function createStoreAndCaleeEvent(input: CreateStoreAndCaleeEventInput): Promise<StoreEvent> {
   const settings = await dataStore.getSettings(input.storeId);
-  const shopDomain = settings.shopifyIntegration?.shopDomain?.trim();
-  if (!shopDomain) throw new Error("Connect Shopify before posting to the Calee calendar.");
-
-  const timeZone = settings.calendarSettings?.timezone ?? DEFAULT_CALENDAR_SETTINGS.timezone;
-  const calendarId =
-    settings.calendarSettings?.caleeCalendarId?.trim() ||
-    DEFAULT_CALENDAR_SETTINGS.caleeCalendarId ||
-    "1";
   const discord =
     input.discordUrl?.trim() ||
     settings.calendarSettings?.discordInviteUrl?.trim() ||
     DEFAULT_CALENDAR_SETTINGS.discordInviteUrl ||
-    "https://discord.gg/mxWCCqkrxH";
-
-  const start = isoToLocalParts(input.startAt, timeZone);
-  const end = isoToLocalParts(input.endAt, timeZone);
+    "";
   const category = input.category?.trim() || "other";
-  const color = input.color?.trim() || categoryMeta(category).color;
-
-  const { eventId } = await createCaleeEvent({
-    shopDomain,
-    calendarId,
-    title: input.title.trim(),
-    startDate: start.date,
-    endDate: end.date,
-    startTime: start.time,
-    endTime: end.time,
-    location: input.location?.trim() || "The Game Lodge",
-    details: input.description?.trim() || "",
-    externalUrl: discord,
-    externalUrlBtnText: "Click here to join our Discord!",
-    color,
-  });
-
-  const now = new Date().toISOString();
-  const event: StoreEvent = {
-    id: `calee-${eventId}`,
-    storeId: input.storeId,
-    title: input.title.trim(),
-    description: input.description?.trim() || undefined,
-    category,
-    color,
-    startAt: input.startAt,
-    endAt: input.endAt,
-    signupUrl: discord.startsWith("http") ? discord : `https://${discord}`,
-    published: true,
-    createdAt: now,
-    updatedAt: now,
-    caleeEventId: eventId,
-    caleeSyncedAt: now,
-  };
-  return dataStore.saveStoreEvent(event);
+  return dataStore.saveStoreEvent(
+    normalizeStoreEventInput(
+      {
+        title: input.title.trim(),
+        description: input.description?.trim() || undefined,
+        category,
+        color: input.color?.trim() || categoryMeta(category).color,
+        startAt: input.startAt,
+        endAt: input.endAt,
+        signupUrl: discord ? (discord.startsWith("http") ? discord : `https://${discord}`) : undefined,
+        published: true,
+      },
+      { storeId: input.storeId },
+    ),
+  );
 }

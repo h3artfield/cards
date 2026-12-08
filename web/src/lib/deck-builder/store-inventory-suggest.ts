@@ -1,3 +1,4 @@
+import { fuzzyNameMatches } from "../inventory/fuzzy-card-name";
 import { inventoryItemMatchesSearch } from "../inventory/search";
 import { inventoryEffectiveQuantity } from "../inventory/status";
 import { inventoryImageProxyPath } from "../inventory/resolve-display-image";
@@ -46,9 +47,9 @@ export function suggestFromInventoryItems(
 
   for (const item of items) {
     if (!matchesInventoryBrowseGame(item, game)) continue;
-    if (!inventoryItemMatchesSearch(item, q)) continue;
-
     const name = itemDisplayName(item);
+    if (!inventoryItemMatchesSearch(item, q) && !fuzzyNameMatches(name, q)) continue;
+
     const key = name.toLowerCase();
     if (seen.has(key)) continue;
 

@@ -59,6 +59,29 @@ interface EdhrecPageJson {
   bracket_counts?: Record<string, number>;
   budget_counts?: Record<string, number>;
   tag_counts?: Record<string, number>;
+  creature?: number;
+  instant?: number;
+  sorcery?: number;
+  artifact?: number;
+  enchantment?: number;
+  planeswalker?: number;
+  battle?: number;
+  land?: number;
+  basic?: number;
+  nonbasic?: number;
+}
+
+const TYPE_COUNT_KEYS = [
+  "creature", "instant", "sorcery", "artifact", "enchantment", "planeswalker", "battle", "land", "basic", "nonbasic",
+] as const;
+
+function typeCountsOf(json: EdhrecPageJson): Record<string, number> | undefined {
+  const out: Record<string, number> = {};
+  for (const key of TYPE_COUNT_KEYS) {
+    const value = json[key];
+    if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 async function fetchEdhrecJson(path: string): Promise<EdhrecPageJson | null> {
@@ -143,6 +166,7 @@ export function parseEdhrecCommanderPage(
     recommendations: flattenRecommendations(dict?.cardlists),
     similarCommanders: json.similar ?? [],
     manaCurve: json.panels?.mana_curve,
+    typeCounts: typeCountsOf(json),
     syncedAt: new Date().toISOString(),
   };
 }

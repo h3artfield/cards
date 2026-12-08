@@ -1,21 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { scryfallNamedArtCropUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-list-v1";
-import { CosProfileDecagon } from "./CosProfileDecagon";
 
 /** Every deck in this product is Commander today; the ribbon leaves room for more formats. */
 const DECK_FORMAT_LABEL = "Commander";
-
-function deckHeadlineScore(deck: CustomerDeckListEntryV1): { title: string } {
-  return {
-    title:
-      deck.registrationBracket != null || deck.measuredBracket != null
-        ? "Commander bracket for this list."
-        : "Check bracket to measure this list.",
-  };
-}
 
 function formatDeckDate(iso: string): string {
   const date = new Date(iso);
@@ -34,53 +25,34 @@ function eventAssignmentBannerLabel(
   return `${assignments.length} events · next ${eventDate}`;
 }
 
+const MISSING_PREVIEW = 6;
+
 export function DeckMagicCardTile({
   deck,
-  onRequestDelete,
+  onPick,
+  onShowInBinder,
   suppressNavigation,
   isDragging = false,
+  ownedPercent = null,
+  missingNames = null,
 }: {
   deck: CustomerDeckListEntryV1;
-  onRequestDelete?: (deck: CustomerDeckListEntryV1) => void;
+  /** Choosing a deck for the binder, instead of opening the editor. */
+  onPick?: (deck: CustomerDeckListEntryV1) => void;
+  /** Opens the binder on this deck so the missing cards can be added or bought. */
+  onShowInBinder?: (deck: CustomerDeckListEntryV1) => void;
   suppressNavigation?: () => boolean;
   isDragging?: boolean;
+  /** Share of this deck's card names already in the binder. Null until the list is known. */
+  ownedPercent?: number | null;
+  /** Card names in this deck that are not in the binder. Null until the list is known. */
+  missingNames?: readonly string[] | null;
 }) {
+  const [showAllMissing, setShowAllMissing] = useState(false);
   const artUrl = scryfallNamedArtCropUrl(deck.commanderName, true);
   const bracket = deck.registrationBracket ?? deck.measuredBracket;
-  const cos = deck.cosSnapshot;
-  const headline = deckHeadlineScore(deck);
   const createdLabel = formatDeckDate(deck.createdAt);
   const eventAssignments = deck.eventAssignments ?? [];
-  const [tableState, setTableState] = useState<"idle" | "busy" | "done" | "error">("idle");
-  const [tableMessage, setTableMessage] = useState<string | null>(null);
-
-  const useAtTable = async (event: React.MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    setTableState("busy");
-    setTableMessage(null);
-    try {
-      const res = await fetch("/api/challenger/decks", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deckId: deck.deckId }),
-      });
-      const data = (await res.json().catch(() => null)) as { error?: string; bracket?: number } | null;
-      if (!res.ok) {
-        setTableState("error");
-        setTableMessage(data?.error ?? "Could not submit this deck.");
-        return;
-      }
-      setTableState("done");
-      setTableMessage(
-        `Submitted for bracket ${data?.bracket ?? bracket}. Go back to the lobby and join the queue with it.`,
-      );
-    } catch {
-      setTableState("error");
-      setTableMessage("Could not reach the server.");
-    }
-  };
 
   return (
     <div
@@ -103,29 +75,22 @@ export function DeckMagicCardTile({
           Registered · {eventAssignmentBannerLabel(eventAssignments)}
         </div>
       ) : null}
-      {onRequestDelete ? (
-        <button
-          type="button"
-          className="deck-magic-card__delete"
-          aria-label={`Delete ${deck.deckName}`}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRequestDelete(deck);
-          }}
-        >
-          Delete
-        </button>
-      ) : null}
-
-      <a
+      <Link
         href={deck.href}
+        scroll
         className="block no-underline"
         draggable={false}
         onClick={(event) => {
           if (suppressNavigation?.()) {
             event.preventDefault();
+            return;
           }
+          if (onPick) {
+            event.preventDefault();
+            onPick(deck);
+            return;
+          }
+          window.scrollTo(0, 0);
         }}
       >
         <div className="deck-magic-card__frame deck-magic-card__frame--tile">
@@ -136,15 +101,18 @@ export function DeckMagicCardTile({
         <div className="deck-magic-card__title-block deck-magic-card__title-block--tile">
           <p className="deck-magic-card__deck-name">{deck.deckName}</p>
           <p className="deck-magic-card__commander-name">{deck.commanderName}</p>
-          {deck.deckRating ? <p className="deck-magic-card__commander-name">{deck.deckRating}</p> : null}
-
           <div className="deck-magic-card__metrics">
-            {cos?.profile?.length ? (
-              <CosProfileDecagon profile={cos.profile} size={52} className="deck-magic-card__decagon" />
-            ) : (
-              <div className="deck-magic-card__decagon deck-magic-card__decagon--empty" aria-hidden />
-            )}
-            <div className="deck-magic-card__scores" title={headline.title} />
+            <div
+              className="deck-own-ring"
+              style={{ ["--own" as string]: ownedPercent ?? 0 }}
+              title={
+                ownedPercent == null
+                  ? "Open this deck once to measure how much of it is in your binder."
+                  : `${ownedPercent}% of these cards are in your binder.`
+              }
+            >
+              <span>{ownedPercent == null ? "—" : `${ownedPercent}%`}</span>
+            </div>
             {bracket != null ? (
               <p
                 className="deck-magic-card__bracket"
@@ -172,21 +140,33 @@ export function DeckMagicCardTile({
             ) : null}
           </div>
         </div>
-      </a>
-      <button
-        type="button"
-        className="deck-magic-card__table"
-        disabled={tableState === "busy"}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => void useAtTable(event)}
-      >
-        {tableState === "busy" ? "Submitting…" : tableState === "done" ? "Submitted" : "Use at the table"}
-      </button>
-      {tableMessage ? (
-        <p className={tableState === "error" ? "deck-magic-card__table-note deck-magic-card__table-note--bad" : "deck-magic-card__table-note"}>
-          {tableMessage}
-        </p>
-      ) : null}
+      </Link>
+      {missingNames == null ? null : missingNames.length === 0 ? (
+        ownedPercent === 100 ? (
+          <p className="deck-magic-card__missing-done">All of these cards are in your binder.</p>
+        ) : null
+      ) : (
+        <div className="deck-magic-card__missing">
+          <p className="deck-magic-card__missing-label">
+            Missing from your binder · {missingNames.length}
+          </p>
+          <ul>
+            {(showAllMissing ? missingNames : missingNames.slice(0, MISSING_PREVIEW)).map((name) => (
+              <li key={name}>{name}</li>
+            ))}
+          </ul>
+          {missingNames.length > MISSING_PREVIEW ? (
+            <button type="button" onClick={() => setShowAllMissing((open) => !open)}>
+              {showAllMissing ? "Show fewer" : `Show all ${missingNames.length}`}
+            </button>
+          ) : null}
+          {onShowInBinder ? (
+            <button type="button" onClick={() => onShowInBinder(deck)}>
+              See in binder
+            </button>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

@@ -19,8 +19,7 @@ export const maxDuration = 120;
 
 /**
  * The rules' location from what inventory knows. The shelf price stands in
- * for the market price when there is none: it lands on the same side of the
- * 60¢ and $6 lines.
+ * for the market price when there is none: it lands on the same side of the $6 line.
  */
 function ruledLocationForItemV1(item: InventoryItem, catalog: ScryfallBulkIndex | null): string | null {
   const card = catalogCardForLocationV1(

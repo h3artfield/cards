@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {
   buildOwnedCardIndex,
   cardOwnershipTag,
+  deckOwnershipPercent,
   isCardOwned,
+  missingRosterCards,
   normalizeCardName,
 } from "../src/lib/collection/owned-index";
 import type { CollectionCard } from "../src/lib/types";
@@ -74,6 +76,23 @@ function main() {
     cardOwnershipTag({ name: "Counterspell", inStock: false }, index),
     "unavailable",
   );
+
+  const roster = [
+    { name: "Captain Sisay", oracleId: "sisay" },
+    { name: "Sol Ring", oracleId: "sol" },
+    { name: "Smothering Tithe", oracleId: "tithe" },
+  ];
+  const sold = buildOwnedCardIndex([
+    card({ id: "cmd", displayName: "Captain Sisay", oracleId: "sisay" }),
+    card({ id: "sol", displayName: "Sol Ring", oracleId: "sol", status: "sent_to_buyback" }),
+    card({ id: "tithe", displayName: "Smothering Tithe", oracleId: "tithe", status: "sent_to_buyback" }),
+  ]);
+  assert.deepEqual(
+    missingRosterCards(roster, sold).map((row) => row.name),
+    ["Sol Ring", "Smothering Tithe"],
+  );
+  assert.equal(deckOwnershipPercent(roster, sold), 33);
+  assert.equal(deckOwnershipPercent([], sold), null);
 
   console.log("owned index: all assertions passed");
 }

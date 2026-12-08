@@ -40,14 +40,32 @@ export function InventorySearchAutocomplete({
   filters,
   onChange,
   onCommit,
+  onPickSuggestion,
+  disabled = false,
+  placeholder = "Search cards…",
+  inputClassName = "inventory-filter-input w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white placeholder:text-neutral-500",
+  inputId,
+  "aria-label": ariaLabel = "Search cards by name or description",
 }: {
   slug: string;
   filters: InventoryFilterState;
   onChange: (next: Partial<InventoryFilterState>) => void;
-  /** Run full grid search immediately (Enter or suggestion pick). */
+  /** Enter with no highlighted suggestion (free-text search). */
   onCommit?: (q: string) => void;
+  /**
+   * Suggestion click / Enter on a highlighted row. When omitted, picks fall
+   * through to onCommit so classic filter-bar search still works.
+   */
+  onPickSuggestion?: (name: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  inputClassName?: string;
+  inputId?: string;
+  "aria-label"?: string;
 }) {
   const listId = useId();
+  const generatedId = useId();
+  const fieldId = inputId ?? generatedId;
   const rootRef = useRef<HTMLDivElement>(null);
   const [debouncedQ, setDebouncedQ] = useState(filters.q);
   const [suggestions, setSuggestions] = useState<InventorySuggestion[]>([]);
@@ -62,9 +80,10 @@ export function InventorySearchAutocomplete({
   }, [filters.q]);
 
   useEffect(() => {
-    if (debouncedQ.length < 2) {
+    if (debouncedQ.length < 2 || filters.source === "catalog") {
       setSuggestions([]);
       setOpen(false);
+      setLoading(false);
       return;
     }
 
@@ -76,7 +95,6 @@ export function InventorySearchAutocomplete({
       game: filters.game,
       limit: "10",
     });
-    if (filters.source === "catalog") return;
 
     fetch(
       `/api/store/${encodeURIComponent(slug)}/inventory/suggest?${params}`,
@@ -117,7 +135,8 @@ export function InventorySearchAutocomplete({
 
   function pickSuggestion(item: InventorySuggestion) {
     onChange({ q: item.name });
-    onCommit?.(item.name);
+    if (onPickSuggestion) onPickSuggestion(item.name);
+    else onCommit?.(item.name);
     setOpen(false);
     setActiveIndex(-1);
   }
@@ -125,12 +144,15 @@ export function InventorySearchAutocomplete({
   return (
     <div ref={rootRef} className="relative min-w-0 flex-1">
       <input
+        id={fieldId}
         type="search"
         role="combobox"
+        aria-label={ariaLabel}
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
         value={filters.q}
+        disabled={disabled}
         onChange={(e) => {
           onChange({ q: e.target.value });
           setOpen(true);
@@ -145,8 +167,8 @@ export function InventorySearchAutocomplete({
               pickSuggestion(suggestions[activeIndex]!);
               return;
             }
-            onCommit?.(filters.q.trim());
             setOpen(false);
+            onCommit?.(filters.q.trim());
             return;
           }
           if (!open || suggestions.length === 0) return;
@@ -160,8 +182,8 @@ export function InventorySearchAutocomplete({
             setOpen(false);
           }
         }}
-        placeholder="Search cards…"
-        className="inventory-filter-input w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white placeholder:text-neutral-500"
+        placeholder={placeholder}
+        className={inputClassName}
       />
       {open && (suggestions.length > 0 || loading || fetchError) ? (
         <ul

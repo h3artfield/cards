@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   clerkDragPayload,
   CLERK_DRAG_MIME,
 } from "./clerk-gathering";
 import { CardFlipButton, CardInspectButton, InventoryCardDetail } from "./InventoryCardDetail";
+import { InCartStepper } from "./InCartStepper";
 import {
   cardBackImageUrl,
   cardHasOtherFace,
@@ -31,15 +33,6 @@ const COLOR_META: Record<
   C: { label: "Colorless", symbol: "◇", bg: "bg-neutral-200", text: "text-neutral-800" },
 };
 
-const PIP_STYLE: Record<string, string> = {
-  W: "bg-amber-100 text-amber-950 ring-amber-300",
-  U: "bg-blue-600 text-white ring-sky-300",
-  B: "bg-neutral-950 text-white ring-neutral-200",
-  R: "bg-red-600 text-white ring-red-300",
-  G: "bg-green-600 text-white ring-green-300",
-  C: "bg-neutral-300 text-neutral-950 ring-white",
-};
-
 export function ColorPips({
   colors,
   known = true,
@@ -51,17 +44,28 @@ export function ColorPips({
   if (!colors.length && !known) return null;
   const shown = colors.length ? colors : ["C"];
   return (
-    <span className="inline-flex gap-1">
+    <span className="inline-flex items-center gap-0.5">
       {shown.map((c) => {
-        const m = COLOR_META[c];
+        const pip = c.toUpperCase();
+        const meta = COLOR_META[pip];
+        if (!meta) {
+          return (
+            <span key={c} title={c} className="text-[11px] font-bold text-neutral-200">
+              {c}
+            </span>
+          );
+        }
         return (
-          <span
-            key={c}
-            title={m?.label ?? c}
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-bold ring-2 ${PIP_STYLE[c] ?? "bg-neutral-600 text-white ring-neutral-300"}`}
-          >
-            {c}
-          </span>
+          <img
+            key={pip}
+            src={`https://svgs.scryfall.io/card-symbols/${pip}.svg`}
+            alt={meta.label}
+            title={meta.label}
+            width={22}
+            height={22}
+            draggable={false}
+            className="h-[22px] w-[22px]"
+          />
         );
       })}
     </span>
@@ -93,7 +97,9 @@ export type InventorySortBy =
   | "price_asc"
   | "price_desc"
   | "cmc_asc"
-  | "cmc_desc";
+  | "cmc_desc"
+  | "best_deal"
+  | "best_match";
 
 export type ColorMatchMode = "exact" | "including" | "atmost";
 
@@ -125,6 +131,16 @@ export type InventoryFilterState = {
   pokemonCards: string[];
   pokemonStages: string[];
   pokemonTrainers: string[];
+  /** Inclusive max price (under $X). */
+  listPriceMax: number | null;
+  /** Inclusive min price. */
+  listPriceMin: number | null;
+  /** Format legality filter (commander, modern, …). */
+  format: string;
+  /** Set name filter (exact/substring). */
+  setName: string;
+  rarityAny: string[];
+  conditionAny: string[];
 };
 
 export const DEFAULT_INVENTORY_FILTERS: InventoryFilterState = {
@@ -142,7 +158,7 @@ export const DEFAULT_INVENTORY_FILTERS: InventoryFilterState = {
   zones: [],
   semanticOwners: [],
   manaValuePreset: "all",
-  sortBy: "name",
+  sortBy: "price_desc",
   finish: "all",
   channel: "all",
   colorMode: "exact",
@@ -155,6 +171,12 @@ export const DEFAULT_INVENTORY_FILTERS: InventoryFilterState = {
   pokemonCards: [],
   pokemonStages: [],
   pokemonTrainers: [],
+  listPriceMax: null,
+  listPriceMin: null,
+  format: "",
+  setName: "",
+  rarityAny: [],
+  conditionAny: [],
 };
 
 export function inventoryColorFiltersActive(
@@ -254,7 +276,7 @@ function RadioPill({
       disabled={disabled}
       title={title}
       onClick={disabled ? undefined : onClick}
-      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+      className={`inline-flex min-h-8 items-center rounded-full px-3 py-1.5 text-xs font-medium transition sm:min-h-9 ${
         disabled
           ? "cursor-not-allowed border border-neutral-800 bg-neutral-900 text-neutral-500 opacity-50"
           : active
@@ -293,7 +315,7 @@ function BrowseSourcePills({
         onClick={() =>
           onChange({
             source: "catalog",
-            ...(filters.sortBy === "newest" ? { sortBy: "name" as const } : {}),
+            ...(filters.sortBy === "newest" ? { sortBy: "price_desc" as const } : {}),
           })
         }
       >
@@ -321,14 +343,16 @@ function InventorySortSelect({
       className="inventory-filter-input rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-white"
       aria-label="Sort by"
     >
-      <option value="name">Name A–Z</option>
+      <option value="price_desc">Price: high to low</option>
+      <option value="price_asc">Price: low to high</option>
       {filters.source === "inventory" ? (
         <>
           <option value="newest">Newest</option>
-          <option value="price_desc">Price: high to low</option>
-          <option value="price_asc">Price: low to high</option>
+          <option value="best_deal">Best deal</option>
         </>
       ) : null}
+      <option value="best_match">Best match</option>
+      <option value="name">Name A–Z</option>
       {filters.game === "magic" ? (
         <>
           <option value="cmc_asc">Mana value: low to high</option>
@@ -404,7 +428,11 @@ export function InventoryResultsToolbar({
         On a phone the pills would wrap into five or six rows above the cards. There they sit on one
         row that scrolls sideways (nothing wraps, nothing shrinks); from the sm width up they wrap as before.
       */}
-      <div className="flex min-w-0 flex-1 basis-full flex-nowrap items-center gap-x-3 gap-y-2 overflow-x-auto pb-1 max-sm:[&>*]:shrink-0 max-sm:[&>div]:flex-nowrap max-sm:[&_button]:shrink-0 max-sm:[&_button]:whitespace-nowrap sm:basis-auto sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Narrow the cards shown">
+      <div
+        className="hidden min-w-0 flex-1 basis-full flex-nowrap items-center gap-x-3 gap-y-2 overflow-x-auto pb-1 sm:flex sm:basis-auto sm:flex-wrap sm:overflow-visible sm:pb-0"
+        role="group"
+        aria-label="Narrow the cards shown"
+      >
         <BrowseSourcePills
           filters={filters}
           onChange={onChange}
@@ -419,13 +447,7 @@ export function InventoryResultsToolbar({
             <InventoryChannelChips filters={filters} onChange={onChange} />
           </>
         ) : null}
-        {typeof shown === "number" ? (
-          <span className="hidden text-[11px] text-neutral-500 sm:inline">{shown.toLocaleString()} shown</span>
-        ) : null}
       </div>
-      {typeof shown === "number" ? (
-        <span className="text-[11px] text-neutral-500 sm:hidden">{shown.toLocaleString()} shown</span>
-      ) : null}
       <div className="ml-auto shrink-0">
         <InventorySortSelect filters={filters} onChange={onChange} />
       </div>
@@ -772,6 +794,141 @@ export function InventoryFilterBar({
 
           <div>
             <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+              Price
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: "any", label: "Any", min: null, max: null },
+                  { id: "u1", label: "Under $1", min: null, max: 1 },
+                  { id: "1-5", label: "$1–$5", min: 1, max: 5 },
+                  { id: "5-20", label: "$5–$20", min: 5, max: 20 },
+                  { id: "20+", label: "$20+", min: 20, max: null },
+                ] as const
+              ).map((preset) => {
+                const active =
+                  filters.listPriceMin === preset.min &&
+                  filters.listPriceMax === preset.max;
+                return (
+                  <FilterChip
+                    key={preset.id}
+                    active={active}
+                    onClick={() =>
+                      onChange({ listPriceMin: preset.min, listPriceMax: preset.max })
+                    }
+                  >
+                    {preset.label}
+                  </FilterChip>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+              Set
+            </p>
+            <FilterText
+              label="Set"
+              value={filters.setName}
+              placeholder="Search set name…"
+              onChange={(setName) => onChange({ setName })}
+            />
+          </div>
+
+          <div>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+              Rarity
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: "common", label: "Common" },
+                  { id: "uncommon", label: "Uncommon" },
+                  { id: "rare", label: "Rare" },
+                  { id: "mythic", label: "Mythic" },
+                ] as const
+              ).map((rarity) => {
+                const active = filters.rarityAny.includes(rarity.id);
+                return (
+                  <FilterChip
+                    key={rarity.id}
+                    active={active}
+                    onClick={() =>
+                      onChange({
+                        rarityAny: active
+                          ? filters.rarityAny.filter((x) => x !== rarity.id)
+                          : [...filters.rarityAny, rarity.id],
+                      })
+                    }
+                  >
+                    {rarity.label}
+                  </FilterChip>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+              Condition
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "near mint", label: "NM" },
+                { id: "lightly played", label: "LP" },
+                { id: "moderately played", label: "MP" },
+                { id: "heavily played", label: "HP" },
+              ].map((row) => {
+                const active = filters.conditionAny.includes(row.id);
+                return (
+                  <FilterChip
+                    key={row.id}
+                    active={active}
+                    onClick={() =>
+                      onChange({
+                        conditionAny: active
+                          ? filters.conditionAny.filter((x) => x !== row.id)
+                          : [...filters.conditionAny, row.id],
+                      })
+                    }
+                  >
+                    {row.label}
+                  </FilterChip>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+              Format
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: "", label: "Any" },
+                  { id: "commander", label: "Commander" },
+                  { id: "modern", label: "Modern" },
+                  { id: "pioneer", label: "Pioneer" },
+                  { id: "standard", label: "Standard" },
+                  { id: "legacy", label: "Legacy" },
+                  { id: "pauper", label: "Pauper" },
+                ] as const
+              ).map((format) => (
+                <FilterChip
+                  key={format.id || "any"}
+                  active={filters.format === format.id}
+                  onClick={() => onChange({ format: format.id })}
+                >
+                  {format.label}
+                </FilterChip>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
               Mana cost
             </p>
             <FilterText
@@ -834,7 +991,7 @@ export function InventoryFilterBar({
                           })
                         }
                       >
-                        Commander{facets?.commanders ? ` (${facets.commanders})` : ""}
+                        Can be your commander{facets?.commanders ? ` (${facets.commanders})` : ""}
                       </FilterChip>
                     ) : null}
                     {INVENTORY_CARD_TYPE_OPTIONS.map((type) => (
@@ -877,7 +1034,7 @@ export function InventoryFilterBar({
 
                 <div>
                   <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
-                    Semantic action
+                    What it does
                   </p>
                   <div className="mb-2 flex gap-1.5">
                     <FilterChip
@@ -1059,7 +1216,7 @@ function FilterChip({
       onClick={onClick}
       className={`inventory-filter-chip transition ${
         active ? "inventory-filter-chip-active" : ""
-      } rounded-full px-3 py-1 text-xs font-medium ${
+      } inline-flex min-h-8 items-center rounded-full px-3 py-1.5 text-xs font-medium sm:min-h-9 ${
         active
           ? "bg-indigo-600 text-[var(--ink-900)]"
           : "border border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500"
@@ -1095,6 +1252,12 @@ export type InventoryGridCard = {
   isFoil?: boolean;
   finishLabel?: string;
   onlineQty?: number;
+  cardLinkKey?: string;
+  /** Same-name printing variants collapsed into one tile. */
+  versionCount?: number;
+  versionFromPrice?: number;
+  versions?: InventoryGridCard[];
+  tcgMarketPrice?: number;
 };
 
 function InventoryCardImage({
@@ -1142,7 +1305,7 @@ function InventoryCardImage({
     <img
       key={src}
       src={src}
-      alt=""
+      alt={card.name}
       loading={baseSrc?.includes("/inventory/image") ? "eager" : "lazy"}
       decoding="async"
       draggable={false}
@@ -1213,6 +1376,59 @@ function promoShelfLabel(setName?: string): string | null {
   return null;
 }
 
+/** Limited print runs called out in the product title (e.g. "1 of 500"). */
+export function limitedRunLabel(name?: string, setName?: string): string | null {
+  const blob = `${name ?? ""} ${setName ?? ""}`;
+  const match = blob.match(/\b(\d+)\s*(?:of|\/)\s*(\d+)\b/i);
+  if (!match) return null;
+  return `${match[1]} of ${match[2]}`;
+}
+
+function underMarketPct(list?: number, market?: number): number | null {
+  if (list == null || market == null || !(list > 0) || !(market > 0)) return null;
+  if (list >= market) return null;
+  const pct = Math.round(((market - list) / market) * 100);
+  return pct >= 5 ? pct : null;
+}
+
+/** Collapse foil/nonfoil (and similar) of the same printing into one tile. */
+function groupFoilVersions(cards: InventoryGridCard[]): InventoryGridCard[] {
+  const groups = new Map<string, InventoryGridCard[]>();
+  for (const card of cards) {
+    // Condition often embeds finish ("Near Mint Foil"); group by printing only.
+    const key = [
+      card.name.trim().toLowerCase(),
+      (card.setName ?? "").trim().toLowerCase(),
+      (card.cardNumber ?? "").trim().toLowerCase(),
+    ].join("|");
+    const list = groups.get(key) ?? [];
+    list.push(card);
+    groups.set(key, list);
+  }
+  const out: InventoryGridCard[] = [];
+  for (const list of groups.values()) {
+    if (list.length === 1) {
+      out.push(list[0]!);
+      continue;
+    }
+    const prices = list
+      .map((c) => c.listPrice ?? c.tcgLowPrice)
+      .filter((p): p is number => p != null && Number.isFinite(p));
+    const cheapest = [...list].sort((a, b) => {
+      const pa = a.listPrice ?? a.tcgLowPrice ?? Number.POSITIVE_INFINITY;
+      const pb = b.listPrice ?? b.tcgLowPrice ?? Number.POSITIVE_INFINITY;
+      return pa - pb;
+    })[0]!;
+    out.push({
+      ...cheapest,
+      versionCount: list.length,
+      versionFromPrice: prices.length ? Math.min(...prices) : cheapest.listPrice,
+      versions: list,
+    });
+  }
+  return out;
+}
+
 export function sortInventoryCards<
   T extends { name: string; listPrice?: number; tcgLowPrice?: number; cmc?: number },
 >(cards: T[], sortBy: InventorySortBy): T[] {
@@ -1249,9 +1465,15 @@ export function InventoryCardGrid({
   draggable = false,
   size = "default",
   storeSlug,
+  onOpenCard,
+  onSetQuantity,
 }: {
   cards: InventoryGridCard[];
   onSelect?: (card: InventoryGridCard) => void;
+  /** Open the details window in place, from the tile data already loaded. */
+  onOpenCard?: (card: InventoryGridCard) => void;
+  /** Lets a tile already in the cart show "In cart − 1 +". */
+  onSetQuantity?: (inventoryItemId: string, quantity: number) => void;
   selectable?: boolean;
   emptyMessage?: string;
   highlightIds?: Set<string>;
@@ -1263,7 +1485,24 @@ export function InventoryCardGrid({
   size?: "default" | "large";
   storeSlug?: string;
 }) {
+  const router = useRouter();
   const [inspect, setInspect] = useState<InventoryGridCard | null>(null);
+
+  function openDetails(card: InventoryGridCard) {
+    if (onOpenCard) {
+      onOpenCard(card);
+      return;
+    }
+    if (storeSlug && card.cardLinkKey) {
+      // Keep current browse query on the card URL so Close/Back restores filters.
+      const keep = typeof window !== "undefined" ? window.location.search : "";
+      router.push(
+        `/s/${encodeURIComponent(storeSlug)}/c/${encodeURIComponent(card.cardLinkKey)}${keep}`,
+      );
+      return;
+    }
+    setInspect(card);
+  }
   if (!cards.length) {
     return (
       <p className="py-12 text-center text-sm text-neutral-500">{emptyMessage}</p>
@@ -1273,22 +1512,37 @@ export function InventoryCardGrid({
   const gridClass =
     size === "large"
       ? "inventory-card-grid-large"
-      : "inventory-card-grid grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
+      : "inventory-card-grid grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8";
+
+  const displayCards = groupFoilVersions(cards);
 
   return (
     <>
     <ul className={gridClass}>
-      {cards.map((card) => {
+      {displayCards.map((card) => {
         const highlighted = highlightIds?.has(card.inventoryItemId);
         const inCartQty = pileQty?.get(card.inventoryItemId) ?? 0;
         const inPile = inCartQty > 0 || (pileIds?.has(card.inventoryItemId) ?? false);
         const forSale = card.qty > 0 && !card.inventoryItemId.startsWith("catalog:");
-        const canAdd = Boolean(onSelect) && forSale;
+        const canAdd = Boolean(onSelect) && forSale && (card.versionCount ?? 1) <= 1;
+        const underMarket = underMarketPct(card.listPrice, card.tcgLowPrice ?? card.tcgMarketPrice);
+        const setLine = [
+          card.setName || card.gameLabel || null,
+          card.cardNumber ? `#${card.cardNumber}` : null,
+          shelfRarity(card.rarity),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const priceLabel =
+          card.listPrice != null
+            ? `$${card.listPrice.toFixed(2)}`
+            : card.tcgLowPrice != null
+              ? `$${card.tcgLowPrice.toFixed(2)}`
+              : "";
+        const multi = (card.versionCount ?? 1) > 1;
         return (
-        <li key={card.inventoryItemId}>
+        <li key={card.inventoryItemId} className="h-full">
           <div
-            role={canAdd ? "button" : undefined}
-            tabIndex={canAdd ? 0 : undefined}
             draggable={draggable && forSale}
             onDragStart={
               draggable && forSale
@@ -1301,17 +1555,7 @@ export function InventoryCardGrid({
                   }
                 : undefined
             }
-            onClick={() => {
-              if (canAdd) onSelect?.(card);
-            }}
-            onKeyDown={(e) => {
-              if (canAdd && (e.key === "Enter" || e.key === " ")) {
-                e.preventDefault();
-                onSelect?.(card);
-              }
-            }}
-            aria-pressed={canAdd ? inPile : undefined}
-            className={`inventory-card-tile group w-full overflow-hidden rounded-xl border bg-neutral-900/80 text-left transition ${
+            className={`inventory-card-tile group flex h-full w-full flex-col overflow-hidden rounded-xl border bg-neutral-900/80 text-left transition ${
               inPile
                 ? "border-indigo-400 ring-2 ring-indigo-400/60"
                 : highlighted
@@ -1320,113 +1564,142 @@ export function InventoryCardGrid({
             } ${
               draggable && forSale
                 ? "cursor-grab active:cursor-grabbing hover:border-indigo-500"
-                : canAdd
-                  ? "cursor-pointer hover:border-indigo-500 hover:shadow-lg hover:shadow-indigo-950/40"
-                  : ""
+                : "hover:border-neutral-600"
             }`}
           >
-            <div className="inventory-card-image-wrap relative aspect-[5/7] w-full bg-neutral-950">
+            <button
+              type="button"
+              className="inventory-card-image-wrap relative aspect-[5/7] w-full shrink-0 bg-neutral-950"
+              onClick={() => openDetails(card)}
+              aria-label={`Details for ${card.name}`}
+            >
               <InventoryCardArt card={card} />
-              {inPile ? (
-                <span
-                  className={`absolute left-1.5 top-1.5 rounded bg-indigo-500 px-1.5 py-0.5 font-semibold uppercase tracking-wide text-[var(--ink-900)] ${
-                    size === "large" ? "text-[10px]" : "text-[9px]"
-                  }`}
-                >
-                  {inCartQty > 1 ? `In cart ×${inCartQty}` : "In cart"}
-                </span>
-              ) : null}
-              <CardInspectButton onInspect={() => setInspect(card)} />
               {card.qty === 0 ? (
-                <span
-                  className={`absolute right-1.5 top-1.5 rounded bg-neutral-700/90 px-1.5 py-0.5 font-semibold uppercase text-neutral-200 ${
-                    size === "large" ? "text-[10px]" : "text-[9px]"
-                  }`}
-                >
+                <span className="absolute right-1.5 top-1.5 rounded bg-neutral-700/90 px-1.5 py-0.5 text-[13px] font-semibold uppercase text-neutral-200">
                   Catalog
                 </span>
               ) : null}
-            </div>
+            </button>
             <div
-              className={`inventory-card-body space-y-1 ${
+              className={`inventory-card-body flex min-h-0 flex-1 flex-col gap-1 ${
                 size === "large" ? "p-3" : "p-2"
               }`}
             >
-              <p
-                className={`inventory-card-name line-clamp-2 font-semibold leading-tight text-white ${
-                  size === "large" ? "text-sm" : "text-xs"
-                }`}
+              <button
+                type="button"
+                className="w-full text-left"
+                onClick={() => openDetails(card)}
               >
-                {card.name}
-              </p>
-              {card.setName ? (
-                <p className="inventory-card-set line-clamp-2">{card.setName}</p>
-              ) : card.gameLabel ? (
-                <p className="inventory-card-set truncate">{card.gameLabel}</p>
-              ) : null}
-              {card.cardNumber || card.rarity ? (
-                <p className="inventory-card-set">
-                  {[card.cardNumber ? `#${card.cardNumber}` : null, shelfRarity(card.rarity)]
-                    .filter(Boolean)
-                    .join(" · ")}
+                <p className="inventory-card-name line-clamp-2 text-[15px] font-bold leading-tight text-white">
+                  {card.name}
+                </p>
+              </button>
+              {setLine ? (
+                <p className="inventory-card-set line-clamp-2 text-[13px] text-neutral-400">
+                  {setLine}
                 </p>
               ) : null}
-              {card.condition ? (
-                <p className="inventory-card-set">{card.condition}</p>
-              ) : null}
-              {card.finishLabel || promoShelfLabel(card.setName) || card.qty > 0 ? (
-                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              {card.condition ||
+              card.finishLabel ||
+              promoShelfLabel(card.setName) ||
+              limitedRunLabel(card.name, card.setName) ||
+              (card.qty > 0 && card.onlineQty === 0) ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {card.condition ? (
+                    <span className="text-[13px] text-neutral-400">{card.condition}</span>
+                  ) : null}
                   {card.finishLabel ? (
-                    <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950">
+                    <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[13px] font-semibold uppercase tracking-wide text-amber-950">
                       {card.finishLabel}
                     </span>
                   ) : null}
                   {promoShelfLabel(card.setName) ? (
-                    <span className="rounded bg-neutral-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                    <span className="rounded bg-neutral-700 px-1.5 py-0.5 text-[13px] font-semibold uppercase tracking-wide text-white">
                       {promoShelfLabel(card.setName)}
                     </span>
                   ) : null}
-                  {card.qty > 0 && card.onlineQty === 0 ? (
-                    <span
-                      className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200"
-                      title="Pick this one up at the shop. You can still pay online."
-                    >
-                      In-store only
+                  {limitedRunLabel(card.name, card.setName) ? (
+                    <span className="rounded bg-violet-500/25 px-1.5 py-0.5 text-[13px] font-semibold uppercase tracking-wide text-violet-100">
+                      {limitedRunLabel(card.name, card.setName)}
                     </span>
                   ) : null}
-                  {card.qty > 0 ? (
-                    <span className="text-[11px] font-medium text-neutral-200">
-                      Qty {card.qty}
+                  {card.qty > 0 && card.onlineQty === 0 ? (
+                    <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[13px] font-semibold uppercase tracking-wide text-sky-200">
+                      In-store only
                     </span>
                   ) : null}
                 </div>
               ) : null}
-              <div className="flex items-center justify-between gap-1 pt-0.5">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <ColorPips
-                    colors={card.colorIdentity}
-                    known={
-                      card.colorIdentity.length > 0 ||
-                      Boolean(card.manaCost || card.typeLine)
-                    }
+              <div className="hidden pt-0.5 sm:block">
+                <ColorPips
+                  colors={card.colorIdentity}
+                  known={
+                    card.colorIdentity.length > 0 ||
+                    Boolean(card.manaCost || card.typeLine)
+                  }
+                />
+              </div>
+              {underMarket != null ? (
+                <p className="text-[13px] font-medium text-teal-300">
+                  {underMarket}% under market
+                </p>
+              ) : null}
+              <div className="inventory-card-buy mt-auto space-y-1.5 pt-1">
+                {multi ? (
+                  <p className="inventory-card-price w-full text-left">
+                    {card.versionFromPrice != null
+                      ? `From $${card.versionFromPrice.toFixed(2)} · ${card.versionCount} versions`
+                      : `${card.versionCount} versions`}
+                  </p>
+                ) : priceLabel ? (
+                  <p className="inventory-card-price w-full text-left">{priceLabel}</p>
+                ) : null}
+                {multi ? (
+                  <button
+                    type="button"
+                    className="min-h-8 w-full rounded-lg bg-[var(--accent,#F2913D)] px-2 py-2 text-[13px] font-semibold text-[var(--ink-900)] hover:brightness-110 sm:min-h-11"
+                    onClick={() => openDetails(card)}
+                  >
+                    Choose version
+                  </button>
+                ) : canAdd && inCartQty > 0 && onSetQuantity ? (
+                  <InCartStepper
+                    name={card.name}
+                    quantity={inCartQty}
+                    max={card.qty}
+                    onChange={(next) => onSetQuantity(card.inventoryItemId, next)}
                   />
-                  {card.manaCost ? (
-                    <span className="truncate text-[11px] font-medium text-neutral-100">
-                      {card.manaCost}
-                    </span>
-                  ) : null}
-                </span>
-                <span
-                  className={`inventory-card-price shrink-0 font-medium text-emerald-400 ${
-                    size === "large" ? "text-sm" : "text-[11px]"
-                  }`}
-                >
-                  {card.listPrice != null
-                    ? `$${card.listPrice.toFixed(2)}`
-                    : card.tcgLowPrice != null
-                      ? `$${card.tcgLowPrice.toFixed(2)}`
-                      : ""}
-                </span>
+                ) : canAdd && inPile ? (
+                  <button
+                    type="button"
+                    className="min-h-8 w-full rounded-lg bg-indigo-500 px-2 py-2 text-[13px] font-semibold text-[var(--ink-900)] hover:brightness-110 sm:min-h-11"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect?.(card);
+                    }}
+                  >
+                    In cart · {inCartQty} · Add another
+                  </button>
+                ) : canAdd ? (
+                  <button
+                    type="button"
+                    className="min-h-8 w-full rounded-lg bg-[var(--accent,#F2913D)] px-2 py-2 text-[13px] font-semibold text-[var(--ink-900)] hover:brightness-110 sm:min-h-11"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect?.(card);
+                    }}
+                  >
+                    Add to cart
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="min-h-8 w-full rounded-lg border border-neutral-700 px-2 py-2 text-[13px] text-neutral-200 hover:border-neutral-500 sm:min-h-11"
+                    onClick={() => openDetails(card)}
+                  >
+                    Details
+                  </button>
+                )}
               </div>
             </div>
           </div>

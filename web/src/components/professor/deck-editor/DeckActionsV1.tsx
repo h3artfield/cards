@@ -18,10 +18,12 @@ export function DeckActionsV1({
   slug,
   deckKey,
   deckName,
+  commanderName,
 }: {
   slug: string;
   deckKey: DeckEditorKeyV1;
   deckName: string;
+  commanderName: string;
 }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<DialogV1>(null);
@@ -89,6 +91,25 @@ export function DeckActionsV1({
   return (
     <>
       <div className="deck-actions">
+        <div className="mb-2 grid grid-cols-2 gap-1" role="group" aria-label="Collection">
+          <span className="rounded-md bg-[var(--accent)] px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-[var(--ink-900)]">
+            Deck
+          </span>
+          <a
+            href={`/s/${slug}/collection`}
+            className="rounded-md border border-neutral-600 px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-neutral-200 no-underline"
+          >
+            Binder
+          </a>
+        </div>
+        {deckKey.deckId ? (
+          <a
+            href={`/s/${slug}/table?commander=${encodeURIComponent(commanderName)}&deck=${encodeURIComponent(deckKey.deckId)}`}
+            className="professor-mtg-btn deck-actions__btn deck-actions__btn--wrap no-underline"
+          >
+            Open at the war table
+          </a>
+        ) : null}
         <button type="button" className="professor-mtg-btn deck-actions__btn" onClick={() => open("clone")}>
           Clone deck
         </button>

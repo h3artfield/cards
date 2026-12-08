@@ -45,7 +45,8 @@ export async function GET(req: NextRequest) {
         tickets.set(t.id, { ticketNumber: t.ticketNumber, customerName: t.customerName });
       }
     }
-    return jsonOk({ fromDay, toDay, orders: groupSalesIntoOrders(records, tickets) });
+    const sold = records.filter((record) => !(record.inferred && record.origin === "shopify_quantity" && !record.shopifyOrderId));
+    return jsonOk({ fromDay, toDay, orders: groupSalesIntoOrders(sold, tickets) });
   } catch (err) {
     return handleRouteError(err);
   }

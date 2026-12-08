@@ -15,10 +15,15 @@ import {
 } from "./CardNameHoverPreview";
 import { ProfessorDeckEditorPanel } from "./deck-editor/ProfessorDeckEditorPanel";
 import { DeckActionsV1 } from "./deck-editor/DeckActionsV1";
+import { DeckShopActionsV1, type DeckShoppingOfferV1 } from "./deck-editor/DeckShopActionsV1";
+import { DeckTokensStrip } from "./deck-editor/DeckTokensStrip";
+import type { DeckTokensV1 } from "@/lib/deck-tokens/deck-tokens-v1";
+import { DeckSpotlightProvider } from "./deck-editor/deck-spotlight-v1";
 import {
   classificationLabelV1,
   customerFacingProseV1,
   customerWinPathsV1,
+  isInternalDeckNoteV1,
 } from "@/lib/professor-deck-editor/customer-copy-v1";
 import { ReviewSwapList } from "./ReviewSwapList";
 import {
@@ -148,7 +153,7 @@ function DeckCardRow({
   return (
     <div className="professor-mtg-card-row group flex items-center gap-2 py-1 sm:gap-2.5 sm:py-1.5 last:border-b-0">
       <span className="professor-mtg-muted w-4 shrink-0 text-right text-[11px] tabular-nums sm:w-5">{card.copies}</span>
-      <CardNameHoverPreview name={card.name} imageUrl={imageUrl} inStock={inStock} />
+      <CardNameHoverPreview name={card.name} imageUrl={imageUrl} />
       {shopPrice != null ? (
         <span className="professor-mtg-card-price shrink-0">${shopPrice.toFixed(2)}</span>
       ) : tcgPrice != null && tcgPrice > 0 ? (
@@ -537,6 +542,21 @@ export function ProfessorSolDirectedDeckListPanel({
   const [measureBracket, setMeasureBracket] = useState(false);
   const [workspaceProfile, setWorkspaceProfile] = useState<DeckWorkspaceProfileV1 | null>(null);
   const [workspaceFocus, setWorkspaceFocus] = useState<string | null>(null);
+  const addAllRef = useRef<() => void>(() => {});
+  const [shopping, setShoppingState] = useState<DeckShoppingOfferV1 | null>(null);
+  const [deckTokens, setDeckTokens] = useState<DeckTokensV1 | null>(null);
+  const onShopping = useCallback((offer: DeckShoppingOfferV1) => {
+    addAllRef.current = offer.addAll;
+    setShoppingState((prev) =>
+      prev && prev.buyHereCount === offer.buyHereCount && prev.needed === offer.needed
+        ? prev
+        : {
+            buyHereCount: offer.buyHereCount,
+            needed: offer.needed,
+            addAll: () => addAllRef.current(),
+          },
+    );
+  }, []);
   const cart = useCart(slug);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -853,6 +873,7 @@ export function ProfessorSolDirectedDeckListPanel({
     <CardImageUrlsProviderV1 imageUrls={mergedImageUrls}>
       <div className="professor-mtg-chamber mb-8">
         <div className="professor-mtg-chamber__inner professor-mtg-chamber__inner--wide relative overflow-hidden p-0">
+        <DeckSpotlightProvider>
         <DeckWorkspaceSummary
           commanderName={commander.name}
           commanderImageUrl={mergedImageUrls[commander.name] ?? scryfallNamedImageUrl(commander.name)}
@@ -886,13 +907,30 @@ export function ProfessorSolDirectedDeckListPanel({
           midTips={gamePlan?.midGame}
           comboNames={(deck?.primaryWinPaths ?? []).filter((path) => path.includes("+"))}
           deckActions={
-            editable ? (
-              <DeckActionsV1
-                slug={slug}
-                deckKey={deckId ? { deckId } : { buildId }}
-                deckName={commander.name}
-              />
-            ) : undefined
+            <div className="flex flex-col">
+              {editable ? (
+                <DeckActionsV1
+                  slug={slug}
+                  deckKey={deckId ? { deckId } : { buildId }}
+                  deckName={commander.name}
+                  commanderName={commander.name}
+                />
+              ) : null}
+              {shopping ? (
+                <DeckShopActionsV1
+                  slug={slug}
+                  commanderName={commander.name}
+                  buyHereCount={shopping.buyHereCount}
+                  needed={shopping.needed}
+                  onAddAll={shopping.addAll}
+                />
+              ) : null}
+            </div>
+          }
+          tokens={
+            deckTokens ? (
+              <DeckTokensStrip tokens={deckTokens} slug={slug} deckId={deckId} embedded />
+            ) : null
           }
           overflow={
             <details className="deck-workspace-more">
@@ -982,6 +1020,8 @@ export function ProfessorSolDirectedDeckListPanel({
                 slug={slug}
                 {...(deckId ? { deckId } : { buildId: buildId! })}
                 hideHeroTitle
+                onShopping={onShopping}
+                onTokens={setDeckTokens}
                 onWorkspaceProfile={setWorkspaceProfile}
                 externalFocus={workspaceFocus}
                 onFocusGroupChange={setWorkspaceFocus}
@@ -1091,7 +1131,9 @@ export function ProfessorSolDirectedDeckListPanel({
               <div className="px-4 py-5 sm:px-6">
                 {requiredChangeCount && !professorRepairApplied ? (
                   <ul className="professor-mtg-body mb-4 space-y-1 text-sm">
-                    {(headProfessor?.requiredChanges ?? []).map((change) => (
+                    {(headProfessor?.requiredChanges ?? [])
+                      .filter((change) => !isInternalDeckNoteV1(change))
+                      .map((change) => (
                       <li key={change}>{change}</li>
                     ))}
                   </ul>
@@ -1199,6 +1241,7 @@ export function ProfessorSolDirectedDeckListPanel({
         ) : null}
           </>
         )}
+        </DeckSpotlightProvider>
       </div>
       </div>
 

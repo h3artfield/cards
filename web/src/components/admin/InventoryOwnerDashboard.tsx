@@ -454,8 +454,8 @@ export function InventoryOwnerDashboard({ refreshKey }: { refreshKey: number }) 
             Shopify listed:{" "}
             <strong className="text-slate-900">{analytics.listedShopifyRows.toLocaleString()}</strong>
           </span>
-          <span title="Cards under 60¢ market go in the bulk box instead of a binder">
-            Bulk box (under 60¢):{" "}
+          <span title="Cards still filed as Bulk. QR labels can move them into the binder their colour calls for.">
+            Still marked Bulk:{" "}
             <strong className="text-slate-900">{analytics.bulkUnits.toLocaleString()} units</strong>
           </span>
           {analytics.noLocationRows ? (

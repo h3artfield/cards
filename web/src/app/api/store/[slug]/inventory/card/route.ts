@@ -5,8 +5,14 @@ import { deckBuilderStore } from "@/lib/deck-builder/deck-builder-store";
 import {
   inferInventoryFinish,
   inventoryFinishBadgeLabel,
+  inventoryFinishIsFoil,
 } from "@/lib/inventory/inventory-finish-v1";
-import { inventoryChannelSplit, inventoryEffectiveQuantity } from "@/lib/inventory/status";
+import {
+  inventoryChannelSplit,
+  inventoryEffectiveQuantity,
+  inventoryOnlineQuantity,
+} from "@/lib/inventory/status";
+import { COLLECTIONS } from "@/lib/firebase/collections";
 import { collectorNumbersAgree } from "@/lib/inventory/resolve-display-image";
 import { isPokemonInventoryItem } from "@/lib/inventory/image-cache-trust";
 import { lookupScryfallShelfRules } from "@/lib/inventory/image-fallback";
@@ -85,9 +91,66 @@ async function scryfallPrinting(
 }
 
 async function findByCardLinkKey(storeId: string, key: string): Promise<InventoryItem | null> {
-  const items = await dataStore.getInventory(storeId);
-  const matches = items.filter((i) => i.cardLinkKey === key);
+  const db = getAdminFirestore();
+  let matches: InventoryItem[];
+  if (db) {
+    const snap = await db
+      .collection(COLLECTIONS.inventory)
+      .where("storeId", "==", storeId)
+      .where("cardLinkKey", "==", key)
+      .limit(5)
+      .get();
+    matches = snap.docs.map((doc) => ({ ...(doc.data() as InventoryItem), id: doc.id }));
+  } else {
+    const items = await dataStore.getInventory(storeId);
+    matches = items.filter((i) => i.cardLinkKey === key);
+  }
   return matches.find((i) => inventoryEffectiveQuantity(i) > 0) ?? matches[0] ?? null;
+}
+
+function samePrintingKey(item: InventoryItem): string {
+  return [
+    shelfName(item).toLowerCase(),
+    (item.setName ?? "").trim().toLowerCase(),
+    (item.cardNumber ?? "").trim().toLowerCase(),
+  ].join("|");
+}
+
+/** Other in-stock copies of the same printing (foil/nonfoil, other conditions). */
+async function findPrintingVersions(slug: string, item: InventoryItem) {
+  const db = getAdminFirestore();
+  const name = item.productName?.trim();
+  if (!db || !name) return [];
+  const snap = await db
+    .collection(COLLECTIONS.inventory)
+    .where("storeId", "==", item.storeId)
+    .where("productName", "==", name)
+    .limit(40)
+    .get()
+    .catch(() => null);
+  if (!snap) return [];
+  const key = samePrintingKey(item);
+  return snap.docs
+    .map((doc) => ({ ...(doc.data() as InventoryItem), id: doc.id }))
+    .filter((other) => samePrintingKey(other) === key && inventoryEffectiveQuantity(other) > 0)
+    .map((other) => {
+      const finishKind = inferInventoryFinish(other);
+      return {
+        inventoryItemId: other.id,
+        name: shelfName(other),
+        qty: inventoryEffectiveQuantity(other),
+        listPrice: other.listPrice,
+        setName: other.setName,
+        cardNumber: other.cardNumber,
+        condition: other.tcgplayerCondition ?? other.condition,
+        finishLabel: inventoryFinishBadgeLabel(finishKind) ?? undefined,
+        isFoil: inventoryFinishIsFoil(finishKind),
+        onlineQty: inventoryOnlineQuantity(other),
+        cardLinkKey: other.cardLinkKey ?? undefined,
+        imageProxyUrl: inventoryImageProxyPath(slug, other.id),
+        colorIdentity: other.catalogColorIdentity ?? [],
+      };
+    });
 }
 
 async function readPriceHistory(
@@ -127,11 +190,14 @@ export async function GET(
       ? await dataStore.getInventoryItem(itemId)
       : await findByCardLinkKey(store.id, linkKey!);
     if (!item || item.storeId !== store.id) return jsonError("Item not found", 404);
-    const history = await readPriceHistory(item.id);
-
-    const catalog = item.catalogScryfallId
-      ? await deckBuilderStore.getCatalogCard(item.catalogScryfallId)
-      : null;
+    const wantVersions = Boolean(linkKey) || req.nextUrl.searchParams.get("versions") === "1";
+    const [history, catalog, versions] = await Promise.all([
+      readPriceHistory(item.id),
+      item.catalogScryfallId
+        ? deckBuilderStore.getCatalogCard(item.catalogScryfallId)
+        : Promise.resolve(null),
+      wantVersions ? findPrintingVersions(slug, item) : Promise.resolve([]),
+    ]);
     const samePrinting =
       catalog != null && collectorNumbersAgree(item.cardNumber, catalog.collectorNumber);
     const printing = samePrinting ? catalog : null;
@@ -181,12 +247,15 @@ export async function GET(
       qty: inventoryEffectiveQuantity(item),
       listPrice: item.listPrice,
       inventoryItemId: item.id,
+      cardLinkKey: item.cardLinkKey ?? undefined,
       imageProxyUrl: inventoryImageProxyPath(slug, item.id),
       tcgMarketPrice: item.marketPriceSource === "justtcg" ? item.tcgMarketPrice : undefined,
       marketPriceAt: item.marketPriceSource === "justtcg" ? item.marketPriceAt : undefined,
       quantityInStore: inventoryChannelSplit(item)?.inStore,
       quantityOnline: inventoryChannelSplit(item)?.online,
+      isFoil: inventoryFinishIsFoil(finishKind),
       history,
+      versions: versions.length > 1 ? versions : undefined,
     });
   } catch (err) {
     return handleRouteError(err);

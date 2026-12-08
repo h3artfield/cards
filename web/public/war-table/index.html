@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The War Table · Build a Commander deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/war-table/css/table.css">
+<link rel="stylesheet" href="/war-table/css/warroom.css">
+<link rel="stylesheet" href="/war-table/css/lodge.css">
+<link rel="stylesheet" href="/war-table/css/hud.css">
+</head>
+<body data-phase="setup">
+<!-- The table is the screen; everything else floats over it and can be folded away. -->
+<div class="stage" id="stage">
+  <div class="loading" id="loading"><figure class="placing"><img id="loadCard" alt=""><figcaption id="loadNote"></figcaption></figure></div>
+  <div class="study" id="study" hidden>
+    <small id="studyHead">The Professor studies</small>
+    <p class="study-line" id="studyLine" aria-live="polite"></p>
+    <ol class="study-dots" id="studyDots" aria-hidden="true"></ol>
+    <div class="study-acts">
+      <button type="button" class="act go" id="studyBegin" hidden>Begin</button>
+      <button type="button" class="act" id="studySkip" title="Shortcut: Escape">Skip to the battle plan</button>
+    </div>
+  </div>
+  <div class="banner" id="banner"></div>
+  <p class="lens-legend" id="lensLegend" hidden></p>
+  <div class="tip" id="tip"></div>
+  <div class="whatif" id="whatif" role="status">
+    <div><small>What if</small><b id="wiTitle"></b><span id="wiDelta"></span></div>
+    <div class="wi-acts">
+      <button type="button" class="act go" id="wiKeep">Keep it</button>
+      <button type="button" class="act" id="wiBack">Put it back</button>
+    </div>
+  </div>
+  <div class="selbar" id="selbar" role="group" aria-label="Selected card">
+    <div class="sel-name"><b id="selName"></b><span id="selMeta"></span></div>
+    <div class="sel-acts">
+      <button type="button" class="act" id="selAlt" title="Shortcut: F">Alternatives</button>
+      <button type="button" class="act" id="selPause" title="Shortcut: P">Pause</button>
+      <button type="button" class="act danger" id="selDel" title="Shortcut: Delete">Remove</button>
+      <button type="button" class="act ghost" id="selClose" aria-label="Deselect" title="Shortcut: Escape">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="hud" id="hud">
+  <header class="hud-top">
+    <div class="titlebox">
+      <nav class="crumbs"><a id="backLink" href="/">Back to the shop</a><a id="newCmd" href="/">Choose another commander</a></nav>
+      <h1 id="cmdH"><span id="cmdTitle">Your commander</span><em>, at the war table</em></h1>
+      <p class="sub" id="cmdSub"></p>
+    </div>
+    <div class="meters">
+      <div class="lit"><b id="litN">0</b> of <span id="litT">63</span><span class="word"> mustered</span><span id="benchN"></span><span id="stockN" class="stock-n"></span></div>
+      <details class="meter score" id="scoreBox">
+        <summary>Engine<span class="word"> score</span> <span class="n" id="score">0</span></summary>
+        <div class="meter-body">
+          <div class="f">Foundation <b id="fnd">0</b> × Synergy <b id="mul">1.00</b></div>
+          <details class="working" id="scoreWorking"><summary>Show the working</summary><ul id="scoreWhy"></ul></details>
+        </div>
+      </details>
+      <details class="meter heat" id="bracketBox">
+        <summary><span class="word">Bracket </span><span class="aim">Aim <b id="bracketAim">3</b></span><span class="dot">·</span><span class="measured">Measured <b id="bracketN">–</b></span> <span id="bracketName">Muster a few pieces to measure it.</span></summary>
+        <div class="meter-body">
+          <p class="note">Measured by the Commander bracket rules. The bracket you are building for:</p>
+          <div class="track brackets" id="track" role="group" aria-label="The bracket you are building for"></div>
+          <p id="heatNote"></p>
+          <details class="working" id="bracketWorking"><summary>What sets the bracket</summary><ul id="bracketWhy"></ul></details>
+        </div>
+      </details>
+      <details class="meter combos" id="comboBox">
+        <summary>Combos <span class="n" id="comboN">–</span></summary>
+        <div class="meter-body combo-body" id="comboBody"><p class="note">The combo check runs once a few cards are on the table.</p></div>
+      </details>
+      <label class="lens"><span class="word">Lens </span><select id="lens" aria-label="Lens: colour every card by one measure" title="Shortcut: L">
+        <option value="">Off</option><option value="syn">Synergy</option><option value="pop">Play rate</option><option value="price">Price</option>
+        <option value="mv">Mana value</option><option value="speed">Speed</option><option value="stock">In stock</option><option value="combo">Combos</option>
+      </select></label>
+      <label class="lens bands" title="Ink bands between areas, seen from the whole-table view"><input type="checkbox" id="bandsOn" checked aria-label="Links between areas"><span class="word"> Links</span></label>
+      <div class="views" role="group" aria-label="Camera">
+        <button type="button" class="act icon" data-view="war" aria-pressed="true" title="War table: the whole map (1)" aria-label="War table"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
+        <button type="button" class="act icon" data-view="rank" aria-pressed="false" title="Close-up of the area in focus (2)" aria-label="Area close-up"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></button>
+        <button type="button" class="act icon" id="homeView" title="Back to the start (Home)" aria-label="Home view"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M6 10v9h12v-9"/></svg></button>
+        <button type="button" class="act icon" id="handTab" title="Tuck the hand (H)" aria-label="Tuck the hand" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="9" height="13" rx="1.5" transform="rotate(-10 8 12)"/><rect x="11" y="5" width="9" height="13" rx="1.5" transform="rotate(8 15 11)"/></svg></button>
+        <button type="button" class="act icon" id="hudTab" title="Hide panels (U)" aria-label="Hide panels" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 5v14M16 5v14"/></svg></button>
+        <button type="button" class="act icon" id="keyTab" aria-controls="readKey" title="How to read the table" aria-label="How to read the table"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/></svg></button>
+      </div>
+      <div class="finish">
+        <button type="button" class="act" id="stepAway" aria-label="Step away from the table" title="Step away and walk the Lodge" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4a2 2 0 1 0 0-.01M10 21l2-6 3 3v3M8 12l3-4 4 1 2 4M11 8l-1 5"/></svg><span class="long">Step away</span></button>
+        <button type="button" class="act go" id="rateDeck" aria-label="Rate my deck">Rate<span class="long"> my deck</span></button>
+        <button type="button" class="act" id="saveDeck" aria-label="Save to my decks">Save<span class="long"> to my decks</span></button>
+      </div>
+    </div>
+  </header>
+
+  <details class="panel prof-panel" id="profPanel" open>
+    <summary><h2>The Professor</h2></summary>
+    <div class="prof" aria-live="polite">
+      <div id="say"></div>
+      <div class="stamp" id="stamp"></div>
+      <div class="acts" id="recruit" aria-label="Cards in hand"></div>
+      <div class="acts" id="acts"></div>
+      <p class="readout" id="readout" aria-live="polite">Hover a card or a piece to read it here.</p>
+      <p class="note" id="saveNote"></p>
+    </div>
+  </details>
+
+  <div class="right-col">
+    <details class="panel plan" id="planBox" open>
+      <summary><h2 id="planH">The plan</h2></summary>
+      <div class="plan-body">
+        <div class="sl">
+          <label for="slBracket">Bracket</label><span class="ends" aria-hidden="true">1 to 5</span>
+          <input type="range" id="slBracket" min="1" max="5" step="1" value="3">
+          <div class="val"><output id="slBracketV" for="slBracket"></output></div>
+        </div>
+        <div class="sl">
+          <label for="slTempo">Tempo</label><span class="ends" aria-hidden="true">Aggressive to Controlling</span>
+          <input type="range" id="slTempo" min="0" max="4" step="1" value="2">
+          <div class="val"><output id="slTempoV" for="slTempo"></output></div>
+        </div>
+        <div class="sl">
+          <label for="slRely">Commander reliance</label><span class="ends" aria-hidden="true">Built around to Works without</span>
+          <input type="range" id="slRely" min="0" max="4" step="1" value="2">
+          <div class="val"><output id="slRelyV" for="slRely"></output></div>
+        </div>
+        <div class="sl">
+          <label for="slBudget">Budget</label><span class="ends" aria-hidden="true">Per card</span>
+          <input type="range" id="slBudget" min="0" max="7" step="1" value="7">
+          <div class="val"><output id="slBudgetV" for="slBudget"></output></div>
+        </div>
+        <div class="acts" id="planActs">
+          <button type="button" class="act go" id="studyGo">Study the commander</button>
+          <button type="button" class="act" id="planGo">Skip to the battle plan</button>
+        </div>
+        <p class="note"><a id="advLink" href="#">Advanced options</a> for themes, win style and card preferences, or ask the Professor.</p>
+      </div>
+    </details>
+    <details class="panel ranks" id="ranksPanel">
+      <summary><h2>Deck areas</h2></summary>
+      <p class="note area-key">The same as each area's ring and tag: slots filled, then Popular and Synergy.</p>
+      <div class="regions" id="regions"></div>
+      <section class="area-detail" id="areaDetail" hidden aria-live="polite"></section>
+    </details>
+  </div>
+
+  <section class="read-key" id="readKey" hidden aria-labelledby="readKeyH">
+    <h2 id="readKeyH">How to read the table</h2>
+    <dl>
+      <dt>The brass ring by each area</dt><dd>One segment per slot the plan wants; a lit segment is a filled slot.</dd>
+      <dt>The paper tag in front</dt><dd>The same in words, "16 / 16 slots", then Popular and Synergy. The area's name is inked on the map beside its cards.</dd>
+      <dt>Popular</dt><dd>On average, the share of <span class="cmd-name">this commander's</span> decks that play the cards in that area. "No data" when EDHREC does not list them.</dd>
+      <dt>Synergy</dt><dd>How many cards in that area link to other cards on the table.</dd>
+      <dt>The line under a card</dt><dd>Up close: its links, how many decks play it, its price, and whether the Lodge has it in stock.</dd>
+      <dt>Ink lines</dt><dd>Point at a card: a dark dashed line runs to every card it works with. Point at a line to read why.</dd>
+      <dt>Red combo lines</dt><dd>Solid, thicker and dark red: the cards of a real combo from Commander Spellbook. Point at one to read what it does.</dd>
+      <dt>Synergy and combos</dt><dd>Different things. Synergy means cards care about the same thing; a combo is a set of cards that wins or loops together.</dd>
+      <dt>Dashed outlines</dt><dd>Empty slots the plan still wants filled.</dd>
+      <dt>Lens</dt><dd>Recolours every card's frame by one measure, grey for low and brass for high.</dd>
+      <dt>Links between areas</dt><dd>From the whole-table view: ink bands between areas, each with a paper tag giving its number of links.</dd>
+      <dt>The Commander's tag</dt><dd>In front of the Plinth: the deck's bracket, measured by the official rules.</dd>
+      <dt>The wheel at the back</dt><dd>In mana colours: the outer ring is what your lands make, the inner ring what your spells need.</dd>
+      <dt>Card frames</dt><dd>Only when they mean something: grey is benched, brass is selected, ink marks the ends of a line, and the lens colours them.</dd>
+    </dl>
+    <p class="note">"–" means an area has fewer than three cards, too few to average.</p>
+    <button type="button" class="act go" id="keyGotIt">Got it</button>
+  </section>
+
+  <form class="ask" id="ask" autocomplete="off">
+    <label for="askIn">Ask the Professor</label>
+    <div class="ask-row">
+      <input id="askIn" type="text" maxlength="200" placeholder="Try: add Counterspell and Rhystic Study">
+      <button type="submit" class="act go" id="askGo">Ask</button>
+    </div>
+    <div class="ask-chips" id="askChips" aria-label="Things to try"></div>
+  </form>
+
+  <nav class="dock" aria-label="More">
+    <button type="button" class="act" data-drawer="drWar" aria-expanded="false">War games</button>
+    <button type="button" class="act" data-drawer="drCurve" aria-expanded="false">Curve</button>
+    <button type="button" class="act" data-drawer="drList" aria-expanded="false">Deck list</button>
+    <button type="button" class="act" data-drawer="drDisc" aria-expanded="false" id="discTab">Discoveries</button>
+    <button type="button" class="act" data-drawer="drSettings" aria-expanded="false">Settings</button>
+  </nav>
+
+  <section class="drawer" id="drWar" hidden aria-label="War games">
+    <h2>War games</h2>
+    <div class="acts">
+      <button class="act" type="button" id="tHand">Deal an opening hand</button>
+      <button class="act" type="button" id="tWipe">Sweep the board</button>
+      <button class="act" type="button" id="tCmd">Remove your commander</button>
+    </div>
+    <p class="verdict" id="verdict"></p>
+  </section>
+  <section class="drawer" id="drCurve" hidden aria-label="Mana curve">
+    <h2>Mana curve</h2>
+    <div class="curve" id="curve"></div>
+    <p class="note" id="curveNote"></p>
+  </section>
+  <section class="drawer" id="drList" hidden aria-label="Deck list">
+    <div class="finale" id="finale">
+      <label for="cname">Your deck is mustered. Name this army.</label>
+      <input id="cname" type="text" maxlength="26" placeholder="Name your army" autocomplete="off">
+    </div>
+    <details id="dl" open>
+      <summary>Deck list</summary>
+      <div class="list" id="list"></div>
+      <div class="acts list-acts">
+        <button class="act" type="button" id="copyList">Copy deck list</button>
+        <button class="act" type="button" id="startOver">Start over</button>
+      </div>
+    </details>
+  </section>
+  <section class="drawer" id="drDisc" hidden aria-label="Discoveries">
+    <div id="discBox">
+      <h2 id="discH">Discoveries</h2>
+      <ul class="disc" id="disc"></ul>
+    </div>
+  </section>
+  <section class="drawer" id="drSettings" hidden aria-label="Settings">
+    <h2>Settings</h2>
+    <p class="legend">
+      <label>Arcs <select id="arcMode" aria-label="Which arcs to show">
+        <option value="auto">The piece you point at</option>
+        <option value="strong">The strongest 12</option>
+        <option value="rank">This rank's links</option>
+        <option value="combo">Known combos only</option>
+        <option value="off">Off</option>
+      </select></label>
+      <label><input type="checkbox" id="soundOn"> Sound</label>
+      <label>Quality <select id="quality" aria-label="Graphics quality">
+        <option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+      </select></label>
+    </p>
+    <h2>Moving around</h2>
+    <dl class="keys">
+      <dt>Drag</dt><dd>Orbit around the point under the cursor</dd>
+      <dt>Right-drag, W A S D, arrows</dt><dd>Pan across the table</dd>
+      <dt>Wheel, + and −</dt><dd>Zoom toward the cursor; zoom far in on an area for its close-up</dd>
+      <dt>Q, E</dt><dd>Turn left and right</dd>
+      <dt>Double-click</dt><dd>Fly to a card, an area's ring, or a spot on the table</dd>
+      <dt>L</dt><dd>Next lens: synergy, play rate, price, mana value, speed, in stock</dd>
+      <dt>1, 2, Home</dt><dd>War table, rank close-up, back to the start</dd>
+      <dt>H</dt><dd>Tuck the hand away</dd>
+      <dt>U</dt><dd>Hide every panel for a clear view</dd>
+      <dt>/</dt><dd>Ask the Professor</dd>
+    </dl>
+    <p class="note">Card pools come from what EDHREC players run with this commander and from Scryfall's card tags. Rank sizes and the <span id="landN">36</span> lands come from the plan: what this commander's decks on EDHREC run, moved by the four sliders. Pieces brought in from the catalogue are placed by a rules-text guess. Original game pieces. Card images from Scryfall; cards are copyright Wizards of the Coast. Stock and prices are what is in the case at the Lodge right now.</p>
+    <p class="note">Combo data from Commander Spellbook. Scanned chess pieces and box cloth from the Khronos glTF Sample Assets (CC-BY 4.0); the oil lamp, books, dagger, wood, paper and the room from Poly Haven and ambientCG (CC0). <a href="/war-table/CREDITS.md" target="_blank" rel="noopener">Full credits</a>.</p>
+  </section>
+</div>
+
+<!-- On foot in the Lodge: what you can do here, the cart, and touch controls. Hidden at the table. -->
+<div class="walk-hud" id="walkHud" hidden>
+  <div class="walk-top">
+    <a class="act ghost" id="walkBack" href="/">Back to the shop</a>
+    <span class="walk-help" id="walkHelp">W A S D walk · drag to look · Shift run · E use</span>
+    <span class="walk-tools">
+      <button type="button" class="act" id="lookLock" aria-pressed="false" title="Hide the pointer and look with the mouse (Escape to stop)">Mouse look</button>
+      <button type="button" class="act" id="walkSound" aria-pressed="false">Sound off</button>
+      <button type="button" class="act go" id="cartChip" aria-controls="cartPanel">Cart 0</button>
+    </span>
+  </div>
+  <p class="walk-prompt" id="prompt" role="status" aria-live="polite"></p>
+  <div class="walk-loading" id="walkLoading">Opening the Lodge…</div>
+  <div class="touch-pad" id="touchPad" aria-hidden="true">
+    <div class="stick" id="stick"><i id="stickKnob"></i></div>
+    <div class="touch-btns"><button type="button" id="touchUse">Use</button><button type="button" id="touchRun" aria-pressed="false">Run</button></div>
+  </div>
+</div>
+<section class="cart-panel" id="cartPanel" hidden aria-label="Your cart"></section>
+<section class="binder-ui" id="binderUI" hidden role="dialog" aria-modal="true" aria-labelledby="binderTitle">
+  <header><h2 id="binderTitle">Binder</h2><button type="button" class="act ghost" id="binderClose">Close</button></header>
+  <div class="binder-grid" id="binderGrid"></div>
+  <footer><button type="button" class="act" id="binderPrev">Previous page</button><span id="binderPageN"></span><button type="button" class="act" id="binderNext">Next page</button></footer>
+</section>
+<section class="ledger-ui" id="ledgerUI" hidden role="dialog" aria-modal="true" aria-labelledby="ledgerTitle">
+  <header><h2 id="ledgerTitle">The Professor's ledger</h2><button type="button" class="act ghost" id="ledgerClose">Close</button></header>
+  <div id="ledgerBody"></div>
+</section>
+<!-- Over the panels too: these point at things on the table the first time a card lies there. -->
+<div class="callouts" id="callouts" hidden>
+  <div class="callout" id="callout" role="dialog" aria-label="How to read the table">
+    <p id="calloutText"></p>
+    <div class="callout-acts"><span id="calloutStep"></span><span><button type="button" class="act ghost" id="calloutSkip">Skip</button> <button type="button" class="act go" id="calloutNext">Next</button></span></div>
+  </div>
+</div>
+
+<div class="deckcard-wrap" id="deckCardWrap" hidden>
+  <div class="deckcard" role="dialog" aria-modal="true" aria-labelledby="dcName">
+    <button type="button" class="act ghost dc-close" id="dcClose" aria-label="Close">Close</button>
+    <img id="dcArt" alt="">
+    <div class="dc-body">
+      <small id="dcCmd"></small>
+      <h2 id="dcName">Your deck</h2>
+      <p class="dc-bracket" id="dcBracket"></p>
+      <p id="dcPitch"></p>
+      <ul id="dcStrengths"></ul>
+      <p class="dc-watch" id="dcWatch"></p>
+      <p class="dc-stats" id="dcStats"></p>
+      <div class="acts">
+        <button type="button" class="act go" id="dcSave">Save to my decks</button>
+        <button type="button" class="act" id="dcCopy">Copy deck list</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/war-table/js/vendor/three.min.js"></script>
+<script src="/war-table/js/vendor/GLTFLoader.js"></script>
+<script src="/war-table/js/vendor/EffectComposer.js"></script>
+<script src="/war-table/js/vendor/CopyShader.js"></script>
+<script src="/war-table/js/vendor/ShaderPass.js"></script>
+<script src="/war-table/js/vendor/RenderPass.js"></script>
+<script src="/war-table/js/vendor/BokehShader.js"></script>
+<script src="/war-table/js/vendor/BokehPass.js"></script>
+<script src="/war-table/js/vendor/LuminosityHighPassShader.js"></script>
+<script src="/war-table/js/vendor/UnrealBloomPass.js"></script>
+<script src="/war-table/js/vendor/RoomEnvironment.js"></script>
+<script src="/war-table/js/vendor/RGBELoader.js"></script>
+<script src="/war-table/js/vendor/SimplexNoise.js"></script>
+<script src="/war-table/js/vendor/SSAOShader.js"></script>
+<script src="/war-table/js/vendor/SSAOPass.js"></script>
+<script src="/war-table/js/vendor/meshopt_decoder.js"></script>
+<script src="/war-table/js/boot.js"></script>
+</body>
+</html>

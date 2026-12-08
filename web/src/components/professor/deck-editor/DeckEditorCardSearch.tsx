@@ -162,7 +162,7 @@ export function DeckEditorCardSearch({
         </label>
         <select
           id={`${listId}-board`}
-          className="professor-mtg-input deck-toolbar-control shrink-0 px-2 text-sm"
+          className="professor-mtg-input deck-toolbar-control w-[6.5rem] shrink-0 px-2 text-sm"
           value={board}
           disabled={disabled}
           onChange={(event) => setBoard(event.target.value as DeckBoardV1)}

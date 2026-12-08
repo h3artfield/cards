@@ -41,7 +41,47 @@ export type ShopChat = {
   reset: () => void;
 };
 
-/** The conversation with the store assistant. It lives in memory only. */
+const CHAT_STORE = "shop-assistant-chat-v1";
+
+function chatStoreKey(staffId: string): string {
+  return `${CHAT_STORE}:${staffId}`;
+}
+
+/** The conversation survives a page change. A new sign-in gets its own copy. */
+function readChatStore(staffId: string): { items: ChatItem[]; refs: ChatCustomerRef[]; next: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(chatStoreKey(staffId));
+    if (!raw) return null;
+    const data = JSON.parse(raw) as { items?: ChatItem[]; refs?: ChatCustomerRef[]; next?: number };
+    if (!Array.isArray(data.items)) return null;
+    const items = data.items
+      .filter((item) => item && (item.kind === "user" || item.kind === "assistant" || item.kind === "error") && typeof item.text === "string")
+      .filter((item) => !(item.kind === "assistant" && item.pending))
+      .map((item) =>
+        item.kind === "assistant" && item.proposal?.status === "sending"
+          ? { ...item, proposal: { ...item.proposal, status: "pending" as const } }
+          : item,
+      )
+      .slice(-40);
+    const refs = Array.isArray(data.refs) ? data.refs.filter((ref) => ref && typeof ref.id === "string" && Number.isInteger(ref.n)) : [];
+    const next = Math.max(items.reduce((max, item) => Math.max(max, item.id), 0) + 1, Number(data.next) || 1);
+    return { items, refs, next };
+  } catch {
+    return null;
+  }
+}
+
+function writeChatStore(staffId: string, items: ChatItem[], refs: ChatCustomerRef[], next: number) {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(chatStoreKey(staffId), JSON.stringify({ items: items.slice(-40), refs, next }));
+  } catch {
+    /* a full browser store should not wipe the conversation on screen */
+  }
+}
+
+/** The conversation with the store assistant. It is kept for this sign-in until they start a new one. */
 function newTurnId(): string {
   try {
     return crypto.randomUUID();
@@ -50,7 +90,7 @@ function newTurnId(): string {
   }
 }
 
-export function useShopChat(): ShopChat {
+export function useShopChat(staffId: string): ShopChat {
   const [enabled, setEnabled] = useState(false);
   const [items, setItems] = useState<ChatItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -59,6 +99,24 @@ export function useShopChat(): ShopChat {
   const itemsRef = useRef<ChatItem[]>([]);
   const nextId = useRef(1);
   const request = useRef<AbortController | null>(null);
+  const skipSave = useRef(true);
+
+  useEffect(() => {
+    if (skipSave.current) return;
+    writeChatStore(staffId, items, refs, nextId.current);
+  }, [items, refs, staffId]);
+
+  useEffect(() => {
+    const saved = readChatStore(staffId);
+    if (saved) {
+      itemsRef.current = saved.items;
+      setItems(saved.items);
+      refsRef.current = saved.refs;
+      setRefs(saved.refs);
+      nextId.current = saved.next;
+    }
+    skipSave.current = false;
+  }, [staffId]);
 
   const update = useCallback((change: (current: ChatItem[]) => ChatItem[]) => {
     itemsRef.current = change(itemsRef.current);
@@ -296,6 +354,9 @@ export function useShopChat(): ShopChat {
       })
         .then(async (res) => {
           const data: unknown = await res.json().catch(() => null);
+          if (res.ok && action === "approve" && card.kind === "calendar_event") {
+            window.dispatchEvent(new Event("store-calendar-changed"));
+          }
           setProposal(itemId, (current) => applyProposalReply({ ...current, status: "pending" }, res.ok, data));
         })
         .catch(() =>
@@ -328,8 +389,13 @@ export function useShopChat(): ShopChat {
     setBusy(false);
     refsRef.current = [];
     setRefs([]);
+    try {
+      sessionStorage.removeItem(chatStoreKey(staffId));
+    } catch {
+      /* already gone */
+    }
     update(() => []);
-  }, [update]);
+  }, [staffId, update]);
 
   return { enabled, items, busy, send, stop, refs, confirm, editProposal, decideProposal, relock, reset };
 }

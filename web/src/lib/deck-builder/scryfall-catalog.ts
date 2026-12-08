@@ -83,7 +83,18 @@ export function catalogCardFromScryfall(raw: Record<string, unknown>): CatalogCa
       (row): row is "nonfoil" | "foil" | "etched" =>
         row === "nonfoil" || row === "foil" || row === "etched",
     ),
+    providerFinishes: Array.isArray(raw.finishes)
+      ? (raw.finishes as unknown[]).filter((row): row is string => typeof row === "string" && row.trim().length > 0)
+      : undefined,
+    promoTypes: Array.isArray(raw.promo_types)
+      ? (raw.promo_types as unknown[]).filter((row): row is string => typeof row === "string" && row.trim().length > 0)
+      : undefined,
+    frameEffects: Array.isArray(raw.frame_effects)
+      ? (raw.frame_effects as unknown[]).filter((row): row is string => typeof row === "string" && row.trim().length > 0)
+      : undefined,
     tcgplayerId: tcgplayer != null ? String(tcgplayer) : undefined,
+    tcgplayerEtchedId:
+      raw.tcgplayer_etched_id != null ? String(raw.tcgplayer_etched_id) : undefined,
     edhrecRank,
     gameChanger: Boolean(raw.game_changer),
     scryfallUri: raw.scryfall_uri as string | undefined,

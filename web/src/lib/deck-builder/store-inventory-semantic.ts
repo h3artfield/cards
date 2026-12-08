@@ -22,6 +22,8 @@ export interface StoreInventorySemanticFilter {
   nameIncludesAny?: string[];
   /** Exact WUBRG color identity (order-independent). */
   colorIdentityExact?: string[];
+  /** Identity is exactly one of these combinations, e.g. ["WBG", "URW"] for "wedges". */
+  colorIdentityAnyOf?: string[];
   /** Identity must include at least one of these colors (e.g. "blue cards"). */
   colorIdentityContainsAny?: string[];
   /** Every identity color must be within this set (Scryfall id<=). */
@@ -70,6 +72,7 @@ export function isSemanticFilterActive(
       semantic.oracleTextAny?.length ||
       semantic.nameIncludesAny?.length ||
       semantic.colorIdentityExact?.length ||
+      semantic.colorIdentityAnyOf?.length ||
       semantic.colorIdentityContainsAny?.length ||
       semantic.colorIdentitySubsetOf?.length ||
       semantic.colorIdentitySupersetOf?.length ||
@@ -115,6 +118,15 @@ function matchesExactColorIdentity(
 ): boolean {
   if (!itemColors?.length) return false;
   return colorIdentityKey(itemColors) === colorIdentityKey(wanted);
+}
+
+function matchesAnyColorIdentity(
+  itemColors: string[] | undefined,
+  combos: string[],
+): boolean {
+  if (!itemColors?.length) return false;
+  const key = colorIdentityKey(itemColors);
+  return combos.some((combo) => colorIdentityKey(combo.toUpperCase().split("")) === key);
 }
 
 function itemNameHaystack(item: InventoryItem): string {
@@ -180,6 +192,13 @@ export function itemMatchesSemanticFilter(
     ) {
       return false;
     }
+  }
+
+  if (
+    semantic.colorIdentityAnyOf?.length &&
+    !matchesAnyColorIdentity(item.catalogColorIdentity, semantic.colorIdentityAnyOf)
+  ) {
+    return false;
   }
 
   if (semantic.colorIdentityContainsAny?.length) {
@@ -319,6 +338,13 @@ export function cardMatchesSemanticFilter(
     ) {
       return false;
     }
+  }
+
+  if (
+    semantic.colorIdentityAnyOf?.length &&
+    !matchesAnyColorIdentity(card.colorIdentity, semantic.colorIdentityAnyOf)
+  ) {
+    return false;
   }
 
   if (semantic.colorIdentityContainsAny?.length) {

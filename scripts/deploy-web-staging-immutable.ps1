@@ -5,10 +5,14 @@
 #   .\scripts\deploy-web-staging-immutable.ps1 -AllowDirty   # development-only override
 
 param(
-  [switch]$AllowDirty
+  [switch]$AllowDirty,
+  [switch]$ConfirmProductionTraffic
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $ConfirmProductionTraffic) {
+  throw "buyback-web-staging is the live store. Re-run with -ConfirmProductionTraffic only after an explicit production release approval."
+}
 
 $PROJECT_ID = "trading-card-buyback-dev"
 $REGION = "us-central1"

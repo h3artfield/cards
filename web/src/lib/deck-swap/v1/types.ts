@@ -88,7 +88,7 @@ export type SwapSuggestion = {
 };
 
 /** What the caller is optimising for. */
-export type SwapRankBy = "similarity" | "play_rate" | "price";
+export type SwapRankBy = "similarity" | "play_rate" | "price" | "fit";
 
 export type SwapSuggestionResult = {
   version: typeof DECK_SWAP_V1_VERSION;

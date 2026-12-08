@@ -1,3 +1,4 @@
+import { fuzzyNameMatches } from "../inventory/fuzzy-card-name";
 import {
   inventoryEffectiveQuantity,
   inventoryItemMatchesChannelFilter,
@@ -79,6 +80,7 @@ export interface StoreInventoryCard {
   finishLabel?: string;
   /** Units that can be bought online; 0 means in-store purchase only. */
   onlineQty?: number;
+  cardLinkKey?: string;
 }
 
 /** Browse game slug from `inventoryBrowseGameKey`, or `all`. */
@@ -168,9 +170,37 @@ export function matchesCommanderIdentity(
   return (colorIdentity ?? []).every((c) => allowed.has(c));
 }
 
-export function cardColorsForBrowse(item: InventoryItem): string[] {
-  if (item.catalogColors) return item.catalogColors;
-  return item.catalogColorIdentity ?? [];
+type SharedPrintingFacts = {
+  colorIdentity: string[];
+  colors?: string[];
+  manaCost?: string;
+  cmc?: number;
+  typeLine?: string;
+};
+
+export function cardColorsForBrowse(
+  item: InventoryItem,
+  opts?: {
+    catalog?: { colors?: string[]; colorIdentity?: string[] } | null;
+    shared?: SharedPrintingFacts;
+  },
+): string[] {
+  // `!= null` so colorless `[]` wins over identity / catalog fallbacks.
+  if (item.catalogColors != null) return item.catalogColors;
+  if (item.catalogColorIdentity != null) return item.catalogColorIdentity;
+  if (opts?.catalog?.colors != null) return opts.catalog.colors;
+  if (opts?.catalog?.colorIdentity != null) return opts.catalog.colorIdentity;
+  if (opts?.shared?.colors != null) return opts.shared.colors;
+  if (opts?.shared?.colorIdentity != null) return opts.shared.colorIdentity;
+  return [];
+}
+
+function inventoryBrowseNameKey(item: InventoryItem): string {
+  const name =
+    item.productName?.trim() ||
+    item.displayName.split(" — ")[0]?.trim() ||
+    item.displayName;
+  return normalizeCardNameForMatch(name);
 }
 
 export function cardNameIncludes(item: InventoryItem, query: string): boolean {
@@ -180,7 +210,35 @@ export function cardNameIncludes(item: InventoryItem, query: string): boolean {
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
-  return words.every((word) => haystack.includes(word));
+  if (words.every((word) => haystack.includes(word))) return true;
+  // Typo-tolerant fallback (1–2 wrong letters) on the product name.
+  const display =
+    item.productName?.trim() ||
+    item.displayName.split(" — ")[0]?.trim() ||
+    item.displayName;
+  return fuzzyNameMatches(display, query) || fuzzyNameMatches(haystack, query);
+}
+
+const RARITY_ALIASES: Record<string, string[]> = {
+  common: ["common", "c"],
+  uncommon: ["uncommon", "u"],
+  rare: ["rare", "r"],
+  mythic: ["mythic", "mythic rare", "m"],
+};
+
+/** Match UI rarity chips against stored rarity text or single-letter codes. */
+export function rarityMatchesAny(
+  rarity: string | undefined,
+  wanted: string[],
+): boolean {
+  if (!wanted.length) return true;
+  const hay = (rarity ?? "").trim().toLowerCase();
+  if (!hay) return false;
+  return wanted.some((raw) => {
+    const key = raw.trim().toLowerCase();
+    const aliases = RARITY_ALIASES[key] ?? [key];
+    return aliases.some((alias) => hay === alias || hay.includes(alias));
+  });
 }
 
 export function matchesRulesText(oracleText: string | undefined, query: string): boolean {
@@ -279,30 +337,19 @@ export function parseBrowseColorParams(input: {
   return { selectedColors: [], colorCount: legacy as ColorCountFilter };
 }
 
-type SharedPrintingFacts = {
-  colorIdentity: string[];
-  colors?: string[];
-  manaCost?: string;
-  cmc?: number;
-  typeLine?: string;
-};
-
 /** A promo row often has no catalog link. The same card's main printing does. */
 function sharedPrintingFacts(items: InventoryItem[]): Map<string, SharedPrintingFacts> {
   const facts = new Map<string, SharedPrintingFacts>();
   for (const item of items) {
-    const name =
-      item.productName?.trim() ||
-      item.displayName.split(" — ")[0]?.trim() ||
-      item.displayName;
-    const key = normalizeCardNameForMatch(name);
+    const key = inventoryBrowseNameKey(item);
     if (!key || facts.has(key)) continue;
     const colorIdentity = item.catalogColorIdentity ?? [];
+    const colors = item.catalogColors;
     const manaCost = item.catalogManaCost?.trim();
-    if (!colorIdentity.length && !manaCost) continue;
+    if (!colorIdentity.length && colors == null && !manaCost) continue;
     facts.set(key, {
       colorIdentity,
-      colors: item.catalogColors,
+      colors,
       manaCost,
       cmc: item.catalogCmc,
       typeLine: item.catalogTypeLine,
@@ -340,9 +387,6 @@ function cardFromInventoryItemSync(
   let isCommander = inventoryItemIsSoleCommanderCandidate(item, catalogFactsOk ? catalog : null);
   const cmc = catalogFactsOk ? (item.catalogCmc ?? catalog?.cmc) : undefined;
   const manaCost = catalogFactsOk ? (item.catalogManaCost ?? catalog?.manaCost) : undefined;
-  const oracleText = catalogFactsOk ? (item.catalogOracleText ?? catalog?.oracleText) : undefined;
-  const keywords = catalogFactsOk ? (item.catalogKeywords ?? catalog?.keywords) : undefined;
-  const oracleTags = catalogFactsOk ? item.catalogOracleTags : undefined;
   const colors = catalogFactsOk ? (item.catalogColors ?? catalog?.colors) : undefined;
   const rarity = item.rarity?.trim() || item.catalogRarity || catalog?.rarity;
   const setName = item.setName ?? catalog?.setName;
@@ -386,13 +430,15 @@ function cardFromInventoryItemSync(
     typeLine,
     cmc,
     manaCost,
-    oracleText,
-    keywords,
-    oracleTags,
+    // Browse tiles only need identity + price; full oracle loads on details.
+    oracleText: undefined,
+    keywords: undefined,
+    oracleTags: undefined,
     rarity,
     isFoil: inventoryFinishIsFoil(finishKind),
     finishLabel: finishLabel ?? undefined,
     onlineQty: inventoryOnlineQuantity(item),
+    cardLinkKey: item.cardLinkKey,
   };
 }
 
@@ -412,10 +458,20 @@ function itemMatchesBrowseFilters(
     typeLinePartial?: boolean;
     manaCost?: string;
     baseSemantic?: StoreInventorySemanticFilter;
+    sharedFacts?: Map<string, SharedPrintingFacts>;
+    catalogById?: Map<string, import("./types").CatalogCard | null>;
   },
 ): boolean {
-  const identity = item.catalogColorIdentity ?? [];
-  const cardColors = cardColorsForBrowse(item);
+  const catalog = item.catalogScryfallId
+    ? (extra?.catalogById?.get(item.catalogScryfallId) ?? null)
+    : null;
+  const shared = extra?.sharedFacts?.get(inventoryBrowseNameKey(item));
+  const cardColors = cardColorsForBrowse(item, { catalog, shared });
+  const identity =
+    item.catalogColorIdentity ??
+    catalog?.colorIdentity ??
+    shared?.colorIdentity ??
+    [];
   if (selectedColors.length > 0 || colorCount !== "all") {
     if (extra?.colorMode && colorCount === "all") {
       if (!matchesColorMode(cardColors, selectedColors, extra.colorMode)) return false;
@@ -461,7 +517,9 @@ export type StoreInventorySortBy =
   | "price_asc"
   | "price_desc"
   | "cmc_asc"
-  | "cmc_desc";
+  | "cmc_desc"
+  | "best_deal"
+  | "best_match";
 
 export async function browseStoreInventory(input: {
   storeId: string;
@@ -492,8 +550,19 @@ export async function browseStoreInventory(input: {
   pokemonCards?: string[];
   pokemonStages?: string[];
   pokemonTrainers?: string[];
+  /** Inclusive max list/TCG price (shopper "under $5"). */
+  listPriceMax?: number;
+  /** Inclusive min list/TCG price. */
+  listPriceMin?: number;
+  /** Format legality key (commander, modern, …). */
+  format?: string;
+  setName?: string;
+  rarityAny?: string[];
+  conditionAny?: string[];
   /** When true, exclude unlinked / manual-review / unresolved inventory from results. */
   requireClerkEligible?: boolean;
+  /** Every matching row on one page (the war table lays out the whole shop floor at once). */
+  allRows?: boolean;
 }): Promise<{
   items: StoreInventoryCard[];
   total: number;
@@ -547,11 +616,69 @@ export async function browseStoreInventory(input: {
     ? (await import("../inventory/pokemon-shelf-traits")).matchesPokemonShelfFilters
     : null;
 
+  const colorFilterActive =
+    selectedColors.length > 0 ||
+    colorCount !== "all" ||
+    Boolean(input.commanderColors?.length);
+  const formatFilter = input.format?.trim().toLowerCase() || "";
+  const sharedFacts = sharedPrintingFacts(all);
+  const catalogById = new Map<string, import("./types").CatalogCard | null>();
+  if (colorFilterActive || Boolean(formatFilter)) {
+    const scryfallIds = [
+      ...new Set(
+        all
+          .filter((item) => {
+            if (!item.catalogScryfallId) return false;
+            if (formatFilter) return true;
+            return item.catalogColors == null || item.catalogColorIdentity == null;
+          })
+          .map((item) => item.catalogScryfallId as string),
+      ),
+    ];
+    if (scryfallIds.length > 0) {
+      const catalogCards = await deckBuilderStore.getCatalogCards(scryfallIds);
+      for (const card of catalogCards) {
+        catalogById.set(card.id, card);
+      }
+    }
+  }
+
   const matchedItems: InventoryItem[] = [];
   for (const item of all) {
     if (requireClerkEligible && !isClerkEligibleInventory(item)) continue;
     if (!matchesInventoryBrowseGame(item, game)) continue;
     if (textQuery && !cardNameIncludes(item, textQuery)) continue;
+    if (input.listPriceMax != null || input.listPriceMin != null) {
+      const price = item.listPrice ?? item.tcgLowPrice ?? null;
+      if (price == null || price <= 0) continue;
+      if (input.listPriceMax != null && price > input.listPriceMax) continue;
+      if (input.listPriceMin != null && price < input.listPriceMin) continue;
+    }
+    if (input.setName?.trim()) {
+      const wanted = input.setName.trim().toLowerCase();
+      const setHay = [item.setName, item.catalogSetCode].filter(Boolean).join(" ").toLowerCase();
+      if (!setHay.includes(wanted)) continue;
+    }
+    if (input.rarityAny?.length) {
+      if (!rarityMatchesAny(item.rarity ?? item.catalogRarity, input.rarityAny)) continue;
+    }
+    if (input.conditionAny?.length) {
+      const condition = (item.tcgplayerCondition ?? item.condition ?? "").toLowerCase();
+      if (!input.conditionAny.some((c) => condition.includes(c.toLowerCase()))) continue;
+    }
+    if (formatFilter) {
+      // Commander format = legal in Commander, not "can be your commander".
+      const fromItem = (
+        item as { catalogLegalities?: Record<string, string | undefined> }
+      ).catalogLegalities;
+      const fromCatalog = item.catalogScryfallId
+        ? catalogById.get(item.catalogScryfallId)?.legalities
+        : undefined;
+      const status = (
+        fromItem?.[formatFilter] ?? fromCatalog?.[formatFilter] ?? ""
+      ).toLowerCase();
+      if (status !== "legal" && status !== "restricted") continue;
+    }
     if (!inventoryItemMatchesChannelFilter(item, input.channel)) continue;
     if (matchPokemon && !matchPokemon(item, pokemonFilters)) continue;
     if (
@@ -571,6 +698,8 @@ export async function browseStoreInventory(input: {
           typeLinePartial: input.typeLinePartial,
           manaCost: input.manaCost,
           baseSemantic: input.baseSemantic,
+          sharedFacts,
+          catalogById,
         },
       )
     ) {
@@ -592,6 +721,39 @@ export async function browseStoreInventory(input: {
       if (pa !== pb) {
         return input.sortBy === "price_desc" ? pb - pa : pa - pb;
       }
+    }
+
+    if (input.sortBy === "best_deal") {
+      const deal = (item: InventoryItem) => {
+        const list = item.listPrice ?? 0;
+        const market = item.tcgMarketPrice ?? item.tcgLowPrice ?? 0;
+        if (!(list > 0) || !(market > 0) || list >= market) return Number.NEGATIVE_INFINITY;
+        return (market - list) / market;
+      };
+      const da = deal(a);
+      const db = deal(b);
+      if (da !== db) return db - da;
+    }
+
+    if (input.sortBy === "best_match" && input.q?.trim()) {
+      // Prefer exact/prefix name hits; fall through to name for ties.
+      const needle = input.q.trim().toLowerCase();
+      const score = (item: InventoryItem) => {
+        const name = (
+          item.productName ??
+          item.displayName.split(" — ")[0] ??
+          item.displayName
+        )
+          .trim()
+          .toLowerCase();
+        if (name === needle) return 3;
+        if (name.startsWith(needle)) return 2;
+        if (name.includes(needle)) return 1;
+        return 0;
+      };
+      const sa = score(a);
+      const sb = score(b);
+      if (sa !== sb) return sb - sa;
     }
 
     if (input.sortBy === "newest") {
@@ -624,8 +786,8 @@ export async function browseStoreInventory(input: {
   });
 
   const page = Math.max(1, input.page ?? 1);
-  const limit = Math.min(100, Math.max(1, input.limit ?? 100));
   const total = matchedItems.length;
+  const limit = input.allRows ? Math.max(1, total) : Math.min(48, Math.max(1, input.limit ?? 48));
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const start = (page - 1) * limit;
   const pageItems = matchedItems.slice(start, start + limit);
@@ -658,7 +820,6 @@ export async function browseStoreInventory(input: {
   }
 
   const enriched: StoreInventoryCard[] = [];
-  const sharedFacts = sharedPrintingFacts(all);
   for (const item of pageItems) {
     const card = cardFromInventoryItemSync(
       item,
@@ -686,12 +847,20 @@ export async function browseStoreInventory(input: {
       }
     }
     if (cardType === "commander" && !card.isCommander) continue;
-    if (
-      (selectedColors.length > 0 || colorCount !== "all") &&
-      !matchesSelectedColorFilters(
-        card.colorIdentity,
+    // Color already applied in itemMatchesBrowseFilters (respects colorMode).
+    // Re-check only when colorCount buckets are active, using card colors.
+    if (colorCount !== "all") {
+      const colors = card.colors ?? card.colorIdentity;
+      if (!matchesSelectedColorFilters(colors, selectedColors, colorCount)) {
+        continue;
+      }
+    } else if (
+      selectedColors.length > 0 &&
+      input.colorMode &&
+      !matchesColorMode(
+        card.colors ?? card.colorIdentity,
         selectedColors,
-        colorCount,
+        input.colorMode,
       )
     ) {
       continue;

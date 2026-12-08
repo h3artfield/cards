@@ -136,6 +136,19 @@ function testMoveToConsideringPreservesProfessorRationale() {
   const returned = back.deck.cards.find((c) => c.cardKey === key)!;
   assert.equal(returned.board, "mainboard");
   assert.deepEqual(returned.professor, before, "and a round trip must be lossless");
+
+  assert.match(moved.deck.changeLog?.[0]?.summary ?? "", /the bench/);
+  assert.equal(moved.deck.changeLog?.[0]?.actionLabel, "Move to deck");
+  const replayed = apply(moved.deck, moved.deck.changeLog![0]!.undo as DeckEditOpV1[]);
+  assert.equal(replayed.deck.cards.find((c) => c.cardKey === key)!.board, "mainboard");
+
+  const quiet = applyDeckEditOpsV1({
+    deck,
+    ops: [{ op: "moveCard", cardKey: key, board: "considering" }],
+    now: LATER,
+    recordChangeLog: false,
+  });
+  assert.equal(quiet.deck.changeLog?.length ?? 0, 0);
   console.log("PASS  board moves preserve Professor provenance");
 }
 

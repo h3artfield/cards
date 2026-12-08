@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useCart } from "@/hooks/useCart";
+import { useEmbedViewport } from "@/lib/store-inventory/singles-embed-bridge";
 
 /**
  * On a phone the cart sits below the whole card list, a long scroll away. A
@@ -15,6 +16,8 @@ import { useCart } from "@/hooks/useCart";
  */
 export function CartJumpButton({ slug, targetId }: { slug: string; targetId: string }) {
   const { count, subtotal } = useCart(slug);
+  // A frame sized to its content by the store page: pin to the visible part instead.
+  const viewport = useEmbedViewport();
   const [cartOnScreen, setCartOnScreen] = useState(false);
 
   useEffect(() => {
@@ -28,7 +31,12 @@ export function CartJumpButton({ slug, targetId }: { slug: string; targetId: str
   if (count === 0 || cartOnScreen) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+    <div
+      className={`pointer-events-none inset-x-0 z-40 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden ${
+        viewport ? "absolute" : "fixed bottom-0"
+      }`}
+      style={viewport ? { top: viewport.top + viewport.height - 72 } : undefined}
+    >
       <button
         type="button"
         onClick={() => document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" })}

@@ -2,6 +2,7 @@ import {
   isFirebaseStorageUrl,
   isTcgplayerCdnUrl,
 } from "./image-url";
+import { fuzzyNameMatches } from "./fuzzy-card-name";
 import { sellPrice } from "./sell-price";
 import { inventoryEffectiveQuantity, isInventoryListed } from "./status";
 import type { InventoryItem } from "../types";
@@ -78,7 +79,12 @@ export function inventoryItemMatchesSearch(
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
-  return haystack.includes(needle);
+  if (haystack.includes(needle)) return true;
+  const display =
+    item.productName?.trim() ||
+    item.displayName.split(" — ")[0]?.trim() ||
+    item.displayName;
+  return fuzzyNameMatches(display, needle);
 }
 
 /** Staff sheet search: also matches where the card is and staff notes. A scanned label matches its one card and nothing else. */

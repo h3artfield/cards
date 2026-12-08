@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700&display=swap");
 @import "tailwindcss";
 
 /* Cool-tinted neutral ramp.
@@ -54,6 +55,289 @@
   --color-indigo-900: #4a3a12;
   --color-indigo-950: #2a2109;
 }
+
+/* The Game Lodge Singles brand (X5) — scoped so admin/other storefronts stay gold. */
+.storefront-theme.lodge-singles {
+  --ink-900: #07080c;
+  --ink-850: #0a0c12;
+  --ink-800: #10121a;
+  --accent: #f2913d;
+  --accent-hi: #ffb06a;
+  --accent-lo: #b86a24;
+  --accent-wash: rgba(242, 145, 61, 0.1);
+  --accent-glow: rgba(242, 145, 61, 0.2);
+  --cool: #5fbfb3;
+  --cool-lo: #2f6f68;
+  --ok: #46d18a;
+  --text-hi: #f4efe6;
+  --text: #c9c2b4;
+  --text-lo: #8f887a;
+  --font-lodge-display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --font-lodge-body: var(--font-dm-sans), "Segoe UI", sans-serif;
+  font-family: var(--font-lodge-body);
+  --color-indigo-200: #ffd4a8;
+  --color-indigo-300: #ffb06a;
+  --color-indigo-400: #f7a04e;
+  --color-indigo-500: #f2913d;
+  --color-indigo-600: #e07f2f;
+  --color-indigo-700: #b86a24;
+  --color-indigo-800: #8a4f1b;
+  --color-indigo-900: #5c3412;
+  --color-indigo-950: #2e1a09;
+}
+
+.storefront-theme.lodge-singles h1,
+.storefront-theme.lodge-singles .inventory-card-price {
+  font-family: var(--font-lodge-display);
+  letter-spacing: 0.01em;
+}
+
+.storefront-theme.lodge-singles .inventory-card-name {
+  font-family: var(--font-lodge-body);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.storefront-theme.lodge-singles .inventory-card-set,
+.storefront-theme.lodge-singles .inventory-filter-chip {
+  font-size: 13px;
+}
+
+/* Light mode for the singles page and the customer site. Dark stays the default.
+   The attribute selector is written without an html prefix because the Tailwind
+   compiler drops rules whose selector starts with html. */
+[data-storefront="light"] .storefront-theme,
+[data-storefront="light"] .auth-page-ground,
+[data-storefront="light"] .storefront-theme.lodge-singles {
+  --ink-900: #fffdf8;
+  --ink-850: #f6f1e7;
+  --ink-800: #fffdf8;
+  --ink-750: #efe8db;
+  --ink-700: #e4dccb;
+  --line-subtle: #e0d6c4;
+  --line: #cfc4b0;
+  --line-strong: #b3a48c;
+  --text-hi: #14110e;
+  --text: #241c16;
+  --text-lo: #3a3128;
+  --accent-wash: rgba(224, 180, 76, 0.18);
+}
+
+[data-storefront="light"] .storefront-theme.lodge-singles {
+  --color-neutral-950: #f7f4ee;
+  --color-neutral-900: #fffdf8;
+  --color-neutral-800: #e8e2d6;
+  --color-neutral-700: #d9d1c4;
+  --color-neutral-600: #3a3128;
+  --color-neutral-500: #2e261f;
+  --color-neutral-400: #241c16;
+  --color-neutral-300: #1c1612;
+  --color-neutral-200: #16120e;
+  --color-neutral-100: #100e0b;
+  --color-white: #100e0b;
+}
+
+/* Card names use text-white and the set line is a hard-coded light gray.
+   Those stay pale on the cream card unless the color is set directly. */
+[data-storefront="light"] .lodge-singles .inventory-card-name,
+[data-storefront="light"] .lodge-singles .inventory-card-price {
+  color: #14110e;
+}
+
+[data-storefront="light"] .lodge-singles .inventory-card-set,
+[data-storefront="light"] .lodge-singles .inventory-card-body .text-neutral-400,
+[data-storefront="light"] .lodge-singles .inventory-card-body .text-neutral-500 {
+  color: #241c16;
+}
+
+[data-storefront="light"] .lodge-singles .inventory-card-body .text-sky-200 {
+  color: #075985;
+}
+
+[data-storefront="light"] .auth-page-ground--scene {
+  background: var(--ink-850);
+}
+
+[data-storefront="light"] .auth-page-ground > .auth-scene {
+  display: none;
+}
+
+/* Binder and decks share this page. Pale gray and white type were written for
+   the dark ground, and Cinzel's thin capitals disappear at label size on cream. */
+[data-storefront="light"] .auth-page-ground {
+  --color-neutral-950: #f7f4ee;
+  --color-neutral-900: #fffdf8;
+  --color-neutral-800: #e8e2d6;
+  --color-neutral-700: #d9d1c4;
+  --color-neutral-600: #5c5348;
+  --color-neutral-500: #3a3128;
+  --color-neutral-400: #2a231c;
+  --color-neutral-300: #1c1612;
+  --color-neutral-200: #16120e;
+  --color-neutral-100: #100e0b;
+  --color-white: #14110e;
+  --font-display: var(--font-geist-sans), system-ui, sans-serif;
+  --mtg-muted: #5c5146;
+  --accent-hi: #9a4e12;
+}
+
+[data-storefront="light"] .auth-page-ground--fill {
+  background: var(--ink-850);
+}
+
+[data-storefront="light"] .auth-page-ground--fill::after {
+  background:
+    radial-gradient(ellipse 80% 55% at 0% 0%, rgba(224, 122, 42, 0.1), transparent 62%),
+    radial-gradient(ellipse 70% 48% at 100% 0%, rgba(110, 168, 255, 0.06), transparent 60%),
+    linear-gradient(180deg, #f6f1e7 0%, #fffdf8 42%, #f3ecdf 100%);
+}
+
+[data-storefront="light"] .auth-page-ground .text-\[\#ffb06a\] {
+  color: #9a4e12;
+}
+
+[data-storefront="light"] .auth-page-ground .professor-mtg-btn:not(.professor-mtg-btn--primary) {
+  background: #fffdf8;
+  color: #9a4e12;
+  border-color: #d9d1c4;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .auth-page-ground .professor-mtg-btn:not(.professor-mtg-btn--primary):hover:not(:disabled) {
+  background: #f6f1e7;
+  color: #7a3c0e;
+  border-color: #c56a22;
+}
+
+[data-storefront="light"] .auth-page-ground .professor-mtg-btn--primary {
+  color: #1a1408;
+}
+
+[data-storefront="light"] .auth-page-ground .professor-mtg-percent {
+  color: #9a4e12;
+  text-shadow: none;
+}
+
+[data-storefront="light"] .deck-magic-card {
+  background: linear-gradient(180deg, #fffdf8 0%, #f4eee3 100%);
+  border-color: rgba(197, 106, 34, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 24px -14px rgba(60, 40, 20, 0.45);
+}
+
+[data-storefront="light"] .deck-magic-card--tile:hover {
+  border-color: #c56a22;
+}
+
+[data-storefront="light"] .deck-magic-card__glass-shine {
+  opacity: 0.28;
+}
+
+[data-storefront="light"] .deck-magic-card__frame {
+  background: #efe8db;
+}
+
+[data-storefront="light"] .deck-magic-card__title-block {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.4) 0%, #f3ecdf 100%);
+  border-top-color: rgba(197, 106, 34, 0.35);
+}
+
+[data-storefront="light"] .deck-magic-card__name,
+[data-storefront="light"] .deck-magic-card__commander-name,
+[data-storefront="light"] .deck-magic-card__cs-value {
+  color: #14110e;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+[data-storefront="light"] .deck-magic-card__type,
+[data-storefront="light"] .deck-magic-card__meta,
+[data-storefront="light"] .deck-magic-card__date,
+[data-storefront="light"] .deck-magic-card__cs-denom,
+[data-storefront="light"] .deck-magic-card__table-note {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .deck-magic-card__deck-name,
+[data-storefront="light"] .deck-magic-card__cs-label,
+[data-storefront="light"] .deck-magic-card__war-table {
+  color: #9a4e12;
+}
+
+[data-storefront="light"] .deck-own-ring {
+  background: conic-gradient(#e07a2a calc(var(--own, 0) * 1%), #e4dccb 0);
+}
+
+[data-storefront="light"] .deck-own-ring span {
+  background: #fffdf8;
+  color: #9a4e12;
+  box-shadow: inset 0 0 0 1px #e4dccb;
+}
+
+[data-storefront="light"] .deck-magic-card__missing {
+  border-top-color: #e4dccb;
+}
+
+[data-storefront="light"] .deck-magic-card__missing-label,
+[data-storefront="light"] .deck-magic-card__missing-done {
+  color: #9a4e12;
+}
+
+[data-storefront="light"] .deck-magic-card__missing li {
+  color: #14110e;
+}
+
+[data-storefront="light"] .deck-magic-card__missing button {
+  color: #9a4e12;
+}
+
+[data-storefront="light"] .deck-magic-card__delete {
+  background: rgba(255, 253, 248, 0.94);
+  color: #9a3412;
+}
+
+[data-storefront="light"] .deck-shelf-wrap::before {
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 55%, rgba(224, 122, 42, 0.08), transparent 72%),
+    radial-gradient(ellipse 60% 50% at 88% 80%, rgba(90, 140, 200, 0.05), transparent 74%);
+}
+
+.inventory-card-grid-large > li,
+.inventory-card-grid > li {
+  height: 100%;
+}
+
+.inventory-card-tile {
+  height: 100%;
+}
+
+/* Phone: one compact row per card (art left; name, set, tags, price, Add right),
+   so a screen shows four or five cards instead of two. */
+@media (max-width: 639px) {
+  .lodge-singles .inventory-card-grid-large {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .lodge-singles .inventory-card-grid-large .inventory-card-tile {
+    flex-direction: row;
+    max-width: none;
+  }
+  .lodge-singles .inventory-card-grid-large .inventory-card-image-wrap {
+    width: 96px;
+    flex: none;
+    aspect-ratio: 5 / 7;
+    align-self: flex-start;
+  }
+  .lodge-singles .inventory-card-grid-large .inventory-card-body {
+    min-width: 0;
+    padding: 0.5rem 0.625rem;
+  }
+  .lodge-singles .inventory-card-grid-large .inventory-card-set {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+
 
 /* Store-owner admin uses the same ink ground and gold accent as the
    customer storefront. Slate/gray utilities are remapped so existing
@@ -181,6 +465,14 @@ button {
   .inventory-page-grid.inventory-filters-collapsed {
     grid-template-columns: minmax(0, 1fr) 280px;
   }
+
+  .inventory-page-grid.inventory-cart-collapsed {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .inventory-page-grid.inventory-filters-collapsed.inventory-cart-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Column count follows the card pane, not the window. A narrower filter
@@ -197,8 +489,18 @@ button {
 }
 
 @container inventory-stage (min-width: 860px) {
+  .inventory-card-grid-large {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
   .inventory-filters-collapsed .inventory-card-grid-large {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@container inventory-stage (min-width: 1100px) {
+  .inventory-filters-collapsed .inventory-card-grid-large {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
 
@@ -219,16 +521,13 @@ button {
   font-size: 0.875rem;
 }
 
-.inventory-card-grid-large .inventory-card-price {
-  font-size: 0.875rem;
-}
-
 .inventory-card-grid-large .inventory-card-set {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .inventory-card-tile {
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   margin: 0;
   padding: 0;
@@ -270,7 +569,14 @@ button {
 }
 
 .inventory-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   padding: 0.5rem;
+}
+
+.inventory-card-buy {
+  margin-top: auto;
 }
 
 .inventory-card-name {
@@ -282,9 +588,11 @@ button {
 }
 
 .inventory-card-price {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--ok);
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-hi);
 }
 
 .inventory-card-set {
@@ -609,6 +917,66 @@ button {
   text-shadow: 0 0 10px var(--pb-dos-glow);
 }
 
+/* Binder toggle readout: a small glass LCD with DOS phosphor type. */
+.binder-stage {
+  position: relative;
+}
+.binder-stage__sheet {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 18px 36px -16px rgba(0, 0, 0, 0.72),
+    0 6px 14px rgba(0, 0, 0, 0.35);
+}
+.binder-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 16px 28px -12px rgba(0, 0, 0, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.4);
+}
+
+.binder-lcd {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 9rem;
+  height: 2rem;
+  padding: 0 0.55rem;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  background:
+    linear-gradient(180deg, rgba(180, 255, 190, 0.16), transparent 38%),
+    linear-gradient(165deg, #102418 0%, #07140c 48%, #0c1c12 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -10px 14px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.65);
+  font-family: "Courier New", ui-monospace, monospace;
+}
+.binder-lcd__glass {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(255, 255, 255, 0.05) 28%,
+    transparent 46%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+}
+.binder-lcd__text {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.55rem;
+  color: #39ff14;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 6px rgba(57, 255, 20, 0.8);
+}
+
 .professor-dos-glow-text {
   color: var(--pb-dos-cyan);
   text-shadow: 0 0 14px var(--pb-dos-glow);
@@ -708,7 +1076,70 @@ button {
   --mtg-glow: var(--accent-glow);
 }
 
+[data-storefront="light"] .professor-mtg-page {
+  --ink-900: #fffdf8;
+  --ink-850: #f6f1e7;
+  --ink-800: #fffdf8;
+  --ink-750: #efe8db;
+  --ink-700: #e4dccb;
+  --line-subtle: #e0d6c4;
+  --line: #cfc4b0;
+  --line-strong: #b3a48c;
+  --text-hi: #14110e;
+  --text: #241c16;
+  --text-lo: #3a3128;
+  --accent: #f2913d;
+  --accent-hi: #9a4e12;
+  --color-neutral-950: #f7f4ee;
+  --color-neutral-900: #fffdf8;
+  --color-neutral-800: #e8e2d6;
+  --color-neutral-700: #d9d1c4;
+  --color-neutral-600: #5c5348;
+  --color-neutral-500: #3a3128;
+  --color-neutral-400: #2a231c;
+  --color-neutral-300: #1c1612;
+  --color-neutral-200: #16120e;
+  --color-neutral-100: #100e0b;
+  --color-white: #14110e;
+}
+
+[data-storefront="light"] .professor-mtg-backdrop {
+  display: none;
+}
+
+[data-storefront="light"] .professor-mtg-page .deck-toolbar-chip {
+  color: #241c16;
+  background: #fffdf8;
+  border-color: #b3a48c;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .professor-mtg-page .deck-toolbar-chip:hover {
+  color: #14110e;
+  border-color: #9a4e12;
+}
+
+[data-storefront="light"] .professor-mtg-page .deck-toolbar-chip:disabled {
+  color: #5c5348;
+  opacity: 1;
+  background: #f6f1e7;
+}
+
+[data-storefront="light"] .professor-mtg-page .professor-mtg-icon-btn {
+  background: #fffdf8;
+  color: #14110e;
+  border-color: #b3a48c;
+  font-size: 0.95rem;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
 .professor-mtg-page {
+  --accent: #f2913d;
+  --accent-hi: #ffb06a;
+  --accent-lo: #b86a24;
+  --accent-wash: rgba(242, 145, 61, 0.12);
+  --accent-glow: rgba(242, 145, 61, 0.22);
   /* Legacy aliases. The --mtg-* names are referenced throughout the professor
      components and in Tailwind arbitrary values, so aliasing keeps this a
      palette change rather than a rename. The names now outlive their meaning
@@ -734,6 +1165,23 @@ button {
   background-color: var(--ink-850);
   color: var(--text);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  /* Shared with the deck menu. --deck-chamber-inline is the chamber panel's
+     horizontal padding; --deck-card-inline is the commander card's padding
+     inside that panel. A menu above an --art chamber (padding 0) uses only
+     the card inset. A menu above the padded chamber uses both. */
+  --deck-chamber-inline: 1.25rem;
+  --deck-card-inline: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .professor-mtg-page {
+    --deck-chamber-inline: 2rem;
+    --deck-card-inline: 1.5rem;
+  }
+}
+
+.deck-chamber-align {
+  padding-inline: calc(var(--deck-chamber-inline) + var(--deck-card-inline));
 }
 
 
@@ -756,8 +1204,8 @@ button {
   inset: 0;
   background-image: radial-gradient(circle at 1px 1px, rgba(169, 177, 189, 0.22) 1px, transparent 0);
   background-size: 34px 34px;
-  -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 6%, #000 0%, transparent 74%);
-  mask-image: radial-gradient(ellipse 90% 70% at 50% 6%, #000 0%, transparent 74%);
+  -webkit-mask-image: radial-gradient(ellipse 130% 120% at 50% 40%, #000 0%, transparent 96%);
+  mask-image: radial-gradient(ellipse 130% 120% at 50% 40%, #000 0%, transparent 96%);
 }
 
 /* Sized well past the viewport and anchored mostly off-canvas, so only the
@@ -765,14 +1213,14 @@ button {
    reads as a blob; kept off, it reads as light. */
 .professor-mtg-backdrop__glow {
   position: absolute;
-  width: min(85vw, 1100px);
-  height: min(75vh, 820px);
+  width: min(110vw, 1400px);
+  height: 120vh;
 }
 
 .professor-mtg-backdrop__glow--accent {
   top: -32%;
   left: -22%;
-  background: radial-gradient(ellipse at 34% 36%, rgba(224, 180, 76, 0.22) 0%, transparent 62%);
+  background: radial-gradient(ellipse at 34% 36%, rgba(242, 145, 61, 0.22) 0%, transparent 62%);
 }
 
 .professor-mtg-backdrop__glow--cool {
@@ -784,9 +1232,9 @@ button {
 /* Grounds the page so the content does not float on an even field. */
 .professor-mtg-backdrop__floor {
   position: absolute;
-  inset: auto 0 0;
-  height: 48%;
-  background: linear-gradient(180deg, transparent 0%, rgba(7, 8, 11, 0.85) 100%);
+  inset: 0;
+  height: auto;
+  background: linear-gradient(180deg, transparent 0%, transparent 36%, rgba(7, 8, 11, 0.72) 100%);
 }
 
 /* Fine grain. Its real job is killing the banding that large low-opacity
@@ -953,10 +1401,10 @@ button {
 }
 
 .professor-mtg-btn--primary {
-  border: 1px solid var(--accent-lo);
+  border: 1px solid #d9742a;
   background:
-    linear-gradient(135deg, rgba(255, 248, 220, 0.35) 0%, transparent 42%),
-    linear-gradient(180deg, var(--accent-hi) 0%, var(--accent) 48%, #b8922e 100%);
+    linear-gradient(135deg, rgba(255, 214, 176, 0.4) 0%, transparent 42%),
+    linear-gradient(180deg, #ffb06a 0%, #f2913d 48%, #d9742a 100%);
   color: var(--ink-900);
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -970,11 +1418,25 @@ button {
   transition: background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
-.professor-mtg-btn--primary:hover:not(:disabled) {
-  border-color: var(--accent);
+.professor-mtg-page .professor-mtg-btn--primary,
+.professor-mtg-page .ui-shader-foil {
   background:
-    linear-gradient(135deg, rgba(255, 252, 235, 0.45) 0%, transparent 45%),
-    linear-gradient(180deg, #f8dc9a 0%, var(--accent-hi) 45%, var(--accent) 100%);
+    linear-gradient(135deg, rgba(255, 214, 176, 0.4) 0%, transparent 42%),
+    linear-gradient(180deg, #ffb06a 0%, #f2913d 48%, #d9742a 100%);
+}
+
+.professor-mtg-page .professor-mtg-btn--primary:hover:not(:disabled),
+.professor-mtg-page .ui-shader-foil:hover:not(:disabled) {
+  background:
+    linear-gradient(135deg, rgba(255, 228, 200, 0.5) 0%, transparent 45%),
+    linear-gradient(180deg, #ffc48a 0%, #ffb06a 45%, #f2913d 100%);
+}
+
+.professor-mtg-btn--primary:hover:not(:disabled) {
+  border-color: #ffb06a;
+  background:
+    linear-gradient(135deg, rgba(255, 228, 200, 0.5) 0%, transparent 45%),
+    linear-gradient(180deg, #ffc48a 0%, #ffb06a 45%, #f2913d 100%);
   color: var(--ink-900);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
@@ -1023,6 +1485,85 @@ button {
 .auth-page-ground > * {
   position: relative;
   z-index: 1;
+}
+
+/* The binder runs much taller than one screen. A fixed wash stays as tall as
+   the viewport, so the ground does not stop while the cards keep going. */
+.auth-page-ground--fill {
+  background: #07080c;
+}
+.auth-page-ground--fill::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 110% 70% at 50% 100%, rgba(0, 0, 0, 0.62), transparent 68%),
+    radial-gradient(ellipse 80% 55% at 0% 0%, rgba(242, 145, 61, 0.16), transparent 62%),
+    radial-gradient(ellipse 70% 48% at 100% 8%, rgba(110, 168, 255, 0.09), transparent 60%),
+    linear-gradient(180deg, #161a24 0%, #0c0e14 48%, #07080c 100%);
+}
+
+/* A store's own scene behind its customer home page (the Lodge at night). */
+.auth-page-ground--scene {
+  background: linear-gradient(180deg, #0a0e1a 0%, #141a2e 46%, #1a1620 72%, #07080c 100%);
+}
+.auth-page-ground > .auth-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.lodge-night-sky {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.lodge-night-sky[data-live] {
+  opacity: 1;
+}
+/* The buttons and the name sit in the middle; keep the scene quiet behind them so they read. */
+.auth-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 34rem 62% at 50% 44%, rgba(7, 8, 12, 0.42), rgba(7, 8, 12, 0.16) 62%, transparent 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lodge-night-sky { transition: none; }
+}
+/* On the scene every button, the main one included, is frosted glass, so the night shows through them, and the one under
+   the pointer (or the keyboard) lights up in the fire's own orange. */
+.auth-page-ground--scene .ui-shader-stone,
+.auth-page-ground--scene .ui-shader-foil {
+  border-color: rgba(243, 234, 219, 0.2);
+  background: linear-gradient(180deg, rgba(243, 234, 219, 0.1) 0%, rgba(243, 234, 219, 0.03) 100%), rgba(12, 15, 26, 0.36);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+  backdrop-filter: blur(12px) saturate(1.25);
+  color: #f3eadb;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 18px -8px rgba(0, 0, 0, 0.6);
+}
+.auth-page-ground--scene .ui-shader-stone:hover:not(:disabled),
+.auth-page-ground--scene .ui-shader-stone:focus-visible,
+.auth-page-ground--scene .ui-shader-foil:hover:not(:disabled),
+.auth-page-ground--scene .ui-shader-foil:focus-visible {
+  border-color: #ffc98a;
+  background: linear-gradient(180deg, #f7a758 0%, #f2913d 55%, #d9742a 100%);
+  color: #1a0f06;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 205, 0.55), 0 0 26px -4px rgba(242, 145, 61, 0.65), 0 6px 18px -8px rgba(0, 0, 0, 0.6);
+}
+.auth-page-ground--scene .ui-shader-stone:focus-visible,
+.auth-page-ground--scene .ui-shader-foil:focus-visible {
+  outline: 2px solid #ffc98a;
+  outline-offset: 2px;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .auth-page-ground--scene .ui-shader-stone,
+  .auth-page-ground--scene .ui-shader-foil { background: rgba(16, 18, 26, 0.82); }
 }
 
 .professor-mtg-option {
@@ -1174,6 +1715,16 @@ button {
 
 .professor-mtg-card-row {
   border-bottom: 1px solid rgba(36, 42, 51, 0.45);
+  /* A row wider than its CSS column paints into the next column. The price
+     sits at the end of the line, so that overflow is what dropped a price onto
+     a section title or across another card's name. */
+  min-width: 0;
+  max-width: 100%;
+  break-inside: avoid;
+}
+
+.professor-mtg-editor-line {
+  overflow-x: clip;
 }
 
 .professor-mtg-divider {
@@ -1206,7 +1757,7 @@ button {
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 1px 2px rgba(0, 0, 0, 0.5),
     0 16px 48px -16px rgba(0, 0, 0, 0.8);
-  padding: 1.75rem 1.25rem;
+  padding: 1.75rem var(--deck-chamber-inline);
 }
 
 .professor-mtg-chamber__inner::before {
@@ -1314,7 +1865,7 @@ button {
 
 @media (min-width: 640px) {
   .professor-mtg-chamber__inner {
-    padding: 2rem 2rem;
+    padding: var(--deck-chamber-inline);
   }
 }
 
@@ -1664,61 +2215,16 @@ button {
 
 /* Row actions appear on hover, and always once anything inside is focused, so
    the row stays fully operable from the keyboard. */
-/* The row actions are revealed on hover, and must not reserve width while
-   hidden. They used to sit in flow at opacity 0, which quietly spent about
-   170px of every row on invisible buttons - and in the three-column layout a
-   row is only ~430px wide, so the card name, the one element allowed to
-   shrink, absorbed the whole shortfall and rendered as "D...". Lifting them
-   out of flow gives that width back to the name and costs no layout shift on
-   hover, since the name never has to give the space back.
+/* Actions live in one menu at the end of the row. A hover strip of buttons
+   was wider than a column and covered the card name, so the picture could
+   not start. */
 
-   pointer-events matter as much as opacity here: while hidden these buttons
-   were invisible but still clickable, so a click at the right end of a row
-   could remove a card with no visible control under the cursor. */
-.professor-mtg-editor-row .professor-mtg-row-actions {
-  position: absolute;
-  right: 0;
-  /* Stretched and centred by its own flex rather than translated. A transform
-     would create a stacking context, and that trapped the marker popover's
-     z-index inside the row: the next row painted straight over the top of it,
-     so clicking Mark opened a menu you could not see. The element is already
-     `flex items-center`, so full height centres the buttons on its own. */
-  top: 0;
-  bottom: 0;
-  opacity: 0;
-  pointer-events: none;
-  padding-left: 1.5rem;
-  background: linear-gradient(to right, transparent, var(--ink-800) 1.5rem);
-  transition: opacity 0.12s ease;
-}
-
-.professor-mtg-editor-row:hover .professor-mtg-row-actions,
-.professor-mtg-editor-row:focus-within .professor-mtg-row-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* An open menu holds its own cluster visible.
-   The menu hangs below the row, so moving the pointer onto it leaves the row
-   and drops :hover, and a re-render can drop :focus-within with it. Since the
-   cluster is what carries the opacity, losing both hid the menu that had just
-   been opened - and opacity: 0 is also a stacking context, which is what let
-   the next row paint over it. This one rule settles both. */
-.professor-mtg-editor-row:has(.professor-mtg-pop) .professor-mtg-row-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* Without hover there is nothing to reveal them, so they stay in flow and the
-   name simply shares the row. */
-@media (hover: none) {
-  .professor-mtg-editor-row .professor-mtg-row-actions {
-    position: static;
-    opacity: 1;
-    pointer-events: auto;
-    padding-left: 0;
-    background: none;
-  }
+/* Text columns stay wide enough for a name, a mana cost, the symbols, and a
+   price. The browser adds a column only when another 22rem still fits, so a
+   wide monitor gets more columns instead of four skinny ones. */
+.deck-text-columns {
+  column-width: 22rem;
+  column-gap: 1.75rem;
 }
 
 /* Dimming applies to the row's content, never the row itself.
@@ -1727,11 +2233,11 @@ button {
    painted straight over an open menu. It also rendered the menu at the row's
    own opacity, so even when it won the stacking fight it was unreadable. The
    action cluster is excluded from the dimming for both reasons. */
-.professor-mtg-editor-row--dimmed > * > *:not(.professor-mtg-row-actions) {
+.professor-mtg-editor-row--dimmed .professor-mtg-editor-line {
   opacity: 0.55;
 }
 
-.professor-mtg-editor-row--muted > * > *:not(.professor-mtg-row-actions) {
+.professor-mtg-editor-row--muted .professor-mtg-editor-line {
   opacity: 0.3;
 }
 
@@ -2353,40 +2859,43 @@ body.professor-mtg-grabbing {
 }
 
 .deck-editor-toolbar {
-  display: grid;
-  gap: 0.55rem 1rem;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
 }
 
-@media (min-width: 900px) {
-  .deck-editor-toolbar {
-    grid-template-columns: minmax(0, 1fr) minmax(22rem, 34rem);
-    grid-template-rows: auto auto;
+.deck-editor-toolbar__queries {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.deck-editor-toolbar__filter {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.deck-editor-toolbar__add {
+  flex: 1.4 1 0;
+  min-width: 0;
+}
+
+.deck-editor-toolbar__tip {
+  margin: 0;
+  color: var(--mtg-parchment-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+@media (max-width: 720px) {
+  .deck-editor-toolbar__queries {
+    flex-wrap: wrap;
   }
 
-  .deck-editor-toolbar--with-cart {
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 34rem) auto;
-  }
-
-  .deck-editor-toolbar__controls {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .deck-editor-toolbar__facets {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .deck-editor-toolbar__search {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: center;
-  }
-
-  .deck-editor-toolbar--with-cart .deck-editor-toolbar__cart {
-    grid-column: 3;
-    grid-row: 1;
+  .deck-editor-toolbar__filter,
+  .deck-editor-toolbar__add {
+    flex: 1 1 16rem;
   }
 }
 
@@ -2522,24 +3031,150 @@ body.professor-mtg-grabbing {
 
 .deck-editor-role-scroller {
   display: flex;
-  gap: 1rem;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
-  padding-bottom: 0.75rem;
+  padding: 2px 0.35rem 0.85rem;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 0.35rem;
 }
 
 .deck-editor-role-scroller > section {
-  flex: 0 0 11.25rem;
+  flex: 1 1 9.75rem;
+  min-width: 9.75rem;
+  max-width: 13.5rem;
   margin-bottom: 0;
   scroll-snap-align: start;
 }
 
-@media (min-width: 1280px) {
-  .deck-editor-role-scroller > section {
-    flex: 0 0 calc((100% - 4rem) / 5);
-    min-width: 10.5rem;
-    max-width: 13.5rem;
-  }
+.deck-editor-role-scroller > section > .deck-section-head {
+  min-height: 2.25rem;
+}
+
+.deck-card-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A pile: each card sits over the one above it, with the name still showing.
+   Hover lifts that card in front of the pile so the whole printing is visible. */
+.deck-card-pile {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 0.15rem;
+  list-style: none;
+}
+
+.deck-card-pile > li {
+  position: relative;
+  z-index: 0;
+  min-width: 0;
+  /* Only the top quarter of a card takes the pointer. Past that, the card
+     behind it — the next one down — comes forward, so a downward sweep
+     walks the whole pile instead of one card covering the rest. */
+  pointer-events: none;
+}
+
+.deck-card-pile > li + li {
+  margin-top: calc(2.7rem - 140%);
+}
+
+.deck-card-pile > li:hover,
+.deck-card-pile > li:focus-within {
+  z-index: 6;
+}
+
+.deck-card-pile .deck-card-tile::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 25%;
+  pointer-events: auto;
+}
+
+.deck-card-pile [data-grab-ignore] {
+  pointer-events: auto;
+}
+
+.deck-card-face-wrap {
+  border-radius: 4.5%;
+}
+
+.deck-card-face--stock {
+  outline: 2px solid var(--ok);
+  outline-offset: 2px;
+}
+
+.deck-card-face--owned {
+  outline: 2px solid var(--cool);
+  outline-offset: 2px;
+}
+
+.deck-card-face--user {
+  outline: 2px solid #cdbcff;
+  outline-offset: 2px;
+}
+
+.deck-card-face--professor,
+.deck-card-face--changer,
+.deck-card-face--core {
+  outline: 2px solid var(--mtg-gold-bright, #e8c766);
+  outline-offset: 2px;
+}
+
+.deck-card-face--selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.deck-card-face-wrap:hover,
+.deck-card-face-wrap:focus-within {
+  box-shadow: 0 0 0 2px var(--mtg-gold-bright, #e8c766);
+}
+
+.deck-card-spot {
+  outline: 2px solid var(--mtg-gold-bright, #e8c766);
+  outline-offset: 3px;
+  opacity: 1;
+}
+
+.deck-card-dim {
+  opacity: 0.28;
+}
+
+.deck-fly-card {
+  position: fixed;
+  z-index: 80;
+  overflow: hidden;
+  border-radius: 6px;
+  pointer-events: none;
+  background: var(--ink-800, #1a1a1a);
+  color: var(--mtg-gold-bright, #e8c766);
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 520ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 520ms ease;
+}
+
+.deck-fly-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .deck-card-stack {
@@ -2690,7 +3325,7 @@ body.professor-mtg-grabbing {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.75rem 1.15rem;
   align-items: start;
-  padding: 0.85rem 1.25rem 0.95rem;
+  padding: 0.85rem var(--deck-card-inline) 0.95rem;
 }
 
 .deck-workspace-summary:has(.deck-workspace-summary__commander-col) {
@@ -2737,14 +3372,30 @@ body.professor-mtg-grabbing {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  width: 8.5rem;
+  width: 8.75rem;
 }
 
 .deck-actions__btn {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  padding: 0.4rem 0.6rem;
-  font-size: 11px;
+  height: 2.05rem;
+  min-height: 2.05rem;
+  padding: 0 0.45rem;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  line-height: 1;
   text-align: center;
+  white-space: nowrap;
+}
+
+.deck-actions__btn--wrap {
+  height: auto;
+  white-space: normal;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
 }
 
 .deck-actions__btn--danger {
@@ -2837,7 +3488,7 @@ body.professor-mtg-grabbing {
 
 @media (min-width: 640px) {
   .deck-workspace-summary {
-    padding: 1rem 1.5rem 1.1rem;
+    padding: 1rem var(--deck-card-inline) 1.1rem;
   }
 }
 
@@ -2921,6 +3572,39 @@ body.professor-mtg-grabbing {
   align-items: center;
   gap: 0.45rem;
   margin-top: 0.7rem;
+}
+
+.deck-workspace-summary__tokens {
+  margin-left: auto;
+}
+
+.deck-workspace-summary__tokens:has(.deck-tokens-embed--open) {
+  flex: 1 0 100%;
+  margin-left: 0;
+}
+
+.deck-tokens-embed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.deck-tokens-embed--open {
+  flex: 1 0 100%;
+  justify-content: flex-start;
+}
+
+.deck-tokens-embed__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.deck-tokens-embed__list {
+  flex: 1 0 100%;
+  margin-top: 0.35rem;
 }
 
 .deck-workspace-inspect {
@@ -3371,17 +4055,18 @@ body.professor-mtg-grabbing {
 .deck-shelf-wrap {
   position: relative;
   isolation: isolate;
+  overflow-x: clip;
 }
 
 .deck-shelf-wrap::before {
   content: "";
   position: absolute;
-  inset: -2rem -1rem;
+  inset: -2rem -1rem -6rem;
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 42% 38% at 12% 18%, rgba(201, 162, 39, 0.16), transparent 70%),
-    radial-gradient(ellipse 36% 32% at 88% 72%, rgba(90, 140, 200, 0.12), transparent 72%);
+    radial-gradient(ellipse 90% 70% at 50% 55%, rgba(242, 145, 61, 0.1), transparent 72%),
+    radial-gradient(ellipse 60% 50% at 88% 80%, rgba(90, 140, 200, 0.1), transparent 74%);
 }
 
 .deck-shelf {
@@ -3390,7 +4075,6 @@ body.professor-mtg-grabbing {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: 2rem 1.35rem;
-  perspective: 1200px;
   list-style: none;
   margin: 0;
   padding: 0.75rem 0 2rem;
@@ -3417,6 +4101,12 @@ body.professor-mtg-grabbing {
 @media (min-width: 1280px) {
   .deck-shelf {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .deck-shelf {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
@@ -3455,7 +4145,11 @@ body.professor-mtg-grabbing {
   flex-direction: column;
   border-radius: 14px;
   overflow: hidden;
-  border: 2px solid rgba(201, 162, 39, 0.55);
+  --accent: #f2913d;
+  --accent-hi: #ffb06a;
+  --mtg-gold: #f2913d;
+  --mtg-gold-bright: #ffb06a;
+  border: 2px solid rgba(242, 145, 61, 0.55);
   background: linear-gradient(165deg, #1c222c 0%, #0e1117 48%, #080a0e 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
@@ -3468,7 +4162,7 @@ body.professor-mtg-grabbing {
 }
 
 .deck-magic-card--tile:hover {
-  border-color: rgba(201, 162, 39, 0.85);
+  border-color: rgba(242, 145, 61, 0.9);
 }
 
 .deck-magic-card__glass-shine {
@@ -3503,7 +4197,7 @@ body.professor-mtg-grabbing {
   padding: 0.45rem 0.6rem;
   border: 0;
   border-radius: 4px;
-  background: #e7c56a;
+  background: #f2913d;
   color: #1a1408;
   font-size: 0.68rem;
   font-weight: 700;
@@ -3515,6 +4209,16 @@ body.professor-mtg-grabbing {
 .deck-magic-card__table:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.deck-magic-card__war-table {
+  box-sizing: border-box;
+  margin-top: 0.35rem;
+  text-align: center;
+  text-decoration: none;
+  background: transparent;
+  color: #ffb06a;
+  box-shadow: inset 0 0 0 1px #f2913d;
 }
 
 .deck-magic-card__table-note {
@@ -3585,7 +4289,7 @@ body.professor-mtg-grabbing {
   pointer-events: none;
   position: absolute;
   inset: 6px;
-  border: 1px solid rgba(201, 162, 39, 0.35);
+  border: 1px solid rgba(242, 145, 61, 0.4);
   border-radius: 8px;
 }
 
@@ -3622,7 +4326,7 @@ body.professor-mtg-grabbing {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #0e1117;
-  background: linear-gradient(135deg, #e8c547 0%, #c9a227 55%, #a8861e 100%);
+  background: linear-gradient(135deg, #ffb06a 0%, #f2913d 55%, #d9742a 100%);
   border-bottom-left-radius: 6px;
   box-shadow:
     0 2px 10px rgba(0, 0, 0, 0.45),
@@ -3632,7 +4336,7 @@ body.professor-mtg-grabbing {
 
 .deck-magic-card__title-block {
   padding: 0.75rem 0.85rem 0.9rem;
-  border-top: 1px solid rgba(201, 162, 39, 0.25);
+  border-top: 1px solid rgba(242, 145, 61, 0.35);
   background: linear-gradient(180deg, rgba(14, 17, 23, 0.2) 0%, rgba(8, 10, 14, 0.95) 100%);
 }
 
@@ -3702,8 +4406,83 @@ body.professor-mtg-grabbing {
   width: 52px;
   height: 52px;
   border-radius: 999px;
-  border: 1px dashed rgba(201, 162, 39, 0.22);
-  background: rgba(201, 162, 39, 0.04);
+  border: 1px dashed rgba(242, 145, 61, 0.35);
+  background: rgba(242, 145, 61, 0.06);
+}
+
+.deck-own-ring {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: conic-gradient(
+    var(--accent) calc(var(--own, 0) * 1%),
+    rgba(255, 255, 255, 0.08) 0
+  );
+}
+
+.deck-own-ring span {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #120f0c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--accent-hi, #f3e2a4);
+}
+
+.deck-magic-card__missing,
+.deck-magic-card__missing-done {
+  margin-top: 0.55rem;
+}
+
+.deck-magic-card__missing {
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: auto;
+  user-select: text;
+  touch-action: auto;
+}
+
+.deck-magic-card__missing-label,
+.deck-magic-card__missing-done {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e0b44c;
+}
+
+.deck-magic-card__missing ul {
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deck-magic-card__missing li {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #f4efe6;
+}
+
+.deck-magic-card__missing button {
+  display: inline-block;
+  margin-top: 0.35rem;
+  margin-right: 0.65rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffb06a;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .deck-magic-card__scores {
@@ -4142,20 +4921,6 @@ body.professor-mtg-grabbing {
   gap: 0.6rem;
 }
 
-@media (min-width: 900px) {
-  .deck-editor-toolbar {
-    grid-template-columns: auto minmax(18rem, 1fr);
-  }
-
-  .deck-editor-toolbar__controls {
-    flex-wrap: nowrap;
-  }
-
-  .deck-editor-toolbar__search > .min-w-0 {
-    max-width: 26rem;
-  }
-}
-
 .deck-view-toggle {
   padding: 3px;
   border-radius: 10px;
@@ -4393,7 +5158,20 @@ body.professor-mtg-grabbing {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  margin: 0;
+  padding: 0.1rem 0.15rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.deck-symbol-legend__item--on {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-hi, #f3eee6);
 }
 
 .deck-symbol-legend__note {

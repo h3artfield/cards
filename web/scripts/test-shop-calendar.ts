@@ -15,6 +15,7 @@ import {
   checkFlyerRequest,
   defaultEndTime,
   eventDraftSummary,
+  eventEndIso,
   flyerRequestSummary,
   flyerResultMessage,
   localToIso,
@@ -33,7 +34,7 @@ import { eventDayKey, flyerDayKey, handleProposalAction, type PinCheck, type Pro
 import { clearProposalMemory, createProposalStore, isProposalId } from "../src/lib/shop-assistant/proposals";
 import { buildRedactor } from "../src/lib/shop-assistant/redact";
 import { getShopTool, listChooserTools, runShopTool } from "../src/lib/shop-assistant/registry";
-import { calendarDayOf, calendarEventsAnswer, filterCalendarEvents, readCalendarArgs } from "../src/lib/shop-assistant/tools/calendar-events";
+import { calendarDayOf, calendarEventsAnswer, clockOf, draftCalendarChange, filterCalendarEvents, pickCalendarEvent, readCalendarArgs, seriesTargets } from "../src/lib/shop-assistant/tools/calendar-events";
 import type { ShopCalendarEvent } from "../src/lib/shop-assistant/types";
 import { clearUsageMemory, createUsageStore } from "../src/lib/shop-assistant/usage-store";
 import { FIXTURE_NOW as NOW, FIXTURE_STORE as STORE, TEST_PRICES, fixtureLoader, fixtureStoreEvents } from "./shop-agent-fixtures";
@@ -79,7 +80,7 @@ async function main() {
     same(localToIso("2026-07-10", "18:00", TZ), "2026-07-10T23:00:00.000Z", "summer: five hours behind");
     same([localToIso("2026-02-30", "18:00", TZ), localToIso("2026-11-27", "25:00", TZ), localToIso("2026-11-27", "18:00", "Not/AZone")], [null, null, null], "an impossible date, time or zone gives nothing");
     const read = readEventDraft({ title: "  Commander   Night ", date: "2026-11-27", start_time: "6pm", category: "Commander", storeId: "other-store", id: "x" });
-    same(read, { draft: { title: "Commander Night", date: "2026-11-27", startTime: "18:00", endTime: "21:00", category: "commander" }, endAssumed: true }, "a draft is tidied; a missing end is assumed and said to be; a store or an id handed in is ignored");
+    same(read, { draft: { title: "Commander Night", date: "2026-11-27", startTime: "18:00", endTime: "21:00", category: "commander" }, endAssumed: true, untilAssumed: false }, "a draft is tidied; a missing end is assumed and said to be; a store or an id handed in is ignored");
     same(readEventDraft({ title: "X", date: "2026-11-27", startTime: "18:00", endTime: "20:00" }).endAssumed, false, "a given end is not an assumed one");
     same(readEventDraft(null).draft, { title: "", date: "", startTime: "", endTime: "" }, "nothing in, an empty draft out, never a crash");
     same(eventDraftSummary(GOOD, CATEGORIES), "Commander Night: Fri, Nov 27, 2026, 6:00 PM to 9:00 PM (Commander)", "the one-line summary");
@@ -88,12 +89,19 @@ async function main() {
   console.log("\nwhat may go on the calendar");
   {
     same(checkEventDraft(GOOD, ctx), [], "an ordinary event passes");
+    const weekly = readEventDraft({ title: "Friday Night", date: "2026-11-27", start_time: "18:00", end_time: "22:00", repeat: "weekly", make_flyers: true });
+    assert(weekly.draft.weekly === true && weekly.draft.makeFlyers === true && weekly.untilAssumed === true && weekly.draft.until === "2027-11-26", "every week with no last day runs for a year and can carry an image");
+    same(checkEventDraft(weekly.draft, ctx), [], "a weekly series a year long passes");
     same(checkEventDraft({ ...GOOD, title: "" }, ctx), ["It has no title."], "a title is required");
     assert(checkEventDraft({ ...GOOD, title: "x".repeat(81) }, ctx)[0]!.includes("keep it to 80"), "a title has a length");
     assert(checkEventDraft({ ...GOOD, description: "x".repeat(601) }, ctx)[0]!.includes("keep it to 600"), "so does a description");
     same(checkEventDraft({ ...GOOD, date: "2026-02-30" }, ctx).length, 1, "the date has to be a real day");
     same(checkEventDraft({ ...GOOD, startTime: "" }, ctx), ["It has no start time."], "a start time is required");
     same(checkEventDraft({ ...GOOD, endTime: "17:00" }, ctx), ["It ends before it starts. An event has to end later the same day."], "it ends after it starts");
+    const untilMidnight = readEventDraft({ title: "Friday Night Magic", date: "2026-11-27", start_time: "7pm", end_time: "midnight", repeat: "weekly", category: "commander", description: "$10 to play. Two booster packs included, and a pack for each win." });
+    same(checkEventDraft(untilMidnight.draft, ctx), [], "7pm until midnight is the next midnight, and it can repeat");
+    same(eventDraftSummary(untilMidnight.draft, CATEGORIES), "Friday Night Magic: every Friday from Fri, Nov 27, 2026 through Fri, Nov 26, 2027, 7:00 PM to midnight (Commander)", "the summary says midnight");
+    same(eventEndIso("2026-11-27", "19:00", "00:00", TZ), "2026-11-28T06:00:00.000Z", "midnight in Chicago winter is 6am UTC the next day");
     same(checkEventDraft({ ...GOOD, date: "2026-11-16", startTime: "09:00", endTime: "10:00" }, ctx), ["It starts in the past."], "not in the past");
     same(checkEventDraft({ ...GOOD, date: "2028-01-10" }, ctx), ["It is more than a year away."], "not more than a year off");
     same(checkEventDraft({ ...GOOD, category: "karaoke" }, ctx), ['"karaoke" isn\'t one of the store\'s event categories.'], "the category is one the store has");
@@ -107,7 +115,7 @@ async function main() {
   console.log("\nwhat the lookup may read of an event");
   const rows = fixtureStoreEvents().map(calendarEventRow).filter((row): row is ShopCalendarEvent => row !== null);
   {
-    same(rows.map((row) => row.id), ["calee-101", "calee-102", "calee-103", "calee-104", "calee-106", "calee-107"], "published events only: the unpublished draft is left out");
+    same(rows.map((row) => row.id), ["calee-101", "calee-102", "calee-103", "calee-104", "calee-106", "calee-107", "fnm-11am", "fnm-1pm", "fnm-1pm-next", "fnm-1pm-past"], "published events only: the unpublished draft is left out");
     same(Object.keys(rows[0]!).sort(), ["allDay", "category", "endAt", "hasLandscapeFlyer", "hasPortraitFlyer", "id", "onShopify", "startAt", "syncedAt", "title"], "the public facts and whether it has flyers, nothing else");
     assert(!/PRIVATE-NOTE|bring cash|"cost"|capacity|img\.example/.test(JSON.stringify(rows)), "no description, price, capacity or picture address");
     same([rows[0]!.hasPortraitFlyer, rows[0]!.hasLandscapeFlyer, rows[1]!.hasPortraitFlyer, rows[2]!.hasPortraitFlyer, rows[2]!.hasLandscapeFlyer], [true, true, false, true, false], "flyers: both, none, and an older record's single flyer counts as portrait");
@@ -125,11 +133,44 @@ async function main() {
     same(filterCalendarEvents(rows, { from: "2026-11-23", to: "2026-11-23" }, TZ).map((e) => e.title), ["Pokemon League"], "the day is the shop's day");
     same(filterCalendarEvents(rows, { from: "2026-11-20", to: "2026-11-20", category: "magic" }, TZ).map((e) => e.title), ["Friday Night Magic/Prize Supported Commander"], "magic matches FNM even when the stored category is commander");
     same(filterCalendarEvents(rows, { from: "2026-11-20", to: "2026-11-20", category: "commander" }, TZ).map((e) => e.title), ["Friday Night Magic/Prize Supported Commander"], "the stored category still matches");
+    same(clockOf("2026-12-11T19:00:00.000Z", TZ), "13:00", "1pm Chicago is 19:00 UTC in winter");
+    const friday = rows.filter((event) => calendarDayOf(event.startAt, TZ) === "2026-12-11");
+    const ambiguous = pickCalendarEvent(friday, { date: "2026-12-11", timeZone: TZ });
+    assert(!ambiguous.ok && /More than one event/.test(ambiguous.ok ? "" : ambiguous.problems[0] ?? ""), "two events that day: ask which start time");
+    const picked = draftCalendarChange(
+      { date: "2026-12-11", match_start_time: "1pm", title: "FNM: Organized Play Commander", start_time: "7pm", end_time: "midnight", description: "Come at 7. $10 entry.", entry_fee: 10, category: "commander", scope: "series", replaces_id: "not-this-one" },
+      rows,
+      TZ,
+      "edit",
+    );
+    assert(picked.ok && picked.draft.replacesId === "fnm-1pm" && picked.draft.series === true && picked.draft.startTime === "19:00" && picked.draft.endTime === "00:00" && picked.draft.cost === 10 && picked.draft.weekly !== true, "the 1pm Friday event is the one that changes, with the later dates of its series, and an id the model named is ignored");
+    const onlyThatDay = draftCalendarChange({ date: "2026-12-11", match_start_time: "13:00", scope: "this_day", title: "FNM" }, rows, TZ, "edit");
+    assert(onlyThatDay.ok && onlyThatDay.draft.replacesId === "fnm-1pm" && onlyThatDay.draft.series !== true && onlyThatDay.draft.endTime === "18:00", "this day only: the current end stays, and the rest of the series is left alone");
+    const removed = draftCalendarChange({ date: "2026-12-11", match_start_time: "13:00" }, rows, TZ, "remove");
+    assert(removed.ok && removed.draft.remove === true && removed.draft.replacesId === "fnm-1pm" && removed.draft.series === true && /Removes /.test(eventDraftSummary(removed.draft)), "removing the weekly event names that event and the later dates");
+    const separate = [
+      { id: "fri-11", title: "Friday Night Magic: Organized Play Commander", startAt: "2026-12-11T19:00:00.000Z", endAt: "2026-12-12T00:00:00.000Z", seriesId: "calee-series-11" },
+      { id: "fri-18", title: "Friday Night Magic: Organized Play Commander", startAt: "2026-12-18T19:00:00.000Z", endAt: "2026-12-19T00:00:00.000Z", seriesId: "calee-series-18" },
+      { id: "fri-25", title: "Friday Night Magic: Organized Play Commander", startAt: "2026-12-25T19:00:00.000Z", endAt: "2026-12-26T00:00:00.000Z", seriesId: "calee-series-25" },
+      { id: "fri-4", title: "Friday Night Magic: Organized Play Commander", startAt: "2026-12-04T19:00:00.000Z", endAt: "2026-12-05T00:00:00.000Z", seriesId: "calee-series-4" },
+      { id: "other", title: "Friday Night Magic/Prize Supported Commander", startAt: "2026-12-18T17:00:00.000Z", endAt: "2026-12-19T04:00:00.000Z", seriesId: "calee-series-other" },
+    ];
+    same(seriesTargets(separate[0]!, separate, TZ, "2026-12-11", true).map((event) => event.id), ["fri-11", "fri-18", "fri-25"], "each Friday is its own row: the later 1pm dates still come off, and the 11am event stays");
+    const separateDraft = draftCalendarChange({ date: "2026-12-11", match_start_time: "13:00", scope: "series" }, separate, TZ, "remove");
+    assert(separateDraft.ok && separateDraft.draft.series === true && separateDraft.draft.replacesId === "fri-11", "the card says it is the weekly series when the later Fridays match by name and hours");
+    const afterFirstWeek = separate.filter((event) => event.id !== "fri-11");
+    const stillThere = draftCalendarChange(
+      { date: "2026-12-11", match_start_time: "1pm", match_end_time: "6pm", title: "FNM", scope: "series" },
+      [{ id: "fri-11-am", title: "Friday Night Magic/Prize Supported Commander", startAt: "2026-12-11T17:00:00.000Z", endAt: "2026-12-12T04:00:00.000Z", seriesId: "am" }, ...afterFirstWeek],
+      TZ,
+      "remove",
+    );
+    assert(stillThere.ok && stillThere.draft.replacesId === "fri-18" && stillThere.draft.series === true && stillThere.draft.startTime === "13:00" && stillThere.draft.endTime === "18:00", "Dec 11 only has the 11am event: the 1pm to 6pm Fridays that are still listed are the ones removed");
 
     const answer = calendarEventsAnswer(rows, { from: "2026-11-23", to: "2026-11-29", category: "pokemon" }, NOW, TZ);
     same(answer.lines, ["2 pokemon events on the calendar for Nov 23, 2026 to Nov 29, 2026."], "the count and the range");
     same(answer.rows, [["Mon, Nov 23, 2026", "6:00 PM to 9:00 PM", "Pokemon League", "pokemon", "Portrait and landscape"], ["Sat, Nov 28, 2026", "1:00 PM to 4:00 PM", "Pokemon Trade Night", "pokemon", "None"]], "day, time in the shop's zone, name, category, flyers");
-    assert(/does not show how many people signed up/.test(answer.note ?? "") && /Copied from the Shopify calendar Mon, Nov 16, 2026 at 9:00 AM/.test(answer.note ?? ""), "it says it knows no sign-ups, and how old the copy is");
+    assert(/does not show how many people signed up/.test(answer.note ?? "") && /As of Mon, Nov 16, 2026 at 9:00 AM/.test(answer.note ?? ""), "it says it knows no sign-ups, and how current the list is");
     same([answer.href, answer.hrefLabel], ["/admin/calendar", "Open Events"], "a link to the Events tab");
     const none = calendarEventsAnswer(rows, { from: "2026-12-07", to: "2026-12-13", category: "lorcana" }, NOW, TZ);
     same([none.lines, none.rows], [["No lorcana events are on the calendar for Dec 7, 2026 to Dec 13, 2026."], undefined], "nothing found: says so, no table");
@@ -194,17 +235,28 @@ async function main() {
     const again = await ask(scripted([{ text: null, toolCalls: [call("draft_calendar_event", { ...eventArgs, title: "Different" })] }, { text: READY, toolCalls: [] }]).model, owner, "add commander night to the calendar next friday 6pm to 9pm", "turn-event-0001");
     assert(again.status === 200 && again.body.proposal?.id === eventId && again.body.proposal.event?.title === "Commander Night", "the same turn sent twice shows the first draft again: one proposal");
 
-    for (const [who, staff] of [["a clerk", clerk], ["a store login with nobody signed in", null]] as const) {
-      const c = scripted([(req) => (req.tools.some((t) => t.name === "draft_calendar_event" || t.name === "draft_event_flyers") ? { text: null, toolCalls: [call("draft_calendar_event", eventArgs)] } : { text: "Only the owner can add an event.", toolCalls: [] })]);
-      const r = await ask(c.model, staff, "add commander night friday 6pm", `turn-${who.length}-0001`);
-      const first = c.requests[0];
-      assert((r.status !== 200 || r.body.proposal === undefined) && (!first || (/cannot add an event to the calendar or make flyers/.test(first.system) && !first.tools.some((t) => t.name.startsWith("draft_")))), `${who} is not offered either draft, and is told only the owner can`);
-      assert(!first || first.tools.some((t) => t.name === "calendar_events"), `${who}: if the turn runs at all, the calendar can still be looked at`);
+    {
+      const c = scripted([{ text: "Sign in to add an event.", toolCalls: [] }]);
+      const r = await ask(c.model, null, "add commander night friday 6pm", "turn-nosign-0001");
+      assert(r.status === 403 && r.body.proposal === undefined && c.requests.length === 0, "nobody signed in is asked to sign in before an event can be drafted");
     }
-    // A clerk's model that calls the tool anyway (told to by injected text) is refused in code.
-    const forced = scripted([{ text: null, toolCalls: [call("draft_calendar_event", eventArgs)] }, { text: "Only the owner can.", toolCalls: [] }]);
-    const refused = await ask(forced.model, clerk, "add commander night friday 6pm", "turn-forced-0001");
-    assert(refused.status === 200 && refused.body.proposal === undefined && /Only the owner can have a calendar event drafted/.test(JSON.stringify(forced.requests[1]!.messages)), "a tool that was not offered and is called anyway is refused");
+    {
+      const c = scripted([{ text: null, toolCalls: [call("draft_calendar_event", eventArgs)] }, { text: READY, toolCalls: [] }]);
+      const r = await ask(c.model, clerk, "add commander night friday 6pm", "turn-clerk-event-0001");
+      const tools = c.requests[0]!.tools.map((t) => t.name);
+      assert(r.status === 200 && r.body.proposal?.kind === "calendar_event" && tools.includes("draft_calendar_event") && tools.includes("edit_calendar_event") && tools.includes("remove_calendar_event") && !tools.includes("draft_event_flyers") && tools.includes("calendar_events"), "a clerk signed in can have an event drafted, and is not offered flyer drafts");
+    }
+    {
+      const editArgs = { date: "2026-12-11", match_start_time: "1pm", title: "FNM: Organized Play Commander", start_time: "7pm", end_time: "midnight", description: "Come at 7. $10 entry. Two packs included.", entry_fee: 10, category: "commander", scope: "series", replaces_id: "other-event" };
+      const c = scripted([{ text: null, toolCalls: [call("edit_calendar_event", editArgs)] }, { text: "The card in this chat changes it.", toolCalls: [] }]);
+      const r = await ask(c.model, clerk, "change the 1pm one on December 11 to 7pm until midnight", "turn-edit-0001");
+      const event = r.status === 200 ? r.body.proposal?.event : undefined;
+      assert(r.status === 200 && event?.replacesId === "fnm-1pm" && event.series === true && event.startTime === "19:00" && event.endTime === "00:00" && event.cost === 10 && event.weekly !== true, "a clerk can draft a change to the 1pm event and its later Fridays, not a new event");
+      assert(r.status === 200 && /Changes the event already on the calendar/.test(r.body.proposal?.text ?? "") && /does not add a second event/.test(JSON.stringify(c.requests[1]!.messages)), "the card and the model are told this changes the event already there");
+      const which = scripted([{ text: null, toolCalls: [call("edit_calendar_event", { date: "2026-12-11", title: "FNM", start_time: "19:00", end_time: "00:00" })] }, { text: "Which one?", toolCalls: [] }]);
+      const askedWhich = await ask(which.model, owner, "change the event on December 11 to 7pm", "turn-edit-0002");
+      assert(askedWhich.status === 200 && askedWhich.body.proposal === undefined && /More than one event/.test(JSON.stringify(which.requests[1]!.messages)), "two events that day and no start time: no card, the model is told to ask");
+    }
 
     const noTime = scripted([{ text: null, toolCalls: [call("draft_calendar_event", eventArgs)] }, { text: "What time does it start?", toolCalls: [] }]);
     const asked = await ask(noTime.model, owner, "add commander night to the calendar next friday", "turn-notime-0001");
@@ -290,7 +342,12 @@ async function main() {
   const freshFlyers = (request: FlyerRequest = REQUEST) => store.create({ storeId: STORE, staffId: "owner1", kind: "event_flyers", text: flyerRequestSummary(request, TZ), flyers: request, turnKey: `flyers:turn-fresh-${String(n++).padStart(4, "0")}` });
   const errorOf = (r: Awaited<ReturnType<typeof act>>) => ("error" in r.body ? r.body.error : "");
   {
-    same([(await act(eventId, { action: "approve", pin: "1234" }, {}, clerk)).status, (await act(eventId, { action: "approve", pin: "1234" }, {}, null)).status, created.length], [403, 403, 0], "a clerk, or nobody signed in, cannot approve it");
+    same([(await act(eventId, { action: "approve", pin: "1234" }, {}, null)).status, created.length], [403, 0], "nobody signed in cannot approve it");
+    const clerkEvent = await freshEvent();
+    const clerkApproved = await act(clerkEvent.id, { action: "approve", pin: "1234" }, {}, clerk);
+    same([clerkApproved.status, created.length], [200, 1], "a clerk signed in can approve an event with their PIN");
+    created.length = 0;
+    pins.length = 0;
     const wrongStore = await handleProposalAction({ proposalId: eventId, body: { action: "approve", pin: "1234" }, storeId: "another-store", session: { userId: "u1", role: "store" }, staff: owner }, actionDeps());
     same([wrongStore.status, created.length], [404, 0], "another store's owner cannot see or approve it");
 
@@ -304,7 +361,7 @@ async function main() {
 
     const edited = { ...GOOD, title: "Commander Night: Bracket 3", endTime: "22:00", description: "Bring a deck." };
     const ok = await act(eventId, { action: "approve", pin: "1234", event: { ...edited, storeId: "other", id: "calee-1" } });
-    same([ok.status, ok.status === 200 && ok.body.message], [200, "Added to the Shopify calendar and the Events tab, with the Discord link. Portrait and landscape flyers were made."], "approved with the PIN: added, and it says the flyers were made");
+    same([ok.status, ok.status === 200 && ok.body.message], [200, "Added to the store calendar. It shows on the Shopify page. Portrait and landscape flyers were made."], "approved with the PIN: added, and it says the flyers were made");
     same(created, [{ storeId: STORE, draft: edited, startAt: "2026-11-28T00:00:00.000Z", endAt: "2026-11-28T04:00:00.000Z" }], "the calendar got the fields as the owner left them, the moments worked out in the shop's zone, and this store");
     const saved = await store.get(STORE, eventId);
     same([saved?.status, saved?.result, saved?.event?.title, saved?.text, saved?.draftText], ["executed", "ok", "Commander Night: Bracket 3", "Commander Night: Bracket 3: Fri, Nov 27, 2026, 6:00 PM to 10:00 PM (Commander)", "Commander Night: Fri, Nov 27, 2026, 6:00 PM to 9:00 PM (Commander)"], "the record holds what was approved, and what was first drafted");
@@ -312,6 +369,19 @@ async function main() {
     same([line.outcome, line.edited, line.action], ["executed", true, "approve"], "the audit line says it was approved after an edit");
     assert(!/Bracket 3|Bring a deck|1234/.test(JSON.stringify(audits)), "and holds no event text and no PIN");
     same([(await act(eventId, { action: "approve", pin: "1234" })).status, created.length], [409, 1], "approving it again does nothing: it is created once");
+
+    {
+      const before = created.length;
+      const held = createResult;
+      createResult = { outcome: "ok", flyersMissing: [], flyersRequested: false };
+      const change = await freshEvent({ ...GOOD, date: "2026-12-11", startTime: "19:00", endTime: "00:00", replacesId: "fnm-1pm", series: true, description: "Come at 7.", cost: 10 });
+      const approved = await act(change.id, { action: "approve", pin: "1234", event: { title: "FNM: Organized Play Commander", date: "2026-12-11", startTime: "19:00", endTime: "00:00", description: "Come at 7.", replacesId: "not-this", weekly: true, until: "2027-12-11" } });
+      same(approved.status === 200 && approved.body.message, "Updated that weekly series on the store calendar. It shows on the Shopify page.", "approving a change updates the series and does not claim a new one or new flyers");
+      const sent = created[created.length - 1];
+      same([sent?.draft.replacesId, sent?.draft.series, sent?.draft.weekly, sent?.draft.cost, sent?.startAt, sent?.endAt], ["fnm-1pm", true, undefined, 10, "2026-12-12T01:00:00.000Z", "2026-12-12T06:00:00.000Z"], "the stored event is the one updated, 7pm to midnight Chicago, and a weekly flag from the browser is dropped");
+      created.length = before;
+      createResult = held;
+    }
 
     createResult = { outcome: "ok", flyersMissing: ["landscape"] };
     const partial = await act((await freshEvent()).id, { action: "approve", pin: "1234" });

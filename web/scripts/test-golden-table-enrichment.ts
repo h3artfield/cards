@@ -102,24 +102,38 @@ function testGoldenTableEnrichment() {
 function testNeedsGoldenTableBackfill() {
   const linked = {
     catalogScryfallId: "abc",
+    catalogSyncedAt: "2024-01-01T00:00:00.000Z",
     catalogOracleId: "oid",
     catalogOracleText: "text",
     catalogKeywords: [],
+    catalogColors: ["B"],
+    catalogColorIdentity: ["B"],
   } as InventoryItem;
   assert.equal(needsGoldenTableBackfill(linked), false);
 
   const stale = {
     catalogScryfallId: "abc",
+    catalogSyncedAt: "2024-01-01T00:00:00.000Z",
     catalogCmc: 3,
   } as InventoryItem;
   assert.equal(needsGoldenTableBackfill(stale), true);
 
-  const oracleOnly = {
+  const missingColors = {
     catalogScryfallId: "abc",
+    catalogSyncedAt: "2024-01-01T00:00:00.000Z",
     catalogOracleId: "oid",
     catalogKeywords: [],
   } as InventoryItem;
-  assert.equal(needsGoldenTableBackfill(oracleOnly), false);
+  assert.equal(needsGoldenTableBackfill(missingColors), true);
+
+  const colorlessOk = {
+    catalogScryfallId: "abc",
+    catalogSyncedAt: "2024-01-01T00:00:00.000Z",
+    catalogKeywords: [],
+    catalogColors: [],
+    catalogColorIdentity: [],
+  } as InventoryItem;
+  assert.equal(needsGoldenTableBackfill(colorlessOk), false);
 }
 
 testCatalogCardExtractsSemanticFields();

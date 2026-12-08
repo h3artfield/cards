@@ -3,16 +3,19 @@ import { randomBytes } from "node:crypto";
 import {
   googleRedirectUriForRequest,
   isGoogleAuthEnabled,
+  publicRequestOrigin,
 } from "@/lib/customer-auth-config";
 
 function oauthState(
   storeSlug: string,
   redirectUri: string,
+  returnOrigin: string,
   afterLoginPath?: string,
 ): string {
   const payload = JSON.stringify({
     storeSlug,
     redirectUri,
+    returnOrigin,
     afterLoginPath: afterLoginPath?.trim() || undefined,
     nonce: randomBytes(16).toString("base64url"),
   });
@@ -28,7 +31,13 @@ export async function GET(req: NextRequest) {
   const afterLoginPath = req.nextUrl.searchParams.get("redirect")?.trim() ?? "";
   const clientId = process.env.GOOGLE_CLIENT_ID!.trim();
   const redirectUri = googleRedirectUriForRequest(req);
-  const state = oauthState(storeSlug, redirectUri, afterLoginPath || undefined);
+  const returnOrigin = publicRequestOrigin(req);
+  const state = oauthState(
+    storeSlug,
+    redirectUri,
+    returnOrigin,
+    afterLoginPath || undefined,
+  );
 
   const params = new URLSearchParams({
     client_id: clientId,

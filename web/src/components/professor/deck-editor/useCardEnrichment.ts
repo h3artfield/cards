@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProfessorDeckInventoryEntryV43 } from "@/lib/deck-synthesis/professor-brew-inventory-match-v4-3-v1";
+import type { ProfessorBrewDisplayedPrintingV1 } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 
 export type CardEnrichment = {
   imageUrls: Record<string, string>;
+  /** English paper printing behind each default picture, when we know the set. */
+  faces: Record<string, ProfessorBrewDisplayedPrintingV1>;
   inventoryByName: Record<string, ProfessorDeckInventoryEntryV43>;
   tcgPricesByName: Record<string, number>;
 };
@@ -32,6 +35,7 @@ export function useCardEnrichment(
   const wantPrices = need.prices === true;
 
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
+  const [faces, setFaces] = useState<Record<string, ProfessorBrewDisplayedPrintingV1>>({});
   const [inventoryByName, setInventoryByName] = useState<
     Record<string, ProfessorDeckInventoryEntryV43>
   >({});
@@ -70,12 +74,16 @@ export function useCardEnrichment(
     };
 
     if (wantImages) {
-      void load<{ imageUrls?: Record<string, string> }>(
+      void load<{
+        imageUrls?: Record<string, string>;
+        faces?: Record<string, ProfessorBrewDisplayedPrintingV1>;
+      }>(
         "card-images",
         all.filter((name) => !requestedImages.current.has(name)),
         requestedImages.current,
         (data) => {
           if (data.imageUrls) setImageUrls((prev) => ({ ...prev, ...data.imageUrls }));
+          if (data.faces) setFaces((prev) => ({ ...prev, ...data.faces }));
         },
       );
     }
@@ -110,7 +118,7 @@ export function useCardEnrichment(
   }, [nameKey, slug, wantImages, wantInventory, wantPrices]);
 
   return useMemo(
-    () => ({ imageUrls, inventoryByName, tcgPricesByName }),
-    [imageUrls, inventoryByName, tcgPricesByName],
+    () => ({ imageUrls, faces, inventoryByName, tcgPricesByName }),
+    [imageUrls, faces, inventoryByName, tcgPricesByName],
   );
 }
