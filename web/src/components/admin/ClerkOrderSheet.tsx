@@ -191,7 +191,7 @@ export function ClerkOrderSheet({
             authorName={authorName}
             showStockChannel={showStockChannel}
             variantOptions={variantChoices[card.id]?.options}
-            savedVariantFingerprint={variantChoices[card.id]?.savedFingerprint}
+            savedVariantFingerprint={card.variantFingerprint ?? variantChoices[card.id]?.savedFingerprint}
             onUpdate={onUpdate}
             onRemove={onRemove}
             onPatched={onPatched}
@@ -433,7 +433,7 @@ function ClerkOrderRow({
                   options={variantOptions}
                   savedFingerprint={savedVariantFingerprint}
                   operator={authorName || "staff"}
-                  saving={saving}
+                  onConfirmed={(patch) => onPatched(card.id, patch)}
                 />
               </div>
             ) : null}

@@ -1,8 +1,11 @@
 /**
- * Each flag is off unless the environment sets it to the exact string "true".
  * Printing resolution, exact collector numbers, finish pricing, stale-offer
  * rejection, and inventory matching are not flags. They stay on when the
  * registry is off.
+ *
+ * Staff finish selection is on unless COLLECTIBLE_VARIANT_STAFF_SELECTION is
+ * the exact string "false". Registry writes and inventory references stay off
+ * unless their environment value is the exact string "true".
  *
  * Removed, because they sounded like they could turn that safety off:
  * COLLECTIBLE_VARIANT_RESOLUTION, COLLECTIBLE_VARIANT_MATCHING,
@@ -17,5 +20,5 @@ export function variantInventoryRefsEnabled(): boolean {
 }
 
 export function variantStaffSelectionEnabled(): boolean {
-  return enabled("COLLECTIBLE_VARIANT_STAFF_SELECTION");
+  return process.env.COLLECTIBLE_VARIANT_STAFF_SELECTION !== "false";
 }

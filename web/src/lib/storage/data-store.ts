@@ -8,6 +8,8 @@ import type {
   CollectionCard,
   Customer,
   InventoryItem,
+  InventoryRemovalNote,
+  OfferPriceNote,
   PickupReservation,
   ScannedCard,
   ShopTicket,
@@ -40,6 +42,7 @@ import {
   readDevMemoryState,
 } from "./dev-file-store";
 import { forFirestore } from "../firebase/for-firestore";
+import { preserveStaffVariantConfirmation } from "../processing/preserve-staff-variant";
 import {
   persistCardImages,
   persistCollectionCardImages,
@@ -653,6 +656,74 @@ export const dataStore = {
     return persisted;
   },
 
+  /**
+   * Save a card produced by background processing. Re-reads the stored card
+   * inside the write so a staff finish confirmation that landed during
+   * processing is kept.
+   */
+  async saveProcessedCard(card: ScannedCard): Promise<ScannedCard> {
+    const persisted = await persistCardImages(card);
+    const db = dbOrMemory();
+    if (db) {
+      const ref = db.collection(COLLECTIONS.cards).doc(persisted.id);
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const stored = snap.exists ? (snap.data() as ScannedCard) : null;
+        const merged = preserveStaffVariantConfirmation(persisted, stored);
+        tx.set(ref, forFirestore(merged));
+        return merged;
+      });
+    }
+    let saved = persisted;
+    await mutateDevMemory((state) => {
+      const idx = state.cards.findIndex((row) => row.id === persisted.id);
+      const stored = idx >= 0 ? state.cards[idx]! : null;
+      saved = preserveStaffVariantConfirmation(persisted, stored);
+      if (idx >= 0) state.cards[idx] = saved;
+      else state.cards.push(saved);
+    });
+    return saved;
+  },
+
+  /** Record a staff finish choice on the latest card without replacing other fields. */
+  async confirmCardVariant(
+    cardId: string,
+    input: { fingerprint: string; treatment?: string },
+  ): Promise<ScannedCard | null> {
+    const treatment = input.treatment?.trim();
+    const named = treatment && treatment !== "None" ? treatment : undefined;
+    const db = dbOrMemory();
+    if (db) {
+      const ref = db.collection(COLLECTIONS.cards).doc(cardId);
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return null;
+        const stored = snap.data() as ScannedCard;
+        const confirmed: ScannedCard = {
+          ...stored,
+          variantTreatment: named,
+          variantFingerprint: input.fingerprint,
+          variantConfirmedAt: new Date().toISOString(),
+        };
+        tx.set(ref, forFirestore(confirmed));
+        return confirmed;
+      });
+    }
+    let saved: ScannedCard | null = null;
+    await mutateDevMemory((state) => {
+      const idx = state.cards.findIndex((row) => row.id === cardId);
+      if (idx < 0) return;
+      saved = {
+        ...state.cards[idx]!,
+        variantTreatment: named,
+        variantFingerprint: input.fingerprint,
+        variantConfirmedAt: new Date().toISOString(),
+      };
+      state.cards[idx] = saved;
+    });
+    return saved;
+  },
+
   async getCard(id: string): Promise<ScannedCard | null> {
     const db = dbOrMemory();
     if (db) {
@@ -690,6 +761,64 @@ export const dataStore = {
     }
     const state = await readDevMemoryState();
     return state.cards.filter((c) => c.orderId === orderId);
+  },
+
+  /** Adds one price note. There is no update or delete: a saved note stays. */
+  async appendOfferPriceNote(note: OfferPriceNote): Promise<OfferPriceNote> {
+    const db = dbOrMemory();
+    if (db) {
+      await db.collection(COLLECTIONS.offerPriceNotes).doc(note.id).set(forFirestore(note));
+      return note;
+    }
+    await mutateDevMemory((state) => {
+      if (!state.offerPriceNotes) state.offerPriceNotes = [];
+      state.offerPriceNotes.push(note);
+    });
+    return note;
+  },
+
+  async listOfferPriceNotes(storeId: string): Promise<OfferPriceNote[]> {
+    const db = dbOrMemory();
+    const rows = db
+      ? (
+          await db.collection(COLLECTIONS.offerPriceNotes).where("storeId", "==", storeId).get()
+        ).docs.map((doc) => doc.data() as OfferPriceNote)
+      : ((await readDevMemoryState()).offerPriceNotes ?? []).filter((note) => note.storeId === storeId);
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async listOfferPriceNotesForOrder(orderId: string): Promise<OfferPriceNote[]> {
+    const db = dbOrMemory();
+    const rows = db
+      ? (
+          await db.collection(COLLECTIONS.offerPriceNotes).where("orderId", "==", orderId).get()
+        ).docs.map((doc) => doc.data() as OfferPriceNote)
+      : ((await readDevMemoryState()).offerPriceNotes ?? []).filter((note) => note.orderId === orderId);
+    return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
+
+  /** Adds one inventory-removal record. There is no update or delete: a saved record stays. */
+  async appendInventoryRemoval(note: InventoryRemovalNote): Promise<InventoryRemovalNote> {
+    const db = dbOrMemory();
+    if (db) {
+      await db.collection(COLLECTIONS.inventoryRemovals).doc(note.id).set(forFirestore(note));
+      return note;
+    }
+    await mutateDevMemory((state) => {
+      if (!state.inventoryRemovals) state.inventoryRemovals = [];
+      state.inventoryRemovals.push(note);
+    });
+    return note;
+  },
+
+  async listInventoryRemovals(storeId: string): Promise<InventoryRemovalNote[]> {
+    const db = dbOrMemory();
+    const rows = db
+      ? (
+          await db.collection(COLLECTIONS.inventoryRemovals).where("storeId", "==", storeId).get()
+        ).docs.map((doc) => doc.data() as InventoryRemovalNote)
+      : ((await readDevMemoryState()).inventoryRemovals ?? []).filter((note) => note.storeId === storeId);
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
   async logAdminAction(entry: Record<string, unknown>): Promise<void> {
@@ -817,6 +946,27 @@ export const dataStore = {
       soldPrice: FieldValue.delete(),
       soldOrderId: FieldValue.delete(),
       soldLineItemId: FieldValue.delete(),
+    });
+  },
+
+  /**
+   * Online & in-store is an unsplit count. A merge write cannot erase a previous
+   * in-store-only split, so this removes those two fields.
+   */
+  async clearInventoryQuantitySplit(itemId: string): Promise<void> {
+    const db = dbOrMemory();
+    if (!db) {
+      await mutateDevMemory((state) => {
+        const item = state.inventory?.find((row) => row.id === itemId);
+        if (!item) return;
+        delete item.quantityInStore;
+        delete item.quantityOnline;
+      });
+      return;
+    }
+    await db.collection(COLLECTIONS.inventory).doc(itemId).update({
+      quantityInStore: FieldValue.delete(),
+      quantityOnline: FieldValue.delete(),
     });
   },
 

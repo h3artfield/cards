@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import { adminFetch } from "@/lib/api-client";
 
@@ -26,7 +26,7 @@ export function VariantChoices({
   options,
   savedFingerprint,
   operator,
-  saving,
+  onConfirmed,
 }: {
   cardId: string;
   orderId: string;
@@ -34,7 +34,11 @@ export function VariantChoices({
   options: VariantChoice[];
   savedFingerprint?: string;
   operator: string;
-  saving: boolean;
+  onConfirmed?: (patch: {
+    variantFingerprint: string;
+    variantTreatment?: string;
+    variantConfirmedAt?: string;
+  }) => void;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const [chosen, setChosen] = useState(savedFingerprint ?? "");
@@ -43,6 +47,9 @@ export function VariantChoices({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const selected = options.find((option) => option.fingerprint === chosen);
+  useEffect(() => {
+    if (savedFingerprint) setChosen(savedFingerprint);
+  }, [savedFingerprint]);
 
   async function confirm(option: VariantChoice) {
     setBusy(true);
@@ -63,10 +70,16 @@ export function VariantChoices({
       if (!res.ok) throw new Error(data.error ?? "Could not save that variant");
       setChosen(option.fingerprint);
       setVariantId(String(data.variantId ?? ""));
+      const treatment = typeof data.treatment === "string" ? data.treatment : option.treatment;
+      onConfirmed?.({
+        variantFingerprint: option.fingerprint,
+        variantTreatment: treatment && treatment !== "None" ? treatment : undefined,
+        variantConfirmedAt: typeof data.variantConfirmedAt === "string" ? data.variantConfirmedAt : undefined,
+      });
       setMessage(
         option.price == null
-          ? "Saved on the variant registry. Exact provider price is unavailable. The order, shelf, and Shopify listing were not changed."
-          : "Saved on the variant registry. The order, shelf, and Shopify listing were not changed.",
+          ? `Confirmed ${treatment === "None" ? option.finish : treatment}. This finish has no exact price, so the card waits for a value. Scanning will keep this choice.`
+          : `Confirmed ${treatment === "None" ? option.finish : treatment}. Scanning will keep this choice.`,
       );
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Could not save that variant");
@@ -109,7 +122,7 @@ export function VariantChoices({
   return (
     <div className="mt-3 rounded-lg border border-slate-300 p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Physical variant</p>
-      <p className="mt-1 text-sm text-slate-700">More than one finish exists. Nothing is selected until you choose.</p>
+      <p className="mt-1 text-sm text-slate-700">More than one finish exists. Choose one now. A scan that is still running will keep that choice.</p>
       <ul className="mt-2 space-y-2">
         {options.map((option) => (
           <li key={option.fingerprint} className="rounded-lg border border-slate-200 p-2">
@@ -126,7 +139,7 @@ export function VariantChoices({
                 </p>
                 <p className="text-xs text-slate-500">{option.evidence}</p>
               </div>
-              <Button disabled={saving || busy} variant={chosen === option.fingerprint ? "primary" : "secondary"} onClick={() => void confirm(option)}>
+              <Button disabled={busy} variant={chosen === option.fingerprint ? "primary" : "secondary"} onClick={() => void confirm(option)}>
                 {chosen === option.fingerprint ? "Confirmed" : "Use this"}
               </Button>
             </div>
@@ -150,7 +163,7 @@ export function VariantChoices({
               placeholder="Source or reason"
               className="min-w-48 flex-1 rounded-lg border border-slate-300 px-2 py-2 text-sm"
             />
-            <Button disabled={saving || busy} variant="secondary" onClick={() => void valuate()}>
+            <Button disabled={busy} variant="secondary" onClick={() => void valuate()}>
               Save manual value
             </Button>
           </div>

@@ -343,7 +343,13 @@ assert.match(preview, /631118-nm-surge/);
 assert.match(preview, /552274-nm/);
 
 assert.equal(variantInventoryRefsEnabled(), false);
+const staffSelection = process.env.COLLECTIBLE_VARIANT_STAFF_SELECTION;
+delete process.env.COLLECTIBLE_VARIANT_STAFF_SELECTION;
+assert.equal(variantStaffSelectionEnabled(), true);
+process.env.COLLECTIBLE_VARIANT_STAFF_SELECTION = "false";
 assert.equal(variantStaffSelectionEnabled(), false);
+if (staffSelection === undefined) delete process.env.COLLECTIBLE_VARIANT_STAFF_SELECTION;
+else process.env.COLLECTIBLE_VARIANT_STAFF_SELECTION = staffSelection;
 const counter = manualBuyOfferTotals([{ market: 10, quantity: 1 }], rates);
 assert.equal(counter.cash, 5);
 assert.equal(counter.credit, 7);

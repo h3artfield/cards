@@ -139,7 +139,7 @@ export async function processOrderSubmission(
         onCardProcessing: async (card) => {
           await queueOrderHeartbeat(`card_processing:${card.id}`);
           if (superseded) return;
-          await dataStore.saveCard({
+          await dataStore.saveProcessedCard({
             ...card,
             status: "processing",
             processingAttemptId: attemptId,
@@ -148,7 +148,7 @@ export async function processOrderSubmission(
         },
         onCardComplete: async (card) => {
           if (superseded) return;
-          await dataStore.saveCard(card);
+          await dataStore.saveProcessedCard(card);
           cardsProcessed++;
           await queueOrderHeartbeat(`card_complete:${card.id}`);
         },
@@ -160,7 +160,7 @@ export async function processOrderSubmission(
         },
         onCardFailedSave: async (card) => {
           if (superseded) return;
-          await dataStore.saveCard(card);
+          await dataStore.saveProcessedCard(card);
           await queueOrderHeartbeat(`card_failed:${card.id}`);
         },
       });
@@ -230,7 +230,7 @@ export async function processOrderSubmission(
             rules,
             workerMode,
           );
-          await dataStore.saveCard(enriched);
+          await dataStore.saveProcessedCard(enriched);
         } catch (err) {
           console.error(
             `[processOrderSubmission] async V1 enrichment card ${card.id}:`,

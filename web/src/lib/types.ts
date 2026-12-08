@@ -768,6 +768,8 @@ export interface ScannedCard {
   /** Named treatment confirmed for this copy, such as "Surge Foil". */
   variantTreatment?: string;
   variantFingerprint?: string;
+  /** When staff confirmed the finish. Processing keeps the later confirmation. */
+  variantConfirmedAt?: string;
   /**
    * Where this copy should sell once it is added to inventory.
    * `both` is online and in-store. `instore` stays on the shelf.

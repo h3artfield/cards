@@ -1,12 +1,32 @@
-# Deploy buyback-web-staging via Cloud Build (canonical staging deploy path).
+# Deploy buyback-web-staging via Cloud Build (canonical live-store deploy path).
 # Do NOT use deploy-web-staging-only.ps1 — local Docker rebuild can hang indefinitely.
+# This service is the operating store. A successful run builds, deploys, and routes live traffic.
+param(
+  [switch]$ConfirmProductionTraffic
+)
 $ErrorActionPreference = "Stop"
+if (-not $ConfirmProductionTraffic) {
+  throw @"
+buyback-web-staging is the live store. This script builds an image, deploys it, and routes 100 percent of traffic.
+Run it only with -ConfirmProductionTraffic after an explicit production release approval.
+Candidate builds, tests, and development deploys belong in scripts/workflows and must not target this service.
+"@
+}
 $PROJECT_ID = "trading-card-buyback-dev"
 $REGION = "us-central1"
 $WEB_SERVICE = "buyback-web-staging"
 $GRADING_URL = "https://grading-service-staging-rrogeqxyea-uc.a.run.app"
 $ENV_FILE = Join-Path $PSScriptRoot "..\web\.env.local"
 $REPO_ROOT = Join-Path $PSScriptRoot ".."
+
+# The War Table's models must load at the reference build's size and place; a lost transform fails the deploy here.
+Push-Location (Join-Path $REPO_ROOT "web")
+try {
+  node scripts/check-war-table-models.mjs
+  if ($LASTEXITCODE -ne 0) { throw "War Table model check failed; not deploying." }
+  node scripts/check-war-table-scene.mjs
+  if ($LASTEXITCODE -ne 0) { throw "War Table scene check failed; not deploying." }
+} finally { Pop-Location }
 
 function Get-EnvValue([string]$Name) {
   foreach ($line in Get-Content $ENV_FILE) {
@@ -58,17 +78,33 @@ $subs = @(
   "_PROFESSOR_SOL_DIRECTED_GUI_ENABLED=true"
 ) -join ","
 
+# next/font sometimes fails while downloading Geist, Cinzel, and DM Sans from
+# fonts.googleapis.com: "TypeError: Cannot read properties of null (reading '1')".
+# That failure is in Google's response, not our font files. Retry the same build
+# once. A second failure is a real compile error: stop, and do not deploy the
+# previous image.
+function Invoke-StagingBuild {
+  $log = Join-Path $env:TEMP "buyback-web-staging-build.log"
+  if (Test-Path $log) { Remove-Item $log }
+  Push-Location $REPO_ROOT
+  cmd /c "gcloud builds submit . --project=$PROJECT_ID --config=scripts/cloudbuild-web-staging.yaml --substitutions=$subs > `"$log`" 2>&1"
+  $code = $LASTEXITCODE
+  Pop-Location
+  if (Test-Path $log) { Get-Content $log }
+  $text = if (Test-Path $log) { Get-Content $log -Raw } else { "" }
+  $fontGlitch = ($text -match "next/font") -and ($text -match "reading '1'")
+  return @{ Code = $code; FontGlitch = [bool]$fontGlitch }
+}
+
 Write-Host "==> Cloud Build (buyback-web-staging)"
-Push-Location $REPO_ROOT
-gcloud builds submit . `
-  --project=$PROJECT_ID `
-  --config=scripts/cloudbuild-web-staging.yaml `
-  --substitutions=$subs
-$buildExit = $LASTEXITCODE
-Pop-Location
+$build = Invoke-StagingBuild
+if ($build.Code -ne 0 -and $build.FontGlitch) {
+  Write-Host "Cloud Build hit the next/font Google loader glitch. Retrying the same build once."
+  $build = Invoke-StagingBuild
+}
 # A native command's exit code does not trip $ErrorActionPreference, and without
 # this check a failed build would redeploy the previous :latest image.
-if ($buildExit -ne 0) { throw "Cloud Build failed (exit $buildExit); not deploying." }
+if ($build.Code -ne 0) { throw "Cloud Build failed (exit $($build.Code)); not deploying." }
 
 $SECRET_MOUNT = Get-SecretMountList
 if (-not $SECRET_MOUNT) { throw "No secrets with enabled versions to mount" }
@@ -105,6 +141,9 @@ CARD_FLOW_V2_AUDIT_ENABLED: "true"
 CARD_FLOW_V2_STAFF_CONFIRMATION_ENABLED: "true"
 CARD_FLOW_V2_OFFER_PREVIEW_ENABLED: "true"
 CARD_FLOW_V2_OFFER_INFLUENCE: "true"
+COLLECTIBLE_VARIANT_STAFF_SELECTION: "true"
+COLLECTIBLE_VARIANT_REGISTRY_WRITES: "false"
+COLLECTIBLE_VARIANT_INVENTORY_REFS: "false"
 CARD_FLOW_V2_MARKET_MAX_SUSPECTS: "1"
 CARD_FLOW_V2_MARKET_ENABLE_EBAY: "true"
 CARD_FLOW_V2_MARKET_ENABLE_PRICECHARTING: "true"

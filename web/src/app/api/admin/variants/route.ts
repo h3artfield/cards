@@ -128,16 +128,17 @@ export async function POST(req: NextRequest) {
         return jsonError("That choice is not a resolved variant", 400);
       }
       const treatment = variant.treatment.labels[0];
-      const card = await dataStore.getCard(cardId);
-      if (card) {
-        await dataStore.saveCard({
-          ...card,
-          variantTreatment: treatment && treatment !== "None" ? treatment : undefined,
-          variantFingerprint: fingerprint,
-        });
-      }
+      const confirmed = await dataStore.confirmCardVariant(cardId, {
+        fingerprint,
+        treatment,
+      });
       if (!variantRegistryWritesEnabled()) {
-        return jsonOk({ fingerprint, treatment: treatment ?? null, persisted: false });
+        return jsonOk({
+          fingerprint,
+          treatment: treatment ?? null,
+          variantConfirmedAt: confirmed?.variantConfirmedAt ?? null,
+          persisted: false,
+        });
       }
       const stored = await claimPersistentVariant({ ...variant, automaticOfferEligible: variant.market.kind === "exact" });
       await saveVariantAssignment({
@@ -147,7 +148,12 @@ export async function POST(req: NextRequest) {
         fingerprint: stored.fingerprint,
         operator: body.operator?.trim() || "staff",
       });
-      return jsonOk({ variantId: stored.id, fingerprint: stored.fingerprint, persisted: true });
+      return jsonOk({
+        variantId: stored.id,
+        fingerprint: stored.fingerprint,
+        variantConfirmedAt: confirmed?.variantConfirmedAt ?? null,
+        persisted: true,
+      });
     }
 
     if (body.action === "valuate") {
