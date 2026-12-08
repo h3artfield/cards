@@ -96,10 +96,12 @@ export default function OrderPage() {
 function Shell({ children, slug }: { children: React.ReactNode; slug?: string }) {
   return (
     <div className="storefront-theme min-h-screen bg-[var(--ink-850)] text-[var(--text)]">
-      <div className="mx-auto max-w-lg px-6 pt-3 pb-10">
-        {slug ? <CustomerStoreNavV1 slug={slug} active="orders" /> : null}
-        {children}
-      </div>
+      {slug ? (
+        <div className="px-4 pt-3">
+          <CustomerStoreNavV1 slug={slug} active="orders" />
+        </div>
+      ) : null}
+      <div className="mx-auto max-w-lg px-6 pb-10">{children}</div>
     </div>
   );
 }

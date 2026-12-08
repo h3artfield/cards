@@ -260,18 +260,23 @@ export function AddCardsPanel({
       const labels = ((data.labels ?? []) as CardLabelV1[])
         .filter((label) => copies.has(label.inventoryItemId))
         .map((label) => ({ ...label, copies: copies.get(label.inventoryItemId)! }));
+      const printed = new Set(labels.map((label) => label.inventoryItemId));
+      const missingNames = [...new Set(rows.filter((row) => !printed.has(row.id)).map((row) => row.label))];
       if (!labels.length) {
-        setPrintNote("No label could be made. The card may have sold or been removed since it was added.");
+        setPrintNote(
+          missingNames.length
+            ? `No label could be made for ${missingNames.join(", ")}.`
+            : "No label could be made. The card may have sold or been removed since it was added.",
+        );
         return;
       }
       const { buildCardLabelPdfV1 } = await import("@/lib/inventory/card-label-pdf");
       const blob = await buildCardLabelPdfV1(labels, { perCopy: true });
       window.open(URL.createObjectURL(blob), "_blank", "noopener");
       const stickers = labels.reduce((n, label) => n + label.copies, 0);
-      const missing = copies.size - labels.length;
       setPrintNote(
-        `${stickers} ${stickers === 1 ? "sticker" : "stickers"} ready. Print at 100% (actual size) to the LabelWriter.` +
-          (missing ? ` ${missing} ${missing === 1 ? "card" : "cards"} had no label (sold or removed).` : ""),
+        `${stickers} ${stickers === 1 ? "sticker" : "stickers"} for ${labels.length} ${labels.length === 1 ? "card" : "cards"}. Print at 100% (actual size) to the LabelWriter.` +
+          (missingNames.length ? ` No label for ${missingNames.join(", ")}.` : ""),
       );
     } catch (err) {
       setPrintNote(err instanceof Error ? err.message : "Could not make the labels");
@@ -565,7 +570,7 @@ export function AddCardsPanel({
     }
     setStaged(remain);
     if (done.length) {
-      setAdded((prev) => [...done, ...prev].slice(0, 12));
+      setAdded((prev) => [...done, ...prev]);
       onAdded();
     }
     setCommitting(false);
@@ -1190,7 +1195,7 @@ export function AddCardsPanel({
         <div className="mt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold text-slate-700">
-              Added this session
+              Added this session ({added.length})
             </h4>
             {added.length > 1 ? (
               <Button
@@ -1202,7 +1207,7 @@ export function AddCardsPanel({
               </Button>
             ) : null}
           </div>
-          <ul className="mt-1 space-y-1">
+          <ul className="mt-1 max-h-80 space-y-1 overflow-y-auto">
             {added.map((row) => (
               <li key={row.key} className="flex items-center justify-between gap-2 text-xs text-slate-700">
                 <span className="min-w-0 flex-1">

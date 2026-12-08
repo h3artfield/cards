@@ -222,8 +222,12 @@ function PageShell({ children, slug }: { children: React.ReactNode; slug?: strin
   // would have disappeared here, so it moves to the shared `auth` lockup.
   return (
     <div className="storefront-theme min-h-screen bg-[var(--ink-850)] text-[var(--text)]">
-      <div className="mx-auto max-w-lg px-6 pt-3 pb-10">
-        {slug ? <CustomerStoreNavV1 slug={slug} active="orders" /> : null}
+      {slug ? (
+        <div className="px-4 pt-3">
+          <CustomerStoreNavV1 slug={slug} active="orders" />
+        </div>
+      ) : null}
+      <div className="mx-auto max-w-lg px-6 pb-10">
         <StoreBrandMark
           storeName={branding.storeName}
           logoUrl={branding.storeLogoUrl}

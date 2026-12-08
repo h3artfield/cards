@@ -69,6 +69,7 @@ export type ShelfSort = { key: "name" | "location" | "qty" | "price" | "newest";
 
 export function InventoryShelfTable({
   items,
+  pinnedItems = [],
   thumbSrc,
   onSaved,
   onReload,
@@ -83,6 +84,8 @@ export function InventoryShelfTable({
   selectingFilter,
 }: {
   items: InventoryItem[];
+  /** Checked cards from earlier searches, shown above this page and kept in check order. */
+  pinnedItems?: InventoryItem[];
   thumbSrc: (item: InventoryItem) => string | undefined;
   onSaved: (item: InventoryItem) => void;
   /** Loads the sheet again, for changes that touch more than one row. */
@@ -219,6 +222,9 @@ export function InventoryShelfTable({
   }
 
   const selectedList = [...selectedIds];
+  const pins = pinnedItems.filter((item) => selectedIds.has(item.id));
+  const pinIds = new Set(pins.map((item) => item.id));
+  const shown = [...pins, ...items.filter((item) => !pinIds.has(item.id))];
   const pageIds = items.map((item) => item.id);
   const pageAllSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
 
@@ -404,12 +410,15 @@ export function InventoryShelfTable({
         Name, location, condition, in-store copies, online copies, price, and notes save on this
         inventory, and every change is kept in the card&apos;s history. In-store and online add up
         to the copies on the line. A card that was never split shows 0 in-store and all of its
-        copies online. Search finds cards by name, location, or note. Shopify checkout still
-        charges the last exported price. Edit fixes copies that were entered as the wrong card.
-        QR reprints that card&apos;s stickers for the LabelWriter (one per copy on hand).
+        copies online. Search finds cards by name, location, or note. A checked card stays
+        checked and moves to the top when you search another name, so Print QR, Remove, and the
+        other buttons apply to the whole group. Shopify checkout still charges the last exported
+        price. Edit fixes copies that were entered as the wrong card. QR reprints that card&apos;s
+        stickers for the LabelWriter (one per copy on hand).
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="font-medium text-slate-700">{selectedList.length.toLocaleString()} selected</span>
+        <span className="text-slate-500">Checked cards stay at the top when you search another name.</span>
         <button type="button" className="rounded border border-slate-200 px-2 py-1" onClick={() => onSelectPage(pageIds, !pageAllSelected)}>
           {pageAllSelected ? "Clear this page" : "Select this page"}
         </button>
@@ -424,7 +433,7 @@ export function InventoryShelfTable({
       </div>
       {selectedList.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-          <button type="button" className="rounded bg-slate-900 px-2 py-1 text-white disabled:opacity-60" disabled={bulkBusy} onClick={() => void printSelected()}>
+          <button type="button" className="rounded bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--ink-900)] disabled:opacity-60" disabled={bulkBusy} onClick={() => void printSelected()}>
             Print QR
           </button>
           <button type="button" className="rounded border border-slate-200 px-2 py-1 disabled:opacity-60" disabled={bulkBusy} onClick={() => void suggestLocations()}>
@@ -489,7 +498,7 @@ export function InventoryShelfTable({
           </ul>
           <button
             type="button"
-            className="mt-2 rounded bg-slate-900 px-2 py-1 text-white disabled:opacity-60"
+            className="mt-2 rounded bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--ink-900)] disabled:opacity-60"
             disabled={bulkBusy}
             onClick={() => void applySuggested()}
           >
@@ -534,7 +543,7 @@ export function InventoryShelfTable({
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => {
+            {shown.map((item) => {
               const qty = inventoryEffectiveQuantity(item);
               const online = inventoryOnlineQuantity(item);
               const inStore = inventoryInStoreQuantity(item);
@@ -552,7 +561,7 @@ export function InventoryShelfTable({
               return (
                 <Fragment key={item.id}>
                 <tr
-                  className="border-t border-slate-100 align-middle"
+                  className={`border-t border-slate-100 align-middle ${pinIds.has(item.id) ? "bg-amber-50" : ""}`}
                   onMouseEnter={(event) => hoverRow(item, event.currentTarget)}
                 >
                   <td className="px-2 py-1.5">

@@ -32,6 +32,8 @@ export function CustomerStoreNavV1({
   mobileOnly = false,
   /** Dashboard already lists the same places as buttons, so the desktop tab row is extra. */
   hideDesktop = false,
+  /** Keep the tab row on screen at every width, including phones. */
+  tabsAlways = false,
 }: {
   slug: string;
   active: CustomerStoreNavTab;
@@ -39,6 +41,7 @@ export function CustomerStoreNavV1({
   variant?: "dark" | "light";
   mobileOnly?: boolean;
   hideDesktop?: boolean;
+  tabsAlways?: boolean;
 }) {
   const store = encodeURIComponent(slug);
   const collectionHref = loggedIn
@@ -89,7 +92,7 @@ export function CustomerStoreNavV1({
   return (
     <>
       <nav
-        className={`${mobileOnly || hideDesktop ? "hidden" : "hidden sm:flex"} flex-wrap justify-center gap-x-2 gap-y-1 border-b pb-1 ${
+        className={`${mobileOnly || hideDesktop ? "hidden" : tabsAlways ? "flex" : "hidden sm:flex"} flex-nowrap justify-center gap-x-2 border-b pb-1 ${
           variant === "light" ? "border-gray-200" : "border-[var(--line-subtle)]"
         }`}
         aria-label="Store"
@@ -99,7 +102,7 @@ export function CustomerStoreNavV1({
             key={tab.id}
             href={tab.href}
             aria-current={tab.id === active ? "page" : undefined}
-            className={`-mb-px flex min-h-11 items-center border-b-2 px-3 py-3 text-xs font-semibold uppercase tracking-wide transition sm:px-4 sm:text-sm ${
+            className={`-mb-px flex min-h-11 items-center border-b-2 px-3 py-3 text-xs font-semibold uppercase tracking-wide whitespace-nowrap transition sm:px-4 sm:text-sm ${
               tab.id === active ? activeClass : inactiveClass
             }`}
           >
@@ -107,6 +110,7 @@ export function CustomerStoreNavV1({
           </Link>
         ))}
       </nav>
+      {tabsAlways ? null : (
       <StoreNavMenu
         tabs={tabs}
         active={active}
@@ -115,6 +119,7 @@ export function CustomerStoreNavV1({
         menuActiveClass={menuActiveClass}
         borderClass={variant === "light" ? "border-gray-200 text-gray-700" : "border-[var(--line-subtle)] text-[var(--text-hi)]"}
       />
+      )}
     </>
   );
 }

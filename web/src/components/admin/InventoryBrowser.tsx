@@ -63,6 +63,8 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
   const [channel, setChannel] = useState<InventoryChannelFilter>("all");
   const [location, setLocation] = useState("all");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  /** Checked rows kept in check order so a new name search does not lose the batch. */
+  const [held, setHeld] = useState<InventoryItem[]>([]);
   const [selectingFilter, setSelectingFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ShelfSort>({ key: "name", dir: "asc" });
@@ -82,7 +84,26 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
 
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [debouncedQ, stock, listed, finish, channel, location]);
+    setHeld([]);
+  }, [stock, listed, finish, channel, location]);
+
+  useEffect(() => {
+    if (!data) return;
+    setHeld((current) => {
+      if (!current.length) return current;
+      const fresh = new Map(data.items.map((item) => [item.id, item]));
+      let changed = false;
+      const next = current.map((item) => {
+        const updated = fresh.get(item.id);
+        if (updated && updated !== item) {
+          changed = true;
+          return updated;
+        }
+        return item;
+      });
+      return changed ? next : current;
+    });
+  }, [data]);
 
   const filterParams = useCallback(() => {
     const params = new URLSearchParams({
@@ -248,6 +269,25 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
     }
   }
 
+  const pinned = held.filter((item) => selectedIds.has(item.id));
+
+  function hold(items: InventoryItem[]) {
+    setHeld((current) => {
+      const have = new Set(current.map((item) => item.id));
+      const extras = items.filter((item) => !have.has(item.id));
+      if (!extras.length) {
+        const fresh = new Map(items.map((item) => [item.id, item]));
+        return current.map((item) => fresh.get(item.id) ?? item);
+      }
+      return [...current, ...extras];
+    });
+  }
+
+  function release(ids: string[]) {
+    const drop = new Set(ids);
+    setHeld((current) => current.filter((item) => !drop.has(item.id)));
+  }
+
   return (
     <div className="min-w-0 max-w-full rounded-xl border bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -405,14 +445,17 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
 
       {data && data.items.length === 0 ? (
         <p className="mt-4 text-center text-sm text-slate-500">
-          No items match your filters.
+          {pinned.length
+            ? "No other cards match this search. The checked cards stay at the top."
+            : "No items match your filters."}
         </p>
       ) : null}
 
-      {data && data.items.length > 0 ? (
+      {data && (data.items.length > 0 || pinned.length > 0) ? (
         <>
           <InventoryShelfTable
             items={data.items}
+            pinnedItems={pinned}
             thumbSrc={(item) => inventoryThumbSrc(item)}
             sort={sort}
             onSort={setSort}
@@ -420,15 +463,24 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
             selectedIds={selectedIds}
             filterTotal={data.total}
             selectingFilter={selectingFilter}
-            onToggleSelected={(id) =>
-              setSelectedIds((current) => {
-                const next = new Set(current);
-                if (next.has(id)) next.delete(id);
-                else next.add(id);
-                return next;
-              })
-            }
-            onSelectPage={(ids, selected) =>
+            onToggleSelected={(id) => {
+              if (selectedIds.has(id)) {
+                setSelectedIds((current) => {
+                  const next = new Set(current);
+                  next.delete(id);
+                  return next;
+                });
+                release([id]);
+                return;
+              }
+              const item = data.items.find((row) => row.id === id) ?? held.find((row) => row.id === id);
+              if (item) hold([item]);
+              setSelectedIds((current) => new Set(current).add(id));
+            }}
+            onSelectPage={(ids, selected) => {
+              const pageRows = data.items.filter((item) => ids.includes(item.id));
+              if (selected) hold(pageRows);
+              else release(ids);
               setSelectedIds((current) => {
                 const next = new Set(current);
                 for (const id of ids) {
@@ -436,9 +488,12 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
                   else next.delete(id);
                 }
                 return next;
-              })
-            }
-            onClearSelected={() => setSelectedIds(new Set())}
+              });
+            }}
+            onClearSelected={() => {
+              setSelectedIds(new Set());
+              setHeld([]);
+            }}
             onSelectFilter={() => {
               setSelectingFilter(true);
               const params = filterParams();
@@ -447,12 +502,21 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
                 .then(async (response) => {
                   const body = await response.json();
                   if (!response.ok) throw new Error(body.error ?? "Could not select these cards");
-                  setSelectedIds(new Set(Array.isArray(body.ids) ? body.ids : []));
+                  const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === "string") : [];
+                  const idSet = new Set(ids);
+                  setHeld((current) => {
+                    const kept = current.filter((item) => idSet.has(item.id));
+                    const have = new Set(kept.map((item) => item.id));
+                    const extras = data.items.filter((item) => idSet.has(item.id) && !have.has(item.id));
+                    return [...kept, ...extras];
+                  });
+                  setSelectedIds(idSet);
                 })
                 .catch((err) => setError(err instanceof Error ? err.message : "Could not select these cards"))
                 .finally(() => setSelectingFilter(false));
             }}
-            onSaved={(item) =>
+            onSaved={(item) => {
+              setHeld((current) => current.map((row) => (row.id === item.id ? item : row)));
               setData((current) =>
                 current
                   ? {
@@ -460,8 +524,8 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
                       items: current.items.map((row) => (row.id === item.id ? item : row)),
                     }
                   : current,
-              )
-            }
+              );
+            }}
           />
 
           {data.totalPages > 1 ? (

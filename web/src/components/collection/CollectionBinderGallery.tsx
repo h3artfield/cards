@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CollectionCardPriceSheet, PriceSparkline } from "@/components/collection/CollectionCardPriceSheet";
-import { CollectionChangePrinting } from "@/components/collection/CollectionChangePrinting";
+import { CollectionPrintingDialog } from "@/components/collection/CollectionChangePrinting";
 import { apiFetch } from "@/lib/api-client";
 import { browseHidesDeckGaps, missingDeckCards } from "@/lib/collection/collection-deck-gaps";
 import { binderPriceGap, COLLECTION_FINISH_LABELS } from "@/lib/collection/collection-finish";
@@ -192,7 +192,7 @@ export function CollectionBinderGallery({
   const [stock, setStock] = useState<Record<string, number>>({});
   const [stockFor, setStockFor] = useState("");
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [printFor, setPrintFor] = useState<Record<string, number>>({});
+  const [printingFor, setPrintingFor] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notified, setNotified] = useState<Set<string>>(new Set());
   const [gapSelected, setGapSelected] = useState<Set<string>>(new Set());
@@ -372,6 +372,7 @@ export function CollectionBinderGallery({
       updatedAt: new Date().toISOString(),
     }));
     setAssignBusy(true);
+    setPrintingFor(null);
     setAssignIds(null);
     setActionError(null);
     if (onAssigned) onAssigned(optimistic);
@@ -562,7 +563,10 @@ export function CollectionBinderGallery({
                     type="button"
                     className="absolute inset-0 bg-black/70"
                     aria-label="Close"
-                    onClick={() => setAssignIds(null)}
+                    onClick={() => {
+                      setPrintingFor(null);
+                      setAssignIds(null);
+                    }}
                   />
                   <div
                     role="dialog"
@@ -636,11 +640,7 @@ export function CollectionBinderGallery({
                         <button
                           type="button"
                           className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-[#ffb06a]"
-                          onClick={() => {
-                            const id = assignIds[0];
-                            setAssignIds(null);
-                            setPrintFor((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
-                          }}
+                          onClick={() => setPrintingFor(assignIds[0])}
                         >
                           Change printing
                         </button>
@@ -657,7 +657,10 @@ export function CollectionBinderGallery({
                         <button
                           type="button"
                           className="inline-flex h-7 items-center rounded-md border border-neutral-700 px-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-300"
-                          onClick={() => setAssignIds(null)}
+                          onClick={() => {
+                            setPrintingFor(null);
+                            setAssignIds(null);
+                          }}
                         >
                           Cancel
                         </button>
@@ -667,6 +670,25 @@ export function CollectionBinderGallery({
                 </div>,
                 document.body,
               )
+            : null}
+          {printingFor && typeof document !== "undefined"
+            ? (() => {
+                const printingCard = cards.find((row) => row.id === printingFor);
+                if (!printingCard) return null;
+                return (
+                  <CollectionPrintingDialog
+                    slug={slug}
+                    card={printingCard}
+                    currentFinish={assignFinish}
+                    onClose={() => setPrintingFor(null)}
+                    onChosen={(next, finish) => {
+                      onChanged(next);
+                      setAssignFinish(finish);
+                      setPrintingFor(null);
+                    }}
+                  />
+                );
+              })()
             : null}
 
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
@@ -765,7 +787,10 @@ export function CollectionBinderGallery({
                         <MenuItem
                           onClick={() => {
                             setMenuFor(null);
-                            setPrintFor((current) => ({ ...current, [card.id]: (current[card.id] ?? 0) + 1 }));
+                            setAssignCondition(card.conditionEstimate ?? "");
+                            setAssignFinish(card.finish ?? "");
+                            setAssignIds([card.id]);
+                            setPrintingFor(card.id);
                           }}
                         >
                           Change printing
@@ -802,15 +827,6 @@ export function CollectionBinderGallery({
                     ) : null}
                     <CardFacts card={card} price={prices ? prices[card.id] : undefined} pricesReady={prices != null} />
                   </button>
-                  {printFor[card.id] ? (
-                    <CollectionChangePrinting
-                      slug={slug}
-                      card={card}
-                      onChanged={onChanged}
-                      hideTrigger
-                      requestKey={printFor[card.id]}
-                    />
-                  ) : null}
                 </li>
               );
             })}
