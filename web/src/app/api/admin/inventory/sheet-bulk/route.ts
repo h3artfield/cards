@@ -4,7 +4,7 @@ import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { invalidateStoreInventoryCache } from "@/lib/deck-builder/store-inventory-cache";
 import { getScryfallBulkIndex } from "@/lib/deck-builder/scryfall-bulk-index";
 import { inventoryChangeAuthor } from "@/lib/inventory/change-author";
-import { applyShelfEdit, proposeShelfLocation, withdrawShelfRow } from "@/lib/inventory/sheet-bulk";
+import { applyShelfEdit, proposeShelfLocation, shelfProposalNeedsCatalog, withdrawShelfRow } from "@/lib/inventory/sheet-bulk";
 import {
   SHELF_FINISHES,
   type ShelfFinish,
@@ -63,10 +63,12 @@ export async function POST(req: NextRequest) {
 
     if (action === "suggest") {
       let catalog = null;
-      try {
-        catalog = await getScryfallBulkIndex();
-      } catch {
-        catalog = null;
+      if (inventory.some(shelfProposalNeedsCatalog)) {
+        try {
+          catalog = await getScryfallBulkIndex();
+        } catch {
+          catalog = null;
+        }
       }
       const proposals = inventory.map((item) => proposeShelfLocation(item, catalog));
       return jsonOk({

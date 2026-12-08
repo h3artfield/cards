@@ -1,20 +1,32 @@
-# Candidate image for a development project. Does not tag :latest and does not deploy.
+# Candidate image. Does not tag :latest and does not deploy.
+# The dependency layer is reused from the previous production image when
+# package-lock.json is unchanged. The Next.js compile always runs, so a
+# release cannot ship a stale application build.
 steps:
   - name: gcr.io/cloud-builders/docker
-    args:
-      - build
-      - "--build-arg=NEXT_PUBLIC_FIREBASE_API_KEY=${_FB_API_KEY}"
-      - "--build-arg=NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${_FB_AUTH_DOMAIN}"
-      - "--build-arg=NEXT_PUBLIC_FIREBASE_PROJECT_ID=${_FB_PROJECT_ID}"
-      - "--build-arg=NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=${_FB_BUCKET}"
-      - "--build-arg=NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${_FB_SENDER}"
-      - "--build-arg=NEXT_PUBLIC_FIREBASE_APP_ID=${_FB_APP_ID}"
-      - "--build-arg=NEXT_PUBLIC_APP_URL=${_APP_URL}"
-      - "--build-arg=NEXT_PUBLIC_PROFESSOR_SOL_DIRECTED_GUI_ENABLED=${_PROFESSOR_SOL_DIRECTED_GUI_ENABLED}"
-      - "-t"
-      - "${_IMAGE}"
-      - "."
+    entrypoint: bash
     dir: web
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        cache="us-central1-docker.pkg.dev/trading-card-buyback-dev/buyback/buyback-web-staging:latest"
+        docker pull "$$cache" || true
+        docker build \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          --cache-from "$$cache" \
+          --build-arg=NEXT_PUBLIC_FIREBASE_API_KEY="${_FB_API_KEY}" \
+          --build-arg=NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="${_FB_AUTH_DOMAIN}" \
+          --build-arg=NEXT_PUBLIC_FIREBASE_PROJECT_ID="${_FB_PROJECT_ID}" \
+          --build-arg=NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="${_FB_BUCKET}" \
+          --build-arg=NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="${_FB_SENDER}" \
+          --build-arg=NEXT_PUBLIC_FIREBASE_APP_ID="${_FB_APP_ID}" \
+          --build-arg=NEXT_PUBLIC_APP_URL="${_APP_URL}" \
+          --build-arg=NEXT_PUBLIC_PROFESSOR_SOL_DIRECTED_GUI_ENABLED="${_PROFESSOR_SOL_DIRECTED_GUI_ENABLED}" \
+          -t "${_IMAGE}" \
+          .
+    env:
+      - DOCKER_BUILDKIT=1
 
 images:
   - "${_IMAGE}"

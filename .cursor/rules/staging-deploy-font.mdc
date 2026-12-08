@@ -1,15 +1,14 @@
 ---
-description: Retry the staging web deploy once when next/font fails to download fonts
-globs: scripts/deploy-web-staging-cloudbuild.ps1
+description: Retry the live web build once when next/font fails to download fonts
 alwaysApply: true
 ---
 
 # Staging deploy font glitch
 
-`scripts/deploy-web-staging-cloudbuild.ps1` is the only staging web deploy. Do not use `deploy-web-staging-only.ps1`.
+Fast releases use `scripts/workflows/fast-release.ps1`. That script calls `scripts/workflows/build-release-candidate-no-traffic.ps1`. Do not use `scripts/deploy-web-staging-only.ps1`.
 
 Cloud Build can fail once in `next/font` while loading Geist, Cinzel, or DM Sans:
 
 `TypeError: Cannot read properties of null (reading '1')`
 
-The script retries that failure once by itself. Do not change the fonts to get past it. If the same build fails a second time, stop and leave the current Cloud Run revision in place. A failed build must not deploy the previous image.
+The candidate build script retries that failure once by itself. Do not change the fonts to get past it. If the same build fails a second time, stop and leave the current Cloud Run revision in place. A failed build must not deploy the previous image.

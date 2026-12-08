@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import type { ScryfallBulkIndex } from "../src/lib/deck-builder/scryfall-bulk-index";
+import type { CatalogCard } from "../src/lib/deck-builder/types";
+import { normalizeCardNameForMatch } from "../src/lib/store-inventory/clerk-tools/magic-commander-inventory";
+import { proposeShelfLocation } from "../src/lib/inventory/sheet-bulk";
 import { browseInventoryItems } from "../src/lib/inventory/search";
 import {
   applyShelfRowEdit,
@@ -166,5 +170,73 @@ assert.deepEqual(
   located.items.map((item) => item.id),
   ["blank", "empty"],
 );
+
+const solRing: CatalogCard = {
+  id: "sol",
+  name: "Sol Ring",
+  set: "c21",
+  setName: "Commander 2021",
+  collectorNumber: "259",
+  cmc: 1,
+  typeLine: "Artifact",
+  colorIdentity: [],
+  isCommander: false,
+};
+const llanowar: CatalogCard = {
+  id: "elves",
+  name: "Llanowar Elves",
+  set: "m19",
+  setName: "Core Set 2019",
+  collectorNumber: "314",
+  cmc: 1,
+  typeLine: "Creature — Elf Druid",
+  colors: ["G"],
+  colorIdentity: ["G"],
+  isCommander: false,
+};
+const catalog: ScryfallBulkIndex = {
+  byTcgplayerId: new Map(),
+  bySetKeyAndCn: new Map(),
+  byNormalizedName: new Map([
+    [normalizeCardNameForMatch(solRing.name), solRing],
+    [normalizeCardNameForMatch(llanowar.name), llanowar],
+  ]),
+  byScryfallId: new Map([
+    [solRing.id, solRing],
+    [llanowar.id, llanowar],
+  ]),
+  setNameToCode: new Map(),
+  cardCount: 2,
+  loadedAt: "2026-12-08T00:00:00.000Z",
+};
+
+const unnamedId = proposeShelfLocation(
+  row({
+    displayName: "Sol Ring",
+    productName: "Sol Ring",
+    productLine: "Magic",
+    tcgplayerProductId: "999999",
+    listPrice: 2,
+    catalogTypeLine: undefined,
+    catalogColors: undefined,
+    catalogColorIdentity: undefined,
+  }),
+  catalog,
+);
+assert.equal(unnamedId.to, "Binder Colorless");
+
+const fromRules = proposeShelfLocation(
+  row({
+    displayName: "Llanowar Elves",
+    productName: "Llanowar Elves",
+    productLine: "Magic",
+    listPrice: 8,
+    catalogTypeLine: "Creature — Elf Druid",
+    catalogColors: ["G"],
+    catalogColorIdentity: ["G"],
+  }),
+  null,
+);
+assert.equal(fromRules.to, "3-1");
 
 console.log("shelf row edit: ok");

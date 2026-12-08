@@ -1,0 +1,35 @@
+---
+description: Fast and protected production releases for the live buyback-web-staging store
+alwaysApply: true
+---
+
+# Production releases
+
+`buyback-web-staging` in project `trading-card-buyback-dev` is the live store. When the user asks to implement a change and deploy it, complete the release. Do not stop to ask for another approval at each step.
+
+## Fast release
+
+Use this for UI, styling, content, minor bug fixes, and low-risk features. Shelf location suggestions are in this group. Inventory identity, prices charged, Shopify links, QR keys, and historical transactions are not.
+
+1. Implement the change without changing inventory identity, Shopify associations, QR keys, prices charged, or historical transactions.
+2. Run the relevant automated tests.
+3. Commit the complete intended application changes. Do not commit `.worktrees/` or secrets.
+4. Run `powershell -NoProfile -File scripts/workflows/fast-release.ps1` from the repo root.
+
+That script pushes the branch, builds from the pushed commit, deploys with zero traffic, checks the candidate, and moves traffic only after those checks return 200. If a check fails, it leaves the current revision serving traffic. It refuses a dirty tree, a commit that does not contain `scripts/workflows/production-source.txt`, and an unpushed commit.
+
+## Protected release
+
+Stop and get the phrase `I authorize a protected production release` before building when the change touches payments, Stripe, Shopify sync, authentication, permissions, database migrations, manual inventory identity, or card-link keys. Then run the same script with `-ProtectedAuthorization "I authorize a protected production release"`.
+
+## Do not
+
+- Do not use `scripts/deploy-web-staging-only.ps1`.
+- Do not use `scripts/deploy-web-staging-cloudbuild.ps1` for these releases. It routes traffic before the candidate is checked.
+- Do not read `%TEMP%\phase5-candidate-build.log`. The build script prints only the exit code, build id, and image tag.
+- Do not deploy a previous image after a failed build. The candidate script retries the `next/font` Google loader error once. A second failure stops with the live revision unchanged.
+- Do not tag `:latest` until the new revision is serving traffic. The fast-release script does that itself.
+
+## Speed
+
+Dependency install is reused from the previous production image when `package-lock.json` is unchanged. The Next.js compile always runs, so the image matches the committed source. The build machine stays `E2_HIGHCPU_32`. A smaller machine would cost less and take longer.

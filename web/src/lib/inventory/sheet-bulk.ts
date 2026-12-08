@@ -1,6 +1,6 @@
-import type { ScryfallBulkIndex } from "../deck-builder/scryfall-bulk-index";
+import { resolveCatalogFromBulkIndex, type ScryfallBulkIndex } from "../deck-builder/scryfall-bulk-index";
 import type { InventoryItem } from "../types";
-import { catalogCardForLocationV1 } from "./combined-list";
+import { marketForShelfV1 } from "./refile-bulk";
 import { applyShelfRowEdit, shelfCustomerName, type ShelfRowEdit } from "./shelf-row-edit";
 import { shelfLocationV1 } from "./shelf-location";
 
@@ -12,22 +12,37 @@ export type LocationProposal = {
 };
 
 /**
- * Where the price and color rules would file this card.
+ * Magic still needs a type line and a colour identity before the shelf rules
+ * can choose a cabinet or binder. Stored fields are enough; otherwise the
+ * catalog has to be opened.
+ */
+export function shelfProposalNeedsCatalog(item: InventoryItem): boolean {
+  const line = (
+    item.productLine?.trim() ||
+    (item.category === "pokemon" ? "Pokemon" : item.category === "magic" ? "Magic" : "")
+  ).toLowerCase();
+  if (!line.includes("magic")) return false;
+  if (!item.catalogTypeLine?.trim()) return true;
+  return item.catalogColorIdentity == null && item.catalogColors == null;
+}
+
+/**
+ * Where the price and colour rules would file this card.
+ * The spot comes from the selling price and, for Magic, the colour identity
+ * and card type. It is not copied from another copy of the same card.
  * The top-500 Commander list is only for new buyback intake, so it is not consulted here.
  */
 export function proposeShelfLocation(
   item: InventoryItem,
   catalog: ScryfallBulkIndex | null = null,
 ): LocationProposal {
-  const card = catalogCardForLocationV1(
-    catalog,
-    item.tcgplayerProductId ?? "",
-    item.productName ?? item.displayName,
-    item.setName ?? "",
-  );
+  const card = catalog ? resolveCatalogFromBulkIndex(item, catalog)?.catalog : undefined;
+  const productLine =
+    item.productLine?.trim() ||
+    (item.category === "pokemon" ? "Pokemon" : item.category === "magic" ? "Magic" : "");
   const to = shelfLocationV1({
-    productLine: item.productLine ?? "",
-    market: item.tcgMarketPrice ?? item.listPrice ?? null,
+    productLine,
+    market: marketForShelfV1(item),
     colors: card?.colors ?? item.catalogColors,
     colorIdentity: card?.colorIdentity ?? item.catalogColorIdentity,
     typeLine: card?.typeLine ?? item.catalogTypeLine,
