@@ -390,9 +390,9 @@ const book: InventoryItem[] = [
 ];
 const lp = estimateBuy(book, { name: "enlightened confidant", condition: "LP" }, SETTINGS, []);
 same(lp.rows.map((r) => [r.printing, r.basis, r.offer?.marketValue, r.offer?.cashOffer, r.offer?.tradeOffer]), [
-  ["Reality Fracture · #321 · Foil", `NM price × ${MULT.LP}, Nov 15`, 20 * MULT.LP, 20 * MULT.LP * 0.5, 20 * MULT.LP * 0.65],
-  ["Reality Fracture · #321", "LP price, Nov 15", 8.2, 8.2 * 0.5, 8.2 * 0.65],
-  ["Reality Fracture · #12", "LP price, Nov 15", 4, 2, 4 * 0.65],
+  ["Reality Fracture · #321 · Foil", `NM price × ${MULT.LP}, Nov 15`, 20 * MULT.LP, 20 * MULT.LP * 0.5, 20 * MULT.LP * SETTINGS.defaultTradePercent],
+  ["Reality Fracture · #321", "LP price, Nov 15", 8.2, 8.2 * 0.5, 8.2 * SETTINGS.defaultTradePercent],
+  ["Reality Fracture · #12", "LP price, Nov 15", 4, 2, 4 * SETTINGS.defaultTradePercent],
 ], "LP: the LP row's own price as it stands (never multiplied); the NM price times the multiplier when there is no LP row");
 assert(lp.rows[1]!.offer!.marketValue !== 10 * MULT.LP, "an LP row is not discounted a second time");
 const nm = estimateBuy(book, { name: "enlightened confidant", condition: "NM" }, SETTINGS, []);

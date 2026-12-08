@@ -1,0 +1,71 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Variant selector preview</title>
+  <style>
+    body { font-family: Segoe UI, sans-serif; background: #f4f1ea; color: #14110e; margin: 24px; }
+    section { background: white; border: 1px solid #d9d1c3; border-radius: 12px; padding: 16px; margin-bottom: 20px; max-width: 760px; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    h2 { font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: #6b5e4a; margin: 0; }
+    .choice { display: flex; gap: 12px; border: 1px solid #e4ddd2; border-radius: 10px; padding: 10px; margin-top: 8px; align-items: flex-start; }
+    img { width: 88px; height: auto; border-radius: 6px; background: #eee; }
+    button { margin-left: auto; border: 1px solid #8a7352; background: white; border-radius: 8px; padding: 8px 12px; }
+    .evidence, .manual { color: #5c5348; font-size: 12px; }
+    .quiet { color: #3f3428; }
+  </style>
+</head>
+<body>
+  <section id="customer-order">
+    <h1>Customer order · staff confirmation</h1>
+    <h2>Physical variant</h2>
+    <p>More than one finish exists. Nothing is selected until you choose.</p>
+    <ul><li class="choice">
+    <img alt="" src="https://cards.scryfall.io/normal/front/d/0/d041a51c-9a28-4b32-9da3-0f06807959f1.jpg" />
+    <div>
+      <strong>Aerith, Last Ancient · FIC #76</strong>
+      <p>nonfoil · language unconfirmed</p>
+      <p>Exact scryfall price $0.30</p>
+      <p class="evidence">collector_number: 76 · finishes: nonfoil, foil · promo_types: surgefoil, universesbeyond, ffvii</p>
+      
+    </div>
+    <button type="button">Use this</button>
+  </li><li class="choice">
+    <img alt="" src="https://cards.scryfall.io/normal/front/d/0/d041a51c-9a28-4b32-9da3-0f06807959f1.jpg" />
+    <div>
+      <strong>Aerith, Last Ancient · FIC #76</strong>
+      <p>Surge Foil · language unconfirmed</p>
+      <p>Exact price unavailable</p>
+      <p class="evidence">collector_number: 76 · finishes: nonfoil, foil · promo_types: surgefoil, universesbeyond, ffvii · price: Exact price for this finish is not available. Other prices stay reference only.</p>
+      <p class="manual">Manual value. This is not a provider price and does not change the order.</p>
+       <p><input placeholder="Market value" /> <input placeholder="Source or reason" /> <button type="button">Save manual value</button></p>
+    </div>
+    <button type="button">Use this</button>
+  </li></ul>
+  </section>
+  <section id="shop-add">
+    <h1>Shop · add a card</h1>
+    <p>This printing has more than one physical finish. Choose one.</p>
+    <p>
+      <button type="button">Nonfoil · $0.30</button>
+      <button type="button">Surge Foil · exact price unavailable</button>
+    </p>
+    <p class="quiet">The finish menu is hidden until one of these is chosen. Nonfoil is not selected on its own.</p>
+  </section>
+  <section id="ordinary">
+    <h1>Ordinary card</h1>
+    <p>Counterspell · CMM #81</p>
+    <p class="quiet">One physical finish. No extra confirmation. Exact price $1.25.</p>
+  </section>
+  <section id="dedicated-surge">
+    <h1>Dedicated surge foil</h1>
+    <p>Aerith Gainsborough · FIN #519</p>
+    <p class="quiet">One physical finish. Exact foil price $78.33. No second finish to confirm.</p>
+  </section>
+  <section id="lookup">
+    <h1>QR lookup</h1>
+    <p>Existing legacy sticker 552274-nm stays on its current row.</p>
+    <p>New surge foil inventory uses 631118-nm-surge and does not join 631118-nm.</p>
+  </section>
+</body>
+</html>

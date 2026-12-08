@@ -1,11 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { LiveCardScanner, type LiveScanMatchPayload } from "@/components/LiveCardScanner";
 import { adminFetch } from "@/lib/api-client";
 import type { CardLabelV1 } from "@/lib/inventory/card-label";
-import { MANUAL_FINISHES, MANUAL_FINISH_LABELS, type ManualFinish } from "@/lib/inventory/manual-add";
+import {
+  MANUAL_FINISHES,
+  MANUAL_FINISH_LABELS,
+  manualBuyOfferTotals,
+  type ManualFinish,
+  type ManualStockChannel,
+} from "@/lib/inventory/manual-add";
+import { resolveMagicPrinting, staffCandidateView } from "@/lib/collectible-variant/resolve";
 import type { ConditionEstimate } from "@/lib/types";
 
 type PrintingHit = {
@@ -19,11 +26,54 @@ type PrintingHit = {
   typeLine?: string;
   /** The finishes this printing comes in. Missing (a camera scan) means any. */
   finishes?: ManualFinish[];
+  promoTypes?: string[];
+  prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null };
+  tcgplayerId?: string;
   releasedAt?: string;
 };
 
 /** One card name from the search: step one of finding a card. */
 type NameHit = { name: string; typeLine?: string; imageNormal?: string; otherName?: string; viaOtherName?: boolean };
+
+/** A card filled in, but not on the inventory sheet until the batch is added. */
+type StagedAdd = {
+  key: string;
+  printing: PrintingHit;
+  condition: ConditionEstimate;
+  finish: ManualFinish;
+  channel: ManualStockChannel;
+  quantity: number;
+  /** Shelf price, what the copy will be listed for. */
+  price: string;
+  /** Market price the buy offer is taken from. Missing on rows staged before offers existed. */
+  market?: number | null;
+  unitCost: string;
+  treatment?: string;
+  error?: string;
+};
+
+const STAGE_KEY = "tgl-add-cards-stage";
+const STAGE_PREVIEW_WIDTH = 224;
+const STAGE_PREVIEW_HEIGHT = 312;
+
+function readStaged(): StagedAdd[] {
+  if (typeof sessionStorage === "undefined") return [];
+  try {
+    const raw = sessionStorage.getItem(STAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (row): row is StagedAdd =>
+        Boolean(row) &&
+        typeof row === "object" &&
+        typeof (row as StagedAdd).key === "string" &&
+        typeof (row as StagedAdd).printing?.scryfallId === "string" &&
+        typeof (row as StagedAdd).printing?.name === "string",
+    );
+  } catch {
+    return [];
+  }
+}
 
 type AddedRow = {
   /** One line per add, so adding the same card twice gives two lines. */
@@ -51,9 +101,58 @@ const CONDITIONS: { value: ConditionEstimate; label: string }[] = [
   { value: "DMG", label: "Damaged" },
 ];
 
+function specialtyViews(hit: PrintingHit) {
+  const resolution = resolveMagicPrinting({
+    name: hit.name,
+    setCode: hit.setCode,
+    collectorNumber: hit.collectorNumber,
+    scryfallId: hit.scryfallId,
+    finishes: hit.finishes ?? [],
+    promoTypes: hit.promoTypes,
+    tcgplayerId: hit.tcgplayerId,
+    prices: hit.prices,
+  });
+  if (!resolution.candidates.some((row) => row.treatment.values.length > 0)) return [];
+  if (resolution.candidates.length < 2) return [];
+  return resolution.candidates.map((variant) => ({ ...staffCandidateView(variant), fingerprint: variant.fingerprint }));
+}
+
 function printingLabel(hit: PrintingHit): string {
   const set = hit.setName ?? hit.setCode.toUpperCase();
   return `${hit.name} — ${set} #${hit.collectorNumber}`;
+}
+
+function offerMoney(amount: number): string {
+  return `$${amount.toFixed(2)}`;
+}
+
+/** Cash and store credit for the cards waiting in the staging list. */
+function StagedOfferTotals({ rows, rates }: { rows: StagedAdd[]; rates: { cashRate: number; creditRate: number } | null }) {
+  if (!rates) {
+    return <p className="mt-1 text-[11px] text-[#3f3428]">Store pricing settings are still loading.</p>;
+  }
+  const totals = manualBuyOfferTotals(
+    rows.map((row) => ({
+      market: typeof row.market === "number" && row.market > 0 ? row.market : Number(row.price),
+      quantity: row.quantity,
+    })),
+    rates,
+  );
+  return (
+    <div className="mt-1">
+      <p className="text-sm font-semibold text-[#14110e]">
+        Cash offer {offerMoney(totals.cash)}
+        <span className="mx-2 font-normal text-[#6b5e4a]">·</span>
+        Store credit {offerMoney(totals.credit)}
+      </p>
+      <p className="text-[11px] text-[#3f3428]">
+        Cash is {Math.round(rates.cashRate * 100)}% of market. Store credit is {Math.round(rates.creditRate * 100)}%. These are the store's pricing settings.
+        {totals.unpriced > 0
+          ? ` ${totals.unpriced} ${totals.unpriced === 1 ? "card has" : "cards have"} no price, so ${totals.unpriced === 1 ? "it is" : "they are"} not in these totals.`
+          : ""}
+      </p>
+    </div>
+  );
 }
 
 /**
@@ -84,24 +183,60 @@ export function AddCardsPanel({
 
   const [condition, setCondition] = useState<ConditionEstimate>("NM");
   const [finish, setFinish] = useState<ManualFinish>("nonfoil");
+  const [specialtyPicked, setSpecialtyPicked] = useState("");
+  const [specialtyTreatment, setSpecialtyTreatment] = useState("");
+  const [buyRates, setBuyRates] = useState<{ cashRate: number; creditRate: number } | null>(null);
+  useEffect(() => {
+    adminFetch("/api/admin/settings")
+      .then((res) => res.json())
+      .then((body: { settings?: { defaultCashPercent?: number; defaultTradePercent?: number } }) => {
+        const cashRate = body.settings?.defaultCashPercent;
+        const creditRate = body.settings?.defaultTradePercent;
+        if (typeof cashRate === "number" && typeof creditRate === "number") setBuyRates({ cashRate, creditRate });
+      })
+      .catch(() => undefined);
+  }, []);
   const finishes = finishChoices(selected);
-  /** Picks the card and puts the finish on one this printing comes in (non-foil when it does). */
+  const specialty = selected ? specialtyViews(selected) : [];
+  /** Picks the card. A specialty printing stays unselected until staff choose a finish. */
   function choose(hit: PrintingHit) {
     setSelected(hit);
-    setFinish(finishChoices(hit)[0]!);
+    const views = specialtyViews(hit);
+    setSpecialtyPicked("");
+    setSpecialtyTreatment("");
+    if (views.length === 0) setFinish(finishChoices(hit)[0]!);
   }
   const [quantity, setQuantity] = useState("1");
+  const [channel, setChannel] = useState<ManualStockChannel>("both");
   const [price, setPrice] = useState("");
+  const [marketQuote, setMarketQuote] = useState<number | null>(null);
   const [priceNote, setPriceNote] = useState<string | null>(null);
   const [pricing, setPricing] = useState(false);
   const [unitCost, setUnitCost] = useState("");
 
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<AddedRow[]>([]);
+  const [staged, setStaged] = useState<StagedAdd[]>([]);
+  const stageListRef = useRef<HTMLUListElement>(null);
+  const [stageHover, setStageHover] = useState<{
+    key: string;
+    name: string;
+    detail: string;
+    src?: string;
+    left: number;
+    top: number;
+  } | null>(null);
+  const [stageReady, setStageReady] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const [printing, setPrinting] = useState<string | null>(null);
   const [printNote, setPrintNote] = useState<string | null>(null);
   const addCount = useRef(0);
+  const suggestListId = useId();
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestIndex, setSuggestIndex] = useState(0);
+  const suggestRoot = useRef<HTMLDivElement>(null);
+  const suggestHold = useRef("");
 
   /**
    * QR stickers for cards added in this sitting: one per copy added, not one
@@ -147,10 +282,69 @@ export function AddCardsPanel({
 
   const searchRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const saved = readStaged();
+    setStaged((current) => (current.length ? current : saved));
+    setStageReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!stageReady) return;
+    sessionStorage.setItem(STAGE_KEY, JSON.stringify(staged));
+  }, [staged, stageReady]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2 || q === suggestHold.current) {
+      setSuggestions([]);
+      setSuggestOpen(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void adminFetch(
+        `/api/admin/inventory/scryfall-search?suggest=1&q=${encodeURIComponent(q)}`,
+        { signal: controller.signal },
+      )
+        .then(async (res) => {
+          const data = (await res.json()) as { names?: string[] };
+          if (!res.ok) return;
+          const names = (data.names ?? []).filter((name) => typeof name === "string");
+          setSuggestions(names);
+          setSuggestIndex(0);
+          setSuggestOpen(names.length > 0);
+        })
+        .catch(() => {
+          /* The next keystroke cancelled this lookup. */
+        });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  useEffect(() => {
+    function onDocClick(event: MouseEvent) {
+      if (!suggestRoot.current?.contains(event.target as Node)) setSuggestOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  function pickSuggestedName(name: string) {
+    suggestHold.current = name;
+    setQuery(name);
+    setSuggestOpen(false);
+    setSuggestions([]);
+    void showPrintings(name);
+  }
+
   async function runSearch() {
     const q = query.trim();
     if (!q) return;
     setSearching(true);
+    setSuggestOpen(false);
     setError(null);
     setListNote(null);
     setSelected(null);
@@ -164,7 +358,7 @@ export function AddCardsPanel({
       if (!res.ok) throw new Error(data.error ?? "Card search failed");
       const found = (data.names ?? []) as NameHit[];
       setNames(found);
-      if (data.failed) setError("The card database didn't answer. Try the search again.");
+      if (!found.length && data.failed) setError("The card database didn't answer. Try the search again.");
       else if (!found.length) setError(q.length < 2 ? "Type at least two letters." : `No card has “${q}” in its name.`);
       else if (found.length === 1) void showPrintings(found[0]!.name);
       else {
@@ -196,7 +390,7 @@ export function AddCardsPanel({
       if (!res.ok) throw new Error(data.error ?? "Could not load the printings");
       const found = (data.printings ?? []) as PrintingHit[];
       setHits(found);
-      if (data.failed) setError("The card database didn't answer. Pick the card again.");
+      if (!found.length && data.failed) setError("The card database didn't answer. Pick the card again.");
       else if (!found.length) setError(`No printings found for ${name}.`);
       else if (data.truncated) setError(`Showing the newest ${found.length.toLocaleString()} of ${Number(data.total).toLocaleString()} printings.`);
     } catch (err) {
@@ -224,6 +418,7 @@ export function AddCardsPanel({
   useEffect(() => {
     if (!selected) {
       setPrice("");
+      setMarketQuote(null);
       setPriceNote(null);
       return;
     }
@@ -248,6 +443,7 @@ export function AddCardsPanel({
           | undefined;
         if (!quote) {
           setPrice("");
+          setMarketQuote(null);
           setPriceNote(
             data.reason === "no_tcgplayer_id"
               ? "No TCGplayer id — enter a price by hand."
@@ -256,6 +452,7 @@ export function AddCardsPanel({
           return;
         }
         setPrice(quote.shelfPrice.toFixed(2));
+        setMarketQuote(quote.market);
         setPriceNote(
           quote.note
             ? `${quote.note} · market $${quote.market.toFixed(2)}`
@@ -265,6 +462,7 @@ export function AddCardsPanel({
       .catch((err) => {
         if (!active) return;
         setPrice("");
+        setMarketQuote(null);
         setPriceNote(err instanceof Error ? err.message : "Could not price this card");
       })
       .finally(() => {
@@ -275,50 +473,102 @@ export function AddCardsPanel({
     };
   }, [selected, condition, finish]);
 
-  async function submit() {
+  function stageCurrent() {
     if (!selected) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const typed = price.trim() ? Number(price) : 0;
-      const res = await adminFetch("/api/admin/inventory/manual-add", {
-        method: "POST",
-        body: JSON.stringify({
-          displayName: selected.name,
-          setName: selected.setName ?? selected.setCode.toUpperCase(),
-          cardNumber: selected.collectorNumber,
-          category: "magic",
-          condition,
-          finish,
-          quantity: Number(quantity),
-          // Omit / zero lets the server price from JustTCG when the field is empty.
-          ...(typed > 0 ? { price: typed } : {}),
-          unitCost: unitCost.trim() ? Number(unitCost) : undefined,
-          scryfallId: selected.scryfallId,
-          imageUrl: selected.imageNormal,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not add the cards");
-
-      setAdded((prev) => [
-        {
-          key: `add-${(addCount.current += 1)}`,
-          id: data.item?.id ?? selected.scryfallId,
-          label: `${printingLabel(selected)}${finish === "nonfoil" ? "" : ` (${MANUAL_FINISH_LABELS[finish]})`}`,
-          quantity: Number(quantity),
-          warning: data.catalogWarning,
-          notice: data.notice,
-        },
-        ...prev.slice(0, 9),
-      ]);
-      reset();
-      onAdded();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add the cards");
-    } finally {
-      setSaving(false);
+    if (specialty.length > 0 && !specialtyPicked) {
+      setError("Choose the physical finish before adding this card.");
+      return;
     }
+    const qty = Math.floor(Number(quantity));
+    if (!Number.isFinite(qty) || qty < 1) {
+      setError("Quantity has to be at least 1.");
+      return;
+    }
+    const typed = price.trim() ? Number(price) : 0;
+    if (!Number.isFinite(typed) || typed <= 0) {
+      setError("Wait for the price, or enter one, before adding it to the list.");
+      return;
+    }
+    setError(null);
+    const market = marketQuote != null && marketQuote > 0 ? marketQuote : typed;
+    setStaged((prev) => [
+      {
+        key: crypto.randomUUID(),
+        printing: selected,
+        condition,
+        finish,
+        channel,
+        quantity: qty,
+        price: price.trim(),
+        market,
+        unitCost: unitCost.trim(),
+        treatment: specialtyTreatment && specialtyTreatment !== "None" ? specialtyTreatment : undefined,
+      },
+      ...prev,
+    ]);
+    reset();
+  }
+
+  async function postStaged(row: StagedAdd) {
+    const typed = Number(row.price);
+    const res = await adminFetch("/api/admin/inventory/manual-add", {
+      method: "POST",
+      body: JSON.stringify({
+        displayName: row.printing.name,
+        setName: row.printing.setName ?? row.printing.setCode.toUpperCase(),
+        cardNumber: row.printing.collectorNumber,
+        category: "magic",
+        condition: row.condition,
+        finish: row.finish,
+        treatment: row.treatment,
+        channel: row.channel,
+        quantity: row.quantity,
+        ...(typed > 0 ? { price: typed } : {}),
+        unitCost: row.unitCost.trim() ? Number(row.unitCost) : undefined,
+        scryfallId: row.printing.scryfallId,
+        imageUrl: row.printing.imageNormal,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Could not add the cards");
+    return data as {
+      item?: { id?: string };
+      catalogWarning?: string;
+      shopifyWarning?: string;
+      notice?: string;
+    };
+  }
+
+  async function commitStaged() {
+    if (!staged.length || committing) return;
+    setCommitting(true);
+    setError(null);
+    const remain: StagedAdd[] = [];
+    const done: AddedRow[] = [];
+    for (const row of staged) {
+      try {
+        const data = await postStaged(row);
+        done.push({
+          key: `add-${(addCount.current += 1)}`,
+          id: data.item?.id ?? row.printing.scryfallId,
+          label: `${printingLabel(row.printing)}${row.finish === "nonfoil" ? "" : ` (${MANUAL_FINISH_LABELS[row.finish]})`}`,
+          quantity: row.quantity,
+          warning: [data.catalogWarning, data.shopifyWarning].filter(Boolean).join(" "),
+          notice: data.notice,
+        });
+      } catch (err) {
+        remain.push({
+          ...row,
+          error: err instanceof Error ? err.message : "Could not add the cards",
+        });
+      }
+    }
+    setStaged(remain);
+    if (done.length) {
+      setAdded((prev) => [...done, ...prev].slice(0, 12));
+      onAdded();
+    }
+    setCommitting(false);
   }
 
   if (!open) {
@@ -329,6 +579,9 @@ export function AddCardsPanel({
             <h3 className="text-sm font-semibold text-slate-900">Add cards</h3>
             <p className="text-xs text-slate-600">
               Enter singles from packs you opened or a counter trade.
+              {staged.length
+                ? ` ${staged.length} ${staged.length === 1 ? "card is" : "cards are"} waiting to be added.`
+                : ""}
             </p>
           </div>
           <Button onClick={() => setOpen(true)}>Add cards</Button>
@@ -384,20 +637,77 @@ export function AddCardsPanel({
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <input
-          ref={searchRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void runSearch();
+        <div ref={suggestRoot} className="relative min-w-[16rem] flex-1">
+          <input
+            ref={searchRef}
+            value={query}
+            role="combobox"
+            aria-expanded={suggestOpen}
+            aria-controls={suggestListId}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              suggestOpen && suggestions[suggestIndex] ? `${suggestListId}-${suggestIndex}` : undefined
             }
-          }}
-          placeholder="Card name, e.g. Lightning Bolt"
-          className="min-w-[16rem] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          aria-label="Card name"
-        />
+            onChange={(e) => {
+              suggestHold.current = "";
+              setQuery(e.target.value);
+              setSuggestOpen(true);
+            }}
+            onFocus={() => {
+              if (suggestions.length > 0) setSuggestOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && suggestions.length) {
+                e.preventDefault();
+                setSuggestOpen(true);
+                setSuggestIndex((i) => Math.min(suggestions.length - 1, i + 1));
+                return;
+              }
+              if (e.key === "ArrowUp" && suggestions.length) {
+                e.preventDefault();
+                setSuggestIndex((i) => Math.max(0, i - 1));
+                return;
+              }
+              if (e.key === "Escape") {
+                setSuggestOpen(false);
+                return;
+              }
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (suggestOpen && suggestions[suggestIndex]) {
+                  pickSuggestedName(suggestions[suggestIndex]);
+                  return;
+                }
+                void runSearch();
+              }
+            }}
+            placeholder="Card name, e.g. Lightning Bolt"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            aria-label="Card name"
+          />
+          {suggestOpen && suggestions.length > 0 ? (
+            <ul
+              id={suggestListId}
+              role="listbox"
+              className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl"
+            >
+              {suggestions.map((name, index) => (
+                <li key={name} id={`${suggestListId}-${index}`} role="option" aria-selected={index === suggestIndex}>
+                  <button
+                    type="button"
+                    className={`block w-full px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 ${
+                      index === suggestIndex ? "bg-slate-100" : ""
+                    }`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pickSuggestedName(name)}
+                  >
+                    {name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
         <Button variant="secondary" onClick={runSearch} disabled={searching}>
           {searching ? "Searching…" : "Search"}
         </Button>
@@ -528,7 +838,7 @@ export function AddCardsPanel({
             </button>
           </div>
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-5">
+          <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <label className="text-xs font-medium text-slate-700">
               Condition
               <select
@@ -546,6 +856,7 @@ export function AddCardsPanel({
               </select>
             </label>
 
+            {specialty.length === 0 ? (
             <label className="text-xs font-medium text-slate-700">
               Finish
               <select
@@ -558,6 +869,42 @@ export function AddCardsPanel({
                     {MANUAL_FINISH_LABELS[f]}
                   </option>
                 ))}
+              </select>
+            </label>
+            ) : null}
+
+            {specialty.length > 0 ? (
+              <div className="sm:col-span-3 lg:col-span-6">
+                <p className="text-xs font-medium text-slate-700">This printing has more than one physical finish. Choose one.</p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  {specialty.map((option) => (
+                    <Button
+                      key={option.fingerprint}
+                      type="button"
+                      variant={specialtyPicked === option.fingerprint ? "primary" : "secondary"}
+                      onClick={() => {
+                        setFinish(option.finish === "etched" ? "etched" : option.finish === "nonfoil" ? "nonfoil" : "foil");
+                        setSpecialtyPicked(option.fingerprint);
+                        setSpecialtyTreatment(option.treatment);
+                      }}
+                    >
+                      {option.treatment === "None" ? option.finish : option.treatment}
+                      {option.price != null ? ` · $${option.price.toFixed(2)}` : " · exact price unavailable"}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <label className="text-xs font-medium text-slate-700">
+              Where
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value as ManualStockChannel)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"
+              >
+                <option value="both">Online & in-store</option>
+                <option value="instore">In-store only</option>
               </select>
             </label>
 
@@ -612,10 +959,228 @@ export function AddCardsPanel({
           </div>
 
           <div className="mt-3">
-            <Button onClick={submit} disabled={saving || pricing || !price.trim()}>
-              {saving ? "Adding…" : pricing ? "Pricing…" : "Add to inventory"}
+            <Button onClick={stageCurrent} disabled={pricing || !price.trim()}>
+              {pricing ? "Pricing…" : "Add to the list"}
+            </Button>
+            <p className="mt-1 text-[11px] text-slate-500">
+              It stays on the list until you add the batch to the inventory sheet.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {staged.length ? (
+        <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold text-[#14110e]">
+                Ready to add ({staged.length})
+              </h4>
+              <StagedOfferTotals rows={staged} rates={buyRates} />
+            </div>
+            <Button onClick={() => void commitStaged()} disabled={committing}>
+              {committing
+                ? "Adding…"
+                : `Add ${staged.length} ${staged.length === 1 ? "card" : "cards"} to inventory`}
             </Button>
           </div>
+          <p className="mt-1 text-xs text-[#3f3428]">
+            Nothing here is on the inventory sheet yet. Change a line, or take it off, then add the batch.
+          </p>
+          <ul
+            ref={stageListRef}
+            className="mt-2 space-y-2"
+            onMouseLeave={() => setStageHover(null)}
+          >
+            {staged.map((row) => (
+              <li
+                key={row.key}
+                className="rounded-lg border border-amber-200 bg-white p-2"
+                onMouseEnter={(event) => {
+                  const list = stageListRef.current?.getBoundingClientRect();
+                  if (!list) return;
+                  const left = list.left - STAGE_PREVIEW_WIDTH - 16;
+                  if (left < 8) {
+                    setStageHover(null);
+                    return;
+                  }
+                  const rowRect = event.currentTarget.getBoundingClientRect();
+                  const top = Math.min(
+                    Math.max(8, rowRect.top + rowRect.height / 2 - STAGE_PREVIEW_HEIGHT / 2),
+                    window.innerHeight - STAGE_PREVIEW_HEIGHT - 48,
+                  );
+                  setStageHover({
+                    key: row.key,
+                    name: row.printing.name,
+                    detail: `${row.printing.setName ?? row.printing.setCode.toUpperCase()} #${row.printing.collectorNumber}`,
+                    src: row.printing.imageNormal,
+                    left,
+                    top,
+                  });
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  {row.printing.imageNormal ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={row.printing.imageNormal}
+                      alt=""
+                      className="h-12 w-9 shrink-0 rounded object-cover ring-1 ring-slate-200"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-9 shrink-0 items-center justify-center rounded bg-slate-100 text-[9px] text-slate-400">
+                      No img
+                    </div>
+                  )}
+                  <p className="min-w-0 flex-1 text-sm font-medium text-slate-900">
+                    {printingLabel(row.printing)}
+                    {row.finish === "nonfoil" ? "" : ` (${MANUAL_FINISH_LABELS[row.finish]})`}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={committing}
+                    className="shrink-0 text-xs font-semibold text-red-700 underline disabled:opacity-40"
+                    onClick={() => setStaged((prev) => prev.filter((item) => item.key !== row.key))}
+                  >
+                    Remove
+                  </button>
+                </div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-5">
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Qty
+                    <input
+                      type="number"
+                      min={1}
+                      value={row.quantity}
+                      onChange={(event) => {
+                        const qty = Math.floor(Number(event.target.value));
+                        setStaged((prev) =>
+                          prev.map((item) =>
+                            item.key === row.key
+                              ? { ...item, quantity: Number.isFinite(qty) && qty > 0 ? qty : item.quantity, error: undefined }
+                              : item,
+                          ),
+                        );
+                      }}
+                      disabled={committing}
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-60"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Price
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={row.price}
+                      onChange={(event) =>
+                        setStaged((prev) =>
+                          prev.map((item) =>
+                            item.key === row.key ? { ...item, price: event.target.value, error: undefined } : item,
+                          ),
+                        )
+                      }
+                      disabled={committing}
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-60"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Condition
+                    <select
+                      value={row.condition}
+                      onChange={(event) =>
+                        setStaged((prev) =>
+                          prev.map((item) =>
+                            item.key === row.key
+                              ? { ...item, condition: event.target.value as ConditionEstimate, error: undefined }
+                              : item,
+                          ),
+                        )
+                      }
+                      disabled={committing}
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-60"
+                    >
+                      {CONDITIONS.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Finish
+                    <select
+                      value={row.finish}
+                      onChange={(event) =>
+                        setStaged((prev) =>
+                          prev.map((item) =>
+                            item.key === row.key
+                              ? { ...item, finish: event.target.value as ManualFinish, error: undefined }
+                              : item,
+                          ),
+                        )
+                      }
+                      disabled={committing}
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-60"
+                    >
+                      {finishChoices(row.printing).map((f) => (
+                        <option key={f} value={f}>
+                          {MANUAL_FINISH_LABELS[f]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Where
+                    <select
+                      value={row.channel}
+                      onChange={(event) =>
+                        setStaged((prev) =>
+                          prev.map((item) =>
+                            item.key === row.key
+                              ? { ...item, channel: event.target.value as ManualStockChannel, error: undefined }
+                              : item,
+                          ),
+                        )
+                      }
+                      disabled={committing}
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-60"
+                    >
+                      <option value="both">Online & in-store</option>
+                      <option value="instore">In-store only</option>
+                    </select>
+                  </label>
+                </div>
+                {row.error ? <p className="mt-1 text-xs text-red-700">{row.error}</p> : null}
+              </li>
+            ))}
+          </ul>
+          {stageHover ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed z-40 rounded-xl bg-white p-2 shadow-lg ring-1 ring-slate-200"
+              style={{ left: stageHover.left, top: stageHover.top, width: STAGE_PREVIEW_WIDTH }}
+            >
+              {stageHover.src ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={stageHover.src}
+                  alt=""
+                  className="w-full max-w-none rounded-lg object-cover"
+                  style={{ height: STAGE_PREVIEW_HEIGHT - 64 }}
+                />
+              ) : (
+                <div
+                  className="flex w-full items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500"
+                  style={{ height: STAGE_PREVIEW_HEIGHT - 64 }}
+                >
+                  No picture
+                </div>
+              )}
+              <p className="mt-1.5 truncate text-xs font-medium text-slate-800">{stageHover.name}</p>
+              <p className="truncate text-[11px] text-slate-500">{stageHover.detail}</p>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

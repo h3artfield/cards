@@ -16,6 +16,41 @@ export const MANUAL_FINISH_LABELS: Record<ManualFinish, string> = {
   etched: "Etched foil",
 };
 
+/** Where a hand-added copy can be bought. `both` is the shelf and the online shop. */
+export const MANUAL_STOCK_CHANNELS = ["both", "instore"] as const;
+export type ManualStockChannel = (typeof MANUAL_STOCK_CHANNELS)[number];
+
+/** What the shop pays when buying a card at the counter. */
+export const MANUAL_BUY_CASH_RATE = 0.5;
+export const MANUAL_BUY_CREDIT_RATE = 0.7;
+
+/**
+ * Cash and store credit for a batch of cards being bought.
+ * Each line is market price times quantity. A line with no market is left out.
+ */
+export function manualBuyOfferTotals(
+  lines: readonly { market?: number | null; quantity?: number }[],
+  rates?: { cashRate: number; creditRate: number },
+): { cash: number; credit: number; unpriced: number } {
+  const cashRate = rates?.cashRate ?? MANUAL_BUY_CASH_RATE;
+  const creditRate = rates?.creditRate ?? MANUAL_BUY_CREDIT_RATE;
+  let cashCents = 0;
+  let creditCents = 0;
+  let unpriced = 0;
+  for (const line of lines) {
+    const market = line.market;
+    if (market == null || !Number.isFinite(market) || market <= 0) {
+      unpriced += 1;
+      continue;
+    }
+    const qty = Math.max(1, Math.floor(line.quantity ?? 1) || 1);
+    const valueCents = Math.round(market * 100) * qty;
+    cashCents += Math.round(valueCents * cashRate);
+    creditCents += Math.round(valueCents * creditRate);
+  }
+  return { cash: cashCents / 100, credit: creditCents / 100, unpriced };
+}
+
 export type ManualAddInput = {
   storeId: string;
   displayName: string;
@@ -32,6 +67,13 @@ export type ManualAddInput = {
   unitCost?: number;
   /** Paper finish. Left out, the card is non-foil. */
   finish?: ManualFinish;
+  /** Named treatment such as "Surge Foil". Included in the barcode when set. */
+  treatment?: string;
+  /**
+   * `both` (the default) can be bought online and in the store.
+   * `instore` stays on the shelf and is not listed online.
+   */
+  channel?: ManualStockChannel;
   /** The printing's TCGplayer product id, when the catalog knows it. It gives the card the same QR code an imported copy has. */
   tcgplayerProductId?: string;
   rarity?: string;
@@ -70,8 +112,10 @@ export function manualConditionLabel(condition: ConditionEstimate): string {
  * labels, the QR key, Shopify titles and stock searches all read it from here,
  * so a hand-added foil reads exactly like an imported one.
  */
-export function manualConditionText(condition: ConditionEstimate, finish: ManualFinish = "nonfoil"): string {
+export function manualConditionText(condition: ConditionEstimate, finish: ManualFinish = "nonfoil", treatment?: string): string {
   const base = CONDITION_LABELS[condition];
+  const named = treatment?.trim();
+  if (named && named.toLowerCase() !== "none") return `${base} ${named}`;
   return finish === "foil" ? `${base} Foil` : finish === "etched" ? `${base} Etched Foil` : base;
 }
 
@@ -121,6 +165,10 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
 
   const finish = input.finish ?? "nonfoil";
   if (!MANUAL_FINISHES.includes(finish)) throw new ManualAddError("Pick a finish", "finish");
+  const channel = input.channel ?? "both";
+  if (!MANUAL_STOCK_CHANNELS.includes(channel)) {
+    throw new ManualAddError("Choose online & in-store, or in-store only", "channel");
+  }
   const tcgplayerProductId = input.tcgplayerProductId?.trim() || undefined;
   if (tcgplayerProductId && !/^\d{1,12}$/.test(tcgplayerProductId)) {
     throw new ManualAddError("That TCGplayer id is not a number", "tcgplayerProductId");
@@ -129,7 +177,7 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
   const now = input.now ?? new Date().toISOString();
   const quantity = input.quantity;
   const id = input.id ?? crypto.randomUUID();
-  const conditionText = manualConditionText(input.condition, finish);
+  const conditionText = manualConditionText(input.condition, finish, input.treatment);
   const category = input.category ?? "magic";
 
   return {
@@ -156,6 +204,10 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
     quantity,
     quantityOnHand: quantity,
     quantityAvailable: quantity,
+    // No split means the copies can be bought online and in the store.
+    // In-store only keeps a split with nothing online, so the shop won't ship them.
+    // The register still gets a listing, because the gun has to scan the shelf copy.
+    ...(channel === "instore" ? { quantityInStore: quantity, quantityOnline: 0 } : {}),
     listPrice: price,
     ...(input.marketPrice != null && input.marketPrice > 0
       ? {
@@ -205,17 +257,43 @@ export function findManualMergeTarget(inventory: InventoryItem[], added: Invento
  * row keeps its price, its listing and its QR code; the clerk's cost is
  * recorded only when the row has none.
  */
-export function mergeManualAdd(existing: InventoryItem, added: InventoryItem): InventoryItem {
+/**
+ * Where the new copies sit on a row that already exists.
+ * `keep` is a move between printings: a split row gains them in the store, an unsplit row stays unsplit.
+ */
+export function mergeManualAdd(
+  existing: InventoryItem,
+  added: InventoryItem,
+  channel: ManualStockChannel | "keep" = "keep",
+): InventoryItem {
   const more = Math.max(0, Math.trunc(added.quantity ?? 0));
   const onHand = Math.max(0, existing.quantityOnHand ?? existing.quantity ?? 0) + more;
   const hasCost = existing.purchasePrice != null;
+  const hadSplit = existing.quantityInStore != null || existing.quantityOnline != null;
+  const before = Math.max(0, existing.quantityOnHand ?? existing.quantity ?? 0);
+  const split =
+    channel === "instore"
+      ? hadSplit
+        ? {
+            quantityInStore: Math.max(0, existing.quantityInStore ?? 0) + more,
+            quantityOnline: existing.quantityOnline ?? 0,
+          }
+        : { quantityInStore: more, quantityOnline: before }
+      : channel === "both" && hadSplit
+        ? {
+            quantityInStore: existing.quantityInStore ?? 0,
+            quantityOnline: Math.max(0, existing.quantityOnline ?? 0) + more,
+          }
+        : {
+            quantityInStore: hadSplit ? Math.max(0, existing.quantityInStore ?? 0) + more : existing.quantityInStore,
+            quantityOnline: existing.quantityOnline,
+          };
   return {
     ...existing,
     quantity: Math.max(0, existing.quantity ?? existing.quantityOnHand ?? 0) + more,
     quantityOnHand: onHand,
     quantityAvailable: existing.quantityAvailable == null ? existing.quantityAvailable : Math.max(0, existing.quantityAvailable) + more,
-    // Singles brought to the counter go on the shelf, so a row that splits in-store from online gets them in store.
-    quantityInStore: existing.quantityInStore == null ? existing.quantityInStore : Math.max(0, existing.quantityInStore) + more,
+    ...split,
     purchasePrice: hasCost ? existing.purchasePrice : added.purchasePrice,
     purchaseType: hasCost ? existing.purchaseType : (added.purchaseType ?? existing.purchaseType),
     status: existing.status ?? "on_hand",

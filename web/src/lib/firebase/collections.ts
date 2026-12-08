@@ -7,14 +7,24 @@ export const COLLECTIONS = {
   orders: "orders",
   cards: "cards",
   inventory: "inventory",
+  /** Lock docs for new-stock barcode claims. Not inventory and not read by the register. */
+  inventoryStockClaims: "inventoryStockClaims",
+  /** Replay receipts for a CSV apply. Not inventory. */
+  inventoryImportReceipts: "inventoryImportReceipts",
   transactions: "transactions",
   tradeCreditEntries: "tradeCreditEntries",
   collectionCards: "collectionCards",
+  /** Last binder total for a customer, shown immediately and then repriced. */
+  collectionValueCache: "collectionValueCache",
   shopTickets: "shopTickets",
   pickupReservations: "pickupReservations",
   shopifyExportJobs: "shopifyExportJobs",
   counters: "counters",
   adminLogs: "adminLogs",
+  /** Append-only notes from a manager changing an offer price. */
+  offerPriceNotes: "offerPriceNotes",
+  /** Append-only log of copies a clerk removed from inventory off a pickup. */
+  inventoryRemovals: "inventoryRemovals",
   feedback: "feedback",
   pricechartingProductsCurrent: "pricecharting_products_current",
   cardPriceSnapshots: "card_price_snapshots",
@@ -61,6 +71,13 @@ export const COLLECTIONS = {
   strategyMatchupModels: "strategyMatchupModels",
   semanticInteractionModels: "semanticInteractionModels",
   matchupModelRuns: "matchupModelRuns",
+  /**
+   * Canonical collectible variants. Isolated from inventory, orders, cards,
+   * and Shopify. Writes require COLLECTIBLE_VARIANT_REGISTRY_WRITES=true.
+   */
+  collectibleVariantRegistry: "collectibleVariantRegistry",
+  collectibleVariantAliases: "collectibleVariantAliases",
+  collectibleVariantAssignments: "collectibleVariantAssignments",
 } as const;
 
 export const STORE_SETTINGS_DOC = "default";

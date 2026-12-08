@@ -136,10 +136,13 @@ export function TcgplayerInventoryImportPanel({
       const firstPass = data.imageCache as
         | { cached: number; failed: number; remaining: number }
         | undefined;
+      const applied = Array.isArray(r.rowOutcomes)
+        ? ` Final result: ${r.rowOutcomes.filter((row: { action?: string }) => row.action === "increased").length} added to an existing row, ${r.rowOutcomes.filter((row: { action?: string }) => row.action === "conflict").length} held for staff.`
+        : "";
       setApplyMessage(
         r.mode === "add"
-          ? `Added ${r.unitsAdded.toLocaleString()} copies: ${r.created} new cards, ${r.updated} existing cards got more copies. Nothing was removed. Next: QR labels → "Labels for latest import" prints just these copies.`
-          : `Imported: ${r.created} new, ${r.updated} updated, ${r.withdrawn} withdrawn, ${r.skipped} unchanged, ${r.conflicts} conflicts skipped.${scopeNote}`,
+          ? `Added ${r.unitsAdded.toLocaleString()} copies: ${r.created} new cards, ${r.updated} existing cards got more copies. Nothing was removed.${applied} Next: QR labels → "Labels for latest import" prints just these copies.`
+          : `Imported: ${r.created} new, ${r.updated} updated, ${r.withdrawn} withdrawn, ${r.skipped} unchanged, ${r.conflicts} conflicts skipped.${applied}${scopeNote}`,
       );
       setPreview(null);
       setCsvTotals(null);

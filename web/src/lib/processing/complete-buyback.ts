@@ -48,6 +48,15 @@ export async function completeBuybackPurchase(
   if (!purchased.length) {
     throw new Error("Select at least one card (Yes) before completing the purchase");
   }
+  const unpriced = purchased.filter(
+    (card) =>
+      card.offerValuation === "unavailable" ||
+      card.offerHold === "manual_price" ||
+      card.offerHold === "confirm_price",
+  );
+  if (unpriced.length) {
+    throw new Error("A card has no exact price. Enter a manual value before accepting it. A blank offer is not a free card.");
+  }
 
   const now = new Date().toISOString();
   const amount = purchased.reduce(

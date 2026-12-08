@@ -29,15 +29,36 @@ export function isFoilConditionV1(condition: string): boolean {
   return /\bfoil\b/i.test(condition) && !/\bnon[- ]?foil\b/i.test(condition);
 }
 
+/**
+ * Traditional foil stays "f", which is what already-printed labels encode.
+ * A named treatment gets its own ending so surge and etched never share a
+ * barcode with traditional foil just because the condition says "foil".
+ */
+const TREATMENTS: Array<[RegExp, string]> = [
+  [/\bsurge\s+foil\b/i, "surge"],
+  [/\bgalaxy\s+foil\b/i, "galaxy"],
+  [/\btextured\s+foil\b/i, "textured"],
+  [/\bconfetti\s+foil\b/i, "confetti"],
+  [/\bripple\s+foil\b/i, "ripple"],
+  [/\braised\s+foil\b/i, "raised"],
+  [/\bhalo\s+foil\b/i, "halo"],
+  [/\bstep[\s-]?and[\s-]?compleat\b/i, "step"],
+  [/\bdouble\s+rainbow\b/i, "rainbow"],
+  [/\b(?:etched(?:\s+foil)?|foil[\s-]?etched)\b/i, "etched"],
+];
+
+const FINISH_ENDING = "(?:-f|-etched|-surge|-galaxy|-textured|-confetti|-ripple|-raised|-halo|-step|-rainbow)";
+
+export function finishKeyEndingV1(condition: string): string | null {
+  const named = TREATMENTS.find(([re]) => re.test(condition));
+  if (named) return named[1];
+  return isFoilConditionV1(condition) ? "f" : null;
+}
+
 export function cardLinkKeyV1(tcgplayerProductId: string, condition: string): string | null {
   const id = tcgplayerProductId.trim();
   if (!/^\d+$/.test(id)) return null;
-  const c = condition.toLowerCase();
-  const parts = [id, CONDITIONS.find(([re]) => re.test(c))?.[1] ?? "nm"];
-  const lang = LANGUAGES.find(([re]) => re.test(c))?.[1];
-  if (lang) parts.push(lang);
-  if (isFoilConditionV1(c)) parts.push("f");
-  return parts.join("-");
+  return [id, ...suffixes(condition)].join("-");
 }
 
 function suffixes(condition: string): string[] {
@@ -45,7 +66,8 @@ function suffixes(condition: string): string[] {
   const parts = [CONDITIONS.find(([re]) => re.test(c))?.[1] ?? "nm"];
   const lang = LANGUAGES.find(([re]) => re.test(c))?.[1];
   if (lang) parts.push(lang);
-  if (isFoilConditionV1(c)) parts.push("f");
+  const finish = finishKeyEndingV1(condition);
+  if (finish) parts.push(finish);
   return parts;
 }
 
@@ -64,11 +86,11 @@ export function manualCardLinkKeyV1(inventoryItemId: string, condition: string):
 }
 
 export function isManualCardLinkKeyV1(value: string): boolean {
-  return /^m-[a-f0-9]{10}-(nm|lp|mp|hp|dmg|sealed)(-[a-z]{2})?(-f)?$/.test(value);
+  return new RegExp(`^m-[a-f0-9]{10}-(nm|lp|mp|hp|dmg|sealed)(-[a-z]{2})?${FINISH_ENDING}?$`).test(value);
 }
 
 export function isCardLinkKeyV1(value: string): boolean {
-  return /^\d+-(nm|lp|mp|hp|dmg|sealed)(-[a-z]{2})?(-f)?$/.test(value) || isManualCardLinkKeyV1(value);
+  return new RegExp(`^\\d+-(nm|lp|mp|hp|dmg|sealed)(-[a-z]{2})?${FINISH_ENDING}?$`).test(value) || isManualCardLinkKeyV1(value);
 }
 
 /** The address a label's QR code opens; also the Shopify barcode POS scans. */

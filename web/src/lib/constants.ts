@@ -21,7 +21,7 @@ export const DEFAULT_STORE_SETTINGS: Omit<StoreSettings, "id"> = {
   storeSlug: "card-shop-buyback",
   ownerEmail: "owner@example.com",
   defaultCashPercent: 0.5,
-  defaultTradePercent: 0.65,
+  defaultTradePercent: 0.7,
   slabCashPercent: 0.55,
   slabTradePercent: 0.7,
   manualReviewThreshold: 50,

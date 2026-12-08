@@ -15,6 +15,7 @@ import {
   mergeCsvIntoInventoryItem,
 } from "./import-preview";
 import type { TcgplayerImportApplyResult, TcgplayerImportMode } from "./types";
+import { decideNewInventoryMatch, stockRowFromInventory } from "../collectible-variant/match-new-stock";
 
 function stock(item: InventoryItem | undefined): { total: number; inStore: number } {
   if (!item || inventoryEffectiveStatus(item) === "withdrawn" || inventoryEffectiveStatus(item) === "sold") {
@@ -68,23 +69,80 @@ export function applyTcgplayerInventoryImport(input: {
   let withdrawn = 0;
   let skipped = 0;
   let conflicts = 0;
+  const rowOutcomes: TcgplayerImportApplyResult["rowOutcomes"] = [];
 
   for (const row of preview.rows) {
     if (row.action === "unchanged") {
       skipped += 1;
+      rowOutcomes.push({
+        tcgplayerProductId: row.csvRow.tcgplayerProductId,
+        condition: row.csvRow.condition,
+        action: "skipped",
+        inventoryId: row.inventoryItemId,
+      });
       continue;
     }
     if (row.action === "conflict") {
       conflicts += 1;
+      rowOutcomes.push({
+        tcgplayerProductId: row.csvRow.tcgplayerProductId,
+        condition: row.csvRow.condition,
+        action: "conflict",
+        inventoryId: row.inventoryItemId,
+        reason: row.message,
+      });
       if (input.skipConflicts) continue;
       continue;
     }
 
     if (row.action === "create") {
-      const item = withAddedCopies(undefined, inventoryItemFromCsvRow(row.csvRow, input.storeId, now), now);
-      saved.push(item);
-      byId.set(item.id, item);
+      const item = inventoryItemFromCsvRow(row.csvRow, input.storeId, now);
+      const decision = decideNewInventoryMatch({
+        storeId: input.storeId,
+        cardLinkKey: item.cardLinkKey ?? "",
+        providerProductId: row.csvRow.tcgplayerProductId,
+        setCode: row.csvRow.setName,
+        collectorNumber: row.csvRow.number,
+        displayName: `${row.csvRow.productName} ${row.csvRow.condition}`,
+        rows: [...byId.values()].map(stockRowFromInventory),
+      });
+      if (decision.action === "staff") {
+        conflicts += 1;
+        rowOutcomes.push({
+          tcgplayerProductId: row.csvRow.tcgplayerProductId,
+          condition: row.csvRow.condition,
+          action: "conflict",
+          reason: decision.reason,
+        });
+        continue;
+      }
+      if (decision.action === "increase") {
+        const existing = byId.get(decision.inventoryId);
+        if (existing) {
+          const next = withAddedCopies(existing, addCsvToInventoryItem(existing, row.csvRow, now), now);
+          saved.push(next);
+          byId.set(next.id, next);
+          updated += 1;
+          rowOutcomes.push({
+            tcgplayerProductId: row.csvRow.tcgplayerProductId,
+            condition: row.csvRow.condition,
+            action: "increased",
+            inventoryId: next.id,
+            reason: decision.reason,
+          });
+          continue;
+        }
+      }
+      const createdItem = withAddedCopies(undefined, item, now);
+      saved.push(createdItem);
+      byId.set(createdItem.id, createdItem);
       created += 1;
+      rowOutcomes.push({
+        tcgplayerProductId: row.csvRow.tcgplayerProductId,
+        condition: row.csvRow.condition,
+        action: "created",
+        inventoryId: createdItem.id,
+      });
       continue;
     }
 
@@ -110,6 +168,27 @@ export function applyTcgplayerInventoryImport(input: {
     }
 
     if (row.action === "update") {
+      const decision = decideNewInventoryMatch({
+        storeId: input.storeId,
+        cardLinkKey: existing.cardLinkKey ?? "",
+        condition: existing.condition,
+        providerProductId: row.csvRow.tcgplayerProductId,
+        setCode: row.csvRow.setName,
+        collectorNumber: row.csvRow.number,
+        displayName: `${row.csvRow.productName} ${row.csvRow.condition}`,
+        rows: [...byId.values()].map(stockRowFromInventory),
+      });
+      if (decision.action === "staff") {
+        conflicts += 1;
+        rowOutcomes.push({
+          tcgplayerProductId: row.csvRow.tcgplayerProductId,
+          condition: row.csvRow.condition,
+          action: "conflict",
+          inventoryId: existing.id,
+          reason: decision.reason,
+        });
+        continue;
+      }
       const next = withAddedCopies(
         existing,
         mode === "add"
@@ -120,6 +199,12 @@ export function applyTcgplayerInventoryImport(input: {
       saved.push(next);
       byId.set(next.id, next);
       updated += 1;
+      rowOutcomes.push({
+        tcgplayerProductId: row.csvRow.tcgplayerProductId,
+        condition: row.csvRow.condition,
+        action: "updated",
+        inventoryId: next.id,
+      });
     }
   }
 
@@ -156,6 +241,7 @@ export function applyTcgplayerInventoryImport(input: {
     csvProductLines: preview.csvProductLines,
     outOfScopeRows: preview.outOfScopeRows,
     items: saved,
+    rowOutcomes,
   };
 }
 

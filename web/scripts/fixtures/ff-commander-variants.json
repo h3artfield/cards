@@ -1,0 +1,104 @@
+{
+  "fetchedAt": "2026-12-07",
+  "finding": "Final Fantasy Commander does not publish two Scryfall cards for one collector number. Surge foil shares the card, the number, and the TCGplayer id with nonfoil. The foil price is often empty. Chocobo Track foil and main-set surge foil use their own numbers and product ids.",
+  "samples": [
+    {
+      "name": "Aerith, Last Ancient",
+      "set": "fic",
+      "set_name": "Final Fantasy Commander",
+      "collector_number": "76",
+      "id": "d041a51c-9a28-4b32-9da3-0f06807959f1",
+      "finishes": [
+        "nonfoil",
+        "foil"
+      ],
+      "promo_types": [
+        "surgefoil",
+        "universesbeyond",
+        "ffvii"
+      ],
+      "frame_effects": [
+        "legendary"
+      ],
+      "tcgplayer_id": 631118,
+      "tcgplayer_etched_id": null,
+      "prices": {
+        "usd": "0.30",
+        "usd_foil": null,
+        "usd_etched": null
+      }
+    },
+    {
+      "name": "Aerith, Last Ancient",
+      "set": "fic",
+      "set_name": "Final Fantasy Commander",
+      "collector_number": "471",
+      "id": "aa1bd238-a9f5-4145-9668-eb49a3b4c2bf",
+      "finishes": [
+        "foil"
+      ],
+      "promo_types": [
+        "chocobotrackfoil",
+        "universesbeyond",
+        "ffvii"
+      ],
+      "frame_effects": [
+        "legendary",
+        "inverted"
+      ],
+      "tcgplayer_id": 656900,
+      "tcgplayer_etched_id": null,
+      "prices": {
+        "usd": null,
+        "usd_foil": "117.95",
+        "usd_etched": null
+      }
+    },
+    {
+      "name": "Aerith Gainsborough",
+      "set": "fin",
+      "set_name": "Final Fantasy",
+      "collector_number": "519",
+      "id": "024a8033-fb41-40a4-b71d-0aa533e0f378",
+      "finishes": [
+        "foil"
+      ],
+      "promo_types": [
+        "surgefoil",
+        "universesbeyond",
+        "ffvii",
+        "boosterfun"
+      ],
+      "frame_effects": [
+        "legendary",
+        "inverted"
+      ],
+      "tcgplayer_id": 630867,
+      "tcgplayer_etched_id": null,
+      "prices": {
+        "usd": null,
+        "usd_foil": "78.33",
+        "usd_etched": null
+      }
+    }
+  ],
+  "aerithPrintings": [
+    {
+      "name": "Aerith Gainsborough",
+      "set": "fin",
+      "collector_number": "4",
+      "id": "e86328b6-ded2-41df-8b6e-4a770e7b171e",
+      "finishes": [
+        "nonfoil",
+        "foil"
+      ],
+      "promo_types": [
+        "universesbeyond",
+        "ffvii"
+      ],
+      "tcgplayer_id": 630864,
+      "usd": "2.43",
+      "usd_foil": "5.66"
+    }
+  ]
+}

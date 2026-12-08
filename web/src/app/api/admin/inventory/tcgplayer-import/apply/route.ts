@@ -11,6 +11,8 @@ import { pushShopifyLevelsAfterImport } from "@/lib/shopify/sync-inventory-level
 import { dataStore } from "@/lib/storage/data-store";
 import { applyTcgplayerInventoryImport } from "@/lib/tcgplayer-inventory/apply-import";
 import { TcgplayerImportWithdrawalBlockedError } from "@/lib/tcgplayer-inventory/import-guard";
+import { COLLECTIONS } from "@/lib/firebase/collections";
+import { requireFirestore } from "@/lib/firebase/admin";
 
 export const maxDuration = 300;
 
@@ -30,6 +32,16 @@ export async function POST(req: NextRequest) {
     };
     if (!body.csv?.trim()) {
       return jsonError("Upload a TCGplayer inventory export CSV", 400);
+    }
+
+    const idempotencyKey = req.headers.get("Idempotency-Key")?.trim() || "";
+    const receiptId = idempotencyKey
+      ? `${scope.storeId}__${idempotencyKey}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 700)
+      : "";
+    if (receiptId) {
+      const prior = await requireFirestore().collection(COLLECTIONS.inventoryImportReceipts).doc(receiptId).get();
+      const stored = prior.data()?.response;
+      if (stored) return jsonOk(stored);
     }
 
     const inventory = await dataStore.getInventory(scope.storeId);
@@ -113,7 +125,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return jsonOk({
+    const response = {
       result,
       shopifySync,
       imageCache: {
@@ -122,7 +134,15 @@ export async function POST(req: NextRequest) {
         remaining: imageCacheRun.remaining,
         processed: imageCacheRun.processed,
       },
-    });
+    };
+    if (receiptId) {
+      await requireFirestore().collection(COLLECTIONS.inventoryImportReceipts).doc(receiptId).set({
+        storeId: scope.storeId,
+        createdAt: new Date().toISOString(),
+        response: JSON.parse(JSON.stringify(response)),
+      });
+    }
+    return jsonOk(response);
   } catch (err) {
     if (err instanceof TcgplayerImportWithdrawalBlockedError) {
       return jsonError(err.message, 409, { blocked: true, risk: err.risk });

@@ -25,12 +25,26 @@ import { runFullCardAnalysis } from "@/lib/processing/full-analysis";
 import { isCardIncludedInClerkOffer } from "@/lib/processing/card-buy-decision";
 import { refreshCardMarketData } from "@/lib/processing/refresh-pricing";
 import { applyStaffOfferEditToCard } from "@/lib/card-flow-v2/apply-staff-offer-edit";
+import { manualOfferFields, offerRatesFromSettings, offerStandingForOrder, planOfferAfterVariantChange, staleOfferCardPatch } from "@/lib/collectible-variant/offer-correction";
+
+function treatmentId(label: string | undefined): string | undefined {
+  const text = (label ?? "").trim().toLowerCase();
+  if (!text || text === "none") return undefined;
+  return ["surge", "etched", "galaxy", "textured", "confetti", "ripple", "raised", "halo", "step", "rainbow"].find((name) => text.includes(name));
+}
+import { resolveMagicPrinting } from "@/lib/collectible-variant/resolve";
+import { lookupScryfallPrintingById } from "@/lib/deck-builder/scryfall-printing-search";
 import {
   cancelBuybackSale,
   completeBuybackPurchase,
   reopenBuybackOrder,
   type CompleteBuybackResult,
 } from "@/lib/processing/complete-buyback";
+import { cardDisplayName } from "@/lib/processing/card-display-name";
+import { buildOfferPriceNote, cardPriceChanged } from "@/lib/orders/offer-price-note";
+import { getStaffContext } from "@/lib/staff/owner-access";
+import { shelveBuybackOrder } from "@/lib/inventory/buyback-to-shelf";
+import { buybackChannelMap } from "@/lib/inventory/commander-staples";
 
 export async function PATCH(
   req: NextRequest,
@@ -49,9 +63,23 @@ export async function PATCH(
   }
 
   const body = await req.json();
-  const { action, cardUpdates, cardDeleteIds, adminNotes, sendNotification } = body;
+  const { action, cardUpdates, cardDeleteIds, adminNotes, sendNotification, priceNote } = body;
+  const writtenNote = typeof priceNote === "string" ? priceNote.trim() : "";
   /** Store credit that could not be written to Shopify; staff must fix it there. */
   const creditWarnings: string[] = [];
+  /** Cards that were saved but not sent to the register, or that could not be shelved. */
+  const shelveWarnings: string[] = [];
+  let shelveLines: Array<{
+    cardId: string;
+    name: string;
+    setName?: string;
+    cardNumber?: string;
+    channel: "both" | "instore";
+    shelfLocation?: string;
+    inventoryItemId?: string;
+    ok: boolean;
+    warning?: string;
+  }> | undefined;
 
   if (cardDeleteIds?.length) {
     for (const cardId of cardDeleteIds as string[]) {
@@ -67,6 +95,26 @@ export async function PATCH(
   }
 
   if (cardUpdates?.length) {
+    const priced = [];
+    for (const update of cardUpdates) {
+      const card = await dataStore.getCard(update.id);
+      if (card && cardPriceChanged(card, update)) priced.push(card);
+    }
+    let author: { name: string; staffId?: string } | null = null;
+    if (priced.length) {
+      if (!writtenNote) {
+        return jsonError("Write a note for this price change. It stays on the order.", 400);
+      }
+      const staff = await getStaffContext(req, scope.storeId);
+      if (staff.staff?.name.trim()) {
+        author = { name: staff.staff.name.trim(), staffId: staff.staff.staffId };
+      } else if (staff.setupNeeded) {
+        author = { name: "Store owner" };
+      } else {
+        return jsonError("Sign in with your PIN before changing a price.", 400);
+      }
+    }
+
     const [rules, settings] = await Promise.all([
       dataStore.getActiveRules(scope.storeId),
       dataStore.getSettings(scope.storeId),
@@ -83,6 +131,113 @@ export async function PATCH(
         settings,
         rules,
       });
+
+      const manualAmount = typeof update.marketPrice === "number" ? update.marketPrice : undefined;
+      const rates = offerRatesFromSettings(settings);
+      const operator = author?.name ?? auth.email ?? "staff";
+      if (update.finish && update.finish !== card.finish) {
+        const standing = offerStandingForOrder(order.status);
+        let resolution = resolveMagicPrinting({
+          name: cardDisplayName(card),
+          setCode: card.setName ?? "",
+          collectorNumber: card.cardNumber ?? "",
+          scryfallId: "",
+          finishes: [],
+        });
+        if (standing === "proposed" && card.catalogId) {
+          const printing = await lookupScryfallPrintingById(card.catalogId).catch(() => null);
+          if (printing) {
+            resolution = resolveMagicPrinting(
+              {
+                name: printing.name,
+                setCode: printing.setCode,
+                collectorNumber: printing.collectorNumber,
+                scryfallId: printing.scryfallId,
+                finishes: printing.finishes ?? [],
+                promoTypes: printing.promoTypes,
+                frameEffects: printing.frameEffects,
+                tcgplayerId: printing.tcgplayerId,
+                tcgplayerEtchedId: printing.tcgplayerEtchedId,
+                prices: printing.prices,
+              },
+              {
+                finish: update.finish === "etched" ? "foil" : update.finish,
+                treatment: update.finish === "etched" ? "etched" : treatmentId(card.variantTreatment),
+                staffConfirmed: true,
+              },
+            );
+          }
+        }
+        const plan = planOfferAfterVariantChange({
+          previousFingerprint: card.variantFingerprint ?? `finish:${card.finish ?? "unknown"}`,
+          nextFingerprint: `finish:${update.finish}`,
+          resolution,
+          standing,
+          ...rates,
+        });
+        const patch = staleOfferCardPatch({
+          plan,
+          marketAmount: resolution.selected?.market.amount,
+          manualMarket: manualAmount,
+        });
+        if (patch) merged = { ...merged, ...patch, variantManualMarket: false, conditionLadder: undefined };
+        else if (manualAmount != null && manualAmount >= 0) {
+          merged = {
+            ...merged,
+            ...manualOfferFields({
+              amount: manualAmount,
+              ...rates,
+              operator,
+              reason: "Staff entered a value for this finish on this card.",
+              fingerprint: card.variantFingerprint ?? `finish:${update.finish}`,
+              accept: update.staffDecision === "yes",
+            }),
+          };
+        }
+      } else if (manualAmount != null && manualAmount >= 0 && (update.recordManualValue === true || card.offerValuation === "unavailable" || card.offerHold === "manual_price")) {
+        merged = {
+          ...merged,
+          ...manualOfferFields({
+            amount: manualAmount,
+            ...rates,
+            operator,
+            reason: "Staff entered a value for this card.",
+            fingerprint: card.variantFingerprint,
+            accept: update.staffDecision === "yes",
+          }),
+        };
+      }
+      if (merged.offerHold === "confirm_price" && merged.offerValuation === "exact" && update.staffDecision === "yes") {
+        merged = { ...merged, staffDecision: "yes", status: "approved", offerHold: undefined };
+      }
+      if ((merged.offerValuation === "unavailable" || merged.offerHold === "manual_price") && merged.staffDecision === "yes") {
+        return jsonError("A card has no exact price. Enter a manual value before accepting it. A blank offer is not a free card.", 400);
+      }
+
+      const priceChanged = author != null && cardPriceChanged(card, update);
+      if (priceChanged && author) {
+        const at = new Date().toISOString();
+        merged.lastStaffEdit = { changedByName: author.name, changedAt: at };
+        await dataStore.appendOfferPriceNote(
+          buildOfferPriceNote({
+            storeId: scope.storeId,
+            orderId: id,
+            orderNumber: order.orderNumber,
+            card: {
+              id: card.id,
+              cashOffer: card.cashOffer,
+              tradeOffer: card.tradeOffer,
+              name: cardDisplayName(card),
+            },
+            authorName: author.name,
+            authorStaffId: author.staffId,
+            note: writtenNote,
+            cash: typeof update.cashOffer === "number" ? update.cashOffer : (card.cashOffer ?? null),
+            credit: typeof update.tradeOffer === "number" ? update.tradeOffer : (card.tradeOffer ?? null),
+            now: at,
+          }),
+        );
+      }
 
       await dataStore.saveCard(merged);
       await dataStore.logAdminAction({
@@ -203,6 +358,30 @@ export async function PATCH(
       amount: completed.transaction.amount,
       cardCount: completed.transaction.cardCount,
     });
+  } else if (action === "add_to_inventory") {
+    if (order.status !== "paid") {
+      return jsonError("Accept the order before adding it to inventory.", 400);
+    }
+    const cards = await dataStore.getCardsByOrder(id);
+    try {
+      const result = await shelveBuybackOrder({
+        storeId: scope.storeId,
+        order,
+        cards,
+        channels: buybackChannelMap(body.channels),
+        exportedBy: auth.email ?? "",
+      });
+      shelveWarnings.push(...result.warnings);
+      shelveLines = result.lines;
+      await dataStore.logAdminAction({
+        action: "add_to_inventory",
+        orderId: id,
+        shelved: result.shelved,
+        warnings: result.warnings,
+      });
+    } catch (err) {
+      return jsonError(err instanceof Error ? err.message : "Could not add these cards to inventory", 400);
+    }
   } else if (action === "cancel_sale") {
     try {
       const result = await cancelBuybackSale(order, scope.storeId);
@@ -307,7 +486,14 @@ export async function PATCH(
 
   const cards = await dataStore.getCardsByOrder(id);
   const customer = await dataStore.getCustomer(order.customerId);
-  return jsonOk({ order, cards, customer, ...(creditWarnings.length ? { creditWarnings } : {}) });
+  return jsonOk({
+    order,
+    cards,
+    customer,
+    ...(creditWarnings.length ? { creditWarnings } : {}),
+    ...(shelveWarnings.length ? { shelveWarnings } : {}),
+    ...(shelveLines ? { shelveLines } : {}),
+  });
 }
 
 export async function POST(

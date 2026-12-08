@@ -55,6 +55,51 @@ export interface StaffEditRecord {
   changedAt: string;
 }
 
+/**
+ * A price a manager set by hand. These are append-only: nothing in the app
+ * deletes or rewrites one, and the name is the person signed in when they saved it.
+ */
+export interface OfferPriceNote {
+  id: string;
+  storeId: string;
+  orderId: string;
+  orderNumber: string;
+  cardId?: string;
+  cardName?: string;
+  authorName: string;
+  authorStaffId?: string;
+  createdAt: string;
+  /** What the manager wrote. Kept as they wrote it. */
+  note: string;
+  previousCash: number | null;
+  previousCredit: number | null;
+  cash: number | null;
+  credit: number | null;
+}
+
+/**
+ * A copy a clerk took out of inventory while removing it from a pickup,
+ * because it was already sold or was not on the shelf. Append-only: nothing
+ * in the app deletes or rewrites one. The name is the person signed in.
+ */
+export interface InventoryRemovalNote {
+  id: string;
+  storeId: string;
+  createdAt: string;
+  authorName: string;
+  authorStaffId?: string;
+  inventoryItemId: string;
+  cardName: string;
+  setName?: string;
+  cardNumber?: string;
+  /** Copies taken off the row. 0 when the row was already gone. */
+  quantity: number;
+  /** True when the inventory row was already at zero or missing. */
+  alreadyGone: boolean;
+  orderId: string;
+  orderNumber: string;
+}
+
 export type BuyDecision = "cash" | "trade" | "pass";
 
 /** Customer auth provider for buyback end-users (not store staff). */
@@ -162,6 +207,8 @@ export interface BuybackOrder {
   manualReviewCount?: number;
   customerNotes?: string;
   adminNotes?: string;
+  /** Store day (YYYY-MM-DD, America/Chicago) the customer will bring the cards in. */
+  dropOffDate?: string;
   /** Final offer path chosen by store: cash or trade total. */
   offerType?: "cash" | "trade";
   /** When the store finalized the buy (cash/trade) or cancelled. */
@@ -341,6 +388,19 @@ export interface CollectionCard {
   quantity?: number;
   /** Paper finish. Unset means non-foil. */
   finish?: "nonfoil" | "foil" | "etched";
+  /** The player set the condition and finish. Import defaults are not shown as if they were. */
+  detailsChosen?: boolean;
+  /**
+   * Catalog facts attached when the binder is read, so the collection can be
+   * filtered the way the shop is. Not written back onto the saved card.
+   */
+  colors?: string[];
+  colorIdentity?: string[];
+  rarity?: string;
+  cmc?: number;
+  manaCost?: string;
+  oracleText?: string;
+  legalities?: Record<string, string | undefined>;
   visionJson?: Record<string, unknown>;
   status: CollectionCardStatus;
   buybackOrderId?: string;
@@ -403,7 +463,7 @@ export interface PickupReservationLine {
   unitPrice: number;
 }
 
-/** Unpaid Shopify draft order holding singles until the customer pays in store. */
+/** Shopify order (preferred) or legacy draft holding singles for in-store pickup. */
 export interface PickupReservation {
   id: string;
   storeId: string;
@@ -413,10 +473,11 @@ export interface PickupReservation {
   customerEmail?: string;
   customerPhone?: string;
   shopifyCustomerId?: string;
+  /** Legacy draft GID when the hold still lives as a draft invoice. */
   draftOrderId: string;
-  /** Shopify's draft name, e.g. "#D12" — what staff search for in POS. */
+  /** Shopify order/draft name, e.g. "#1234" — what staff search for in POS. */
   draftOrderName: string;
-  /** Paid online through the draft's invoice checkout; collected in store. */
+  /** Paid online through checkout; collected in store. */
   payOnline?: boolean;
   invoiceUrl?: string;
   /** Staff handed a paid-online order over at the counter. */
@@ -424,7 +485,10 @@ export interface PickupReservation {
   lines: PickupReservationLine[];
   subtotal: number;
   reserveUntil: string;
+  /** Real Shopify Order GID once placed (unfulfilled until picked up). */
   shopifyOrderId?: string;
+  /** Customer + support confirmation email was sent. */
+  confirmationEmailSentAt?: string;
   lastError?: string;
   createdAt: string;
   updatedAt: string;
@@ -439,9 +503,11 @@ export type InventoryStatus = "on_hand" | "listed" | "sold" | "withdrawn";
 export interface InventoryChangeLogEntry {
   at: string;
   /** "moved": copies fixed onto another card's line; `to` says how many and where (or from where). */
-  field: "location" | "condition" | "online" | "quantity" | "price" | "name" | "note" | "moved";
+  field: "location" | "condition" | "finish" | "online" | "quantity" | "price" | "name" | "note" | "lock" | "moved";
   from: string;
   to: string;
+  /** Who saved this change. Missing on edits from before staff sign-in was recorded. */
+  by?: string;
 }
 
 export interface InventorySaleLogEntry {
@@ -521,6 +587,8 @@ export interface InventoryItem {
   transactionId?: string;
   /** TCGplayer catalog product id — upsert key component. */
   tcgplayerProductId?: string;
+  /** Set on newly created rows when canonical inventory references are enabled. */
+  canonicalVariantId?: string;
   /** Normalized condition string from TCGplayer export. */
   tcgplayerCondition?: string;
   /** Stable upsert key: productId + condition. */
@@ -570,6 +638,8 @@ export interface InventoryItem {
   marketPriceSource?: "justtcg" | "tcgplayer_csv";
   /** Store list price from TCGplayer (My Store Price). */
   listPrice?: number;
+  /** When set, the overnight price refresh leaves this shelf price alone. */
+  priceLocked?: boolean;
   tcgMarketPrice?: number;
   /** TCGplayer lowest listing for this row's condition (same basis as scan offers). */
   tcgLowPrice?: number;
@@ -693,6 +763,22 @@ export interface ScannedCard {
   slabGrade?: string;
   slabCertNumber?: string;
   conditionEstimate?: ConditionEstimate;
+  /** Paper finish the customer chose. The shop can correct it before the card is shelved. */
+  finish?: "nonfoil" | "foil" | "etched";
+  /** Named treatment confirmed for this copy, such as "Surge Foil". */
+  variantTreatment?: string;
+  variantFingerprint?: string;
+  /**
+   * Where this copy should sell once it is added to inventory.
+   * `both` is online and in-store. `instore` stays on the shelf.
+   */
+  stockChannel?: "both" | "instore";
+  /** Inventory row this copy was shelved onto. */
+  inventoryItemId?: string;
+  /** Set when Add to inventory has put this copy on the shelf and the register. */
+  inventoryShelvedAt?: string;
+  /** Copies the customer is bringing. Unset on photo scans means 1. */
+  quantity?: number;
   conditionConfidence?: number;
   /** Store override of pre-grade condition with audit trail. */
   conditionOverride?: ConditionOverride;
@@ -703,6 +789,26 @@ export interface ScannedCard {
   visionJson?: Record<string, unknown>;
   pricingJson?: Record<string, unknown>;
   marketPrice?: number;
+  /** Set when staff enter a price for the current finish after exact pricing is unavailable. */
+  variantManualMarket?: boolean;
+  /** Distinguishes a real zero from a finish that has no price yet. */
+  offerValuation?: "exact" | "manual" | "unavailable";
+  /**
+   * Holds the card out of a purchase until staff confirm the new price.
+   * Revision 00862 treats staffDecision "yes" as payable even at $0, so a hold
+   * also stores staffDecision "no". This app still shows the card as needing a
+   * price, and it will not complete the purchase while the hold is set.
+   */
+  offerHold?: "confirm_price" | "manual_price";
+  /** A value entered for this card on this order. It is not a provider price for every copy. */
+  manualValuation?: {
+    amount: number;
+    source: string;
+    reason: string;
+    operator: string;
+    at: string;
+    variantFingerprint?: string;
+  };
   cashOffer?: number;
   tradeOffer?: number;
   conditionLadder?: ConditionLadderEntry[];
@@ -717,6 +823,8 @@ export interface ScannedCard {
   cardFlowV2Evidence?: CardFlowV2EvidenceBundle;
   /** Observational Card Flow V2 identity candidates + lock gate. */
   cardFlowV2Identity?: CardCandidateBundle;
+  /** Cleared from Pricing → Staff queue without confirming a printing (e.g. test cards). */
+  staffConfirmationQueueDismissedAt?: string;
   /** Observational Card Flow V2 shadow market report. */
   cardFlowV2Market?: CardFlowV2MarketBundle;
   /** Observational Card Flow V2 audit vs production pricing — does not change offers. */

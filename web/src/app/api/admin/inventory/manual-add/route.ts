@@ -6,15 +6,18 @@ import { lookupScryfallPrintingById } from "@/lib/deck-builder/scryfall-printing
 import { linkInventoryRowToPrinting } from "@/lib/inventory/link-printing";
 import {
   buildManualInventoryItem,
-  findManualMergeTarget,
   ManualAddError,
   manualConditionText,
   manualMergeNotice,
-  mergeManualAdd,
   resolveManualPrinting,
   type ManualFinish,
+  type ManualStockChannel,
 } from "@/lib/inventory/manual-add";
 import { quoteManualAddShelfPriceV1 } from "@/lib/inventory/manual-add-price";
+import { fileInventoryOnShelf, putInventoryOnRegister } from "@/lib/inventory/put-on-register";
+import { variantInventoryRefsEnabled } from "@/lib/collectible-variant/flags";
+import { decideNewInventoryMatch, finishEvidence, stockRowFromInventory } from "@/lib/collectible-variant/match-new-stock";
+import { commitNewStockQuantity } from "@/lib/inventory/new-stock-commit";
 import { dataStore } from "@/lib/storage/data-store";
 import type { CardCategory, ConditionEstimate } from "@/lib/types";
 
@@ -36,12 +39,15 @@ export async function POST(req: NextRequest) {
       cardNumber?: string;
       category?: CardCategory;
       condition?: ConditionEstimate;
+      canonicalVariantId?: string;
+      treatment?: string;
       quantity?: number;
       price?: number;
       unitCost?: number;
       scryfallId?: string;
       imageUrl?: string;
       finish?: ManualFinish;
+      channel?: ManualStockChannel;
     };
 
     // The printing's finishes and TCGplayer id are read here, from the catalog, not taken from the
@@ -50,9 +56,14 @@ export async function POST(req: NextRequest) {
     const printing = scryfallId ? await lookupScryfallPrintingById(scryfallId) : null;
     const resolved = resolveManualPrinting(body.finish, printing);
     const condition = body.condition ?? "NM";
+    const channel: ManualStockChannel = body.channel === "instore" ? "instore" : "both";
 
     let price = Number(body.price ?? 0);
     let marketPrice: number | undefined;
+    const specialty = typeof body.treatment === "string" && /surge|galaxy|textured|confetti|ripple|raised|halo|rainbow|step-and-compleat/i.test(body.treatment);
+    if ((!Number.isFinite(price) || price <= 0) && specialty) {
+      return jsonError("This finish has no exact price — enter a price by hand.", 400, { field: "price" });
+    }
     // Empty / zero price: price from JustTCG the same way combined import does.
     if (!Number.isFinite(price) || price <= 0) {
       const productId = resolved.tcgplayerProductId;
@@ -65,7 +76,7 @@ export async function POST(req: NextRequest) {
       }
       const quote = await quoteManualAddShelfPriceV1({
         tcgplayerProductId: productId,
-        conditionText: manualConditionText(condition, resolved.finish),
+        conditionText: manualConditionText(condition, resolved.finish, body.treatment),
       });
       if (!quote) {
         return jsonError(
@@ -86,6 +97,8 @@ export async function POST(req: NextRequest) {
       category: body.category,
       condition,
       finish: resolved.finish,
+      treatment: body.treatment,
+      channel,
       tcgplayerProductId: resolved.tcgplayerProductId,
       rarity: resolved.rarity,
       quantity: Number(body.quantity ?? 1),
@@ -97,10 +110,36 @@ export async function POST(req: NextRequest) {
     });
 
     // The same card already on file (same QR code): its count goes up; no second row, no second barcode.
-    const target = findManualMergeTarget(await dataStore.getInventory(scope.storeId), item);
+    const inventory = await dataStore.getInventory(scope.storeId);
+    const parsed = finishEvidence(item.cardLinkKey ?? "", `${item.displayName} ${item.tcgplayerCondition ?? ""}`);
+    const decision = decideNewInventoryMatch({
+      storeId: scope.storeId,
+      cardLinkKey: item.cardLinkKey ?? "",
+      canonicalVariantId: body.canonicalVariantId,
+      condition: item.condition,
+      providerProductId: item.tcgplayerProductId,
+      setCode: item.setName,
+      collectorNumber: item.cardNumber,
+      displayName: `${item.displayName} ${item.tcgplayerCondition ?? ""}`,
+      finish: parsed.finish,
+      treatment: parsed.treatment,
+      rows: inventory.map(stockRowFromInventory),
+    });
+    if (decision.action === "staff") return jsonError(decision.reason, 409);
+    const target = decision.action === "increase" ? inventory.find((row) => row.id === decision.inventoryId) ?? null : null;
+    if (!target && variantInventoryRefsEnabled() && body.canonicalVariantId?.trim()) {
+      item.canonicalVariantId = body.canonicalVariantId.trim();
+    }
     if (target) {
-      const merged = mergeManualAdd(target, item);
-      await dataStore.saveInventoryItem(merged);
+      const merged = await commitNewStockQuantity({
+        storeId: scope.storeId,
+        cardLinkKey: item.cardLinkKey ?? "",
+        mode: "increase",
+        inventoryId: target.id,
+        addedQuantity: item.quantity ?? 0,
+      });
+      const filed = await fileInventoryOnShelf((await dataStore.getInventoryItem(merged.id)) ?? merged);
+      const placed = await putInventoryOnRegister(scope.storeId, filed, auth.email ?? "");
       invalidateStoreInventoryCache(scope.storeId);
       await dataStore.logAdminAction({
         action: "inventory_manual_add",
@@ -112,19 +151,36 @@ export async function POST(req: NextRequest) {
           price: merged.listPrice ?? 0,
           condition: item.condition ?? null,
           finish: resolved.finish,
+          channel,
           mergedIntoExisting: true,
           linkedScryfallId: scryfallId ?? null,
         },
       });
-      return jsonOk({ item: merged, added: item.quantity ?? 0, merged: true, notice: manualMergeNotice(target, item) });
+      const place = channel === "instore" ? " In-store only, not listed online." : "";
+      return jsonOk({
+        item: placed.item,
+        added: item.quantity ?? 0,
+        merged: true,
+        notice: `${manualMergeNotice(target, item)}${place}`,
+        shopifyWarning: placed.shopifyWarning,
+      });
     }
 
-    await dataStore.saveInventoryItem(item);
+    await commitNewStockQuantity({
+      storeId: scope.storeId,
+      cardLinkKey: item.cardLinkKey ?? "",
+      mode: "create",
+      inventoryId: item.id,
+      addedQuantity: item.quantity ?? 0,
+      item,
+    });
 
     const catalogWarning = scryfallId
       ? await linkInventoryRowToPrinting(scope.storeId, item.id, scryfallId, "manual-add")
       : undefined;
 
+    const filed = await fileInventoryOnShelf((await dataStore.getInventoryItem(item.id)) ?? item);
+    const placed = await putInventoryOnRegister(scope.storeId, filed, auth.email ?? "");
     invalidateStoreInventoryCache(scope.storeId);
 
     await dataStore.logAdminAction({
@@ -137,13 +193,27 @@ export async function POST(req: NextRequest) {
         price: item.listPrice ?? 0,
         condition: item.condition ?? null,
         finish: resolved.finish,
+        channel,
         linkedScryfallId: scryfallId ?? null,
         catalogLinked: Boolean(scryfallId) && !catalogWarning,
       },
     });
 
-    const saved = (await dataStore.getInventoryItem(item.id)) ?? item;
-    return jsonOk({ item: saved, added: item.quantity ?? 0, merged: false, catalogWarning });
+    const onRegister = Boolean(placed.item.shopifyListing?.productId) && !placed.shopifyWarning;
+    const notice = [
+      channel === "instore" ? "In-store only, not listed online." : "",
+      onRegister ? "On the register, so the gun can scan its QR." : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return jsonOk({
+      item: placed.item,
+      added: item.quantity ?? 0,
+      merged: false,
+      catalogWarning,
+      shopifyWarning: placed.shopifyWarning,
+      ...(notice ? { notice } : {}),
+    });
   } catch (err) {
     if (err instanceof ManualAddError) {
       return jsonError(err.message, 400, { field: err.field });

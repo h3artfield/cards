@@ -109,4 +109,12 @@ export interface TcgplayerImportApplyResult {
   csvProductLines: string[];
   outOfScopeRows: number;
   items: InventoryItem[];
+  /** What apply actually did. Preview can say "create" before this match runs. */
+  rowOutcomes: Array<{
+    tcgplayerProductId: string;
+    condition: string;
+    action: "created" | "increased" | "updated" | "conflict" | "withdrawn" | "skipped";
+    inventoryId?: string;
+    reason?: string;
+  }>;
 }

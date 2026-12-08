@@ -24,6 +24,8 @@ export function getProjectId(): string | undefined {
 }
 
 export function isAdminConfigured(): boolean {
+  const emulator = process.env.FIRESTORE_EMULATOR_HOST?.trim() ?? "";
+  if (/^(127\.0\.0\.1|localhost):\d+$/.test(emulator)) return true;
   if (isCloudDeployment() && getProjectId()) {
     return true;
   }
@@ -96,6 +98,22 @@ function initializeAdminApp(): App | null {
     adminApp = existing[0]!;
     initError = null;
     return adminApp;
+  }
+
+  const emulator = process.env.FIRESTORE_EMULATOR_HOST?.trim() ?? "";
+  if (emulator) {
+    if (!/^(127\.0\.0\.1|localhost):\d+$/.test(emulator)) {
+      initError = "FIRESTORE_EMULATOR_HOST must be localhost. Refusing to open another database.";
+      return null;
+    }
+    try {
+      adminApp = initializeApp({ projectId: "demo-tgl-emulator" });
+      initError = null;
+      return adminApp;
+    } catch (err) {
+      initError = safeInitErrorMessage(err);
+      return null;
+    }
   }
 
   const projectId = getProjectId();
