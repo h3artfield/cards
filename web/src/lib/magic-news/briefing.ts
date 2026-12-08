@@ -131,7 +131,7 @@ function factSheet(digest: Pick<MagicNewsDigest, "commanders" | "releases" | "se
     .slice(0, 3)
     .map(
       (row) =>
-        `${row.name} converts ${(row.conversionRate * 100).toFixed(1)}% of ${row.entries} entries (https://edhtop16.com/)`,
+        `${row.name} has ${row.topCuts} top-cut finishes from ${row.entries} entries (https://edhtop16.com/?sortBy=TOP_CUTS&timePeriod=SIX_MONTHS)`,
     )
     .join("; ");
   const releases = digest.releases

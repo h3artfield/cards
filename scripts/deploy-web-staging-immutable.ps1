@@ -1,8 +1,8 @@
 # Deploy buyback-web-staging via Cloud Build with immutable git-SHA image tag.
 # Does NOT use local Docker Desktop.
 # Usage:
-#   .\scripts\deploy-web-staging-immutable.ps1
-#   .\scripts\deploy-web-staging-immutable.ps1 -AllowDirty   # development-only override
+#   .\scripts\deploy-web-staging-immutable.ps1 -ConfirmProductionTraffic
+# A dirty tree or an unpushed commit is refused. -AllowDirty is no longer accepted.
 
 param(
   [switch]$AllowDirty,
@@ -13,6 +13,11 @@ $ErrorActionPreference = "Stop"
 if (-not $ConfirmProductionTraffic) {
   throw "buyback-web-staging is the live store. Re-run with -ConfirmProductionTraffic only after an explicit production release approval."
 }
+if ($AllowDirty) {
+  throw "AllowDirty is no longer accepted. Commit and push before a production build."
+}
+. (Join-Path $PSScriptRoot "workflows\Assert-PushedSource.ps1")
+Assert-PushedProductionSource -RepoRoot (Join-Path $PSScriptRoot "..")
 
 $PROJECT_ID = "trading-card-buyback-dev"
 $REGION = "us-central1"
@@ -36,24 +41,12 @@ function Get-EnvValue([string]$Name) {
 
 Push-Location (Join-Path $PSScriptRoot "..")
 try {
-  $porcelainRaw = git status --porcelain
-  $porcelain = if ($null -eq $porcelainRaw) { "" } else { "$porcelainRaw".Trim() }
-  if ($porcelain -and -not $AllowDirty) {
-    throw @"
-Working tree is dirty — commit all intended changes before deploy.
-Uncommitted changes:
-$porcelain
-
-Use -AllowDirty only for explicit development-only builds.
-"@
-  }
-
   $GIT_SHA = (git rev-parse HEAD).Trim()
   if (-not $GIT_SHA) { throw "Could not resolve git commit SHA" }
 
   $GIT_TREE = (git rev-parse "HEAD^{tree}").Trim()
   $BUILD_CONTEXT_HASH = "${GIT_SHA}:${GIT_TREE}"
-  $GIT_TREE_STATE = if ($porcelain) { "dirty" } else { "clean" }
+  $GIT_TREE_STATE = "clean"
 
   $SIMPLE_CLERK_VERSION = "2026-08-06-commander-eligibility-v2-golden-catalog"
   $EVALUATION_SUITE_VERSION = "115-case-v2-structured-grading"
@@ -70,7 +63,7 @@ Use -AllowDirty only for explicit development-only builds.
   Write-Host "==> Build context hash: $BUILD_CONTEXT_HASH"
   Write-Host "==> Image tag: $IMAGE_TAG"
 
-  $allowDirtyFlag = if ($AllowDirty) { "true" } else { "false" }
+  $allowDirtyFlag = "false"
   $subs = @(
     "_GIT_COMMIT_SHA=$GIT_SHA"
     "_GIT_TREE_STATE=$GIT_TREE_STATE"

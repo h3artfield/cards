@@ -9,6 +9,9 @@ $ErrorActionPreference = "Stop"
 if ($ImageTag -eq "latest" -or $ImageTag -notmatch "^rc-phase5-[a-z0-9]+$") {
   throw "Refusing image tag. Use an rc-phase5 identifier, never latest."
 }
+$repo = if ($RepoRoot) { (Resolve-Path $RepoRoot).Path } else { (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path }
+. (Join-Path $PSScriptRoot "Assert-PushedSource.ps1")
+Assert-PushedProductionSource -RepoRoot $repo
 $image = "us-central1-docker.pkg.dev/trading-card-buyback-dev/buyback/buyback-web-staging:$ImageTag"
 $envFile = if ($EnvFile) { $EnvFile } else { Join-Path $PSScriptRoot "..\..\web\.env.local" }
 function Get-EnvValue([string]$Name) {
@@ -28,7 +31,6 @@ $subs = @(
   "_APP_URL=https://buyback-web-staging-rrogeqxyea-uc.a.run.app",
   "_PROFESSOR_SOL_DIRECTED_GUI_ENABLED=true"
 ) -join ","
-$repo = if ($RepoRoot) { (Resolve-Path $RepoRoot).Path } else { (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path }
 $log = Join-Path $env:TEMP "phase5-candidate-build.log"
 function Submit-Candidate {
   Push-Location $repo

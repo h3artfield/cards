@@ -48,6 +48,8 @@ export type MagicNewsDigest = {
   briefing: MagicNewsBriefing | null;
   commanders: MagicNewsCommander[];
   commanderWindow: string;
+  /** Which EDHTop16 ranking produced `commanders`. Missing on digests stored before the top-cut list. */
+  commanderSource?: string;
   releases: MagicNewsDrop[];
   secretLairs: SecretLairDrop[];
   standard: StandardSet[];

@@ -12,12 +12,15 @@ Run it only with -ConfirmProductionTraffic after an explicit production release 
 Candidate builds, tests, and development deploys belong in scripts/workflows and must not target this service.
 "@
 }
+$REPO_ROOT = Join-Path $PSScriptRoot ".."
+. (Join-Path $PSScriptRoot "workflows\Assert-PushedSource.ps1")
+Assert-PushedProductionSource -RepoRoot $REPO_ROOT
+
 $PROJECT_ID = "trading-card-buyback-dev"
 $REGION = "us-central1"
 $WEB_SERVICE = "buyback-web-staging"
 $GRADING_URL = "https://grading-service-staging-rrogeqxyea-uc.a.run.app"
 $ENV_FILE = Join-Path $PSScriptRoot "..\web\.env.local"
-$REPO_ROOT = Join-Path $PSScriptRoot ".."
 
 # The War Table's models must load at the reference build's size and place; a lost transform fails the deploy here.
 Push-Location (Join-Path $REPO_ROOT "web")

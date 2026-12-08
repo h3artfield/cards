@@ -201,7 +201,13 @@ export function AdminLayout({
           </nav>
         )}
       </header>
-      <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-8">
+      <main
+        className={
+          pathname === "/admin/news"
+            ? "w-full min-w-0 px-4 py-4"
+            : "mx-auto w-full min-w-0 max-w-7xl px-4 py-8"
+        }
+      >
         {loading ? null : needsStaff ? <StaffGate /> : children}
       </main>
     </div>

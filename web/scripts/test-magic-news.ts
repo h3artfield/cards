@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { ledeFromModel, storiesFromModel } from "../src/lib/magic-news/briefing";
+import { EDH_TOP_COMMANDERS_URL } from "../src/lib/magic-news/load";
 import { commandersFromEdhPage, dropsFromScryfallSets, lastNewsRefreshMs, secretLairsFromCards, standardFromRotation } from "../src/lib/magic-news/parse";
 
 const html = `before {"commanders":{"edges":[{"node":{"name":"Kinnan, Bonder Prodigy","colorId":"UG","breakdownUrl":"/commander/Kinnan","cards":[{"imageUrls":["https://example.test/k.jpg"]}],"stats":{"conversionRate":0.31,"topCuts":40,"count":120,"metaShare":0.04}}},{"node":{"name":"Too Few","colorId":"R","stats":{"conversionRate":0.9,"topCuts":2,"count":3,"metaShare":0.001}}}]}} after`;
@@ -7,6 +8,7 @@ const commanders = commandersFromEdhPage(html, 30);
 assert.equal(commanders.length, 2);
 assert.equal(commanders[0].name, "Kinnan, Bonder Prodigy");
 assert.equal(commanders[0].href, "https://edhtop16.com/commander/Kinnan");
+assert.equal(EDH_TOP_COMMANDERS_URL, "https://edhtop16.com/?sortBy=TOP_CUTS&timePeriod=SIX_MONTHS");
 assert.equal(commanders[0].imageUrl, "https://example.test/k.jpg");
 
 const drops = dropsFromScryfallSets(
