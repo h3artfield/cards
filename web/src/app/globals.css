@@ -123,6 +123,11 @@
   --accent-wash: rgba(224, 180, 76, 0.18);
 }
 
+[data-storefront="light"] .lodge-singles a[aria-current="page"] {
+  color: #6b3410;
+  border-bottom-color: #6b3410;
+}
+
 [data-storefront="light"] .storefront-theme.lodge-singles {
   --color-neutral-950: #f7f4ee;
   --color-neutral-900: #fffdf8;

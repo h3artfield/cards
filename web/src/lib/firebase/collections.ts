@@ -39,6 +39,8 @@ export const COLLECTIONS = {
   edhrecCommanderMeta: "edhrecCommanderMeta",
   /** Overnight Magic news digest. Not inventory. */
   magicNews: "magicNews",
+  /** Paper snowflakes cut by visitors. A subcollection under each store. Not inventory. */
+  snowflakes: "snowflakes",
   edhrecSyncRuns: "edhrecSyncRuns",
   storeDecks: "storeDecks",
   cardCrosswalk: "cardCrosswalk",

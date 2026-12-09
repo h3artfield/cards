@@ -79,7 +79,9 @@ ENV EVALUATION_SUITE_VERSION=$EVALUATION_SUITE_VERSION
 ENV GOLDEN_CATALOG_VERSION=$GOLDEN_CATALOG_VERSION
 ENV COMMANDER_ELIGIBILITY_VERSION=$COMMANDER_ELIGIBILITY_VERSION
 
-RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+# Poster captions are drawn here. Alpine has no font until this is installed.
+RUN apk add --no-cache font-dejavu \
+  && addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./

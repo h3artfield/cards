@@ -4,7 +4,7 @@ import { getAdminSession, resolveAdminStoreId } from "@/lib/admin-auth";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { fetchMagicNewsDigest, storeMagicNewsDigest } from "@/lib/magic-news/load";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 function cronAuthorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET?.trim();
@@ -15,7 +15,7 @@ function cronAuthorized(req: NextRequest): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Midnight refresh. Writes the digest the shop and customer pages read. */
+/** Noon and 6pm refresh. Writes the digest the shop and customer pages read. */
 export async function POST(req: NextRequest) {
   try {
     if (!cronAuthorized(req)) {
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
       const storeId = session ? resolveAdminStoreId(session, req) : null;
       if (!storeId) return jsonError("Unauthorized", 401);
     }
-    const digest = await fetchMagicNewsDigest();
+    const digest = await fetchMagicNewsDigest(new Date(), { posters: true });
     await storeMagicNewsDigest(digest);
     return jsonOk({
       updatedAt: digest.updatedAt,

@@ -1,7 +1,8 @@
 import { COLLECTIONS } from "../firebase/collections";
 import { getAdminFirestore } from "../firebase/admin";
-import { writeMagicNewsBriefing } from "./briefing";
-import { commandersFromEdhPage, dropsFromScryfallSets, lastNewsRefreshMs, secretLairsFromCards, shopDate, standardFromRotation } from "./parse";
+import { kindForStory, rumorsStillOpen, writeMagicNewsBriefing, writeMagicNewsRumors } from "./briefing";
+import { renderNewsPosters, reusableReleasePoster, selectNewsPosters } from "./posters";
+import { collapseReleaseSets, commandersFromEdhPage, dropsFromScryfallSets, lastNewsRefreshMs, secretLairsFromCards, shopDate, standardFromRotation } from "./parse";
 import type { MagicNewsCommander, MagicNewsDigest } from "./types";
 
 const SCRYFALL_USER_AGENT =
@@ -28,8 +29,16 @@ async function getJson(url: string, userAgent: string): Promise<unknown> {
   return response.json();
 }
 
-/** Read public pages and APIs. Does not write Firestore. */
-export async function fetchMagicNewsDigest(now = new Date()): Promise<MagicNewsDigest> {
+/**
+ * Read public pages and APIs. Does not write Firestore.
+ * Posters are painted only when the caller asks, which is the noon and 6pm job.
+ * The release picture is reused for a few days when the set list has not changed.
+ * Stories and the rumor mill are written on every run. A page view never asks.
+ */
+export async function fetchMagicNewsDigest(
+  now = new Date(),
+  options?: { posters?: boolean },
+): Promise<MagicNewsDigest> {
   const today = shopDate(now);
   const errors: string[] = [];
   const digest: MagicNewsDigest = {
@@ -42,6 +51,8 @@ export async function fetchMagicNewsDigest(now = new Date()): Promise<MagicNewsD
     secretLairs: [],
     standard: [],
     nextRotation: null,
+    rumors: [],
+    posters: [],
     errors,
   };
 
@@ -88,7 +99,55 @@ export async function fetchMagicNewsDigest(now = new Date()): Promise<MagicNewsD
     errors.push("Today's headlines could not be written.");
   }
 
+  try {
+    digest.rumors = await writeMagicNewsRumors(now);
+  } catch {
+    errors.push("The rumor mill could not be written.");
+  }
+
+  if (options?.posters) {
+    try {
+      const specs = selectNewsPosters({
+        releases: digest.releases,
+        secretLairs: digest.secretLairs,
+        stories: digest.briefing?.stories ?? [],
+        today,
+      });
+      const release = specs.find((spec) => spec.id === "release");
+      const previous = await readAnyDigest();
+      const kept = release?.strips
+        ? reusableReleasePoster(
+            previous?.posters?.find((poster) => poster.id === "release"),
+            release.strips,
+            now,
+          )
+        : null;
+      const painted = await renderNewsPosters(
+        specs.filter((spec) => !(kept && spec.id === "release")),
+        now,
+      );
+      digest.posters = kept ? [kept, ...painted] : painted;
+      if (specs.length && !digest.posters.length) {
+        errors.push("The posters could not be painted.");
+      }
+    } catch {
+      errors.push("The posters could not be painted.");
+    }
+  }
+
   return digest;
+}
+
+async function readAnyDigest(): Promise<MagicNewsDigest | null> {
+  try {
+    const db = getAdminFirestore();
+    if (!db) return null;
+    const snap = await db.collection(COLLECTIONS.magicNews).doc("latest").get();
+    if (!snap.exists) return null;
+    return snap.data() as MagicNewsDigest;
+  } catch {
+    return null;
+  }
 }
 
 async function readStoredDigest(): Promise<MagicNewsDigest | null> {
@@ -135,6 +194,19 @@ async function withTopCutCommanders(digest: MagicNewsDigest): Promise<MagicNewsD
   }
 }
 
+function presentDigest(digest: MagicNewsDigest): MagicNewsDigest {
+  const stories = (digest.briefing?.stories ?? []).map((story) => ({
+    ...story,
+    kind: story.kind ?? kindForStory(story),
+  }));
+  return {
+    ...digest,
+    briefing: digest.briefing ? { ...digest.briefing, stories } : digest.briefing,
+    rumors: rumorsStillOpen(stories, digest.rumors ?? []),
+    releases: collapseReleaseSets(digest.releases ?? []),
+  };
+}
+
 /** Stored digest from the last noon or 6pm refresh, otherwise a live read. Never writes. */
 export async function loadMagicNewsDigest(): Promise<MagicNewsDigest> {
   if (memory && digestIsCurrent(memory.digest.updatedAt) && memory.digest.commanderSource === EDH_COMMANDER_SOURCE) {
@@ -142,11 +214,11 @@ export async function loadMagicNewsDigest(): Promise<MagicNewsDigest> {
   }
   const stored = await readStoredDigest();
   if (stored) {
-    const digest = await withTopCutCommanders(stored);
+    const digest = presentDigest(await withTopCutCommanders(stored));
     memory = { at: Date.now(), digest };
     return digest;
   }
-  const digest = await fetchMagicNewsDigest();
+  const digest = presentDigest(await fetchMagicNewsDigest());
   memory = { at: Date.now(), digest };
   return digest;
 }

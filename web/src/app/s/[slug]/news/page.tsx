@@ -17,7 +17,7 @@ export default function StoreNewsPage() {
         <CustomerStoreNavV1 slug={slug} active="news" loggedIn={Boolean(customer)} tabsAlways />
       </div>
       <div className="min-h-0 flex-1 px-4 py-4">
-        <MagicNewsBoard variant="dark" href={`/api/store/${encodeURIComponent(slug)}/news`} />
+        <MagicNewsBoard variant="dark" storeSlug={slug} href={`/api/store/${encodeURIComponent(slug)}/news`} />
       </div>
     </div>
   );

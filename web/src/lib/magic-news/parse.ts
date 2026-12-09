@@ -57,6 +57,9 @@ export function commandersFromEdhPage(html: string, limit = 30): MagicNewsComman
       colors: node.colorId ?? "",
       href: node.breakdownUrl ? `https://edhtop16.com${node.breakdownUrl}` : "https://edhtop16.com/",
       imageUrl: node.cards?.[0]?.imageUrls?.[0] ?? null,
+      imageUrls: (node.cards ?? [])
+        .map((card) => card.imageUrls?.[0])
+        .filter((url): url is string => Boolean(url)),
       conversionRate: stats.conversionRate,
       topCuts: stats.topCuts ?? 0,
       entries: stats.count,
@@ -152,6 +155,45 @@ export function dropsFromScryfallSets(
       kind: set.set_type ?? "",
     }))
     .sort((a, b) => a.releasedAt.localeCompare(b.releasedAt) || a.name.localeCompare(b.name));
+}
+
+/** A set and its commander deck share a day. The timeline lists that release once. */
+export function collapseReleaseSets(drops: MagicNewsDrop[]): MagicNewsDrop[] {
+  const kept: MagicNewsDrop[] = [];
+  for (const drop of drops) {
+    const stem = releaseStem(drop.name);
+    const match = kept.find(
+      (row) => row.releasedAt.slice(0, 10) === drop.releasedAt.slice(0, 10) && stemsMatch(releaseStem(row.name), stem),
+    );
+    if (!match) {
+      kept.push(drop);
+      continue;
+    }
+    if (preferReleaseName(drop, match)) kept[kept.indexOf(match)] = drop;
+  }
+  return kept;
+}
+
+function releaseStem(name: string): string {
+  return name
+    .replace(/^marvel:\s*/i, "")
+    .replace(/\s+commander$/i, "")
+    .replace(/[^a-z0-9]+/gi, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function stemsMatch(left: string, right: string): boolean {
+  if (!left || !right) return false;
+  return left === right || left.includes(right) || right.includes(left);
+}
+
+function preferReleaseName(next: MagicNewsDrop, current: MagicNewsDrop): boolean {
+  const nextDeck = /\bcommander$/i.test(next.name);
+  const currentDeck = /\bcommander$/i.test(current.name);
+  if (currentDeck && !nextDeck) return true;
+  if (!currentDeck && nextDeck) return false;
+  return next.name.length > current.name.length;
 }
 
 export function secretLairsFromCards(

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cut a snowflake — The Game Lodge</title>
+<style>
+:root{--bg:#0B0D14;--ink:#F3EBDD;--orange:#F2913D;--gold:#F2B544;--mute:#9aa0b4}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(1200px 700px at 50% -10%,#1b2238 0%,var(--bg) 62%) fixed;color:var(--ink);
+  font:16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;max-width:720px;margin:0 auto;padding:26px 16px 44px;text-align:center}
+h1{font-family:Cinzel,"Trajan Pro","Times New Roman",serif;font-weight:600;letter-spacing:.05em;
+  font-size:clamp(26px,5vw,38px);margin:0 0 2px}
+.rule{width:220px;height:4px;border-top:1px solid var(--gold);border-bottom:1px solid var(--gold);margin:8px auto 10px;opacity:.8}
+.sub{color:var(--mute);margin:0 auto 6px;max-width:520px}
+#stage{display:block;width:min(100%,560px);aspect-ratio:1;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage.cutting{cursor:none}
+#msg{min-height:26px;margin:2px 0 10px;color:var(--gold);font-size:15px}
+.bar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+button{font:600 15px/1 "DM Sans",system-ui,sans-serif;color:var(--ink);background:#1a1f30;border:1px solid #343b55;
+  border-radius:8px;padding:11px 16px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:hover{border-color:#56608a}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--orange);border-color:var(--orange);color:#1b1206}
+button.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(242,181,68,.35) inset;background:#2a2433}
+button.nudge{animation:nudge .5s}
+@keyframes nudge{0%,100%{transform:none}25%{transform:translateY(-4px)}60%{transform:translateY(2px)}}
+button svg{width:20px;height:20px}
+.foot{margin-top:22px;color:var(--mute);font-size:13px}
+.foot label{cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<main>
+  <h1>Cut a Snowflake</h1>
+  <div class="rule"></div>
+  <p class="sub">Your paper is folded in quarters. Snip pieces out, unfold it, and it joins the snow falling over the Lodge.</p>
+  <canvas id="stage" role="img" aria-label="A square of paper folded in quarters, ready to cut"></canvas>
+  <div id="msg" aria-live="polite">Pick up the scissors, then hold and drag across the paper to cut.</div>
+  <div class="bar">
+    <button id="bScissors" aria-pressed="false" title="Scissors">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6.5" r="2.8"/><circle cx="6" cy="17.5" r="2.8"/><path d="M8.3 8.2 20 18M8.3 15.8 20 6"/></svg>
+      Scissors
+    </button>
+    <button id="bUndo" disabled>Undo cut</button>
+    <button id="bClear">Start over</button>
+    <button id="bDone" class="primary">Done — unfold it</button>
+  </div>
+  <p class="foot"><label><input type="checkbox" id="snowOn" checked> Show falling snow</label> · Every snowflake cut here falls for everyone at the Lodge.</p>
+</main>
+<script src="/snowflake/cut.js"></script>
+</body>
+</html>

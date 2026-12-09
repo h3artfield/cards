@@ -72,7 +72,7 @@ export function CustomerStoreNavV1({
 
   const activeClass =
     variant === "light"
-      ? "border-[#f2913d] text-[#c56a22]"
+      ? "border-[#6B3410] text-[#6B3410]"
       : "border-[#f2913d] text-[#ffb06a]";
   const inactiveClass =
     variant === "light"
@@ -92,11 +92,14 @@ export function CustomerStoreNavV1({
   return (
     <>
       <nav
-        className={`${mobileOnly || hideDesktop ? "hidden" : tabsAlways ? "flex" : "hidden sm:flex"} flex-nowrap justify-center gap-x-2 border-b pb-1 ${
+        className={`${mobileOnly || hideDesktop ? "hidden" : tabsAlways ? "flex" : "hidden sm:flex"} relative flex-nowrap justify-center gap-x-2 border-b pb-1 ${
           variant === "light" ? "border-gray-200" : "border-[var(--line-subtle)]"
         }`}
         aria-label="Store"
       >
+        <Link href={`/s/${store}`} className="absolute left-0 top-1/2 -translate-y-1/2" aria-label="The Game Lodge">
+          <img src="/brand/tgl-logo-wreath.png" alt="" className="h-12 w-12" />
+        </Link>
         {tabs.map((tab) => (
           <Link
             key={tab.id}
