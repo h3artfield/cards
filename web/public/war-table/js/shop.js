@@ -161,7 +161,7 @@ async function checkout(btn){
   const lines=readCartLines();if(!lines.length)return;btn.disabled=true;btn.textContent="Opening checkout…";cartError="";
   try{const r=await fetch("/api/store/"+encodeURIComponent(SHOP_SLUG)+"/cart/checkout",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:lines.map(l=>({inventoryItemId:l.inventoryItemId,quantity:l.quantity}))})});
     const j=await r.json().catch(()=>({}));
-    if(j&&j.checkoutUrl){location.assign(j.checkoutUrl);return;}
+    if(j&&j.checkoutUrl){const destination=window.top&&window.top!==window?window.top:window;destination.location.assign(j.checkoutUrl);return;}
     cartError=(j&&(j.error||(j.rejected&&j.rejected.length?j.rejected.map(x=>x.message).filter(Boolean).join(" "):"")))||"Checkout could not start. Open the full cart to finish there.";
   }catch(e){cartError="Checkout could not be reached. Open the full cart to finish there.";}
   drawCart();

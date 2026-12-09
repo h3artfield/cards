@@ -239,7 +239,10 @@ export function CartPanel({
         return;
       }
 
-      window.location.assign(data.checkoutUrl);
+      // The shop page keeps this app in a tall frame. Shopify will not draw
+      // inside that frame, so the phone stays on a blank stretch of the shop.
+      const destination = window.top && window.top !== window ? window.top : window;
+      destination.location.assign(data.checkoutUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed");
     } finally {
