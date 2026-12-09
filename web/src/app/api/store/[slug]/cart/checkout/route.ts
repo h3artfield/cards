@@ -14,7 +14,8 @@ import {
   reservedQuantities,
   syncPickupReservationsIfStale,
 } from "@/lib/pickup/reservations";
-import { buildShopifyCheckoutUrl } from "@/lib/shopify/checkout-permalink";
+import { createPickupDraftOrder } from "@/lib/shopify/draft-orders";
+import { resolveShopifyAccessTokenForStore } from "@/lib/shopify/resolve-access-token";
 import { dataStore } from "@/lib/storage/data-store";
 import {
   validateCartForCheckout,
@@ -211,25 +212,38 @@ export async function POST(
       });
     }
 
-    const checkoutUrl = buildShopifyCheckoutUrl({
-      shopDomain: integration.shopDomain,
-      lines: validation.lines.map((l) => ({
-        variantId: l.variantId,
-        quantity: l.quantity,
-      })),
-    });
-
-    if (!checkoutUrl) {
-      return jsonOk({
-        checkoutUrl: null,
-        lines: validation.lines,
-        rejected: validation.rejected,
-        subtotal: validation.subtotal,
-        error: "None of these cards can be bought online right now.",
-      });
+    // Cart permalinks 410 ("Link no longer exists") because singles are published
+    // to the register, not the Online Store. A guest invoice is the checkout
+    // Shopify will actually open. The hold releases on its own if they never pay.
+    if (!validation.lines.length) {
+      return fail(
+        validation.rejected[0]?.message ??
+          "None of these cards can be bought online right now.",
+      );
     }
 
-    return done(checkoutUrl, {
+    const { accessToken } = await resolveShopifyAccessTokenForStore(store.id, store);
+    let invoiceUrl: string | undefined;
+    try {
+      const draft = await createPickupDraftOrder(
+        { shopDomain: integration.shopDomain, accessToken },
+        {
+          lines: validation.lines.map((l) => ({
+            variantId: l.variantId,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+          })),
+          reserveUntil: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+          note: "Singles shop Pay now. The hold ends on its own if the customer does not pay.",
+          tags: ["singles-checkout"],
+        },
+      );
+      invoiceUrl = draft.invoiceUrl;
+    } catch (err) {
+      return fail(formatShopifyApiErrorMessage(err), 502);
+    }
+
+    return done(invoiceUrl ?? null, {
       lines: validation.lines,
       rejected: validation.rejected,
       subtotal: validation.subtotal,
