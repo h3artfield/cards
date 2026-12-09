@@ -5,6 +5,7 @@ import { adminFetch } from "@/lib/api-client";
 import { kindForStory, rumorsStillOpen } from "@/lib/magic-news/briefing";
 import { collapseReleaseSets, shopDate } from "@/lib/magic-news/parse";
 import type { MagicNewsDigest, MagicNewsRumor, MagicNewsStory, MagicNewsStoryKind, SecretLairDrop } from "@/lib/magic-news/types";
+import { ChristmasfyCard } from "@/components/ChristmasfyCard";
 import {
   BellOutline,
   BellTick,
@@ -250,34 +251,6 @@ export function MagicNewsBoard({
   }, [storeSlug]);
 
   useEffect(() => {
-    if (!storeSlug || !digest) return;
-    let maker = window.localStorage.getItem("lodge-snow-maker");
-    if (!maker) {
-      maker = Math.random().toString(36).slice(2) + Date.now().toString(36);
-      window.localStorage.setItem("lodge-snow-maker", maker);
-    }
-    const host = window as Window & {
-      __SNOW_API?: string;
-      __SNOW_MAKER?: string;
-      __snowGeneration?: number;
-    };
-    const previousApi = host.__SNOW_API;
-    const previousMaker = host.__SNOW_MAKER;
-    host.__SNOW_API = `/api/store/${encodeURIComponent(storeSlug)}/snowflakes`;
-    host.__SNOW_MAKER = maker;
-    const script = document.createElement("script");
-    script.src = "/snowflake/cut.js?v=3";
-    script.async = false;
-    document.body.appendChild(script);
-    return () => {
-      host.__snowGeneration = (host.__snowGeneration ?? 0) + 1;
-      script.remove();
-      host.__SNOW_API = previousApi;
-      host.__SNOW_MAKER = previousMaker;
-    };
-  }, [storeSlug, digest]);
-
-  useEffect(() => {
     if (!storeSlug) return;
     let cancel = false;
     const months = [chicagoMonth(0), chicagoMonth(1)];
@@ -361,7 +334,7 @@ export function MagicNewsBoard({
         </div>
       </header>
 
-      <style>{`.ledger-columns > div > section{position:relative;background:${mode === "light" ? "rgba(247,240,228,0.55)" : "rgba(11,13,20,0.42)"};backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);border:1px solid ${mode === "light" ? "rgba(43,28,16,0.14)" : "rgba(246,210,122,0.18)"};padding:16px}#lodge-card,#coming-soon{padding:26px 22px 22px}#cut-a-snowflake{background-color:${mode === "light" ? "rgba(247,240,228,0.55)" : "rgba(11,13,20,0.42)"};background-image:url("/brand/christmas-garland.png?v=3"),url("/brand/christmas-garland.png?v=3"),url("/brand/christmas-garland-v.png?v=3"),url("/brand/christmas-garland-v.png?v=3");background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;background-position:top center,bottom center,left center,right center;background-size:auto 20px,auto 20px,20px auto,20px auto;border:none;padding:28px 26px 24px}.lodge-light{animation-name:lodge-light;animation-timing-function:ease-in-out;animation-iteration-count:infinite}@keyframes lodge-light{0%,40%{opacity:1}55%{opacity:.22}78%,100%{opacity:1}}@media (prefers-reduced-motion:reduce){.lodge-light{animation:none}}`}</style>
+      <style>{`.ledger-columns > div > section{position:relative;background:${mode === "light" ? "rgba(247,240,228,0.55)" : "rgba(11,13,20,0.42)"};backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);border:1px solid ${mode === "light" ? "rgba(43,28,16,0.14)" : "rgba(246,210,122,0.18)"};padding:16px}#lodge-card,#coming-soon{padding:26px 22px 22px}#christmasfy{background-color:${mode === "light" ? "rgba(247,240,228,0.55)" : "rgba(11,13,20,0.42)"};background-image:url("/brand/christmas-garland.png?v=3"),url("/brand/christmas-garland.png?v=3"),url("/brand/christmas-garland-v.png?v=3"),url("/brand/christmas-garland-v.png?v=3");background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;background-position:top center,bottom center,left center,right center;background-size:auto 20px,auto 20px,20px auto,20px auto;border:none;padding:28px 26px 24px}.lodge-light{animation-name:lodge-light;animation-timing-function:ease-in-out;animation-iteration-count:infinite}@keyframes lodge-light{0%,40%{opacity:1}55%{opacity:.22}78%,100%{opacity:1}}@media (prefers-reduced-motion:reduce){.lodge-light{animation:none}}`}</style>
       <div className="ledger-columns relative mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <GarlandLights />
         <div className="flex flex-col gap-6">
@@ -425,9 +398,7 @@ export function MagicNewsBoard({
               <p style={{ marginTop: 16, fontSize: 16, color: quiet }}>No further stories in this briefing.</p>
             )}
           </section>
-          {storeSlug ? (
-            <SnowflakeBench page={page} ink={ink} quiet={quiet} tool={mode === "light" ? "#efe4d2" : "#1a1f30"} edge={mode === "light" ? "#c9b79a" : "#343b55"} />
-          ) : null}
+          {storeSlug ? <ChristmasfyCard slug={storeSlug} ink={ink} quiet={quiet} light={mode === "light"} /> : null}
         </div>
 
         <div className="flex flex-col gap-6">
@@ -542,43 +513,6 @@ function LedgerShell({
   );
 }
 
-function SnowflakeBench({ page, ink, quiet, tool, edge }: { page: string; ink: string; quiet: string; tool: string; edge: string }) {
-  const toolButton = { fontWeight: 600, fontSize: 15, color: ink, background: tool, border: `1px solid ${edge}`, borderRadius: 8, padding: "11px 16px", minHeight: 44 } as const;
-  return (
-    <section id="cut-a-snowflake" className="px-2 py-4 text-center" style={{ color: ink }}>
-      <style>{`#bScissors.on{border-color:#F2B544;box-shadow:inset 0 0 0 2px rgba(242,181,68,.35)}#stage.cutting{cursor:none}#bUndo:disabled,#bScissors:disabled,#bClear:disabled,#bDone:disabled{opacity:.45}`}</style>
-      <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(1.6rem, 4vw, 2.4rem)", fontWeight: 600, letterSpacing: "0.04em" }}>
-        Cut a Snowflake
-      </h2>
-      <div style={{ width: 220, height: 4, borderTop: `1px solid ${GOLD}`, borderBottom: `1px solid ${GOLD}`, margin: "8px auto 10px" }} />
-      <p style={{ color: quiet, fontSize: 16, maxWidth: 520, margin: "0 auto 6px" }}>
-        Your paper is folded in quarters. Snip pieces out, unfold it, and it joins the snow falling over the news page for everyone.
-      </p>
-      <canvas id="stage" role="img" aria-label="A square of paper folded in quarters, ready to cut" className="mx-auto block w-full max-w-[640px] touch-none" style={{ aspectRatio: "1" }} />
-      <div id="msg" aria-live="polite" style={{ minHeight: 26, margin: "2px 0 10px", color: GOLD, fontSize: 15 }}>
-        Pick up the scissors, then hold and drag across the paper to cut.
-      </div>
-      <div className="flex flex-wrap justify-center gap-2">
-        <button id="bScissors" type="button" aria-pressed="false" title="Scissors" style={{ ...toolButton, display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-            <circle cx="6" cy="6.5" r="2.8" />
-            <circle cx="6" cy="17.5" r="2.8" />
-            <path d="M8.3 8.2 20 18M8.3 15.8 20 6" />
-          </svg>
-          Scissors
-        </button>
-        <button id="bUndo" type="button" disabled style={toolButton}>Undo cut</button>
-        <button id="bClear" type="button" style={toolButton}>Start over</button>
-        <button id="bDone" type="button" style={{ fontWeight: 600, fontSize: 15, color: INK, background: ORANGE, border: `1px solid ${ORANGE}`, borderRadius: 8, padding: "11px 16px", minHeight: 44 }}>Done — unfold it</button>
-      </div>
-      <p style={{ marginTop: 16, color: quiet, fontSize: 13 }}>
-        <label><input type="checkbox" id="snowOn" defaultChecked /> Show falling snow</label>
-        {" · "}Everyone&apos;s snowflakes fall here. Six cuts a day.
-      </p>
-    </section>
-  );
-}
-
 const BULB_COLORS = ["#e23b3b", "#f2b544", "#3caf6e", "#4aa3e8", "#f27a3d"];
 
 function GarlandLights() {
@@ -593,7 +527,7 @@ function GarlandLights() {
 
     const measure = () => {
       const rootBox = root.getBoundingClientRect();
-      const sections = [...root.querySelectorAll("#lodge-card, #coming-soon, #cut-a-snowflake")];
+      const sections = [...root.querySelectorAll("#lodge-card, #coming-soon, #christmasfy")];
       const rects = sections.flatMap((section) => {
         const box = section.getBoundingClientRect();
         const rect = {

@@ -137,6 +137,54 @@ const legacy = decideNewInventoryMatch({
   rows: [{ id: "legacy-1", storeId: store, cardLinkKey: nonfoilKey, condition: "NM", status: "on_hand", providerProductId: "631118", setCode: "fic", collectorNumber: "76", displayName: "Aerith, Last Ancient", finish: "nonfoil", treatment: "none" }],
 });
 assert.equal(legacy.action, "increase");
+const importedNearMint = decideNewInventoryMatch({
+  storeId: store,
+  cardLinkKey: "171438-nm",
+  condition: "NM",
+  providerProductId: "171438",
+  setCode: "Secrets of Strixhaven",
+  collectorNumber: "15",
+  displayName: "Erode Near Mint",
+  finish: "nonfoil",
+  treatment: "none",
+  rows: [{
+    id: "imported-nm",
+    storeId: store,
+    cardLinkKey: "171438-nm",
+    condition: "Near Mint",
+    status: "on_hand",
+    providerProductId: "171438",
+    setCode: "Secrets of Strixhaven",
+    collectorNumber: "15",
+    displayName: "Erode Near Mint",
+    finish: "nonfoil",
+    treatment: "none",
+  }],
+});
+assert.equal(importedNearMint.action, "increase", "a hand-added NM joins the imported Near Mint row");
+const differentWear = decideNewInventoryMatch({
+  storeId: store,
+  cardLinkKey: "171438-nm",
+  condition: "LP",
+  providerProductId: "171438",
+  collectorNumber: "15",
+  displayName: "Erode Lightly Played",
+  finish: "nonfoil",
+  treatment: "none",
+  rows: [{
+    id: "imported-nm",
+    storeId: store,
+    cardLinkKey: "171438-nm",
+    condition: "Near Mint",
+    status: "on_hand",
+    providerProductId: "171438",
+    collectorNumber: "15",
+    displayName: "Erode Near Mint",
+    finish: "nonfoil",
+    treatment: "none",
+  }],
+});
+assert.equal(differentWear.action, "staff", "played wear does not join a Near Mint row");
 const traditionalFoil = decideNewInventoryMatch({
   storeId: store,
   cardLinkKey: "631118-nm-f",

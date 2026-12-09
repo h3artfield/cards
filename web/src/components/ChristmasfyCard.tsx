@@ -1,0 +1,269 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+
+type Printing = {
+  scryfallId: string;
+  name: string;
+  setName?: string;
+  setCode: string;
+  collectorNumber: string;
+  image?: string;
+};
+
+const ORANGE = "#F2913D";
+const INK = "#2B1C10";
+
+export function ChristmasfyCard({
+  slug,
+  ink,
+  quiet,
+  light,
+}: {
+  slug: string;
+  ink: string;
+  quiet: string;
+  light: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [printings, setPrintings] = useState<Printing[]>([]);
+  const [selected, setSelected] = useState<Printing | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const pickedRef = useRef("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const field = light ? "#fffdf8" : "#1a1f30";
+  const line = light ? "#c9b79a" : "#343b55";
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2 || q === pickedRef.current) {
+      if (q.length < 2) {
+        setSuggestions([]);
+        setOpen(false);
+      }
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy?suggest=1&q=${encodeURIComponent(q)}`, {
+        signal: controller.signal,
+      })
+        .then(async (res) => (res.ok ? ((await res.json()) as { names?: string[] }) : { names: [] }))
+        .then((data) => {
+          const names = (data.names ?? []).filter((name) => name.trim());
+          setSuggestions(names);
+          setActive(0);
+          setOpen(names.length > 0);
+        })
+        .catch(() => {});
+    }, 160);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, slug]);
+
+  useEffect(() => {
+    function onDoc(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  async function loadPrintings(name: string) {
+    pickedRef.current = name;
+    setQuery(name);
+    setSuggestions([]);
+    setOpen(false);
+    setPrintings([]);
+    setSelected(null);
+    setResult(null);
+    setError(null);
+    setSearching(true);
+    try {
+      const res = await fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy?q=${encodeURIComponent(name)}`);
+      const data = (await res.json()) as { printings?: Printing[]; error?: string; failed?: boolean };
+      if (!res.ok) throw new Error(data.error ?? "Card search failed");
+      const rows = data.printings ?? [];
+      setPrintings(rows);
+      if (rows.length === 1) setSelected(rows[0] ?? null);
+      if (!rows.length) setError(data.failed ? "The card database didn't answer. Try the name again." : `No printings found for “${name}”.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Card search failed");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function christmasfy() {
+    if (!selected || busy) return;
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scryfallId: selected.scryfallId }),
+      });
+      const data = (await res.json()) as { image?: string; error?: string };
+      if (!res.ok || !data.image) throw new Error(data.error ?? "Christmasfy didn't answer. Try again.");
+      setResult(data.image);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Christmasfy didn't answer. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section id="christmasfy" style={{ color: ink }}>
+      <h2 style={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: "clamp(1.6rem, 4vw, 2.2rem)", fontWeight: 600, letterSpacing: "0.04em", textAlign: "center" }}>
+        Christmasfy
+      </h2>
+      <p style={{ color: quiet, fontSize: 16, textAlign: "center", margin: "8px auto 14px", maxWidth: 460 }}>
+        Type a card, pick the printing, and Christmasfy its picture.
+      </p>
+      <div ref={rootRef} className="relative">
+        <input
+          type="search"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && suggestions[active] ? `${listId}-${active}` : undefined}
+          aria-label="Search for a card to Christmasfy"
+          value={query}
+          placeholder="Card name, e.g. Sol Ring"
+          onChange={(event) => {
+            pickedRef.current = "";
+            setPrintings([]);
+            setSelected(null);
+            setResult(null);
+            setError(null);
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => {
+            if (suggestions.length > 0 && query.trim() !== pickedRef.current) setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && suggestions.length) {
+              event.preventDefault();
+              setOpen(true);
+              setActive((index) => Math.min(suggestions.length - 1, index + 1));
+            } else if (event.key === "ArrowUp" && suggestions.length) {
+              event.preventDefault();
+              setActive((index) => Math.max(0, index - 1));
+            } else if (event.key === "Escape") {
+              setOpen(false);
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              const chosen = open ? suggestions[active] : undefined;
+              if (chosen) void loadPrintings(chosen);
+              else if (query.trim().length >= 2) void loadPrintings(query.trim());
+            }
+          }}
+          style={{
+            width: "100%",
+            minHeight: 44,
+            borderRadius: 8,
+            border: `1px solid ${line}`,
+            background: field,
+            color: ink,
+            fontSize: 16,
+            padding: "10px 12px",
+          }}
+        />
+        {open && suggestions.length > 0 ? (
+          <ul
+            id={listId}
+            role="listbox"
+            className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto rounded-md py-1 shadow-lg"
+            style={{ background: field, border: `1px solid ${line}` }}
+          >
+            {suggestions.map((name, index) => (
+              <li key={name} id={`${listId}-${index}`} role="option" aria-selected={index === active}>
+                <button
+                  type="button"
+                  className="block w-full px-3 py-2 text-left"
+                  style={{ background: index === active ? (light ? "#f6f1e7" : "#242a3d") : "transparent", color: ink, fontSize: 16 }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => void loadPrintings(name)}
+                >
+                  {name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {searching ? <p style={{ marginTop: 12, color: quiet, fontSize: 16 }}>Looking up printings…</p> : null}
+      {printings.length > 0 ? (
+        <ul className="mt-3 max-h-72 space-y-2 overflow-auto" aria-label="Printings">
+          {printings.map((hit) => {
+            const on = selected?.scryfallId === hit.scryfallId;
+            return (
+              <li key={hit.scryfallId}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelected(hit);
+                    setResult(null);
+                    setError(null);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left"
+                  style={{ border: `1px solid ${on ? ORANGE : line}`, background: on ? (light ? "#fff6ea" : "#241c14") : "transparent" }}
+                >
+                  {hit.image ? (
+                    <img src={hit.image} alt="" className="h-16 w-12 shrink-0 object-cover" />
+                  ) : (
+                    <span className="h-16 w-12 shrink-0" style={{ background: line }} />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block font-semibold" style={{ fontSize: 16 }}>{hit.name}</span>
+                    <span className="block" style={{ color: quiet, fontSize: 14 }}>
+                      {hit.setName ?? hit.setCode.toUpperCase()} #{hit.collectorNumber}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <button
+        type="button"
+        disabled={!selected || busy}
+        onClick={() => void christmasfy()}
+        className="mt-3"
+        style={{
+          fontWeight: 600,
+          fontSize: 15,
+          color: INK,
+          background: ORANGE,
+          border: `1px solid ${ORANGE}`,
+          borderRadius: 8,
+          padding: "11px 16px",
+          minHeight: 44,
+          opacity: !selected || busy ? 0.45 : 1,
+        }}
+      >
+        {busy ? "Christmasfying…" : "Christmasfy"}
+      </button>
+      {error ? <p style={{ marginTop: 12, color: "#b3202a", fontSize: 16 }}>{error}</p> : null}
+      {result ? (
+        <img src={result} alt={`Christmas version of ${selected?.name ?? "the card"}`} className="mx-auto mt-4 block max-h-[28rem] max-w-full" />
+      ) : null}
+    </section>
+  );
+}

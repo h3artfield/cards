@@ -43,6 +43,21 @@ export type NewStockEvidence = {
 const LANGUAGE_SUFFIX = /-(it|ja|de|fr|es|pt|ko|ru|zhs|zht|en|ph)$/i;
 const NAMED_TREATMENTS = ["surge", "etched", "galaxy", "textured", "confetti", "ripple", "raised", "halo", "step", "rainbow"];
 const PLAIN_ENDINGS = new Set(["nm", "lp", "mp", "hp", "dmg", "sealed"]);
+const WEAR_GRADES: Array<[RegExp, string]> = [
+  [/\bnear mint\b|\bnm\b/, "nm"],
+  [/\blightly played\b|\blp\b/, "lp"],
+  [/\bmoderately played\b|\bmp\b/, "mp"],
+  [/\bheavily played\b|\bhp\b/, "hp"],
+  [/\bdamaged\b|\bdmg\b/, "dmg"],
+  [/\bunopened\b|\bsealed\b/, "sealed"],
+];
+
+/** "NM" and "Near Mint Foil" are the same wear. Finish is compared on its own. */
+export function wearGradeV1(condition: string | undefined): string {
+  const text = norm(condition);
+  if (!text) return "";
+  return WEAR_GRADES.find(([pattern]) => pattern.test(text))?.[1] ?? text;
+}
 
 function norm(value: string | undefined): string {
   return (value ?? "").trim().toLowerCase();
@@ -123,7 +138,7 @@ export function decideNewInventoryMatch(input: NewStockEvidence): NewStockDecisi
       candidateIds: [existing.id],
     };
   }
-  if (input.condition && existing.condition && norm(input.condition) !== norm(existing.condition)) {
+  if (input.condition && existing.condition && wearGradeV1(input.condition) !== wearGradeV1(existing.condition)) {
     return {
       action: "staff",
       reason: "The barcode matches a row in a different condition.",
