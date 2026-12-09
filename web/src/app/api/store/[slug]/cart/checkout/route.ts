@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
 import { getCustomerSession, loadCustomer, resolveStoreForSlug } from "@/lib/auth/customer-auth";
 import { formatShopifyApiErrorMessage } from "@/lib/shopify/client";
@@ -23,6 +23,54 @@ import {
 
 const MAX_CART_LINES = 50;
 
+function handoffUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname;
+    const allowed =
+      parsed.protocol === "https:" &&
+      (host.endsWith(".myshopify.com") ||
+        host.endsWith(".shopify.com") ||
+        host.endsWith(".shop.app") ||
+        host === "thegamelodge.store");
+    return allowed ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A form posted at the top of the shop page. Sending JSON would replace the shop with raw text. */
+function pageFor(message: string, status = 400) {
+  const safe = message
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return new NextResponse(
+    `<!doctype html><html><body style="font-family:sans-serif;background:#111;color:#eee;padding:24px"><p>${safe}</p><p><a style="color:#e4d3a1" href="https://thegamelodge.store/pages/singles">Back to the shop</a></p></body></html>`,
+    { status, headers: { "content-type": "text/html; charset=utf-8" } },
+  );
+}
+
+async function readCartBody(req: NextRequest): Promise<{ items: unknown; redirect: boolean }> {
+  const contentType = req.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const body = (await req.json()) as { items?: unknown };
+    return { items: body.items, redirect: false };
+  }
+  const form = await req.formData();
+  const raw = form.get("items");
+  let items: unknown = [];
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      items = JSON.parse(raw);
+    } catch {
+      items = [];
+    }
+  }
+  return { items, redirect: true };
+}
+
 /**
  * Hands a cart off to Shopify checkout. Open to guests: buying inventory
  * needs no account, only scanning and trade credit do.
@@ -36,7 +84,15 @@ export async function POST(
     const store = await resolveStoreForSlug(slug);
     if (!store) return jsonError("Store not found", 404);
 
-    const body = (await req.json()) as { items?: unknown };
+    const body = await readCartBody(req);
+    const fail = (message: string, status = 400) =>
+      body.redirect ? pageFor(message, status) : jsonError(message, status);
+    const done = (checkoutUrl: string | null, payload: Record<string, unknown>) => {
+      const next = handoffUrl(checkoutUrl);
+      if (body.redirect && next) return NextResponse.redirect(next, 303);
+      if (body.redirect) return pageFor("None of these cards can be bought online right now.");
+      return jsonOk({ ...payload, checkoutUrl });
+    };
     const requested: CartCheckoutRequestLine[] = Array.isArray(body.items)
       ? body.items
           .filter(
@@ -53,14 +109,13 @@ export async function POST(
       : [];
 
     if (!requested.length) {
-      return jsonError("Your cart is empty");
+      return fail("Your cart is empty");
     }
 
     const integration = store.shopifyIntegration;
     if (!integration?.enabled || !integration.shopDomain) {
-      return jsonError(
+      return fail(
         "This store has not connected online checkout yet — ask staff to ring these up in store.",
-        400,
       );
     }
 
@@ -82,7 +137,7 @@ export async function POST(
     if (split.tokens.length) {
       const session = getCustomerSession(req);
       const customer = session ? await loadCustomer(session.customerId) : null;
-      if (!customer) return jsonError("Sign in to buy custom tokens.", 401);
+      if (!customer) return fail("Sign in to buy custom tokens.", 401);
       let result;
       try {
         result = await startTokenCheckoutV1({
@@ -92,7 +147,7 @@ export async function POST(
           inventoryLines: validation.lines,
         });
       } catch (err) {
-        return jsonError(formatShopifyApiErrorMessage(err), 502);
+        return fail(formatShopifyApiErrorMessage(err), 502);
       }
       if (!result.ok) {
         return jsonOk({
@@ -110,8 +165,7 @@ export async function POST(
           error: result.message,
         });
       }
-      return jsonOk({
-        checkoutUrl: result.checkoutUrl,
+      return done(result.checkoutUrl, {
         lines: validation.lines,
         rejected: validation.rejected,
         subtotal: validation.subtotal + result.order.subtotalCents / 100,
@@ -128,10 +182,10 @@ export async function POST(
       const customer = session ? await loadCustomer(session.customerId) : null;
       // Pickup checkout needs a real contact so staff know who to hand cards to.
       if (!customer) {
-        return jsonError("Sign in to pay for in-store pickup.", 401);
+        return fail("Sign in to pay for in-store pickup.", 401);
       }
       const contactProblem = pickupContactProblem(customer, { requirePhone: false });
-      if (contactProblem) return jsonError(contactProblem, 400);
+      if (contactProblem) return fail(contactProblem);
       let reservation;
       try {
         reservation = await createPickupReservation({
@@ -147,10 +201,9 @@ export async function POST(
           payOnline: true,
         });
       } catch (err) {
-        return jsonError(formatShopifyApiErrorMessage(err), 502);
+        return fail(formatShopifyApiErrorMessage(err), 502);
       }
-      return jsonOk({
-        checkoutUrl: reservation.invoiceUrl ?? null,
+      return done(reservation.invoiceUrl ?? null, {
         pickupOnly: true,
         lines: validation.lines,
         rejected: validation.rejected,
@@ -176,8 +229,7 @@ export async function POST(
       });
     }
 
-    return jsonOk({
-      checkoutUrl,
+    return done(checkoutUrl, {
       lines: validation.lines,
       rejected: validation.rejected,
       subtotal: validation.subtotal,

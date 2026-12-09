@@ -200,56 +200,6 @@ export function CartPanel({
     }
   }
 
-  async function checkout() {
-    setCheckingOut(true);
-    setError(null);
-    setRejected([]);
-    setReserved(null);
-    try {
-      const res = await fetch(
-        `/api/store/${encodeURIComponent(slug)}/cart/checkout`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            items: lines.map((l) => ({
-              inventoryItemId: l.inventoryItemId,
-              quantity: l.quantity,
-            })),
-          }),
-        },
-      );
-      const data = (await res.json()) as {
-        error?: string;
-        checkoutUrl?: string | null;
-        rejected?: RejectedCheckoutLine[];
-      };
-      if (!res.ok) throw new Error(data.error ?? "Checkout failed");
-
-      if (data.rejected?.length) {
-        setRejected(data.rejected);
-        prune(data.rejected.map((r) => r.inventoryItemId));
-      }
-
-      if (!data.checkoutUrl) {
-        setError(
-          data.error ?? "None of these cards can be bought online right now.",
-        );
-        return;
-      }
-
-      // The shop page keeps this app in a tall frame. Shopify will not draw
-      // inside that frame, so the phone stays on a blank stretch of the shop.
-      const destination = window.top && window.top !== window ? window.top : window;
-      destination.location.assign(data.checkoutUrl);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Checkout failed");
-    } finally {
-      setCheckingOut(false);
-    }
-  }
-
   return (
     <div
       className={
@@ -465,14 +415,30 @@ export function CartPanel({
                 Sign in to pay now
               </a>
             ) : (
-              <button
-                type="button"
-                disabled={checkingOut || reserving}
-                onClick={() => void checkout()}
-                className="w-full rounded-lg bg-[var(--accent)] px-3 py-2.5 text-[13px] font-semibold text-[var(--ink-900)] transition hover:bg-[var(--accent-hi)] disabled:opacity-50"
+              <form
+                method="POST"
+                action={`/api/store/${encodeURIComponent(slug)}/cart/checkout`}
+                target="_top"
+                onSubmit={() => setCheckingOut(true)}
               >
-                {checkingOut ? "Opening checkout…" : "Pay now"}
-              </button>
+                <input
+                  type="hidden"
+                  name="items"
+                  value={JSON.stringify(
+                    lines.map((line) => ({
+                      inventoryItemId: line.inventoryItemId,
+                      quantity: line.quantity,
+                    })),
+                  )}
+                />
+                <button
+                  type="submit"
+                  disabled={checkingOut || reserving}
+                  className="w-full rounded-lg bg-[var(--accent)] px-3 py-2.5 text-[13px] font-semibold text-[var(--ink-900)] transition hover:bg-[var(--accent-hi)] disabled:opacity-50"
+                >
+                  {checkingOut ? "Opening checkout…" : "Pay now"}
+                </button>
+              </form>
             )}
 
             {hasTokens ? (
