@@ -474,7 +474,7 @@ export function MagicNewsBoard({
             )}
           </section>
 
-          <section id="coming-soon">
+          <section id="coming-soon" className="min-w-0 overflow-x-clip">
             <SectionLabel light={mode === "light"} tint={TINT.releases} emblem={<ReleasesMark className="h-6 w-6" />} label="Coming soon" />
             {coming.length ? (
               <ul className="mt-4 flex flex-col gap-4">
@@ -491,8 +491,8 @@ export function MagicNewsBoard({
             <SectionLabel light={mode === "light"} tint={TINT.rumor} emblem={<MagpieMark className="h-6 w-6" />} label="Rumour mill" />
             {rumors.length ? (
               <ul className="mt-4 flex flex-col gap-4">
-                {rumors.map((rumor) => (
-                  <li key={rumor.sourceUrl || rumor.claim}>
+                {rumors.map((rumor, index) => (
+                  <li key={`${rumor.sourceUrl || rumor.claim}-${index}`}>
                     <p style={{ fontSize: 16, fontWeight: 600 }}>{rumor.claim}</p>
                     {rumor.detail ? <p style={{ marginTop: 4, fontSize: 16, color: quiet }}>{rumor.detail}</p> : null}
                     <p style={{ marginTop: 6, fontSize: 13, letterSpacing: "0.08em", textTransform: "uppercase", color: TINT.rumor }}>
@@ -683,12 +683,14 @@ function OrangeButton({
   href,
   className,
   type = "button",
+  target,
 }: {
   children: ReactNode;
   onClick?: () => void;
   href?: string;
   className?: string;
   type?: "button" | "submit";
+  target?: "_top" | "_blank";
 }) {
   const style = {
     background: ORANGE,
@@ -699,9 +701,10 @@ function OrangeButton({
     display: "inline-flex",
     alignItems: "center",
     gap: 8,
+    maxWidth: "100%",
   } as const;
   if (href) {
-    return <a href={href} className={className} style={style}>{children}</a>;
+    return <a href={href} target={target} className={className} style={style}>{children}</a>;
   }
   return <button type={type} className={className} style={style} onClick={onClick}>{children}</button>;
 }
@@ -732,7 +735,7 @@ function NotifyControl({ id }: { id: string }) {
   }
   return (
     <form
-      className="flex flex-wrap items-center gap-2"
+      className="flex min-w-0 max-w-full flex-wrap items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         const value = email.trim();
@@ -748,7 +751,7 @@ function NotifyControl({ id }: { id: string }) {
         onChange={(event) => setEmail(event.target.value)}
         placeholder="Email"
         aria-label="Email for a reminder"
-        style={{ background: "transparent", color: "inherit", border: `1px solid ${GOLD}`, fontSize: 16, padding: "8px 10px" }}
+        style={{ background: "transparent", color: "inherit", border: `1px solid ${GOLD}`, fontSize: 16, padding: "8px 10px", width: "100%", maxWidth: 220 }}
       />
       <OrangeButton type="submit">Notify me</OrangeButton>
     </form>
@@ -1044,12 +1047,16 @@ function CutStamp({ small }: { small?: boolean }) {
   );
 }
 
+const NAUCTIS_PRERELEASE =
+  "https://thegamelodge.store/products/nauctis-the-sunken-realm-prerelease-ticket-in-store-only";
+
 type Coming = {
   key: string;
   kind: "release" | "lair";
   title: string;
   day: string;
   imageUrl?: string;
+  orderHref?: string;
 };
 
 const RELEASE_POSTERS: Record<string, string> = {
@@ -1073,6 +1080,7 @@ function comingRows(digest: MagicNewsDigest, art: Record<string, string>): Comin
       title: drop.name,
       day: drop.releasedAt,
       imageUrl: releasePoster(drop.code),
+      orderHref: /nauctis/i.test(drop.name) ? NAUCTIS_PRERELEASE : undefined,
     }));
   const lairs = digest.secretLairs
     .filter((drop) => drop.releasedAt.slice(0, 10) >= today)
@@ -1091,41 +1099,47 @@ function ComingRow({ row, ink, quiet }: { row: Coming; ink: string; quiet: strin
   const days = daysUntil(row.day);
   const tint = row.kind === "release" ? TINT.releases : TINT.lair;
   return (
-    <li className="flex items-center gap-3">
-      {row.kind === "release" ? (
-        <>
-          {row.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={row.imageUrl} alt="" className="h-[72px] w-24 shrink-0 object-cover" style={{ objectPosition: "center 30%" }} />
-          ) : null}
-          <div className="grid h-[72px] w-14 shrink-0 place-items-center text-center" style={{ background: tint, color: CREAM }}>
-            <span>
-              <span style={{ display: "block", fontSize: 13, letterSpacing: "0.08em", textTransform: "uppercase" }}>{parts.month}</span>
-              <span style={{ display: "block", fontFamily: DISPLAY, fontSize: 28, lineHeight: 1 }}>{parts.date}</span>
-            </span>
-          </div>
-        </>
-      ) : (
-        <div className="h-24 w-24 shrink-0 p-1" style={{ border: `2px solid ${tint}` }}>
-          {row.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={row.imageUrl} alt="" className="h-full w-full object-cover" style={{ objectPosition: "center 30%" }} />
-          ) : (
-            <div className="grid h-full place-items-center" style={{ background: tint, color: CREAM }}>
-              <LairMark className="h-10 w-10" />
+    <li className="min-w-0">
+      <div className="flex min-w-0 items-center gap-3">
+        {row.kind === "release" ? (
+          <>
+            {row.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={row.imageUrl} alt="" className="h-[72px] w-24 shrink-0 object-cover" style={{ objectPosition: "center 30%" }} />
+            ) : null}
+            <div className="grid h-[72px] w-14 shrink-0 place-items-center text-center" style={{ background: tint, color: CREAM }}>
+              <span>
+                <span style={{ display: "block", fontSize: 13, letterSpacing: "0.08em", textTransform: "uppercase" }}>{parts.month}</span>
+                <span style={{ display: "block", fontFamily: DISPLAY, fontSize: 28, lineHeight: 1 }}>{parts.date}</span>
+              </span>
             </div>
-          )}
+          </>
+        ) : (
+          <div className="h-24 w-24 shrink-0 p-1" style={{ border: `2px solid ${tint}` }}>
+            {row.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={row.imageUrl} alt="" className="h-full w-full object-cover" style={{ objectPosition: "center 30%" }} />
+            ) : (
+              <div className="grid h-full place-items-center" style={{ background: tint, color: CREAM }}>
+                <LairMark className="h-10 w-10" />
+              </div>
+            )}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <p style={{ fontSize: 13, letterSpacing: "0.08em", textTransform: "uppercase", color: tint }}>
+            {row.kind === "release" ? "Release" : "Secret Lair"}
+          </p>
+          <p style={{ fontSize: 16, fontWeight: 700, color: ink, overflowWrap: "anywhere" }}>{row.title}</p>
+          <p style={{ fontFamily: DISPLAY, fontSize: 22, color: quiet }}>{days <= 0 ? "Today" : `${days} days`}</p>
         </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <p style={{ fontSize: 13, letterSpacing: "0.08em", textTransform: "uppercase", color: tint }}>
-          {row.kind === "release" ? "Release" : "Secret Lair"}
-        </p>
-        <p style={{ fontSize: 16, fontWeight: 700, color: ink }}>{row.title}</p>
-        <p style={{ fontFamily: DISPLAY, fontSize: 22, color: quiet }}>{days <= 0 ? "Today" : `${days} days`}</p>
       </div>
-      <div className="shrink-0">
-        <NotifyControl id={`${row.kind}-${row.key}`} />
+      <div className="mt-3 max-w-full">
+        {row.orderHref ? (
+          <OrangeButton href={row.orderHref} target="_top">Prerelease</OrangeButton>
+        ) : (
+          <NotifyControl id={`${row.kind}-${row.key}`} />
+        )}
       </div>
     </li>
   );

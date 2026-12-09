@@ -11,6 +11,8 @@ export const COLLECTIONS = {
   inventoryStockClaims: "inventoryStockClaims",
   /** Replay receipts for a CSV apply. Not inventory. */
   inventoryImportReceipts: "inventoryImportReceipts",
+  /** A spreadsheet run waiting for review. Not inventory until it is added. */
+  intakeJobs: "intakeJobs",
   transactions: "transactions",
   tradeCreditEntries: "tradeCreditEntries",
   collectionCards: "collectionCards",

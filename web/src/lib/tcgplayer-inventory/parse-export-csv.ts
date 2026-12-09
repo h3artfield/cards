@@ -224,9 +224,18 @@ export function parseTcgplayerInventoryExportCsv(
       : inStoreQuantityExport
         ? 0
         : undefined;
+    const splitSum = (quantityInStore ?? 0) + (quantityOnline ?? 0);
+    // A smaller Quantity means the two columns are the same copies, not two piles.
+    const statedQuantity = parseIntQty(
+      getCell(row, index, "Quantity", "Total Quantity", "TotalQuantity", "Qty"),
+    );
     const totalQuantity =
       hasInStore || hasOnline || inStoreQuantityExport
-        ? (quantityInStore ?? 0) + (quantityOnline ?? 0)
+        ? statedQuantity > 0 && statedQuantity < splitSum
+          ? statedQuantity
+          : inStoreQuantityExport
+            ? (quantityInStore ?? 0)
+            : splitSum
         : hasAddToQuantity
           ? parseIntQty(getCell(row, index, "Add to Quantity"))
           : parseIntQty(getCell(row, index, "Total Quantity", "TotalQuantity", "Quantity"));

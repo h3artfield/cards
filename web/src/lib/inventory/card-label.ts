@@ -1,3 +1,4 @@
+import { isFoilConditionV1 } from "./card-link-key";
 import { inferInventoryFinish } from "./inventory-finish-v1";
 import type { InventoryItem } from "../types";
 
@@ -114,5 +115,36 @@ export function cardLabelFromItemV1(item: InventoryItem, input: { url: string })
     number: (item.cardNumber ?? "").trim().replace(/^0+(?=\d)/, ""),
     location: item.shelfLocation?.trim() ?? "",
     copies,
+  };
+}
+
+/** A sticker for a card that is still in a review batch, before it is inventory. */
+export function cardLabelFromDraftV1(
+  row: {
+    id: string;
+    productLine: string;
+    productName: string;
+    setName: string;
+    condition: string;
+    rarity: string;
+    number: string;
+    location: string;
+    copies: number;
+  },
+  input: { url: string },
+): CardLabelV1 {
+  const { name } = splitProductNameV1(row.productName);
+  const isMagic = /magic/i.test(row.productLine);
+  return {
+    inventoryItemId: row.id,
+    url: input.url,
+    name,
+    setName: row.setName,
+    condition: conditionLabel(row.condition),
+    foil: isMagic ? (isFoilConditionV1(row.condition) ? "F" : "NF") : null,
+    rarity: rarityCodeV1(row.productLine, row.rarity),
+    number: row.number.trim().replace(/^0+(?=\d)/, ""),
+    location: row.location.trim(),
+    copies: Math.max(0, Math.trunc(row.copies)),
   };
 }

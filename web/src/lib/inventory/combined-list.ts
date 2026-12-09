@@ -465,7 +465,7 @@ export function combinedCsvV1(rows: CombinedRowV1[], linkBaseUrl: string, storeS
       r.number,
       r.setName,
       r.rarity,
-      String(r.inStore + r.online),
+      String(r.inStore > 0 && r.inStore === r.online ? r.inStore : r.inStore + r.online),
       money(r.storePrice),
       r.location,
       r.cardLinkKey ? cardLinkUrlV1(linkBaseUrl, storeSlug, r.cardLinkKey) : "",

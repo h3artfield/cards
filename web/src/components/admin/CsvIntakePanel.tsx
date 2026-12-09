@@ -1,21 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import { adminFetch } from "@/lib/api-client";
-import type { CardLabelV1 } from "@/lib/inventory/card-label";
-
-type IntakeCard = {
-  id: string;
-  name: string;
-  where: string;
-};
-
-type ChannelCounts = {
-  shelfAndOnline: number;
-  onlineOnly: number;
-  inStoreOnly: number;
-};
+import {
+  addIntakeJobToInventory,
+  intakeWhen,
+  intakeWhere,
+  type IntakeJobView,
+} from "@/lib/inventory/intake-client";
 
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -33,153 +27,76 @@ function isStoreSheet(text: string): boolean {
 }
 
 /**
- * Drop the new-card spreadsheets. The top 500 Commander cards are filed on
- * the shelf and online; every other card is online only. Shopify listings
- * and QR stickers follow, in the order of the file.
+ * Drop the new-card spreadsheets. Running intake files the batch for review.
+ * The inventory sheet and Shopify stay unchanged until Add to inventory.
  */
 export function CsvIntakePanel({ onImported }: { onImported: () => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [cards, setCards] = useState<IntakeCard[]>([]);
-  const [channels, setChannels] = useState<ChannelCounts | null>(null);
-  const [ids, setIds] = useState<string[]>([]);
+  const [jobs, setJobs] = useState<IntakeJobView[]>([]);
+
+  async function loadJobs() {
+    const res = await adminFetch("/api/admin/inventory/intake");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Could not load intake batches");
+    setJobs((data.jobs ?? []) as IntakeJobView[]);
+  }
+
+  useEffect(() => {
+    void loadJobs().catch((err) => setError(err instanceof Error ? err.message : "Could not load intake batches"));
+  }, []);
 
   async function bringIn() {
     if (!files.length) return;
     setBusy("Reading the files…");
     setError(null);
     setNote(null);
-    setCards([]);
-    setIds([]);
-    setChannels(null);
     try {
       const read = await Promise.all(files.map(async (file) => ({ name: file.name, text: await readFile(file) })));
       const tcgplayerFiles = read.filter((file) => !isStoreSheet(file.text));
       const storeFiles = read.filter((file) => isStoreSheet(file.text));
       const combinedRes = await adminFetch("/api/admin/inventory/combined-import/combine", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tcgplayerFiles, storeFiles, intake: true }),
       });
       const combined = await combinedRes.json();
       if (!combinedRes.ok) throw new Error(combined.error ?? "Could not read the files");
       if (!combined.csv || !combined.rowCount) throw new Error("Those files did not contain any cards.");
 
-      setBusy("Adding the cards…");
-      const applyRes = await adminFetch("/api/admin/inventory/tcgplayer-import/apply", {
+      setBusy("Saving the batch for review…");
+      const savedRes = await adminFetch("/api/admin/inventory/intake", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv: combined.csv, mode: "add", skipConflicts: true }),
+        body: JSON.stringify({
+          csv: combined.csv,
+          fileNames: files.map((file) => file.name),
+          unmatched: combined.unmatched ?? [],
+        }),
       });
-      const applied = await applyRes.json();
-      if (!applyRes.ok) throw new Error(applied.error ?? "Could not add the cards");
-
-      const outcomes = (applied.result?.rowOutcomes ?? []) as Array<{
-        action?: string;
-        inventoryId?: string;
-        tcgplayerProductId?: string;
-        condition?: string;
-      }>;
-      const addedIds = outcomes
-        .filter((row) => row.inventoryId && (row.action === "created" || row.action === "updated" || row.action === "increased"))
-        .map((row) => row.inventoryId!);
-      const uniqueIds = [...new Set(addedIds)];
-      setIds(uniqueIds);
-      setChannels(combined.channels ?? null);
-      const shown = (combined.cards ?? []) as Array<{
-        name?: string;
-        condition?: string;
-        setName?: string;
-        inStore?: number;
-        online?: number;
-        location?: string;
-      }>;
-      setCards(
-        shown.map((row, index) => ({
-          id: String(index),
-          name: [row.name, row.setName].filter(Boolean).join(" · "),
-          where:
-            (row.inStore ?? 0) > 0 && (row.online ?? 0) > 0
-              ? `Shelf and online${row.location ? ` · ${row.location}` : ""}`
-              : (row.inStore ?? 0) > 0
-                ? `In the shop${row.location ? ` · ${row.location}` : ""}`
-                : `Online only${row.location ? ` · ${row.location}` : ""}`,
-        })),
-      );
-
-      const listIds = uniqueIds;
-      let listed = 0;
-      let already = 0;
-      let failed = 0;
-      const failures: string[] = [];
-      for (let start = 0; start < listIds.length; start += 25) {
-        setBusy(`Putting them on Shopify… ${Math.min(start + 25, listIds.length)} of ${listIds.length}`);
-        const exportRes = await adminFetch("/api/admin/shopify/export-inventory", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ inventoryItemIds: listIds.slice(start, start + 25) }),
-        });
-        const exported = await exportRes.json();
-        if (!exportRes.ok) {
-          failed += listIds.length - start;
-          failures.push(exported.error ?? "Shopify listing failed");
-          break;
-        }
-        const results = (exported.results ?? []) as Array<{ ok?: boolean; displayName?: string; error?: string }>;
-        for (const result of results) {
-          if (result.ok) listed += 1;
-          else if (result.error && /already listed/i.test(result.error)) already += 1;
-          else if (result.error) {
-            failed += 1;
-            if (failures.length < 5) failures.push(`${result.displayName ?? "Card"}: ${result.error}`);
-          }
-        }
-      }
-
-      const counts = combined.channels as ChannelCounts | undefined;
-      const where = counts
-        ? `${counts.shelfAndOnline.toLocaleString()} on the shelf and online, ${counts.onlineOnly.toLocaleString()} online only.`
-        : "";
-      setNote(
-        `Added ${Number(applied.result?.unitsAdded ?? 0).toLocaleString()} copies ` +
-          `(${Number(applied.result?.created ?? 0).toLocaleString()} new cards). ${where} ` +
-          `Shopify: ${listed.toLocaleString()} new listings` +
-          (already ? `, ${already.toLocaleString()} already there` : "") +
-          (failed ? `, ${failed.toLocaleString()} not listed.` : ".") +
-          (failures.length ? ` ${failures.join(" ")}` : ""),
-      );
-      onImported();
+      const saved = await savedRes.json();
+      if (!savedRes.ok) throw new Error(saved.error ?? "Could not save the batch");
+      setFiles([]);
+      setNote("Saved for review. Open the batch to print stickers, change cards, then add it to inventory.");
+      await loadJobs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add the cards");
+      setError(err instanceof Error ? err.message : "Could not read the files");
     } finally {
       setBusy(null);
     }
   }
 
-  async function printLabels() {
-    if (!ids.length) return;
-    setBusy("Making labels…");
+  async function publish(job: IntakeJobView) {
+    setBusy(job.status === "live" ? "Listing on Shopify…" : "Adding to inventory…");
     setError(null);
+    setNote(null);
     try {
-      const labels: CardLabelV1[] = [];
-      for (let start = 0; start < ids.length; start += 200) {
-        const res = await adminFetch("/api/admin/inventory/labels", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: ids.slice(start, start + 200), addedOnly: true }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Could not make the labels");
-        labels.push(...((data.labels ?? []) as CardLabelV1[]));
-      }
-      if (!labels.length) throw new Error("None of these cards have a sticker yet.");
-      const { buildCardLabelPdfV1 } = await import("@/lib/inventory/card-label-pdf");
-      const blob = await buildCardLabelPdfV1(labels, { perCopy: true });
-      window.open(URL.createObjectURL(blob), "_blank", "noopener");
+      const message = await addIntakeJobToInventory(job.id, setBusy);
+      setNote(message);
+      await loadJobs();
+      onImported();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not make the labels");
+      setError(err instanceof Error ? err.message : "Could not add this batch");
     } finally {
       setBusy(null);
     }
@@ -189,9 +106,10 @@ export function CsvIntakePanel({ onImported }: { onImported: () => void }) {
     <div className="rounded-xl border bg-white p-4 shadow-sm">
       <h3 className="text-sm font-semibold text-slate-900">Add cards from a spreadsheet</h3>
       <p className="mt-1 text-sm text-slate-600">
-        Drop in the TCGplayer export, a binder scan, or the store sheet. The 500 most-played Commander cards go on
-        the shelf and online. Every other card is online only. Each card is priced, given a shelf spot and a QR
-        sticker, and listed on Shopify. Nothing already in stock is removed. Labels print in the order of the file.
+        Drop in the TCGplayer export, a binder scan, or the store sheet. Running intake prices the cards and saves
+        the batch for review. A TCGplayer export files the top 500 Commander cards on the shelf and online, and every
+        other card online only. A store sheet keeps the in-store and online columns it already has. Nothing reaches
+        the inventory sheet or Shopify until you add the batch to inventory.
       </p>
       <label className="mt-3 block text-xs font-medium text-slate-700">
         Spreadsheet files
@@ -220,31 +138,49 @@ export function CsvIntakePanel({ onImported }: { onImported: () => void }) {
           ))}
         </ul>
       ) : null}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3">
         <Button type="button" disabled={Boolean(busy) || !files.length} onClick={() => void bringIn()}>
-          {busy ?? "Add these cards"}
-        </Button>
-        <Button type="button" variant="secondary" disabled={Boolean(busy) || !ids.length} onClick={() => void printLabels()}>
-          Print labels
+          {busy?.startsWith("Reading") || busy?.startsWith("Saving") ? busy : "Run intake"}
         </Button>
       </div>
-      {channels ? (
-        <p className="mt-3 text-xs text-slate-600">
-          {channels.shelfAndOnline.toLocaleString()} on the shelf and online · {channels.onlineOnly.toLocaleString()} online only
-          {channels.inStoreOnly ? ` · ${channels.inStoreOnly.toLocaleString()} in the shop only` : ""}
-        </p>
+      {busy && !busy.startsWith("Reading") && !busy.startsWith("Saving") ? (
+        <p className="mt-3 text-sm text-slate-700">{busy}</p>
       ) : null}
       {note ? <p className="mt-3 text-sm text-slate-700">{note}</p> : null}
       {error ? <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p> : null}
-      {cards.length ? (
-        <ol className="mt-3 max-h-64 list-decimal space-y-1 overflow-y-auto pl-5 text-xs text-slate-700">
-          {cards.map((card) => (
-            <li key={`${card.id}:${card.where}`}>
-              {card.name} <span className="text-slate-500">({card.where})</span>
+
+      <h4 className="mt-5 text-sm font-semibold text-slate-900">Intake batches</h4>
+      {jobs.length ? (
+        <ul className="mt-2 divide-y rounded-lg border">
+          {jobs.map((job) => (
+            <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
+              <Link href={`/admin/inventory/intake/${job.id}`} className="min-w-0 flex-1 hover:underline">
+                <span className="font-medium text-slate-900">
+                  {job.cardCount.toLocaleString()} cards · {job.unitCount.toLocaleString()} copies
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  {intakeWhen(job.createdAt)} · {job.by}
+                  {job.fileNames.length ? ` · ${job.fileNames.join(", ")}` : ""}
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-500">{intakeWhere(job)}</span>
+              </Link>
+              <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                {job.status === "live" ? "Live" : job.status === "publishing" ? "Adding" : "Review"}
+              </span>
+              <Button
+                type="button"
+                variant={job.status === "live" ? "secondary" : "primary"}
+                disabled={Boolean(busy) || job.status === "publishing"}
+                onClick={() => void publish(job)}
+              >
+                {job.status === "live" ? "Retry Shopify" : "Add to inventory"}
+              </Button>
             </li>
           ))}
-        </ol>
-      ) : null}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-slate-500">No intake batches yet.</p>
+      )}
     </div>
   );
 }
