@@ -649,6 +649,8 @@ export interface InventoryItem {
   lastImportBatchAt?: string;
   lastImportAddedQuantity?: number;
   lastImportAddedInStore?: number;
+  /** Position in the file that last added copies, so labels print in that order. */
+  lastImportOrdinal?: number;
   /** Stable upsert key for Shopify variant GID. */
   shopifyVariantKey?: string;
   lastShopifyImportAt?: string;

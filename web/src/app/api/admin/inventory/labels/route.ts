@@ -56,8 +56,14 @@ export async function POST(req: NextRequest) {
       since?: unknown;
       all?: unknown;
       inStoreOnly?: unknown;
+      /** One sticker per copy this import added, not one per copy already on the shelf. */
+      addedOnly?: unknown;
     };
     const inStoreOnly = body.inStoreOnly === true;
+    const addedOnly = body.addedOnly === true;
+    const requestedIds = Array.isArray(body.ids)
+      ? body.ids.filter((id): id is string => typeof id === "string")
+      : null;
     const store = await dataStore.getStore(scope.storeId);
     if (!store) return jsonError("Store not found", 404);
 
@@ -72,9 +78,12 @@ export async function POST(req: NextRequest) {
         null,
       );
       items = latestBatchAt ? inventory.filter((i) => i.lastImportBatchAt === latestBatchAt) : [];
-    } else if (Array.isArray(body.ids)) {
-      const ids = new Set(body.ids.filter((x): x is string => typeof x === "string"));
-      items = inventory.filter((i) => ids.has(i.id));
+    } else if (requestedIds) {
+      const byId = new Map(inventory.map((item) => [item.id, item]));
+      items = requestedIds.flatMap((id) => {
+        const item = byId.get(id);
+        return item ? [item] : [];
+      });
     } else if (typeof body.since === "string" && body.since) {
       const since = body.since;
       items = inventory.filter((i) => (i.lastTcgplayerImportAt ?? "") >= since);
@@ -84,6 +93,12 @@ export async function POST(req: NextRequest) {
       return jsonError("Send ids, since or all", 400);
     }
     if (items.length > 5000) return jsonError("Too many labels at once; narrow the selection", 400);
+    const fileOrder = body.latest === true && items.some((item) => item.lastImportOrdinal != null);
+    if (fileOrder) {
+      items.sort(
+        (a, b) => (a.lastImportOrdinal ?? Number.MAX_SAFE_INTEGER) - (b.lastImportOrdinal ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
 
     const base = cardLinkBaseUrlV1();
     const needCatalog = items.some((i) => !i.shelfLocation?.trim() && /magic/i.test(i.productLine ?? ""));
@@ -124,16 +139,24 @@ export async function POST(req: NextRequest) {
           Math.min(Math.trunc(item.quantityInStore), inventoryEffectiveQuantity(item)),
         );
       }
+      if (addedOnly) {
+        const added = item.lastImportAddedQuantity ?? 0;
+        if (added <= 0) continue;
+        label.copies = Math.min(label.copies, added);
+      }
       if (inStoreOnly && label.copies === 0) continue;
       labels.push(label);
     }
-    // Printed in shelf order, so each stack of labels goes to one cabinet or binder.
-    labels.sort(
-      (a, b) =>
-        a.location.localeCompare(b.location, undefined, { numeric: true }) ||
-        a.setName.localeCompare(b.setName) ||
-        a.name.localeCompare(b.name),
-    );
+    // A chosen list, or the latest import, stays in the order it was entered.
+    // Everything else is stacked by shelf so each pile goes to one cabinet or binder.
+    if (!requestedIds && !fileOrder) {
+      labels.sort(
+        (a, b) =>
+          a.location.localeCompare(b.location, undefined, { numeric: true }) ||
+          a.setName.localeCompare(b.setName) ||
+          a.name.localeCompare(b.name),
+      );
+    }
     return jsonOk({ labels, skipped: items.length - labels.length, inStoreOnly, locationsFilled, latestBatchAt });
   } catch (err) {
     return handleRouteError(err);

@@ -67,6 +67,8 @@ export type CombinedRowV1 = {
   cardLinkKey: string | null;
   /** How the row got its TCGplayer id. */
   source: "tcgplayer" | "both" | "store_matched" | "store_catalog";
+  /** First time this card appeared in the uploaded files. */
+  fileOrder: number;
 };
 
 export type UnmatchedStoreRowV1 = StoreListRowV1 & { reason: string };
@@ -232,6 +234,7 @@ export function combineInventoryListsV1(input: {
   const byListingKey = new Map<string, CombinedRowV1>();
   const strict = new Map<string, string>();
   const loose = new Map<string, string[]>();
+  let fileOrder = 0;
 
   for (const r of tcg) {
     const condition = r.condition || "Near Mint";
@@ -274,6 +277,7 @@ export function combineInventoryListsV1(input: {
       photoUrl: r.raw["Photo URL"] ?? "",
       cardLinkKey: cardLinkKeyV1(productId, condition),
       source: "tcgplayer",
+      fileOrder: fileOrder++,
     });
     const keyed = { ...r, condition };
     strict.set(matchKey(keyed), listingKey);
@@ -345,6 +349,7 @@ export function combineInventoryListsV1(input: {
       photoUrl: "",
       cardLinkKey: cardLinkKeyV1(found.tcgplayerId, s.condition),
       source: "store_catalog",
+      fileOrder: fileOrder++,
     });
   }
 

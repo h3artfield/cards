@@ -26,7 +26,12 @@ function stock(item: InventoryItem | undefined): { total: number; inStore: numbe
 }
 
 /** Stamps the copies this import put on the shelf, so only those need new labels. */
-function withAddedCopies(before: InventoryItem | undefined, after: InventoryItem, now: string): InventoryItem {
+function withAddedCopies(
+  before: InventoryItem | undefined,
+  after: InventoryItem,
+  now: string,
+  ordinal: number,
+): InventoryItem {
   const was = stock(before);
   const is = stock(after);
   const added = Math.max(0, is.total - was.total);
@@ -36,6 +41,7 @@ function withAddedCopies(before: InventoryItem | undefined, after: InventoryItem
     lastImportBatchAt: now,
     lastImportAddedQuantity: added,
     lastImportAddedInStore: Math.min(added, Math.max(0, is.inStore - was.inStore)),
+    lastImportOrdinal: ordinal,
   };
 }
 
@@ -71,7 +77,8 @@ export function applyTcgplayerInventoryImport(input: {
   let conflicts = 0;
   const rowOutcomes: TcgplayerImportApplyResult["rowOutcomes"] = [];
 
-  for (const row of preview.rows) {
+  for (let index = 0; index < preview.rows.length; index += 1) {
+    const row = preview.rows[index]!;
     if (row.action === "unchanged") {
       skipped += 1;
       rowOutcomes.push({
@@ -119,7 +126,7 @@ export function applyTcgplayerInventoryImport(input: {
       if (decision.action === "increase") {
         const existing = byId.get(decision.inventoryId);
         if (existing) {
-          const next = withAddedCopies(existing, addCsvToInventoryItem(existing, row.csvRow, now), now);
+          const next = withAddedCopies(existing, addCsvToInventoryItem(existing, row.csvRow, now), now, index);
           saved.push(next);
           byId.set(next.id, next);
           updated += 1;
@@ -133,7 +140,7 @@ export function applyTcgplayerInventoryImport(input: {
           continue;
         }
       }
-      const createdItem = withAddedCopies(undefined, item, now);
+      const createdItem = withAddedCopies(undefined, item, now, index);
       saved.push(createdItem);
       byId.set(createdItem.id, createdItem);
       created += 1;
@@ -195,6 +202,7 @@ export function applyTcgplayerInventoryImport(input: {
           ? addCsvToInventoryItem(existing, row.csvRow, now)
           : mergeCsvIntoInventoryItem(existing, row.csvRow, now),
         now,
+        index,
       );
       saved.push(next);
       byId.set(next.id, next);

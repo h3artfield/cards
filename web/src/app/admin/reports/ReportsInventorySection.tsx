@@ -12,6 +12,7 @@ import { ShopifyInventoryExportPanel } from "@/components/admin/ShopifyInventory
 import { ShopifyInventoryImportPanel } from "@/components/admin/ShopifyInventoryImportPanel";
 import { TcgplayerInventoryImportPanel } from "@/components/admin/TcgplayerInventoryImportPanel";
 import { CombinedInventoryImportPanel } from "@/components/admin/CombinedInventoryImportPanel";
+import { CsvIntakePanel } from "@/components/admin/CsvIntakePanel";
 import { PriceAlertsPanel } from "@/components/admin/PriceAlertsPanel";
 import { CardsToMovePanel } from "@/components/admin/CardsToMovePanel";
 import { CardLabelsPanel } from "@/components/admin/CardLabelsPanel";
@@ -194,6 +195,11 @@ export function ReportsInventorySection({
         </div>
       ) : view === "tools" ? (
         <div className="mt-4 space-y-4">
+          <CsvIntakePanel onImported={reloadInventory} />
+
+          <details className="rounded-xl border bg-white p-4 shadow-sm">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-900">Other import and label tools</summary>
+            <div className="mt-4 space-y-4">
           <CombinedInventoryImportPanel
             onCombined={(csv) => {
               setCombinedCsv(csv);
@@ -225,6 +231,8 @@ export function ReportsInventorySection({
           ) : null}
 
           <DeckBuilderSyncPanel />
+            </div>
+          </details>
         </div>
       ) : view === "sold" ? (
         <div className="mt-4">

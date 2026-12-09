@@ -113,7 +113,8 @@ export function CardLabelsPanel() {
       <h3 className="text-sm font-semibold text-slate-900">QR labels</h3>
       <p className="mt-1 text-sm text-slate-600">
         DYMO 30336 (2-1/8&quot; × 1&quot;). Each label has the QR code with the card name, set, condition, F/NF (Magic),
-        rarity, card number and shelf location. Labels come out in location order. Scanning one opens that card&apos;s page in the
+        rarity, card number and shelf location. Labels for the latest import come out in the order of that file. The
+        other buttons here come out by shelf. Scanning one opens that card&apos;s page in the
         store inventory, and Shopify POS rings it up from the same code. Print the PDF at 100% (actual size) to the
         LabelWriter.
       </p>

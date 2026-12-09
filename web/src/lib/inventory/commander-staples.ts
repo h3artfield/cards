@@ -23,6 +23,20 @@ export function defaultBuybackStockChannel(card: {
   return isCommanderStaple(card.detectedName, card.oracleId) ? "instore" : "both";
 }
 
+/**
+ * Where a new CSV copy goes when the file itself does not say.
+ * The 500 most-played Commander cards sit on the shelf and sell online.
+ * Every other card is online only.
+ */
+export function commanderIntakeSplit(
+  name: string | null | undefined,
+  copies: number,
+): { inStore: number; online: number } {
+  const qty = Math.max(0, Math.trunc(copies));
+  if (isCommanderStaple(name)) return { inStore: qty, online: qty };
+  return { inStore: 0, online: qty };
+}
+
 export function buybackChannelMap(value: unknown): Map<string, ManualStockChannel> {
   const map = new Map<string, ManualStockChannel>();
   if (!value || typeof value !== "object") return map;

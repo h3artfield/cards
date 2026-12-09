@@ -4,6 +4,7 @@ import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { getScryfallBulkIndex } from "@/lib/deck-builder/scryfall-bulk-index";
 import type { ScryfallBulkIndex } from "@/lib/deck-builder/scryfall-bulk-index";
 import { cardLinkBaseUrlV1 } from "@/lib/inventory/card-link-base";
+import { applyCommanderIntakeChannels } from "@/lib/inventory/csv-intake";
 import { cardLinkKeyV1 } from "@/lib/inventory/card-link-key";
 import {
   combineInventoryListsV1,
@@ -168,6 +169,7 @@ function applySearchV1(
       twin.inStore += row.inStore;
       twin.online += row.online;
       twin.ingestedAt ||= row.ingestedAt;
+      if (twin.fileOrder == null || row.fileOrder < twin.fileOrder) twin.fileOrder = row.fileOrder;
       byKey.delete(key);
       continue;
     }
@@ -205,6 +207,8 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       tcgplayerFiles?: InventoryCsvFileV1[];
       storeFiles?: InventoryCsvFileV1[];
+      /** File order, and the Commander shelf rule for exports that omit a channel. */
+      intake?: boolean;
     };
     const clean = (files: InventoryCsvFileV1[] | undefined) =>
       (Array.isArray(files) ? files : [])
@@ -289,7 +293,9 @@ export async function POST(req: NextRequest) {
       })),
       { maxRequests: RETRY_MAX_REQUESTS, deadline: started + RETRY_DEADLINE_MS },
     );
-    const rows = applySearchV1(combined.rows, retry.found, retry.reasons, catalog, known);
+    const searched = applySearchV1(combined.rows, retry.found, retry.reasons, catalog, known);
+    const intake = body.intake === true ? applyCommanderIntakeChannels(searched) : null;
+    const rows = intake?.rows ?? searched;
 
     const stillUnpriced = rows.filter((r) => r.tcgMarketPrice == null);
     const estimated = rows.filter((r) => r.priceNote && r.tcgMarketPrice != null).length;
@@ -315,6 +321,17 @@ export async function POST(req: NextRequest) {
       units: rows.reduce((t, r) => ({ inStore: t.inStore + r.inStore, online: t.online + r.online }), { inStore: 0, online: 0 }),
       unmatched: combined.unmatched,
       sample: rows.slice(0, 8),
+      channels: intake?.counts,
+      cards: intake
+        ? rows.map((row) => ({
+            name: row.productName,
+            condition: row.condition,
+            setName: row.setName,
+            inStore: row.inStore,
+            online: row.online,
+            location: row.location,
+          }))
+        : undefined,
     });
   } catch (err) {
     return handleRouteError(err);

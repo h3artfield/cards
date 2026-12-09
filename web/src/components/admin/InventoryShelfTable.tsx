@@ -410,9 +410,11 @@ export function InventoryShelfTable({
         Name, location, condition, in-store copies, online copies, price, and notes save on this
         inventory, and every change is kept in the card&apos;s history. In-store and online add up
         to the copies on the line. A card that was never split shows 0 in-store and all of its
-        copies online. Search finds cards by name, location, or note. A checked card stays
+        copies online. A top Commander card can show the same copies in both columns, because
+        those copies sit on the shelf and also sell online. Search finds cards by name, location, or note. A checked card stays
         checked and moves to the top when you search another name, so Print QR, Remove, and the
-        other buttons apply to the whole group. Shopify checkout still charges the last exported
+        other buttons apply to the whole group. Print QR follows the order the cards were checked.
+        Shopify checkout still charges the last exported
         price. Edit fixes copies that were entered as the wrong card. QR reprints that card&apos;s
         stickers for the LabelWriter (one per copy on hand).
       </p>

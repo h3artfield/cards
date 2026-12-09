@@ -67,11 +67,28 @@ export function inventoryEffectiveQuantity(item: InventoryItem): number {
 }
 
 /**
+ * Both columns set higher than the copies on hand means the same copies are
+ * on the shelf and for sale online. A real split always adds up to the total.
+ */
+function sharedShelfAndOnline(
+  item: InventoryItem,
+  total: number,
+): { inStore: number; online: number } | null {
+  if (item.quantityInStore == null || item.quantityOnline == null) return null;
+  const inStore = Math.max(0, Math.trunc(item.quantityInStore));
+  const online = Math.max(0, Math.trunc(item.quantityOnline));
+  if (inStore + online <= total) return null;
+  return { inStore: Math.min(total, inStore), online: Math.min(total, online) };
+}
+
+/**
  * Units customers can buy online. Every unit can be bought in the shop; rows
  * without an in-store/online split are treated as fully online.
  */
 export function inventoryOnlineQuantity(item: InventoryItem): number {
   const total = inventoryEffectiveQuantity(item);
+  const shared = sharedShelfAndOnline(item, total);
+  if (shared) return shared.online;
   if (item.quantityOnline != null) {
     return Math.min(total, Math.max(0, Math.trunc(item.quantityOnline)));
   }
@@ -84,6 +101,8 @@ export function inventoryOnlineQuantity(item: InventoryItem): number {
 /** Copies that stay in the shop. A row that was never split is all online, so this is 0. */
 export function inventoryInStoreQuantity(item: InventoryItem): number {
   const total = inventoryEffectiveQuantity(item);
+  const shared = sharedShelfAndOnline(item, total);
+  if (shared) return shared.inStore;
   if (item.quantityInStore == null && item.quantityOnline == null) return 0;
   return Math.max(0, total - inventoryOnlineQuantity(item));
 }
@@ -97,6 +116,8 @@ export function inventoryInStoreQuantity(item: InventoryItem): number {
 export function inventoryChannelSplit(item: InventoryItem): { inStore: number; online: number } | null {
   if (item.quantityInStore == null && item.quantityOnline == null) return null;
   const total = inventoryEffectiveQuantity(item);
+  const shared = sharedShelfAndOnline(item, total);
+  if (shared) return shared;
   const online = inventoryOnlineQuantity(item);
   const inStore = Math.min(total - online, Math.max(0, Math.trunc(item.quantityInStore ?? total)));
   return { inStore, online };
