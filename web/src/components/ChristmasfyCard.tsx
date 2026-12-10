@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 type Printing = {
   scryfallId: string;
@@ -11,8 +11,38 @@ type Printing = {
   image?: string;
 };
 
+type MadeCard = {
+  id: string;
+  name: string;
+  setName: string;
+  image: string;
+  createdAt: string;
+};
+
+function downloadName(name: string): string {
+  const slug = name.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "");
+  return `${slug || "card"}-christmas.jpg`;
+}
+
 const ORANGE = "#F2913D";
 const INK = "#2B1C10";
+
+const filledButton: CSSProperties = {
+  fontWeight: 600,
+  fontSize: 15,
+  color: INK,
+  background: ORANGE,
+  border: `1px solid ${ORANGE}`,
+  borderRadius: 8,
+  padding: "11px 16px",
+  minHeight: 44,
+};
+
+const quietButton: CSSProperties = {
+  ...filledButton,
+  color: ORANGE,
+  background: "transparent",
+};
 
 export function ChristmasfyCard({
   slug,
@@ -35,7 +65,9 @@ export function ChristmasfyCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [made, setMade] = useState<MadeCard[]>([]);
   const pickedRef = useRef("");
+  const generation = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const field = light ? "#fffdf8" : "#1a1f30";
@@ -71,6 +103,15 @@ export function ChristmasfyCard({
   }, [query, slug]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy?gallery=1`, { signal: controller.signal })
+      .then(async (res) => (res.ok ? ((await res.json()) as { cards?: MadeCard[] }) : { cards: [] }))
+      .then((data) => setMade(data.cards ?? []))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [slug]);
+
+  useEffect(() => {
     function onDoc(event: MouseEvent) {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     }
@@ -103,8 +144,34 @@ export function ChristmasfyCard({
     }
   }
 
+  function startOver() {
+    generation.current += 1;
+    pickedRef.current = "";
+    setQuery("");
+    setSuggestions([]);
+    setOpen(false);
+    setPrintings([]);
+    setSelected(null);
+    setResult(null);
+    setError(null);
+    setSearching(false);
+    setBusy(false);
+  }
+
+  function downloadResult() {
+    if (!result) return;
+    const link = document.createElement("a");
+    link.href = result;
+    link.download = downloadName(selected?.name ?? "card");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
   async function christmasfy() {
     if (!selected || busy) return;
+    const ticket = ++generation.current;
+    const printing = selected;
     setBusy(true);
     setError(null);
     setResult(null);
@@ -112,15 +179,20 @@ export function ChristmasfyCard({
       const res = await fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scryfallId: selected.scryfallId }),
+        body: JSON.stringify({ scryfallId: printing.scryfallId }),
       });
-      const data = (await res.json()) as { image?: string; error?: string };
+      const data = (await res.json()) as { image?: string; error?: string; card?: MadeCard | null };
+      if (ticket !== generation.current) return;
       if (!res.ok || !data.image) throw new Error(data.error ?? "Christmasfy didn't answer. Try again.");
       setResult(data.image);
+      if (data.card?.id && data.card.image) {
+        setMade((current) => [data.card!, ...current.filter((card) => card.id !== data.card!.id)]);
+      }
     } catch (err) {
+      if (ticket !== generation.current) return;
       setError(err instanceof Error ? err.message : "Christmasfy didn't answer. Try again.");
     } finally {
-      setBusy(false);
+      if (ticket === generation.current) setBusy(false);
     }
   }
 
@@ -187,7 +259,7 @@ export function ChristmasfyCard({
           <ul
             id={listId}
             role="listbox"
-            className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto rounded-md py-1 shadow-lg"
+            className="mt-1 max-h-72 overflow-auto rounded-md py-1"
             style={{ background: field, border: `1px solid ${line}` }}
           >
             {suggestions.map((name, index) => (
@@ -262,7 +334,32 @@ export function ChristmasfyCard({
       </button>
       {error ? <p style={{ marginTop: 12, color: "#b3202a", fontSize: 16 }}>{error}</p> : null}
       {result ? (
-        <img src={result} alt={`Christmas version of ${selected?.name ?? "the card"}`} className="mx-auto mt-4 block max-h-[28rem] max-w-full" />
+        <div className="mt-4">
+          <img src={result} alt={`Christmas version of ${selected?.name ?? "the card"}`} className="mx-auto block max-h-[28rem] max-w-full" />
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={downloadResult} style={filledButton}>
+              Download
+            </button>
+            <button type="button" onClick={startOver} style={quietButton}>
+              New
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {made.length > 0 ? (
+        <div className="mt-8">
+          <p style={{ color: quiet, fontSize: 16, textAlign: "center" }}>Made at the Lodge</p>
+          <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {made.map((card) => (
+              <li key={card.id}>
+                <img src={card.image} alt={card.name} className="w-full" />
+                <p className="mt-1 text-center" style={{ color: ink, fontSize: 14 }}>
+                  {card.name}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </section>
   );

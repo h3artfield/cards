@@ -138,6 +138,36 @@ export async function uploadCardImage(
   return uploadImage(`orders/${orderId}/${cardId}`, side, dataUrl);
 }
 
+/** A public Firebase Storage URL for one generated picture. `path` is the object that was written. */
+export async function uploadStoredDataUrl(
+  objectPath: string,
+  dataUrl: string,
+): Promise<{ url: string; path: string }> {
+  const bucket = await resolveStorageBucket();
+  if (!bucket) throw new Error("Firebase Storage bucket not found");
+  const { mime, buffer } = parseDataUrl(dataUrl);
+  const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+  const path = `${objectPath.replace(/\.(png|jpe?g|webp)$/i, "")}.${ext}`;
+  const token = uuidv4();
+  await bucket.file(path).save(buffer, {
+    metadata: {
+      contentType: mime,
+      metadata: { firebaseStorageDownloadTokens: token },
+    },
+  });
+  const encoded = encodeURIComponent(path);
+  return {
+    url: `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encoded}?alt=media&token=${token}`,
+    path,
+  };
+}
+
+export async function deleteStoredObject(objectPath: string): Promise<void> {
+  const bucket = await resolveStorageBucket();
+  if (!bucket) return;
+  await bucket.file(objectPath).delete({ ignoreNotFound: true });
+}
+
 async function persistImageUrl(
   pathPrefix: string,
   side: "front" | "back",

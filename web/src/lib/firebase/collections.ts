@@ -43,6 +43,8 @@ export const COLLECTIONS = {
   magicNews: "magicNews",
   /** Paper snowflakes cut by visitors. A subcollection under each store. Not inventory. */
   snowflakes: "snowflakes",
+  /** Christmas pictures visitors generated. A subcollection under each store. Not inventory. */
+  christmasCards: "christmasCards",
   edhrecSyncRuns: "edhrecSyncRuns",
   storeDecks: "storeDecks",
   cardCrosswalk: "cardCrosswalk",

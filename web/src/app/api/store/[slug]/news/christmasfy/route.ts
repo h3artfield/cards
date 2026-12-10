@@ -7,11 +7,12 @@ import {
   listScryfallPrintingsByName,
 } from "@/lib/deck-builder/scryfall-printing-search";
 import { scryfallFetch } from "@/lib/processing/scryfall-client";
+import { addChristmasCard, listChristmasCards } from "@/lib/lodge-christmas-cards";
 import { dataStore } from "@/lib/storage/data-store";
 
 export const maxDuration = 60;
 
-const PROMPT = "creatively make this Christmas themed. Extend the image to Magic card size, a portrait 2.5 inches wide by 3.5 inches tall, and fill the added space as part of the same picture.";
+const PROMPT = "Reimagine this Magic artwork as a Christmas alternate-art printing of the same card. Keep the subject immediately recognizable: same identity, silhouette, and the original painting's medium and level of detail. Rebuild the costume, magic, setting, and story so Christmas belongs to this world, drawn from what is already unique in the picture. Prefer one specific mood — folkloric, cozy, mischievous, majestic, or uncanny — over a generic holiday overlay. Outpaint to a full-bleed portrait in the card's 3:4 frame, with every new area continuing the same painting. Return only the finished artwork.";
 const MODEL =
   "https://aiplatform.googleapis.com/v1/projects/trading-card-buyback-dev/locations/global/publishers/google/models/gemini-nano-banana-3:generateContent";
 const HOUR_MS = 60 * 60 * 1000;
@@ -99,6 +100,10 @@ export async function GET(
     const { slug } = await params;
     const store = await dataStore.getStoreBySlug(storeSlug(slug));
     if (!store) return jsonError("Store not found", 404);
+    if (req.nextUrl.searchParams.get("gallery") === "1") {
+      const cards = await listChristmasCards(store.id);
+      return jsonOk({ cards });
+    }
     const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
     if (q.length < 2) return jsonError("Type at least two letters");
     const lookup = (attempts: number) => (url: string) => scryfallFetch(url, { signal: req.signal, attempts });
@@ -191,7 +196,21 @@ export async function POST(
       .find((part) => part?.data);
     if (!picture?.data) return jsonError("Christmasfy didn't answer. Try again.", 502);
     const outMime = picture.mimeType || ("mime_type" in picture ? picture.mime_type : "") || "image/png";
-    return jsonOk({ image: `data:${outMime};base64,${picture.data}` });
+    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "Card";
+    const setName = typeof raw.set_name === "string" ? raw.set_name.trim() : "";
+    let card: Awaited<ReturnType<typeof addChristmasCard>> | null = null;
+    try {
+      card = await addChristmasCard({
+        storeId: store.id,
+        name,
+        setName,
+        mime: outMime,
+        base64: picture.data,
+      });
+    } catch (err) {
+      console.error("[christmasfy] save failed:", err instanceof Error ? err.message : "save failed");
+    }
+    return jsonOk({ image: `data:${outMime};base64,${picture.data}`, card });
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
       return jsonError("Christmasfy didn't answer. Try again.", 504);
