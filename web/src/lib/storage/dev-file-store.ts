@@ -15,6 +15,7 @@ import type {
   StoreRule,
   InventoryRemovalNote,
   OfferPriceNote,
+  PickupMissingNote,
   StoreSettings,
   TradeCreditEntry,
 } from "../types";
@@ -44,6 +45,7 @@ export interface DevMemoryState {
   adminLogs: Record<string, unknown>[];
   offerPriceNotes: OfferPriceNote[];
   inventoryRemovals: InventoryRemovalNote[];
+  pickupMissingNotes: PickupMissingNote[];
   storeEvents: StoreEvent[];
   storeEventSignups: StoreEventSignup[];
   inventoryImportSnapshots: InventoryImportSnapshot[];
@@ -80,6 +82,7 @@ export function defaultDevMemoryState(): DevMemoryState {
     adminLogs: [],
     offerPriceNotes: [],
     inventoryRemovals: [],
+    pickupMissingNotes: [],
     storeEvents: [],
     storeEventSignups: [],
     inventoryImportSnapshots: [],

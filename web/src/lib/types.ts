@@ -100,6 +100,23 @@ export interface InventoryRemovalNote {
   orderNumber: string;
 }
 
+/**
+ * One use of Missing on a pickup. Append-only. `shelf` puts the copy back on
+ * sale. `inventory` means the copy is not in the shop.
+ */
+export interface PickupMissingNote {
+  id: string;
+  storeId: string;
+  createdAt: string;
+  authorName: string;
+  authorStaffId?: string;
+  inventoryItemId: string;
+  cardName: string;
+  orderId: string;
+  orderNumber: string;
+  disposition: "shelf" | "inventory";
+}
+
 export type BuyDecision = "cash" | "trade" | "pass";
 
 /** Customer auth provider for buyback end-users (not store staff). */

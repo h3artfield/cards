@@ -10,6 +10,7 @@ import type {
   InventoryItem,
   InventoryRemovalNote,
   OfferPriceNote,
+  PickupMissingNote,
   PickupReservation,
   ScannedCard,
   ShopTicket,
@@ -809,6 +810,30 @@ export const dataStore = {
       state.inventoryRemovals.push(note);
     });
     return note;
+  },
+
+  /** Adds one Missing-button record. There is no update or delete: a saved record stays. */
+  async appendPickupMissingNote(note: PickupMissingNote): Promise<PickupMissingNote> {
+    const db = dbOrMemory();
+    if (db) {
+      await db.collection(COLLECTIONS.pickupMissingNotes).doc(note.id).set(forFirestore(note));
+      return note;
+    }
+    await mutateDevMemory((state) => {
+      if (!state.pickupMissingNotes) state.pickupMissingNotes = [];
+      state.pickupMissingNotes.push(note);
+    });
+    return note;
+  },
+
+  async listPickupMissingNotes(storeId: string): Promise<PickupMissingNote[]> {
+    const db = dbOrMemory();
+    const rows = db
+      ? (
+          await db.collection(COLLECTIONS.pickupMissingNotes).where("storeId", "==", storeId).get()
+        ).docs.map((doc) => doc.data() as PickupMissingNote)
+      : ((await readDevMemoryState()).pickupMissingNotes ?? []).filter((note) => note.storeId === storeId);
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
   async listInventoryRemovals(storeId: string): Promise<InventoryRemovalNote[]> {

@@ -27,6 +27,8 @@ export const COLLECTIONS = {
   offerPriceNotes: "offerPriceNotes",
   /** Append-only log of copies a clerk removed from inventory off a pickup. */
   inventoryRemovals: "inventoryRemovals",
+  /** Append-only log of Missing on a pickup: who, when, and what happened to the copy. */
+  pickupMissingNotes: "pickupMissingNotes",
   feedback: "feedback",
   pricechartingProductsCurrent: "pricecharting_products_current",
   cardPriceSnapshots: "card_price_snapshots",

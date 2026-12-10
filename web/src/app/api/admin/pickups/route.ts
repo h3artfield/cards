@@ -23,9 +23,10 @@ export async function GET(req: NextRequest) {
       await syncPickupReservationsIfStale(scope.storeId);
     }
 
-    const [reservations, settings] = await Promise.all([
+    const [reservations, settings, missingNotes] = await Promise.all([
       dataStore.getPickupReservations(scope.storeId),
       dataStore.getSettings(scope.storeId),
+      dataStore.listPickupMissingNotes(scope.storeId),
     ]);
     // Where each card to be pulled is on the shelf. Inventory is read only when something is waiting.
     const waiting = reservations.some((r) => r.status === "active" || (r.payOnline === true && r.status === "completed" && !r.pickedUpAt));
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest) {
       soldElsewhere,
       sync,
       shopDomain: settings.shopifyIntegration?.shopDomain ?? null,
+      missingNotes: missingNotes.slice(0, 40),
     });
   } catch (err) {
     return handleRouteError(err);

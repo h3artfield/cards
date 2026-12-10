@@ -13,8 +13,9 @@ import {
 
 /**
  * Takes one physical copy off a row. The in-store count goes first, because
- * a pickup is a card in the shop. A row that is already sold, withdrawn, or
- * at zero is left as it is.
+ * a pickup is a card in the shop. The last copy is sold out at zero, so a
+ * later add can put the next copy back on this same barcode. A row that is
+ * already sold, withdrawn, or at zero is left as it is.
  */
 export function takeOneCopyOut(
   item: InventoryItem,
@@ -30,7 +31,15 @@ export function takeOneCopyOut(
   const { item: decremented, remaining } = applySaleToQuantities(item, 1, "in_store");
   const gone = remaining <= 0;
   const next: InventoryItem = gone
-    ? { ...decremented, status: decremented.status === "sold" ? "sold" : "withdrawn" }
+    ? {
+        ...decremented,
+        quantity: 0,
+        quantityOnHand: 0,
+        quantityAvailable: 0,
+        ...(decremented.quantityInStore != null ? { quantityInStore: 0 } : {}),
+        ...(decremented.quantityOnline != null ? { quantityOnline: 0 } : {}),
+        status: "sold",
+      }
     : decremented;
   const after = isCatalogImportItem(next) ? inventoryEffectiveQuantity(next) : 0;
   return {

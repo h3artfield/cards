@@ -7,7 +7,7 @@ import { CardThumb, useCardPreview } from "@/components/admin/CardPreview";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { pickupLineKey, type SoldElsewhere } from "@/lib/pickup/shelf-locations";
-import type { PickupReservation, PickupReservationStatus } from "@/lib/types";
+import type { PickupMissingNote, PickupReservation, PickupReservationStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<PickupReservationStatus, string> = {
   active: "Waiting for pickup",
@@ -41,6 +41,16 @@ function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
+  });
+}
+
+function missingWhen(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    timeZone: "America/Chicago",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
 }
 
@@ -89,6 +99,7 @@ export default function AdminPickupsPage() {
   const [locations, setLocations] = useState<Record<string, string>>({});
   /** Reserved cards that sold on another order since the hold, by reservation and row. */
   const [soldElsewhere, setSoldElsewhere] = useState<Record<string, SoldElsewhere>>({});
+  const [missingNotes, setMissingNotes] = useState<PickupMissingNote[]>([]);
   const [removeAsk, setRemoveAsk] = useState<{
     reservation: PickupReservation;
     inventoryItemId: string;
@@ -107,6 +118,7 @@ export default function AdminPickupsPage() {
       shopDomain?: string | null;
       locations?: Record<string, string>;
       soldElsewhere?: Record<string, SoldElsewhere>;
+      missingNotes?: PickupMissingNote[];
       error?: string;
     };
     if (!res.ok) throw new Error(data.error ?? "Could not load pickups");
@@ -114,6 +126,7 @@ export default function AdminPickupsPage() {
     setShopDomain(data.shopDomain ?? undefined);
     setLocations(data.locations ?? {});
     setSoldElsewhere(data.soldElsewhere ?? {});
+    setMissingNotes(data.missingNotes ?? []);
   }, []);
 
   useEffect(() => {
@@ -185,11 +198,15 @@ export default function AdminPickupsPage() {
       );
       const data = (await res.json()) as {
         reservation?: PickupReservation;
+        missing?: PickupMissingNote;
         error?: string;
         warning?: string;
       };
       if (!res.ok || !data.reservation) throw new Error(data.error ?? "Could not remove the card");
       setReservations((prev) => prev.map((r) => (r.id === reservation.id ? data.reservation! : r)));
+      if (data.missing) {
+        setMissingNotes((prev) => [data.missing!, ...prev.filter((note) => note.id !== data.missing!.id)]);
+      }
       if (data.warning) setError(data.warning);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not remove the card");
@@ -471,7 +488,7 @@ export default function AdminPickupsPage() {
                 >
                   Remove it from inventory
                   <span className="mt-0.5 block text-xs font-normal text-red-800">
-                    The copy is already sold or is not here. This is saved with your name.
+                    The copy is not here, so this one goes to zero. A new copy can be added on this same card later. This is saved with your name.
                   </span>
                 </button>
                 <button
@@ -484,6 +501,30 @@ export default function AdminPickupsPage() {
               </div>
             </div>
           </div>
+        ) : null}
+
+        {missingNotes.length > 0 ? (
+          <section className="mt-8">
+            <h2 className="text-sm font-semibold text-gray-900">Missing cards</h2>
+            <p className="mt-1 text-sm text-gray-700">
+              Each time someone takes a card off a pickup, the name and the time stay here.
+            </p>
+            <ul className="mt-3 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
+              {missingNotes.map((note) => (
+                <li key={note.id} className="px-4 py-3 text-sm text-gray-800">
+                  <span className="font-semibold text-gray-900">{note.authorName}</span>
+                  {" · "}
+                  {missingWhen(note.createdAt)}
+                  {" · "}
+                  {note.orderNumber}
+                  {" · "}
+                  {note.cardName}
+                  {" · "}
+                  {note.disposition === "inventory" ? "Removed from inventory" : "Put back on the shelf"}
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
 
         {closed.length > 0 ? (

@@ -35,8 +35,9 @@ assert.equal(gone.item.quantityOnHand, 0);
 
 const last = takeOneCopyOut(item({ quantity: 1, quantityOnHand: 1, quantityInStore: 1 }), "Avery", now);
 assert.equal(last.taken, 1);
-assert.equal(last.item.status, "withdrawn");
+assert.equal(last.item.status, "sold");
 assert.equal(last.item.quantityOnHand, 0);
+assert.equal(last.item.quantity, 0);
 
 const notes: InventoryRemovalNote[] = [
   {
