@@ -48,15 +48,27 @@ export async function commitNewStockQuantity(input: {
     const current = snap.data() as InventoryItem;
     const more = Math.max(0, Math.trunc(input.addedQuantity));
     const onHand = Math.max(0, current.quantityOnHand ?? current.quantity ?? 0) + more;
+    const wasSold = current.status === "sold";
     const next: InventoryItem = {
       ...current,
       quantity: onHand,
       quantityOnHand: onHand,
       quantityAvailable: onHand,
+      status: wasSold ? (current.shopifyListing ? "listed" : "on_hand") : current.status,
     };
     tx.set(itemRef, forFirestore(next), { merge: true });
     tx.set(claimRef, { inventoryId: input.inventoryId, storeId: input.storeId, cardLinkKey: input.cardLinkKey });
     return next;
+  }).then(async (saved) => {
+    if (input.mode !== "increase" || !saved.soldAt) return saved;
+    await dataStore.clearInventoryShopifySale(saved.id);
+    const cleared: InventoryItem = { ...saved };
+    delete cleared.soldAt;
+    delete cleared.soldChannel;
+    delete cleared.soldPrice;
+    delete cleared.soldOrderId;
+    delete cleared.soldLineItemId;
+    return cleared;
   });
 }
 
@@ -71,7 +83,7 @@ async function memoryCommit(input: {
   if (input.mode === "create") {
     if (!input.item) throw new Error("Missing inventory row");
     const existing = (await dataStore.getInventory(input.storeId)).find(
-      (row) => row.cardLinkKey === input.cardLinkKey && row.id !== input.inventoryId && row.status !== "sold" && row.status !== "withdrawn",
+      (row) => row.cardLinkKey === input.cardLinkKey && row.id !== input.inventoryId && row.status !== "withdrawn",
     );
     if (existing) throw new Error("This barcode was claimed by another row while the card was being added.");
     await dataStore.saveInventoryItem(input.item);
@@ -81,7 +93,21 @@ async function memoryCommit(input: {
   if (!current) throw new Error("That inventory row is gone.");
   const more = Math.max(0, Math.trunc(input.addedQuantity));
   const onHand = Math.max(0, current.quantityOnHand ?? current.quantity ?? 0) + more;
-  const next = { ...current, quantity: onHand, quantityOnHand: onHand, quantityAvailable: onHand };
+  const wasSold = current.status === "sold";
+  const next: InventoryItem = {
+    ...current,
+    quantity: onHand,
+    quantityOnHand: onHand,
+    quantityAvailable: onHand,
+    status: wasSold ? (current.shopifyListing ? "listed" : "on_hand") : current.status,
+  };
+  if (wasSold) {
+    delete next.soldAt;
+    delete next.soldChannel;
+    delete next.soldPrice;
+    delete next.soldOrderId;
+    delete next.soldLineItemId;
+  }
   await dataStore.saveInventoryItem(next);
   return next;
 }

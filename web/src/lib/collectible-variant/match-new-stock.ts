@@ -100,11 +100,12 @@ function rowEvidence(row: StockRow) {
 export function decideNewInventoryMatch(input: NewStockEvidence): NewStockDecision {
   const key = input.cardLinkKey.trim();
   if (!key) return { action: "create", reason: "No barcode yet, so this starts a new row." };
+  // A sold row still owns this barcode. Another copy restocks it instead of
+  // starting a second sticker that the claim would reject.
   const candidates = input.rows.filter(
     (row) =>
       row.storeId === input.storeId &&
       row.cardLinkKey === key &&
-      row.status !== "sold" &&
       row.status !== "withdrawn",
   );
   if (candidates.length > 1) {

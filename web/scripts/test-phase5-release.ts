@@ -162,6 +162,32 @@ const importedNearMint = decideNewInventoryMatch({
   }],
 });
 assert.equal(importedNearMint.action, "increase", "a hand-added NM joins the imported Near Mint row");
+const soldCopy = decideNewInventoryMatch({
+  storeId: store,
+  cardLinkKey: "553174-nm",
+  condition: "NM",
+  providerProductId: "553174",
+  setCode: "Modern Horizons 3 Commander",
+  collectorNumber: "33",
+  displayName: "Eldritch Immunity Near Mint",
+  finish: "nonfoil",
+  treatment: "none",
+  rows: [{
+    id: "sold-immunity",
+    storeId: store,
+    cardLinkKey: "553174-nm",
+    condition: "NM",
+    status: "sold",
+    providerProductId: "553174",
+    setCode: "Modern Horizons 3 Commander",
+    collectorNumber: "33",
+    displayName: "Eldritch Immunity Near Mint",
+    finish: "nonfoil",
+    treatment: "none",
+  }],
+});
+assert.equal(soldCopy.action, "increase", "a sold row still owns the barcode, so another copy restocks it");
+if (soldCopy.action === "increase") assert.equal(soldCopy.inventoryId, "sold-immunity");
 const differentWear = decideNewInventoryMatch({
   storeId: store,
   cardLinkKey: "171438-nm",
