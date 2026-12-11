@@ -23,6 +23,15 @@ const STORY_KINDS = new Set<MagicNewsStoryKind>([
   "store",
 ]);
 
+/** The picture saved with the story. Set art is only a stand-in when a story has none. */
+export function storyPicture(story: { title: string; imageUrl?: string | null }): string | null {
+  if (story.imageUrl) return story.imageUrl;
+  const title = story.title.toLowerCase();
+  if (title.includes("nauctis")) return "/news-art/nau.png";
+  if (title.includes("darkhold")) return "/news-art/mdd.png";
+  return null;
+}
+
 /** The digest stores this. The page only reads it. */
 export function kindForStory(story: { title: string; summary?: string; kind?: string }): MagicNewsStoryKind {
   if (story.kind && STORY_KINDS.has(story.kind as MagicNewsStoryKind)) return story.kind as MagicNewsStoryKind;

@@ -20,7 +20,7 @@ type Preview = { id: string; src: string; left: number; top: number };
  * A small card on each row and a large one beside the list for the row under the pointer.
  * A tap on a thumbnail pins the large card (there is no hover on a touch screen).
  */
-export function useCardPreview(storeSlug: string | undefined) {
+export function useCardPreview(storeSlug: string | undefined, sources?: Record<string, string>) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [pinned, setPinned] = useState(false);
   const [missing, setMissing] = useState<Set<string>>(() => new Set());
@@ -37,7 +37,9 @@ export function useCardPreview(storeSlug: string | undefined) {
   }, [preview]);
 
   function thumbFor(inventoryItemId: string): string | null {
-    return missing.has(inventoryItemId) ? null : cardImageUrl(storeSlug, inventoryItemId);
+    if (missing.has(inventoryItemId)) return null;
+    if (sources) return sources[inventoryItemId] ?? null;
+    return cardImageUrl(storeSlug, inventoryItemId);
   }
 
   /** Left of the list if the margin has room, else right of it, else over its right end; level with the row. */

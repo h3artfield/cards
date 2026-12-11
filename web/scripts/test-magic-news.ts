@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { kindForStory, ledeFromModel, rumorsFromModel, rumorsStillOpen, storiesFromModel } from "../src/lib/magic-news/briefing";
+import { kindForStory, ledeFromModel, rumorsFromModel, rumorsStillOpen, storiesFromModel, storyPicture } from "../src/lib/magic-news/briefing";
 import { composePoster, composeReleasePoster, posterLines, releaseStripKey, releaseStrips, reusableReleasePoster, selectNewsPosters } from "../src/lib/magic-news/posters";
 import { EDH_TOP_COMMANDERS_URL } from "../src/lib/magic-news/load";
 import { collapseReleaseSets, commandersFromEdhPage, dropsFromScryfallSets, lastNewsRefreshMs, secretLairsFromCards, standardFromRotation } from "../src/lib/magic-news/parse";
@@ -92,6 +92,9 @@ const rumors = rumorsFromModel({
 });
 assert.equal(rumors.length, 1);
 assert.equal(rumors[0].claim, "A new product is being discussed");
+assert.equal(storyPicture({ title: "Star Wars is coming", imageUrl: "https://cards.scryfall.io/art_crop/front/a.jpg" }), "https://cards.scryfall.io/art_crop/front/a.jpg");
+assert.equal(storyPicture({ title: "Nauctis prerelease", imageUrl: null }), "/news-art/nau.png");
+assert.equal(storyPicture({ title: "A ban update", imageUrl: null }), null);
 assert.equal(kindForStory({ title: "Arena adds a Powered Cube", summary: "Online play." }), "arena");
 assert.equal(kindForStory({ title: "Wizards officially unveiled Star Wars for 2027", summary: "A crossover." }), "crossover");
 assert.equal(kindForStory({ title: "Standard rotation is locked in", summary: "Early 2027." }), "tournament");

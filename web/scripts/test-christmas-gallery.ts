@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import sharp from "sharp";
+import { cardsForGallery, parseGalleryLimit } from "../src/lib/christmas-gallery";
+import { christmasThumb } from "../src/lib/lodge-christmas-cards";
+
+assert.equal(parseGalleryLimit(null), null);
+assert.equal(parseGalleryLimit(""), null);
+assert.equal(parseGalleryLimit("50"), 50);
+assert.throws(() => parseGalleryLimit("0"), /whole number/);
+assert.throws(() => parseGalleryLimit("no"), /whole number/);
+
+const cards = [
+  { id: "new", hidden: false },
+  { id: "secret", hidden: true },
+  { id: "older", hidden: false },
+  { id: "oldest", hidden: false },
+];
+
+assert.deepEqual(
+  cardsForGallery(cards, null).map((card) => card.id),
+  ["new", "older", "oldest"],
+);
+assert.deepEqual(
+  cardsForGallery(cards, 2).map((card) => card.id),
+  ["new", "older"],
+);
+assert.equal(cardsForGallery(cards, 50).length, 3);
+
+void sharp({
+  create: { width: 900, height: 1200, channels: 3, background: { r: 180, g: 40, b: 40 } },
+})
+  .jpeg()
+  .toBuffer()
+  .then(async (source) => {
+    const thumb = await christmasThumb(source);
+    assert.ok(thumb);
+    const meta = await sharp(thumb).metadata();
+    assert.equal(meta.width, 430);
+    assert.ok((meta.height ?? 0) > 0 && (meta.height ?? 0) <= 575);
+    console.log("christmas gallery: ok");
+  });

@@ -16,7 +16,9 @@ type MadeCard = {
   name: string;
   setName: string;
   image: string;
+  thumb?: string | null;
   createdAt: string;
+  hidden?: boolean;
 };
 
 function downloadName(name: string): string {
@@ -66,6 +68,7 @@ export function ChristmasfyCard({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [made, setMade] = useState<MadeCard[]>([]);
+  const [canHide, setCanHide] = useState(false);
   const pickedRef = useRef("");
   const generation = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -104,10 +107,19 @@ export function ChristmasfyCard({
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy?gallery=1`, { signal: controller.signal })
-      .then(async (res) => (res.ok ? ((await res.json()) as { cards?: MadeCard[] }) : { cards: [] }))
-      .then((data) => setMade(data.cards ?? []))
-      .catch(() => {});
+    void (async () => {
+      const me = await fetch("/api/admin/me", { credentials: "include", signal: controller.signal }).catch(() => null);
+      const admin = me?.ok ? ((await me.json()) as { activeStore?: { storeSlug?: string } }) : null;
+      const mine = admin?.activeStore?.storeSlug === slug;
+      if (controller.signal.aborted) return;
+      setCanHide(mine);
+      const res = await fetch(
+        mine ? "/api/admin/christmas-cards" : `/api/store/${encodeURIComponent(slug)}/news/christmasfy?gallery=1`,
+        { credentials: mine ? "include" : "same-origin", signal: controller.signal },
+      );
+      const data = (await res.json()) as { cards?: MadeCard[] };
+      if (!controller.signal.aborted && res.ok) setMade(data.cards ?? []);
+    })().catch(() => {});
     return () => controller.abort();
   }, [slug]);
 
@@ -166,6 +178,17 @@ export function ChristmasfyCard({
     document.body.appendChild(link);
     link.click();
     link.remove();
+  }
+
+  async function setHidden(card: MadeCard, hidden: boolean) {
+    const res = await fetch(`/api/admin/christmas-cards/${encodeURIComponent(card.id)}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hidden }),
+    });
+    if (!res.ok) return;
+    setMade((current) => current.map((row) => (row.id === card.id ? { ...row, hidden } : row)));
   }
 
   async function christmasfy() {
@@ -351,11 +374,21 @@ export function ChristmasfyCard({
           <p style={{ color: quiet, fontSize: 16, textAlign: "center" }}>Made at the Lodge</p>
           <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {made.map((card) => (
-              <li key={card.id}>
-                <img src={card.image} alt={card.name} className="w-full" />
+              <li key={card.id} style={{ opacity: card.hidden ? 0.45 : 1 }}>
+                <img src={card.thumb || card.image} alt={card.name} className="w-full" />
                 <p className="mt-1 text-center" style={{ color: ink, fontSize: 14 }}>
                   {card.name}
                 </p>
+                {canHide ? (
+                  <button
+                    type="button"
+                    onClick={() => void setHidden(card, !card.hidden)}
+                    className="mx-auto mt-1 block"
+                    style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
+                  >
+                    {card.hidden ? "Show" : "Hide"}
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>

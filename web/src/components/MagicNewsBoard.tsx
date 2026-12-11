@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { adminFetch } from "@/lib/api-client";
-import { kindForStory, rumorsStillOpen } from "@/lib/magic-news/briefing";
+import { kindForStory, rumorsStillOpen, storyPicture } from "@/lib/magic-news/briefing";
 import { collapseReleaseSets, shopDate } from "@/lib/magic-news/parse";
 import type { MagicNewsDigest, MagicNewsRumor, MagicNewsStory, MagicNewsStoryKind, SecretLairDrop } from "@/lib/magic-news/types";
 import { ChristmasfyCard } from "@/components/ChristmasfyCard";
@@ -769,13 +769,12 @@ function LeadStory({
   return (
     <article className="mt-4">
       {showPhoto ? (
-        <div className="relative aspect-video overflow-hidden">
+        <div className="relative flex aspect-video items-center justify-center overflow-hidden" style={{ background: "#1A1612" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={story.imageUrl ?? ""}
             alt=""
-            className="h-full w-full object-cover"
-            style={{ objectPosition: "center 30%" }}
+            className="max-h-full max-w-full object-contain"
             onError={() => setFailed(true)}
           />
           <div
@@ -789,8 +788,8 @@ function LeadStory({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_42%]">
-          <div className="grid aspect-[4/3] place-items-center sm:order-2" style={{ background: TINT.stories, color: INK }}>
-            <KindArt kind={storyKind(story)} className="h-28 w-28" />
+          <div className="grid aspect-[4/3] place-items-center overflow-hidden sm:order-2" style={{ background: TINT.stories, color: INK }}>
+            <KindArt kind={storyKind(story)} className="h-16 w-16 max-h-full max-w-full" />
           </div>
           <div className="p-4 sm:order-1">
             <h3 style={{ fontFamily: DISPLAY, fontSize: "clamp(1.5rem, 3vw, 2.25rem)", lineHeight: 1.1, color: ink }}>
@@ -822,11 +821,7 @@ function LeadStory({
 }
 
 function latestPicture(story: MagicNewsStory): string | null {
-  if (storyKind(story) === "store" && story.imageUrl) return story.imageUrl;
-  const title = story.title.toLowerCase();
-  if (title.includes("nauctis")) return "/news-art/nau.png";
-  if (title.includes("darkhold")) return "/news-art/mdd.png";
-  return null;
+  return storyPicture(story);
 }
 
 function LatestRow({
@@ -851,7 +846,7 @@ function LatestRow({
       <div className="relative aspect-[4/3] w-24 overflow-hidden" style={{ background: plate, color: ink }}>
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={photo} alt="" className="h-full w-full object-cover" style={{ objectPosition: "center 30%" }} onError={() => setFailed(true)} />
+          <img src={photo} alt="" className="h-full w-full object-contain" onError={() => setFailed(true)} />
         ) : (
           <div className="grid h-full place-items-center">
             <KindArt kind={storyKind(story)} className="h-12 w-12" />

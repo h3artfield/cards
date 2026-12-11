@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Button } from "@/components/Button";
+import { CardThumb, useCardPreview } from "@/components/admin/CardPreview";
 import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
 import {
@@ -78,6 +79,20 @@ export function IntakeJobReview({ jobId }: { jobId: string }) {
   const [printingQuery, setPrintingQuery] = useState("");
   const [names, setNames] = useState<string[]>([]);
   const [printings, setPrintings] = useState<PrintingHit[]>([]);
+  const [images, setImages] = useState<Record<string, string>>({});
+  const asked = useRef(new Set<string>());
+  const imagesRef = useRef(images);
+  imagesRef.current = images;
+  const listRef = useRef<HTMLDivElement>(null);
+  const pictureFor = useMemo(() => {
+    const sources: Record<string, string> = {};
+    for (const row of rows) {
+      const src = row.tcgplayerId ? images[row.tcgplayerId] : undefined;
+      if (src) sources[row.id] = src;
+    }
+    return sources;
+  }, [rows, images]);
+  const cards = useCardPreview(activeStore?.storeSlug, pictureFor);
 
   async function load() {
     const res = await adminFetch(`/api/admin/inventory/intake/${jobId}`);
@@ -91,6 +106,45 @@ export function IntakeJobReview({ jobId }: { jobId: string }) {
     if (loading || !activeStore) return;
     void load().catch((err) => setError(err instanceof Error ? err.message : "Could not open this batch"));
   }, [loading, activeStore, jobId]);
+
+  useEffect(() => {
+    const needle = query.trim().toLowerCase();
+    const filtered = needle
+      ? rows.filter((row) =>
+          [row.productName, row.setName, row.number, row.location, row.condition].join(" ").toLowerCase().includes(needle),
+        )
+      : rows;
+    const ids = [
+      ...new Set(
+        filtered
+          .slice(0, shown)
+          .map((row) => row.tcgplayerId)
+          .filter((id): id is string => Boolean(id) && !imagesRef.current[id] && !asked.current.has(id)),
+      ),
+    ];
+    if (!ids.length) return;
+    for (const id of ids) asked.current.add(id);
+    const controller = new AbortController();
+    void adminFetch("/api/admin/inventory/intake-images", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+      signal: controller.signal,
+    })
+      .then(async (res) => (res.ok ? ((await res.json()) as { images?: Record<string, string> }) : { images: {} }))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setImages((current) => ({ ...current, ...(data.images ?? {}) }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          for (const id of ids) asked.current.delete(id);
+        }
+      });
+    return () => {
+      controller.abort();
+      for (const id of ids) asked.current.delete(id);
+    };
+  }, [rows, query, shown]);
 
   useEffect(() => {
     if (!printingFor) return;
@@ -245,7 +299,7 @@ export function IntakeJobReview({ jobId }: { jobId: string }) {
             placeholder="Find a card, set, number, or location"
             className="mt-3 w-full rounded-lg border px-3 py-2 text-sm"
           />
-          <div className="mt-3 overflow-x-auto rounded-xl border bg-white">
+          <div ref={listRef} className="mt-3 overflow-x-auto rounded-xl border bg-white">
             <table className="min-w-[980px] w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
@@ -260,62 +314,78 @@ export function IntakeJobReview({ jobId }: { jobId: string }) {
               </thead>
               <tbody>
                 {visible.map((row) => (
-                  <tr key={row.id} className="border-t align-top">
+                  <tr
+                    key={row.id}
+                    className={`border-t align-top ${cards.isShowing(row.id) ? "bg-slate-50" : ""}`}
+                    onMouseEnter={(event) => cards.hover(row.id, event.currentTarget, listRef.current)}
+                    onMouseLeave={cards.leave}
+                  >
                     <td className="px-3 py-2">
-                      <div className="font-medium text-slate-900">{row.productName}</div>
-                      <div className="text-xs text-slate-500">
-                        {[row.setName, row.number && `#${row.number}`, row.rarity].filter(Boolean).join(" · ")}
-                      </div>
-                      <button
-                        type="button"
-                        className="mt-1 text-xs text-orange-700 hover:underline disabled:text-slate-400"
-                        disabled={locked}
-                        onClick={() => {
-                          setPrintingFor(printingFor === row.id ? null : row.id);
-                          setPrintingQuery(row.productName);
-                          setNames([]);
-                          setPrintings([]);
-                        }}
-                      >
-                        Change printing
-                      </button>
-                      {printingFor === row.id ? (
-                        <div className="mt-2 w-72 rounded-lg border bg-white p-2 shadow-sm">
-                          <input
-                            value={printingQuery}
-                            onChange={(event) => setPrintingQuery(event.target.value)}
-                            className="w-full rounded border px-2 py-1 text-sm"
-                            placeholder="Card name"
-                          />
-                          {names.length ? (
-                            <ul className="mt-1 max-h-40 overflow-y-auto text-sm">
-                              {names.slice(0, 8).map((name) => (
-                                <li key={name}>
-                                  <button type="button" className="w-full px-1 py-1 text-left hover:bg-slate-50" onClick={() => void chooseName(name)}>
-                                    {name}
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                          {printings.length ? (
-                            <ul className="mt-1 max-h-48 overflow-y-auto text-xs">
-                              {printings.map((hit) => (
-                                <li key={`${hit.setName}:${hit.collectorNumber}:${hit.tcgplayerId}`}>
-                                  <button
-                                    type="button"
-                                    className="w-full px-1 py-1 text-left hover:bg-slate-50"
-                                    onClick={() => void choosePrinting(row, hit)}
-                                  >
-                                    {hit.setName} #{hit.collectorNumber}
-                                    {hit.tcgplayerId ? "" : " · no TCGplayer id"}
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
+                      <div className="flex items-start gap-3">
+                        <CardThumb
+                          preview={cards}
+                          inventoryItemId={row.id}
+                          name={row.productName}
+                          rowOf={(el) => el.closest("tr")}
+                          besideOf={() => listRef.current}
+                        />
+                        <div>
+                          <div className="font-medium text-slate-900">{row.productName}</div>
+                          <div className="text-xs text-slate-500">
+                            {[row.setName, row.number && `#${row.number}`, row.rarity].filter(Boolean).join(" · ")}
+                          </div>
+                          <button
+                            type="button"
+                            className="mt-1 text-xs text-orange-700 hover:underline disabled:text-slate-400"
+                            disabled={locked}
+                            onClick={() => {
+                              setPrintingFor(printingFor === row.id ? null : row.id);
+                              setPrintingQuery(row.productName);
+                              setNames([]);
+                              setPrintings([]);
+                            }}
+                          >
+                            Change printing
+                          </button>
+                          {printingFor === row.id ? (
+                            <div className="mt-2 w-72 rounded-lg border bg-white p-2 shadow-sm">
+                              <input
+                                value={printingQuery}
+                                onChange={(event) => setPrintingQuery(event.target.value)}
+                                className="w-full rounded border px-2 py-1 text-sm"
+                                placeholder="Card name"
+                              />
+                              {names.length ? (
+                                <ul className="mt-1 max-h-40 overflow-y-auto text-sm">
+                                  {names.slice(0, 8).map((name) => (
+                                    <li key={name}>
+                                      <button type="button" className="w-full px-1 py-1 text-left hover:bg-slate-50" onClick={() => void chooseName(name)}>
+                                        {name}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                              {printings.length ? (
+                                <ul className="mt-1 max-h-48 overflow-y-auto text-xs">
+                                  {printings.map((hit) => (
+                                    <li key={`${hit.setName}:${hit.collectorNumber}:${hit.tcgplayerId}`}>
+                                      <button
+                                        type="button"
+                                        className="w-full px-1 py-1 text-left hover:bg-slate-50"
+                                        onClick={() => void choosePrinting(row, hit)}
+                                      >
+                                        {hit.setName} #{hit.collectorNumber}
+                                        {hit.tcgplayerId ? "" : " · no TCGplayer id"}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                            </div>
                           ) : null}
                         </div>
-                      ) : null}
+                      </div>
                     </td>
                     <td className="px-3 py-2">
                       <Field value={row.condition} disabled={locked} className="w-36 rounded border px-2 py-1 text-sm" onCommit={(value) => void save(row.id, { condition: value }).catch((err) => setError(err instanceof Error ? err.message : "Could not save"))} />
@@ -356,6 +426,7 @@ export function IntakeJobReview({ jobId }: { jobId: string }) {
               </tbody>
             </table>
           </div>
+          {cards.image}
           {filtered.length > shown ? (
             <button type="button" className="mt-3 text-sm text-slate-700 hover:underline" onClick={() => setShown((count) => count + 80)}>
               Show more ({filtered.length - shown} left)

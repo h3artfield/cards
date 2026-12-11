@@ -1,6 +1,11 @@
 import { execFile } from "node:child_process";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
+import {
+  CHRISTMAS_GALLERY_ORIGIN,
+  parseGalleryLimit,
+  publicChristmasCard,
+} from "@/lib/christmas-gallery";
 import { catalogCardFromScryfall } from "@/lib/deck-builder/scryfall-catalog";
 import {
   autocompleteScryfallCardNames,
@@ -12,7 +17,7 @@ import { dataStore } from "@/lib/storage/data-store";
 
 export const maxDuration = 60;
 
-const PROMPT = "Reimagine this Magic artwork as a Christmas alternate-art printing of the same card. Keep the subject immediately recognizable: same identity, silhouette, and the original painting's medium and level of detail. Rebuild the costume, magic, setting, and story so Christmas belongs to this world, drawn from what is already unique in the picture. Prefer one specific mood — folkloric, cozy, mischievous, majestic, or uncanny — over a generic holiday overlay. Outpaint to a full-bleed portrait in the card's 3:4 frame, with every new area continuing the same painting. Return only the finished artwork.";
+const PROMPT = "Paint a new Magic card illustration of this same creature as a Christmas myth. Keep the creature immediately recognizable. Invent one bold idea that could only belong to this animal, and compose the whole painting around that idea. Carry the season in the light, the color, and a change in the creature's own magic or body. Choose one mood and commit to it. Paint a finished illustration with designed shapes, a single focal point, and the richness of oil or gouache. Full-bleed portrait, 3:4, edge to edge. Return only the painting.";
 const MODEL =
   "https://aiplatform.googleapis.com/v1/projects/trading-card-buyback-dev/locations/global/publishers/google/models/gemini-nano-banana-3:generateContent";
 const HOUR_MS = 60 * 60 * 1000;
@@ -92,17 +97,41 @@ function artAddress(raw: Record<string, unknown>): string | null {
   }
 }
 
+function withGalleryCors(response: NextResponse, cache: boolean) {
+  response.headers.set("Access-Control-Allow-Origin", CHRISTMAS_GALLERY_ORIGIN);
+  response.headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+  response.headers.set("Access-Control-Allow-Headers", "Content-Type");
+  response.headers.set("Vary", "Origin");
+  if (cache) response.headers.set("Cache-Control", "public, max-age=300");
+  return response;
+}
+
+export function OPTIONS(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("gallery") !== "1") return new NextResponse(null, { status: 204 });
+  return withGalleryCors(new NextResponse(null, { status: 204 }), false);
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   try {
     const { slug } = await params;
+    const gallery = req.nextUrl.searchParams.get("gallery") === "1";
     const store = await dataStore.getStoreBySlug(storeSlug(slug));
-    if (!store) return jsonError("Store not found", 404);
-    if (req.nextUrl.searchParams.get("gallery") === "1") {
-      const cards = await listChristmasCards(store.id);
-      return jsonOk({ cards });
+    if (!store) {
+      const missing = jsonError("Store not found", 404);
+      return gallery ? withGalleryCors(missing, false) : missing;
+    }
+    if (gallery) {
+      let limit: number | null;
+      try {
+        limit = parseGalleryLimit(req.nextUrl.searchParams.get("limit"));
+      } catch (err) {
+        return withGalleryCors(jsonError(err instanceof Error ? err.message : "Limit has to be a whole number"), false);
+      }
+      const cards = await listChristmasCards(store.id, { limit });
+      return withGalleryCors(jsonOk({ cards: cards.map(publicChristmasCard) }), true);
     }
     const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
     if (q.length < 2) return jsonError("Type at least two letters");
