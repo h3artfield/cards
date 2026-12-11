@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { cardsForGallery, parseGalleryLimit } from "../src/lib/christmas-gallery";
+import { paintingBrief } from "../src/lib/christmasfy-brief";
 import { christmasThumb } from "../src/lib/lodge-christmas-cards";
 
 assert.equal(parseGalleryLimit(null), null);
@@ -25,6 +26,11 @@ assert.deepEqual(
   ["new", "older"],
 );
 assert.equal(cardsForGallery(cards, 50).length, 3);
+
+const brief = paintingBrief("  The hippo rises as a river-lantern, its breath a string of gold lights.  ");
+assert.ok(brief?.includes("river-lantern"));
+assert.ok(brief?.endsWith("Return only the painting."));
+assert.equal(paintingBrief("too short"), null);
 
 void sharp({
   create: { width: 900, height: 1200, channels: 3, background: { r: 180, g: 40, b: 40 } },

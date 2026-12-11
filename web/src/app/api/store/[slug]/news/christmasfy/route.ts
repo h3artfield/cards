@@ -12,10 +12,11 @@ import {
   listScryfallPrintingsByName,
 } from "@/lib/deck-builder/scryfall-printing-search";
 import { scryfallFetch } from "@/lib/processing/scryfall-client";
+import { CHRISTMAS_PLAN, paintingBrief } from "@/lib/christmasfy-brief";
 import { addChristmasCard, listChristmasCards } from "@/lib/lodge-christmas-cards";
 import { dataStore } from "@/lib/storage/data-store";
 
-export const maxDuration = 60;
+export const maxDuration = 90;
 
 const PROMPT = "Paint a new Magic card illustration of this same creature as a Christmas myth. Keep the creature immediately recognizable. Invent one bold idea that could only belong to this animal, and compose the whole painting around that idea. Carry the season in the light, the color, and a change in the creature's own magic or body. Choose one mood and commit to it. Paint a finished illustration with designed shapes, a single focal point, and the richness of oil or gouache. Full-bleed portrait, 3:4, edge to edge. Return only the painting.";
 const MODEL =
@@ -82,6 +83,51 @@ async function vertexToken(): Promise<string> {
     /* This machine is not Cloud Run. */
   }
   return gcloudToken();
+}
+
+function plannerText(body: unknown): string | null {
+  const content = (body as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return null;
+  const text = content
+    .map((part) => (part && typeof part === "object" && "text" in part ? String((part as { text?: unknown }).text ?? "") : ""))
+    .join(" ");
+  return text.trim() || null;
+}
+
+/** Look at the card and write the brief the painter will follow. A miss falls back to the standing prompt. */
+async function planChristmasPrompt(bytes: Buffer, mime: string): Promise<string | null> {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) return null;
+  const model = process.env.MAGIC_NEWS_MODEL?.trim() || "gpt-5.4-mini";
+  const request: Record<string, unknown> = {
+    model,
+    messages: [
+      { role: "system", content: "You write one painting brief. Return only the brief." },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: CHRISTMAS_PLAN },
+          { type: "image_url", image_url: { url: `data:${mime};base64,${bytes.toString("base64")}`, detail: "high" } },
+        ],
+      },
+    ],
+  };
+  if (/^(gpt-5|gpt-6)/i.test(model)) {
+    request.reasoning_effort = "none";
+    request.max_completion_tokens = 400;
+  } else {
+    request.max_tokens = 400;
+  }
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) return null;
+  const text = plannerText(await res.json());
+  return text ? paintingBrief(text) : null;
 }
 
 function artAddress(raw: Record<string, unknown>): string | null {
@@ -198,6 +244,8 @@ export async function POST(
     } catch {
       return jsonError("Christmasfy isn't available right now.", 503);
     }
+    const planned = await planChristmasPrompt(bytes, mime).catch(() => null);
+    if (!planned) console.error("[christmasfy] plan failed");
     const generated = await fetch(MODEL, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -207,7 +255,7 @@ export async function POST(
             role: "user",
             parts: [
               { inlineData: { mimeType: mime, data: bytes.toString("base64") } },
-              { text: PROMPT },
+              { text: planned ?? PROMPT },
             ],
           },
         ],
