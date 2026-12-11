@@ -19,6 +19,12 @@ export function parseGalleryLimit(raw: string | null): number | null {
   return limit;
 }
 
+/** Click a picture again to take it back out of the delete selection. */
+export function toggleGallerySelection(ids: string[], id: string): string[] {
+  if (!id) return ids;
+  return ids.includes(id) ? ids.filter((row) => row !== id) : [...ids, id];
+}
+
 /** Newest first, hidden cards left out, then the requested count if one was given. */
 export function cardsForGallery<T extends { hidden: boolean }>(cards: T[], limit: number | null): T[] {
   const visible = cards.filter((card) => !card.hidden);

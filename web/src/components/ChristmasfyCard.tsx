@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { toggleGallerySelection } from "@/lib/christmas-gallery";
 
 type Printing = {
   scryfallId: string;
@@ -69,6 +70,7 @@ export function ChristmasfyCard({
   const [result, setResult] = useState<string | null>(null);
   const [saved, setSaved] = useState<MadeCard | null>(null);
   const [made, setMade] = useState<MadeCard[]>([]);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [canHide, setCanHide] = useState(false);
   const pickedRef = useRef("");
   const generation = useRef(0);
@@ -181,6 +183,29 @@ export function ChristmasfyCard({
     document.body.appendChild(link);
     link.click();
     link.remove();
+  }
+
+  async function deletePicked() {
+    if (pickedIds.length === 0) return;
+    const noun = pickedIds.length === 1 ? "this picture" : `${pickedIds.length} pictures`;
+    if (!window.confirm(`Delete ${noun}?`)) return;
+    const results = await Promise.all(
+      pickedIds.map(async (id) => {
+        const res = await fetch(`/api/admin/christmas-cards/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+        return res.ok ? id : null;
+      }),
+    );
+    const gone = new Set(results.filter((id): id is string => Boolean(id)));
+    if (gone.size === 0) return;
+    setMade((current) => current.filter((row) => !gone.has(row.id)));
+    setPickedIds((current) => current.filter((id) => !gone.has(id)));
+    if (saved && gone.has(saved.id)) {
+      setResult(null);
+      setSaved(null);
+    }
   }
 
   async function removeCard(card: MadeCard) {
@@ -398,33 +423,84 @@ export function ChristmasfyCard({
       {made.length > 0 ? (
         <div className="mt-8">
           <p style={{ color: quiet, fontSize: 16, textAlign: "center" }}>Made at the Lodge</p>
+          {canHide ? (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                disabled={pickedIds.length === 0}
+                onClick={() => void deletePicked()}
+                style={{ ...filledButton, opacity: pickedIds.length === 0 ? 0.45 : 1 }}
+              >
+                {pickedIds.length === 0 ? "Select pictures to delete" : `Delete ${pickedIds.length}`}
+              </button>
+            </div>
+          ) : null}
           <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {made.map((card) => (
-              <li key={card.id} style={{ opacity: card.hidden ? 0.45 : 1 }}>
-                <img src={card.thumb || card.image} alt={card.name} className="w-full" />
-                <p className="mt-1 text-center" style={{ color: ink, fontSize: 14 }}>
-                  {card.name}
-                </p>
-                {canHide ? (
-                  <div className="mt-1 flex justify-center gap-3">
+            {made.map((card) => {
+              const on = pickedIds.includes(card.id);
+              const picture = (
+                <span className="relative block">
+                  <img
+                    src={card.thumb || card.image}
+                    alt=""
+                    className="w-full"
+                    style={on ? { outline: `3px solid ${ORANGE}`, outlineOffset: 3 } : undefined}
+                  />
+                  {canHide ? (
+                    <span
+                      aria-hidden
+                      style={{
+                        position: "absolute",
+                        top: 8,
+                        right: 8,
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        border: `2px solid ${ORANGE}`,
+                        background: on ? ORANGE : "rgba(0,0,0,0.55)",
+                        color: INK,
+                        display: "grid",
+                        placeItems: "center",
+                        fontSize: 14,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {on ? "✓" : ""}
+                    </span>
+                  ) : null}
+                </span>
+              );
+              return (
+                <li key={card.id} style={{ opacity: card.hidden ? 0.45 : 1 }}>
+                  {canHide ? (
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={`${on ? "Selected" : "Select"} ${card.name}`}
+                      onClick={() => setPickedIds((current) => toggleGallerySelection(current, card.id))}
+                      className="block w-full text-left"
+                    >
+                      {picture}
+                    </button>
+                  ) : (
+                    <img src={card.thumb || card.image} alt={card.name} className="w-full" />
+                  )}
+                  <p className="mt-1 text-center" style={{ color: ink, fontSize: 14 }}>
+                    {card.name}
+                  </p>
+                  {canHide ? (
                     <button
                       type="button"
                       onClick={() => void setHidden(card, !card.hidden)}
+                      className="mx-auto mt-1 block"
                       style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
                     >
                       {card.hidden ? "Show" : "Hide"}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void removeCard(card)}
-                      style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                ) : null}
-              </li>
-            ))}
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

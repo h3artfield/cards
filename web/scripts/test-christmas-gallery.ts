@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { cardsForGallery, christmasStoragePaths, parseGalleryLimit } from "../src/lib/christmas-gallery";
+import { cardsForGallery, christmasStoragePaths, parseGalleryLimit, toggleGallerySelection } from "../src/lib/christmas-gallery";
 import { nameTurn, painterPrompt, paintingBrief, plannerPlan } from "../src/lib/christmasfy-brief";
 import { christmasThumb } from "../src/lib/lodge-christmas-cards";
 
@@ -26,6 +26,9 @@ assert.deepEqual(
   ["new", "older"],
 );
 assert.equal(cardsForGallery(cards, 50).length, 3);
+assert.deepEqual(toggleGallerySelection(["a"], "b"), ["a", "b"]);
+assert.deepEqual(toggleGallerySelection(["a", "b"], "a"), ["b"]);
+assert.deepEqual(toggleGallerySelection(["a"], ""), ["a"]);
 
 const brief = paintingBrief("  The hippo rises as a river-lantern, its breath a string of gold lights.  ");
 assert.ok(brief?.includes("river-lantern"));
