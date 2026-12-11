@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { CalendarSettings, StoreEvent, StoreEventPublic } from "@/lib/store-calendar/types";
 import { useCustomer } from "@/context/CustomerContext";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/store-calendar/categories";
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
 import { EventDeckPickerV1 } from "@/components/calendar/EventDeckPickerV1";
+import { QuestBoard } from "@/components/calendar/QuestBoard";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { eventRequiredBracketV1 } from "@/lib/store-calendar/event-required-bracket-v1";
 import { eventWantsDeckRegistrationV1 } from "@/lib/store-calendar/event-wants-deck-registration-v1";
@@ -44,6 +45,15 @@ type Props = {
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
+function useQuestBoardFlag(): boolean {
+  const envOn = process.env.NEXT_PUBLIC_QUEST_BOARD === "1";
+  const [queryOn, setQueryOn] = useState(false);
+  useEffect(() => {
+    setQueryOn(new URLSearchParams(window.location.search).get("board") === "1");
+  }, []);
+  return envOn || queryOn;
+}
+
 export function StoreCalendarView({ slug, embed = false }: Props) {
   const { customer } = useCustomer();
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
@@ -60,17 +70,24 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
     STORE_EVENT_CATEGORIES,
   );
   const [selected, setSelected] = useState<StoreEventPublic | null>(null);
+  const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
+  const request = useRef(0);
+  const showQuest = useQuestBoardFlag();
 
   const loadEvents = useCallback(async () => {
+    const ticket = ++request.current;
+    const key = monthKey(month);
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(
-        `/api/store/${encodeURIComponent(slug)}/events?month=${monthKey(month)}${embed ? "&embed=1" : ""}`,
+        `/api/store/${encodeURIComponent(slug)}/events?month=${key}${embed ? "&embed=1" : ""}`,
       );
       const data = await res.json();
+      if (ticket !== request.current) return;
       if (!res.ok) throw new Error(data.error ?? "Could not load calendar");
       setEvents(data.events ?? []);
+      setLoadedMonth(key);
       setCalendarSettings(data.calendarSettings ?? DEFAULT_CALENDAR_SETTINGS);
       setCategories(
         data.categories ??
@@ -82,11 +99,12 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
       setPublished(data.published !== false);
       setStoreName(data.storeName ?? "");
     } catch (e) {
+      if (ticket !== request.current) return;
       setError(e instanceof Error ? e.message : "Could not load calendar");
     } finally {
-      setLoading(false);
+      if (ticket === request.current) setLoading(false);
     }
-  }, [slug, month]);
+  }, [slug, month, embed]);
 
   useEffect(() => {
     void loadEvents();
@@ -98,6 +116,11 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
   }, [events, categoryFilter]);
 
   const gridDays = useMemo(() => calendarGridDays(month), [month]);
+  const openQuestMonth = useCallback((key: string) => {
+    const match = /^(\d{4})-(\d{2})$/.exec(key);
+    if (!match) return;
+    setMonth(new Date(Number(match[1]), Number(match[2]) - 1, 1));
+  }, []);
 
   const headline =
     calendarSettings.headline?.trim() ||
@@ -142,6 +165,29 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
           </div>
         ) : null}
 
+        {showQuest ? (
+          <QuestBoard
+            events={events}
+            status={error ? "error" : loading || loadedMonth !== monthKey(month) ? "loading" : "ready"}
+            month={monthKey(month)}
+            timeZone={calendarSettings.timezone}
+            categories={categories}
+            onMonthChange={openQuestMonth}
+            onOpenEvent={setSelected}
+            renderCalendar={({ events: rows, onSelectDay }) => (
+              <CalendarGrid
+                days={gridDays}
+                month={month}
+                events={rows}
+                categories={categories}
+                timeZone={calendarSettings.timezone}
+                onOpen={setSelected}
+                onSelectDay={onSelectDay}
+              />
+            )}
+          />
+        ) : (
+        <>
         <h1 className="text-center text-xl font-semibold text-[var(--text-hi)] sm:text-2xl">
           {headline}
         </h1>
@@ -198,72 +244,14 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
           <p className={`mt-6 text-center ${authError}`}>{error}</p>
         ) : null}
 
-        <div className="mt-4 overflow-x-auto">
-          <div className="min-w-[720px] border border-[var(--line-subtle)] bg-[var(--ink-900)]">
-            <div className="grid grid-cols-7 border-b border-[var(--line-subtle)] bg-[var(--ink-800)]">
-              {WEEKDAYS.map((day) => (
-                <div
-                  key={day}
-                  className="border-r border-[var(--line-subtle)] px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-[var(--text-lo)] last:border-r-0"
-                >
-                  {day}
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7">
-              {gridDays.map((day) => {
-                const inMonth = day.getMonth() === month.getMonth();
-                const dayEvents = filteredEvents.filter((e) =>
-                  eventOverlapsDay(e, day),
-                );
-                return (
-                  <div
-                    key={day.toISOString()}
-                    className={`min-h-[110px] border-b border-r border-[var(--line-subtle)] p-1 last:border-r-0 ${
-                      inMonth ? "bg-[var(--ink-900)]" : "bg-[var(--ink-850)]"
-                    }`}
-                  >
-                    <div
-                      className={`mb-1 text-right text-xs ${
-                        inMonth ? "text-[var(--text)]" : "text-[var(--text-lo)]"
-                      }`}
-                    >
-                      {day.getDate()}
-                    </div>
-                    <div className="space-y-1">
-                      {dayEvents.map((event) => (
-                        <button
-                          key={`${event.id}-${day.toISOString()}`}
-                          type="button"
-                          onClick={() => setSelected(event)}
-                          className="block w-full rounded px-1.5 py-1 text-left text-[11px] leading-tight text-white shadow-sm transition hover:brightness-110"
-                          style={{
-                            backgroundColor: eventBlockColor(
-                              event.category,
-                              event.color,
-                              categories,
-                            ),
-                          }}
-                        >
-                          <span className="block font-medium opacity-95">
-                            {formatEventTimeRange(
-                              event.startAt,
-                              event.endAt,
-                              event.allDay,
-                              calendarSettings.timezone,
-                            )}
-                          </span>
-                          <span className="block truncate">{event.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <CalendarGrid
+          days={gridDays}
+          month={month}
+          events={filteredEvents}
+          categories={categories}
+          timeZone={calendarSettings.timezone}
+          onOpen={setSelected}
+        />
 
         {loading ? (
           <p className={`mt-4 text-center text-xs ${authSubtext}`}>Loading events…</p>
@@ -274,6 +262,8 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
             No events scheduled this month.
           </p>
         ) : null}
+        </>
+        )}
       </div>
 
       {selected ? (
@@ -286,6 +276,86 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
           onSignedUp={() => void loadEvents()}
         />
       ) : null}
+    </div>
+  );
+}
+
+function CalendarGrid({
+  days,
+  month,
+  events,
+  categories,
+  timeZone,
+  onOpen,
+  onSelectDay,
+}: {
+  days: Date[];
+  month: Date;
+  events: StoreEventPublic[];
+  categories: StoreEventCategoryMeta[];
+  timeZone?: string;
+  onOpen: (event: StoreEventPublic) => void;
+  onSelectDay?: (day: string) => void;
+}) {
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <div className="min-w-[720px] border border-[var(--line-subtle)] bg-[var(--ink-900)]">
+        <div className="grid grid-cols-7 border-b border-[var(--line-subtle)] bg-[var(--ink-800)]">
+          {WEEKDAYS.map((day) => (
+            <div
+              key={day}
+              className="border-r border-[var(--line-subtle)] px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-[var(--text-lo)] last:border-r-0"
+            >
+              {day}
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7">
+          {days.map((day) => {
+            const inMonth = day.getMonth() === month.getMonth();
+            const dayEvents = events.filter((event) => eventOverlapsDay(event, day));
+            const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+            return (
+              <div
+                key={day.toISOString()}
+                className={`min-h-[110px] border-b border-r border-[var(--line-subtle)] p-1 last:border-r-0 ${
+                  inMonth ? "bg-[var(--ink-900)]" : "bg-[var(--ink-850)]"
+                }`}
+              >
+                {onSelectDay ? (
+                  <button
+                    type="button"
+                    className={`mb-1 block w-full text-right text-xs ${inMonth ? "text-[var(--text)]" : "text-[var(--text-lo)]"}`}
+                    onClick={() => onSelectDay(key)}
+                  >
+                    {day.getDate()}
+                  </button>
+                ) : (
+                  <div className={`mb-1 text-right text-xs ${inMonth ? "text-[var(--text)]" : "text-[var(--text-lo)]"}`}>
+                    {day.getDate()}
+                  </div>
+                )}
+                <div className="space-y-1">
+                  {dayEvents.map((event) => (
+                    <button
+                      key={`${event.id}-${day.toISOString()}`}
+                      type="button"
+                      onClick={() => onOpen(event)}
+                      className="block w-full rounded px-1.5 py-1 text-left text-[11px] leading-tight text-white shadow-sm transition hover:brightness-110"
+                      style={{ backgroundColor: eventBlockColor(event.category, event.color, categories) }}
+                    >
+                      <span className="block font-medium opacity-95">
+                        {formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}
+                      </span>
+                      <span className="block truncate">{event.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

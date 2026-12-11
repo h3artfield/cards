@@ -1,0 +1,44 @@
+import type { StoreEventPublic } from "@/lib/store-calendar/types";
+import { dayKey, shiftDay, type QuestRaw } from "@/lib/store-calendar/quest-schedule";
+
+/** The store calendar has no cancellation or closure records yet. Those stay scheduled events. */
+export function registrationStateFor(event: Pick<StoreEventPublic, "spotsRemaining">): string {
+  if (event.spotsRemaining === 0) return "full";
+  return "open";
+}
+
+function clockInZone(value: string, zone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  return `${hour}:${minute}`;
+}
+
+/** One store event becomes one quest occurrence. Recurrence is already expanded by the event list. */
+export function storeEventToQuest(event: StoreEventPublic, zone: string): QuestRaw {
+  const raw: QuestRaw = {
+    occurrenceId: event.id,
+    sourceEventId: event.seriesId || event.id,
+    title: event.title,
+    descriptionPlain: event.description?.trim() || undefined,
+    categoryIds: event.category ? [event.category] : [],
+    kind: "event",
+    status: "scheduled",
+    startAt: event.startAt,
+    endAt: event.endAt,
+    allDay: Boolean(event.allDay),
+    registrationState: registrationStateFor(event),
+  };
+  if (event.allDay && event.startAt) {
+    raw.startDay = dayKey(event.startAt, zone);
+    const endKey = event.endAt ? dayKey(event.endAt, zone) : shiftDay(raw.startDay, 1);
+    raw.endDayExclusive = event.endAt && clockInZone(event.endAt, zone) === "00:00" ? endKey : shiftDay(endKey, 1);
+    if (raw.endDayExclusive <= raw.startDay) raw.endDayExclusive = shiftDay(raw.startDay, 1);
+  }
+  return raw;
+}
