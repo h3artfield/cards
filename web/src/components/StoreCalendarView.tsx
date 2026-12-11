@@ -23,6 +23,8 @@ import {
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
 import { EventDeckPickerV1 } from "@/components/calendar/EventDeckPickerV1";
 import { QuestBoard } from "@/components/calendar/QuestBoard";
+import { questArt } from "@/components/calendar/quest-art";
+import { questCategoryId } from "@/lib/store-calendar/quest-events";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { eventRequiredBracketV1 } from "@/lib/store-calendar/event-required-bracket-v1";
 import { eventWantsDeckRegistrationV1 } from "@/lib/store-calendar/event-wants-deck-registration-v1";
@@ -46,12 +48,13 @@ type Props = {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 function useQuestBoardFlag(): boolean {
-  const envOn = process.env.NEXT_PUBLIC_QUEST_BOARD === "1";
-  const [queryOn, setQueryOn] = useState(false);
+  const [enabled, setEnabled] = useState(process.env.NEXT_PUBLIC_QUEST_BOARD !== "0");
   useEffect(() => {
-    setQueryOn(new URLSearchParams(window.location.search).get("board") === "1");
+    const value = new URLSearchParams(window.location.search).get("board");
+    if (value === "0") setEnabled(false);
+    else if (value === "1") setEnabled(true);
   }, []);
-  return envOn || queryOn;
+  return enabled;
 }
 
 export function StoreCalendarView({ slug, embed = false }: Props) {
@@ -127,8 +130,8 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
     DEFAULT_CALENDAR_SETTINGS.headline!;
 
   const pageClass = embed
-    ? "storefront-theme min-h-[480px] bg-[var(--ink-850)] p-3 text-[var(--text)] sm:p-4"
-    : "storefront-theme min-h-screen bg-[var(--ink-850)] text-[var(--text)]";
+    ? `storefront-theme min-h-[480px] ${showQuest ? "bg-[#0b0c13]" : "bg-[var(--ink-850)]"} p-3 text-[var(--text)] sm:p-4`
+    : `storefront-theme min-h-screen ${showQuest ? "bg-[#0b0c13]" : "bg-[var(--ink-850)]"} text-[var(--text)]`;
 
   if (!published && !loading) {
     return (
@@ -151,9 +154,9 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
 
   return (
     <div className={pageClass}>
-      <div className={embed ? "" : "mx-auto max-w-6xl px-4 pt-3 pb-8"}>
+      <div className={embed ? "" : showQuest ? "mx-auto max-w-[1440px] px-3 pt-2 pb-4" : "mx-auto max-w-6xl px-4 pt-3 pb-8"}>
         {!embed ? (
-          <div className="mb-6">
+          <div className={showQuest ? "mb-2" : "mb-6"}>
             <CustomerStoreNavV1
               slug={slug}
               active="events"
@@ -174,7 +177,7 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
             categories={categories}
             onMonthChange={openQuestMonth}
             onOpenEvent={setSelected}
-            renderCalendar={({ events: rows, onSelectDay }) => (
+            renderCalendar={({ selectedDay, events: rows, onSelectDay }) => (
               <CalendarGrid
                 days={gridDays}
                 month={month}
@@ -183,6 +186,8 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
                 timeZone={calendarSettings.timezone}
                 onOpen={setSelected}
                 onSelectDay={onSelectDay}
+                selectedDay={selectedDay}
+                illustrated
               />
             )}
           />
@@ -288,6 +293,8 @@ function CalendarGrid({
   timeZone,
   onOpen,
   onSelectDay,
+  selectedDay,
+  illustrated = false,
 }: {
   days: Date[];
   month: Date;
@@ -296,7 +303,52 @@ function CalendarGrid({
   timeZone?: string;
   onOpen: (event: StoreEventPublic) => void;
   onSelectDay?: (day: string) => void;
+  selectedDay?: string;
+  illustrated?: boolean;
 }) {
+  if (illustrated) {
+    return (
+      <div className="qb-calendar">
+        <div className="qb-cal">
+          <div className="qb-weekdays">
+            {WEEKDAYS.map((day) => (
+              <div key={day} className="qb-weekday">{day}</div>
+            ))}
+          </div>
+          <div className="qb-days">
+            {days.map((day) => {
+              const inMonth = day.getMonth() === month.getMonth();
+              const dayEvents = events.filter((event) => eventOverlapsDay(event, day));
+              const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+              return (
+                <div key={day.toISOString()} className={`qb-day${inMonth ? "" : " is-out"}${key === selectedDay ? " is-selected" : ""}`}>
+                  {onSelectDay ? (
+                    <button type="button" className="qb-daynum" onClick={() => onSelectDay(key)}>
+                      {day.getDate()}
+                    </button>
+                  ) : (
+                    <div className="qb-daynum">{day.getDate()}</div>
+                  )}
+                  {dayEvents.map((event) => (
+                    <button
+                      key={`${event.id}-${day.toISOString()}`}
+                      type="button"
+                      className="qb-event"
+                      onClick={() => onOpen(event)}
+                      style={{ background: questArt(questCategoryId(event)).fill }}
+                    >
+                      <small>{formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}</small>
+                      {event.title}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="mt-4 overflow-x-auto">
       <div className="min-w-[720px] border border-[var(--line-subtle)] bg-[var(--ink-900)]">

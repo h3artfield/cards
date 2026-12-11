@@ -20,6 +20,7 @@ type MadeCard = {
   thumb?: string | null;
   createdAt: string;
   hidden?: boolean;
+  mine?: boolean;
 };
 
 function downloadName(name: string): string {
@@ -118,7 +119,7 @@ export function ChristmasfyCard({
       setCanHide(mine);
       const res = await fetch(
         mine ? "/api/admin/christmas-cards" : `/api/store/${encodeURIComponent(slug)}/news/christmasfy?gallery=1`,
-        { credentials: mine ? "include" : "same-origin", signal: controller.signal },
+        { credentials: "include", signal: controller.signal },
       );
       const data = (await res.json()) as { cards?: MadeCard[] };
       if (!controller.signal.aborted && res.ok) setMade(data.cards ?? []);
@@ -208,6 +209,25 @@ export function ChristmasfyCard({
     }
   }
 
+  async function removeOwn(card: MadeCard) {
+    if (!window.confirm(`Delete the ${card.name} picture?`)) return;
+    const res = await fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: card.id }),
+    });
+    if (!res.ok) {
+      setError("That picture could not be deleted.");
+      return;
+    }
+    setMade((current) => current.filter((row) => row.id !== card.id));
+    if (saved?.id === card.id) {
+      setResult(null);
+      setSaved(null);
+    }
+  }
+
   async function removeCard(card: MadeCard) {
     if (!window.confirm(`Delete the ${card.name} picture?`)) return;
     const res = await fetch(`/api/admin/christmas-cards/${encodeURIComponent(card.id)}`, {
@@ -244,6 +264,7 @@ export function ChristmasfyCard({
     try {
       const res = await fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scryfallId: printing.scryfallId }),
       });
@@ -252,8 +273,9 @@ export function ChristmasfyCard({
       if (!res.ok || !data.image) throw new Error(data.error ?? "Christmasfy didn't answer. Try again.");
       setResult(data.image);
       if (data.card?.id && data.card.image) {
-        setSaved(data.card);
-        setMade((current) => [data.card!, ...current.filter((card) => card.id !== data.card!.id)]);
+        const card = { ...data.card, mine: true };
+        setSaved(card);
+        setMade((current) => [card, ...current.filter((row) => row.id !== card.id)]);
       }
     } catch (err) {
       if (ticket !== generation.current) return;
@@ -412,8 +434,8 @@ export function ChristmasfyCard({
             <button type="button" onClick={startOver} style={quietButton}>
               New
             </button>
-            {canHide && saved ? (
-              <button type="button" onClick={() => void removeCard(saved)} style={quietButton}>
+            {saved ? (
+              <button type="button" onClick={() => void (canHide ? removeCard(saved) : removeOwn(saved))} style={quietButton}>
                 Delete
               </button>
             ) : null}
@@ -496,6 +518,15 @@ export function ChristmasfyCard({
                       style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
                     >
                       {card.hidden ? "Show" : "Hide"}
+                    </button>
+                  ) : card.mine ? (
+                    <button
+                      type="button"
+                      onClick={() => void removeOwn(card)}
+                      className="mx-auto mt-1 block"
+                      style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
+                    >
+                      Delete
                     </button>
                   ) : null}
                 </li>

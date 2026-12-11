@@ -19,14 +19,33 @@ function clockInZone(value: string, zone: string): string {
   return `${hour}:${minute}`;
 }
 
+/** Flesh and Blood nights are stored under Other. The board files them with Flesh and Blood. */
+export function questCategoryId(event: { category?: string; title?: string }): string {
+  const title = event.title?.toLowerCase() ?? "";
+  if (event.category === "flesh-and-blood" || title.includes("flesh")) return "flesh-and-blood";
+  return event.category ?? "";
+}
+
+function plainDescription(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const text = value
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text || undefined;
+}
+
 /** One store event becomes one quest occurrence. Recurrence is already expanded by the event list. */
 export function storeEventToQuest(event: StoreEventPublic, zone: string): QuestRaw {
+  const categoryId = questCategoryId(event);
   const raw: QuestRaw = {
     occurrenceId: event.id,
     sourceEventId: event.seriesId || event.id,
     title: event.title,
-    descriptionPlain: event.description?.trim() || undefined,
-    categoryIds: event.category ? [event.category] : [],
+    descriptionPlain: plainDescription(event.description),
+    categoryIds: categoryId ? [categoryId] : [],
     kind: "event",
     status: "scheduled",
     startAt: event.startAt,

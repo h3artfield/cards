@@ -8,6 +8,7 @@ export type ChristmasGalleryCard = {
   thumb: string | null;
   createdAt: string;
   hidden: boolean;
+  ownerKey?: string | null;
 };
 
 /** No limit means every visible card. There is no maximum. */
@@ -63,7 +64,15 @@ function pathFromStoredUrl(url: string): string | null {
   }
 }
 
-export function publicChristmasCard(card: ChristmasGalleryCard) {
+/** True when this browser's key matches the one saved with the painting. */
+export function pictureIsMine(storedKey: string | null | undefined, viewerKey: string | null): boolean {
+  if (!storedKey || !viewerKey || storedKey.length !== viewerKey.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < storedKey.length; i += 1) mismatch |= storedKey.charCodeAt(i) ^ viewerKey.charCodeAt(i);
+  return mismatch === 0;
+}
+
+export function publicChristmasCard(card: ChristmasGalleryCard, viewerKey: string | null = null) {
   return {
     id: card.id,
     name: card.name,
@@ -71,5 +80,6 @@ export function publicChristmasCard(card: ChristmasGalleryCard) {
     image: card.image,
     thumb: card.thumb,
     createdAt: card.createdAt,
+    mine: pictureIsMine(card.ownerKey, viewerKey),
   };
 }

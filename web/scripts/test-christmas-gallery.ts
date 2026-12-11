@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { cardsForGallery, christmasStoragePaths, parseGalleryLimit, toggleGallerySelection } from "../src/lib/christmas-gallery";
+import {
+  cardsForGallery,
+  christmasStoragePaths,
+  parseGalleryLimit,
+  pictureIsMine,
+  publicChristmasCard,
+  toggleGallerySelection,
+} from "../src/lib/christmas-gallery";
+import { christmasOwnerKey, christmasOwnerToken, newChristmasOwnerToken } from "../src/lib/christmas-owner";
 import { painterPrompt, paintingBrief, plannerPlan } from "../src/lib/christmasfy-brief";
 import { christmasThumb } from "../src/lib/lodge-christmas-cards";
 
@@ -55,6 +63,47 @@ const files = christmasStoragePaths({
 assert.ok(files.includes("christmas/store/card.png"));
 assert.ok(files.includes("christmas/store/card-thumb.jpg"));
 assert.deepEqual(christmasStoragePaths({ storagePath: "../secret" }), []);
+
+const maker = newChristmasOwnerToken();
+const other = newChristmasOwnerToken();
+assert.equal(christmasOwnerToken(maker), maker);
+assert.equal(christmasOwnerToken("nope"), null);
+assert.equal(christmasOwnerToken(maker.slice(0, 32)), null);
+const makerKey = christmasOwnerKey(maker);
+assert.notEqual(makerKey, maker);
+assert.equal(pictureIsMine(makerKey, makerKey), true);
+assert.equal(pictureIsMine(makerKey, christmasOwnerKey(other)), false);
+assert.equal(pictureIsMine(null, makerKey), false);
+const shown = publicChristmasCard(
+  {
+    id: "card",
+    name: "Sol Ring",
+    setName: "Commander",
+    image: "https://example.com/a.jpg",
+    thumb: null,
+    createdAt: "2026-12-11T00:00:00.000Z",
+    hidden: false,
+    ownerKey: makerKey,
+  },
+  makerKey,
+);
+assert.equal(shown.mine, true);
+assert.equal("ownerKey" in shown, false);
+assert.equal(
+  publicChristmasCard(
+    {
+      id: "old",
+      name: "Sandworm",
+      setName: "Unstable",
+      image: "https://example.com/b.jpg",
+      thumb: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      hidden: false,
+    },
+    makerKey,
+  ).mine,
+  false,
+);
 
 void sharp({
   create: { width: 900, height: 1200, channels: 3, background: { r: 180, g: 40, b: 40 } },

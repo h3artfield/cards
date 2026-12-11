@@ -4,6 +4,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import {
   cardsForGallery,
   christmasStoragePaths,
+  pictureIsMine,
   type ChristmasGalleryCard,
 } from "@/lib/christmas-gallery";
 import { deleteStoredObject, uploadStoredDataUrl } from "@/lib/storage/card-images";
@@ -29,6 +30,7 @@ function cardFromDoc(id: string, data: FirebaseFirestore.DocumentData): LodgeChr
     thumb: httpsUrl(data.thumb),
     createdAt: typeof data.createdAt === "string" ? data.createdAt : "",
     hidden: data.hidden === true,
+    ownerKey: typeof data.ownerKey === "string" ? data.ownerKey : null,
   };
 }
 
@@ -74,6 +76,7 @@ export async function addChristmasCard(input: {
   setName: string;
   mime: string;
   base64: string;
+  ownerKey?: string | null;
 }): Promise<LodgeChristmasCard> {
   const mime = /^image\/(jpeg|png|webp)$/.test(input.mime) ? input.mime : "image/jpeg";
   const dataUrl = `data:${mime};base64,${input.base64}`;
@@ -89,6 +92,7 @@ export async function addChristmasCard(input: {
     storagePath: stored.path,
     createdAt,
     hidden: false,
+    ...(input.ownerKey ? { ownerKey: input.ownerKey } : {}),
   });
 
   return {
@@ -99,7 +103,18 @@ export async function addChristmasCard(input: {
     thumb,
     createdAt,
     hidden: false,
+    ownerKey: input.ownerKey ?? null,
   };
+}
+
+/** Remove a painting only when this browser is the one that made it. */
+export async function deleteOwnedChristmasCard(storeId: string, id: string, ownerKey: string): Promise<boolean> {
+  if (!/^[\w-]+$/.test(id) || !/^[a-f0-9]{64}$/.test(ownerKey)) return false;
+  const snap = await wall(storeId).doc(id).get();
+  if (!snap.exists) return false;
+  const stored = snap.data()?.ownerKey;
+  if (typeof stored !== "string" || !pictureIsMine(stored, ownerKey)) return false;
+  return deleteChristmasCard(storeId, id);
 }
 
 /** Remove a painting from the wall and from storage. */

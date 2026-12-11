@@ -6,6 +6,12 @@ import {
   parseGalleryLimit,
   publicChristmasCard,
 } from "@/lib/christmas-gallery";
+import {
+  CHRISTMAS_OWNER_COOKIE,
+  christmasOwnerKey,
+  christmasOwnerToken,
+  newChristmasOwnerToken,
+} from "@/lib/christmas-owner";
 import { catalogCardFromScryfall } from "@/lib/deck-builder/scryfall-catalog";
 import {
   autocompleteScryfallCardNames,
@@ -13,7 +19,7 @@ import {
 } from "@/lib/deck-builder/scryfall-printing-search";
 import { scryfallFetch } from "@/lib/processing/scryfall-client";
 import { painterPrompt, paintingBrief, plannerPlan } from "@/lib/christmasfy-brief";
-import { addChristmasCard, listChristmasCards } from "@/lib/lodge-christmas-cards";
+import { addChristmasCard, deleteOwnedChristmasCard, listChristmasCards } from "@/lib/lodge-christmas-cards";
 import { dataStore } from "@/lib/storage/data-store";
 
 export const maxDuration = 90;
@@ -142,18 +148,35 @@ function artAddress(raw: Record<string, unknown>): string | null {
   }
 }
 
-function withGalleryCors(response: NextResponse, cache: boolean) {
+function withGalleryCors(response: NextResponse, cache: "public" | "private" | "none") {
   response.headers.set("Access-Control-Allow-Origin", CHRISTMAS_GALLERY_ORIGIN);
   response.headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
   response.headers.set("Access-Control-Allow-Headers", "Content-Type");
-  response.headers.set("Vary", "Origin");
-  if (cache) response.headers.set("Cache-Control", "public, max-age=300");
+  response.headers.set("Vary", cache === "private" ? "Origin, Cookie" : "Origin");
+  if (cache === "public") response.headers.set("Cache-Control", "public, max-age=300");
+  if (cache === "private") response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
+function makerFrom(req: NextRequest): { token: string; key: string } | null {
+  const token = christmasOwnerToken(req.cookies.get(CHRISTMAS_OWNER_COOKIE)?.value);
+  return token ? { token, key: christmasOwnerKey(token) } : null;
+}
+
+function rememberMaker(response: NextResponse, token: string) {
+  response.cookies.set(CHRISTMAS_OWNER_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 400,
+  });
   return response;
 }
 
 export function OPTIONS(req: NextRequest) {
   if (req.nextUrl.searchParams.get("gallery") !== "1") return new NextResponse(null, { status: 204 });
-  return withGalleryCors(new NextResponse(null, { status: 204 }), false);
+  return withGalleryCors(new NextResponse(null, { status: 204 }), "none");
 }
 
 export async function GET(
@@ -166,17 +189,21 @@ export async function GET(
     const store = await dataStore.getStoreBySlug(storeSlug(slug));
     if (!store) {
       const missing = jsonError("Store not found", 404);
-      return gallery ? withGalleryCors(missing, false) : missing;
+      return gallery ? withGalleryCors(missing, "none") : missing;
     }
     if (gallery) {
       let limit: number | null;
       try {
         limit = parseGalleryLimit(req.nextUrl.searchParams.get("limit"));
       } catch (err) {
-        return withGalleryCors(jsonError(err instanceof Error ? err.message : "Limit has to be a whole number"), false);
+        return withGalleryCors(jsonError(err instanceof Error ? err.message : "Limit has to be a whole number"), "none");
       }
       const cards = await listChristmasCards(store.id, { limit });
-      return withGalleryCors(jsonOk({ cards: cards.map(publicChristmasCard) }), true);
+      const maker = makerFrom(req);
+      return withGalleryCors(
+        jsonOk({ cards: cards.map((card) => publicChristmasCard(card, maker?.key ?? null)) }),
+        maker ? "private" : "public",
+      );
     }
     const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
     if (q.length < 2) return jsonError("Type at least two letters");
@@ -274,23 +301,48 @@ export async function POST(
       .find((part) => part?.data);
     if (!picture?.data) return jsonError("Christmasfy didn't answer. Try again.", 502);
     const outMime = picture.mimeType || ("mime_type" in picture ? picture.mime_type : "") || "image/png";
-    let card: Awaited<ReturnType<typeof addChristmasCard>> | null = null;
+    const existing = makerFrom(req);
+    const makerToken = existing?.token ?? newChristmasOwnerToken();
+    const ownerKey = existing?.key ?? christmasOwnerKey(makerToken);
+    let card: ReturnType<typeof publicChristmasCard> | null = null;
     try {
-      card = await addChristmasCard({
+      const saved = await addChristmasCard({
         storeId: store.id,
         name,
         setName,
         mime: outMime,
         base64: picture.data,
+        ownerKey,
       });
+      card = publicChristmasCard(saved, ownerKey);
     } catch (err) {
       console.error("[christmasfy] save failed:", err instanceof Error ? err.message : "save failed");
     }
-    return jsonOk({ image: `data:${outMime};base64,${picture.data}`, card });
+    return rememberMaker(jsonOk({ image: `data:${outMime};base64,${picture.data}`, card }), makerToken);
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
       return jsonError("Christmasfy didn't answer. Try again.", 504);
     }
+    return handleRouteError(err);
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ slug: string }> },
+) {
+  try {
+    const { slug } = await params;
+    const store = await dataStore.getStoreBySlug(storeSlug(slug));
+    if (!store) return jsonError("Store not found", 404);
+    const maker = makerFrom(req);
+    if (!maker) return jsonError("That picture isn't yours", 403);
+    const body = (await req.json().catch(() => null)) as { id?: unknown } | null;
+    const id = typeof body?.id === "string" ? body.id.trim() : "";
+    const deleted = await deleteOwnedChristmasCard(store.id, id, maker.key);
+    if (!deleted) return jsonError("That picture isn't yours", 404);
+    return jsonOk({ deleted: id });
+  } catch (err) {
     return handleRouteError(err);
   }
 }

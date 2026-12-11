@@ -105,4 +105,22 @@ const full = storeEventToQuest(
 assert.equal(full.registrationState, "full");
 assert.equal(full.categoryIds[0], "riftbound");
 
+const armory = storeEventToQuest(
+  {
+    id: "armory",
+    storeId: "store",
+    title: "Flesh and Blood Armory",
+    description: "<p>Join us for our Flesh and Blood Armory</p>",
+    category: "other",
+    startAt: "2026-12-13T19:00:00.000Z",
+    endAt: "2026-12-13T23:00:00.000Z",
+    published: true,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  },
+  "America/Chicago",
+);
+assert.deepEqual(armory.categoryIds, ["flesh-and-blood"]);
+assert.equal(armory.descriptionPlain, "Join us for our Flesh and Blood Armory");
+
 console.log("quest schedule: ok");

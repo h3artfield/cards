@@ -14,8 +14,10 @@ import {
   timeLabel,
   type QuestItem,
 } from "@/lib/store-calendar/quest-schedule";
-import { QuestSprite } from "@/components/calendar/QuestSprites";
+import { QUEST_ART, questArt } from "./quest-art";
 import "./quest-board.css";
+
+const HIDDEN_FILTERS = new Set(["standard", "lorcana"]);
 
 const STATUS: Record<string, string> = {
   past: "Ended",
@@ -120,31 +122,65 @@ export function QuestBoard({
     setBrowse({ day, explicit: true });
   }
 
-  function card(item: QuestItem, featured = false) {
+  function look(item: QuestItem) {
+    return questArt(item.categoryIds[0] || "");
+  }
+
+  function when(item: QuestItem): string {
+    const days =
+      item.lastDay !== item.firstDay ? `${dateLabel(item.firstDay)} – ${dateLabel(item.lastDay)}` : dateLabel(item.firstDay);
+    return `${days} · ${timeLabel(item, zone)}`;
+  }
+
+  function openButton(item: QuestItem) {
     const source = byId.get(item.occurrenceId);
     const registration = canRegister(item);
-    const label = featured ? "Featured quest" : item.kind === "closure" ? "Store notice" : STATUS[item.phase ?? ""] ?? "Quest";
     return (
-      <article key={item.occurrenceId} className={featured ? "qb-card qb-feature" : "qb-card"}>
-        <QuestSprite categoryId={item.categoryIds[0]} className="qb-art" />
-        <div className="qb-card-content">
-          <div className="qb-eyebrow">{label}</div>
+      <button
+        className={registration ? "qb-control qb-cta" : "qb-control"}
+        type="button"
+        disabled={!source}
+        onClick={() => source && onOpenEvent(source)}
+        aria-label={`${registration ? "Accept quest" : "View details"}: ${item.title}`}
+      >
+        {registration ? "Accept quest" : "Details"} <span aria-hidden="true">›</span>
+      </button>
+    );
+  }
+
+  function notice(item: QuestItem) {
+    const art = look(item);
+    const onToday = item.firstDay <= today && item.lastDay >= today;
+    const note = item.kind === "closure" ? "Store notice" : item.phase === "past" || item.phase === "cancelled" ? STATUS[item.phase] : "";
+    return (
+      <article key={item.occurrenceId} className="quest" style={{ ["--panel" as string]: `url(${art.paper})` }}>
+        <div className="head">
+          <img className="icon" src={art.icon} alt="" />
           <h3>{item.title}</h3>
-          <p className="qb-meta">
-            {dateLabel(item.firstDay)}
-            {item.lastDay !== item.firstDay ? ` – ${dateLabel(item.lastDay)}` : ""} · {timeLabel(item, zone)}
-          </p>
-          {featured && item.descriptionPlain ? <p className="qb-description">{item.descriptionPlain}</p> : null}
-          <button
-            className={registration ? "qb-primary" : "qb-secondary"}
-            type="button"
-            disabled={!source}
-            onClick={() => source && onOpenEvent(source)}
-            aria-label={`${registration ? "Accept quest" : "View details"}: ${item.title}`}
-          >
-            {registration ? "Accept quest" : "Details"} <span aria-hidden="true">›</span>
-          </button>
         </div>
+        <p className="date">
+          {onToday ? <strong className="today-tag">TODAY</strong> : null}
+          {onToday ? " " : null}
+          {note ? `${note} · ` : null}
+          {when(item)}
+        </p>
+        {openButton(item)}
+      </article>
+    );
+  }
+
+  function featured(item: QuestItem) {
+    return (
+      <article key={item.occurrenceId} className="feature" style={{ ["--panel" as string]: `url(${QUEST_ART}/parchment.png)` }}>
+        <img src={`${QUEST_ART}/cards-dice.png`} alt="" />
+        <div>
+          <p className="ribbon">Featured quest</p>
+          <h2>{item.title}</h2>
+          <p className="date">{when(item)}</p>
+          {item.descriptionPlain ? <p className="description">{item.descriptionPlain}</p> : null}
+        </div>
+        {openButton(item)}
+        <img className="mug" src={`${QUEST_ART}/mug.png`} alt="" />
       </article>
     );
   }
@@ -152,9 +188,11 @@ export function QuestBoard({
   function section(name: string, rows: QuestItem[]) {
     if (rows.length === 0) return null;
     return (
-      <section className="qb-section">
-        <h2>{name}</h2>
-        <div className="qb-grid">{rows.map((row) => card(row))}</div>
+      <section>
+        <div className="section-title">
+          <h2>{name}</h2>
+        </div>
+        <div className="quest-grid">{rows.map((row) => notice(row))}</div>
       </section>
     );
   }
@@ -166,51 +204,62 @@ export function QuestBoard({
       })
     : [];
 
+  const listed = board
+    ? [...board.dayEvents, ...board.upcoming].filter((item) => item.occurrenceId !== board.featured?.occurrenceId)
+    : [];
+
   return (
     <main className="qb" aria-label="The Game Lodge events">
-      <header className="qb-header">
-        <div className="qb-eyebrow">The Game Lodge</div>
-        <h1>The Quest Board</h1>
-        <p>Find your next adventure.</p>
+      <header className="lodge-header">
+        <img className="window" src={`${QUEST_ART}/window-ivy.png`} alt="" />
+        <img className="banners" src={`${QUEST_ART}/guild-banners.png`} alt="" />
+        <div className="title-sign">
+          <h1>Quest Board</h1>
+        </div>
+        <img className="shelf" src={`${QUEST_ART}/shelf-lantern.png`} alt="" />
       </header>
-      <div className="qb-toolbar">
-        <div role="group" aria-label="Event view" className="qb-switch">
-          <button type="button" aria-pressed={view === "quest"} onClick={() => setView("quest")}>
+      <div className="toolbar">
+        <div className="toggle" role="group" aria-label="Event view">
+          <button type="button" className={view === "quest" ? "qb-control is-on" : "qb-control"} aria-pressed={view === "quest"} onClick={() => setView("quest")}>
             Quest Board
           </button>
-          <button type="button" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
+          <button type="button" className={view === "calendar" ? "qb-control is-on" : "qb-control"} aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
             Calendar
           </button>
         </div>
-        <div className="qb-nav">
-          <button type="button" aria-label="Previous month" onClick={() => navigate(-1)}>
+        <div className="month" role="group" aria-label="Month">
+          <button type="button" className="qb-control qb-step" aria-label="Previous month" onClick={() => navigate(-1)}>
             ‹
           </button>
-          <h2 aria-live="polite">{monthLabel(visibleMonth)}</h2>
-          <button type="button" aria-label="Next month" onClick={() => navigate(1)}>
+          <strong aria-live="polite">{monthLabel(visibleMonth)}</strong>
+          <button type="button" className="qb-control qb-step" aria-label="Next month" onClick={() => navigate(1)}>
             ›
           </button>
-          <button type="button" onClick={() => setBrowse(null)}>
+          <button type="button" className="qb-control" onClick={() => setBrowse(null)}>
             Today
           </button>
         </div>
       </div>
-      <div className="qb-filters" role="group" aria-label="Filter events">
-        <button type="button" aria-pressed={category === "all"} onClick={() => setCategory("all")}>
+      <div className="filters" role="group" aria-label="Filter events">
+        <button type="button" className={category === "all" ? "qb-control is-on" : "qb-control"} aria-pressed={category === "all"} onClick={() => setCategory("all")}>
           All quests
         </button>
-        {categories.map((row) => (
-          <button key={row.id} type="button" aria-pressed={category === row.id} onClick={() => setCategory(row.id)}>
-            {row.label}
-          </button>
-        ))}
+        {categories.filter((row) => !HIDDEN_FILTERS.has(row.id)).map((row) => {
+          const art = questArt(row.id);
+          return (
+            <button key={row.id} type="button" className={category === row.id ? "qb-control is-on" : "qb-control"} aria-pressed={category === row.id} onClick={() => setCategory(row.id)}>
+              <img src={art.icon} alt="" />
+              {row.label}
+            </button>
+          );
+        })}
       </div>
       {!ready || !board ? (
-        <div className="qb-message" role="status">
+        <div className="qb-message qb-paper" role="status">
           {status === "error" && month === visibleMonth ? (
             <>
               Events could not load.{" "}
-              <button type="button" onClick={() => onMonthChange(visibleMonth)}>
+              <button type="button" className="qb-control" onClick={() => onMonthChange(visibleMonth)}>
                 Retry
               </button>
             </>
@@ -224,38 +273,24 @@ export function QuestBoard({
         </div>
       ) : (
         <>
-          <div className="qb-daybar">
-            <label htmlFor="qb-date">Browse from</label>
-            <input
-              id="qb-date"
-              type="date"
-              value={anchor}
-              onChange={(event) => {
-                if (event.target.value) selectDay(event.target.value);
-              }}
-            />
-            {browse ? (
-              <button type="button" onClick={() => setBrowse(null)}>
-                Back to today
-              </button>
-            ) : null}
-          </div>
-          {board.featured ? card(board.featured, true) : null}
-          {section(anchor === today ? "Today at the Lodge" : dateLabel(anchor), board.dayEvents)}
-          {section("Upcoming quests", board.upcoming)}
-          {section("Store notices & changes", board.notices)}
+          {board.featured ? featured(board.featured) : null}
+          {section("Upcoming quests", listed)}
+          {section("Store notices", board.notices)}
           {section("Earlier events", board.history)}
-          {!board.featured &&
-          board.dayEvents.length + board.upcoming.length + board.notices.length + board.history.length === 0 ? (
-            <p className="qb-message">No quests on this schedule. Try another date or category.</p>
+          {!board.featured && listed.length + board.notices.length + board.history.length === 0 ? (
+            <p className="empty">No quests on this schedule. Try another date or category.</p>
           ) : null}
-          <div className="qb-bottom">
-            <button type="button" onClick={() => navigate(1)}>
+          <div className="next-month">
+            <button type="button" className="qb-control" onClick={() => navigate(1)}>
               Explore next month ›
             </button>
           </div>
         </>
       )}
+      <footer className="lodge-footer">
+        <img src={`${QUEST_ART}/wizard-barrel.png`} alt="" />
+        <span>See you at the Lodge.</span>
+      </footer>
     </main>
   );
 }
