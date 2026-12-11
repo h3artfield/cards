@@ -67,6 +67,7 @@ export function ChristmasfyCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [saved, setSaved] = useState<MadeCard | null>(null);
   const [made, setMade] = useState<MadeCard[]>([]);
   const [canHide, setCanHide] = useState(false);
   const pickedRef = useRef("");
@@ -139,6 +140,7 @@ export function ChristmasfyCard({
     setPrintings([]);
     setSelected(null);
     setResult(null);
+    setSaved(null);
     setError(null);
     setSearching(true);
     try {
@@ -165,6 +167,7 @@ export function ChristmasfyCard({
     setPrintings([]);
     setSelected(null);
     setResult(null);
+    setSaved(null);
     setError(null);
     setSearching(false);
     setBusy(false);
@@ -178,6 +181,20 @@ export function ChristmasfyCard({
     document.body.appendChild(link);
     link.click();
     link.remove();
+  }
+
+  async function removeCard(card: MadeCard) {
+    if (!window.confirm(`Delete the ${card.name} picture?`)) return;
+    const res = await fetch(`/api/admin/christmas-cards/${encodeURIComponent(card.id)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) return;
+    setMade((current) => current.filter((row) => row.id !== card.id));
+    if (saved?.id === card.id) {
+      setResult(null);
+      setSaved(null);
+    }
   }
 
   async function setHidden(card: MadeCard, hidden: boolean) {
@@ -198,6 +215,7 @@ export function ChristmasfyCard({
     setBusy(true);
     setError(null);
     setResult(null);
+    setSaved(null);
     try {
       const res = await fetch(`/api/store/${encodeURIComponent(slug)}/news/christmasfy`, {
         method: "POST",
@@ -209,6 +227,7 @@ export function ChristmasfyCard({
       if (!res.ok || !data.image) throw new Error(data.error ?? "Christmasfy didn't answer. Try again.");
       setResult(data.image);
       if (data.card?.id && data.card.image) {
+        setSaved(data.card);
         setMade((current) => [data.card!, ...current.filter((card) => card.id !== data.card!.id)]);
       }
     } catch (err) {
@@ -243,6 +262,7 @@ export function ChristmasfyCard({
             setPrintings([]);
             setSelected(null);
             setResult(null);
+            setSaved(null);
             setError(null);
             setQuery(event.target.value);
             setOpen(true);
@@ -314,6 +334,7 @@ export function ChristmasfyCard({
                   onClick={() => {
                     setSelected(hit);
                     setResult(null);
+                    setSaved(null);
                     setError(null);
                   }}
                   className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left"
@@ -366,6 +387,11 @@ export function ChristmasfyCard({
             <button type="button" onClick={startOver} style={quietButton}>
               New
             </button>
+            {canHide && saved ? (
+              <button type="button" onClick={() => void removeCard(saved)} style={quietButton}>
+                Delete
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -380,14 +406,22 @@ export function ChristmasfyCard({
                   {card.name}
                 </p>
                 {canHide ? (
-                  <button
-                    type="button"
-                    onClick={() => void setHidden(card, !card.hidden)}
-                    className="mx-auto mt-1 block"
-                    style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
-                  >
-                    {card.hidden ? "Show" : "Hide"}
-                  </button>
+                  <div className="mt-1 flex justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void setHidden(card, !card.hidden)}
+                      style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
+                    >
+                      {card.hidden ? "Show" : "Hide"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeCard(card)}
+                      style={{ color: ORANGE, background: "transparent", border: "none", fontSize: 14, textDecoration: "underline" }}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 ) : null}
               </li>
             ))}

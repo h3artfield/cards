@@ -12,13 +12,12 @@ import {
   listScryfallPrintingsByName,
 } from "@/lib/deck-builder/scryfall-printing-search";
 import { scryfallFetch } from "@/lib/processing/scryfall-client";
-import { CHRISTMAS_PLAN, paintingBrief } from "@/lib/christmasfy-brief";
+import { painterPrompt, paintingBrief, plannerPlan } from "@/lib/christmasfy-brief";
 import { addChristmasCard, listChristmasCards } from "@/lib/lodge-christmas-cards";
 import { dataStore } from "@/lib/storage/data-store";
 
 export const maxDuration = 90;
 
-const PROMPT = "Paint a new Magic card illustration of this same creature as a Christmas myth. Keep the creature immediately recognizable. Invent one bold idea that could only belong to this animal, and compose the whole painting around that idea. Carry the season in the light, the color, and a change in the creature's own magic or body. Choose one mood and commit to it. Paint a finished illustration with designed shapes, a single focal point, and the richness of oil or gouache. Full-bleed portrait, 3:4, edge to edge. Return only the painting.";
 const MODEL =
   "https://aiplatform.googleapis.com/v1/projects/trading-card-buyback-dev/locations/global/publishers/google/models/gemini-nano-banana-3:generateContent";
 const HOUR_MS = 60 * 60 * 1000;
@@ -96,7 +95,7 @@ function plannerText(body: unknown): string | null {
 }
 
 /** Look at the card and write the brief the painter will follow. A miss falls back to the standing prompt. */
-async function planChristmasPrompt(bytes: Buffer, mime: string): Promise<string | null> {
+async function planChristmasPrompt(bytes: Buffer, mime: string, name: string): Promise<string | null> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) return null;
   const model = process.env.MAGIC_NEWS_MODEL?.trim() || "gpt-5.4-mini";
@@ -107,7 +106,7 @@ async function planChristmasPrompt(bytes: Buffer, mime: string): Promise<string 
       {
         role: "user",
         content: [
-          { type: "text", text: CHRISTMAS_PLAN },
+          { type: "text", text: plannerPlan(name) },
           { type: "image_url", image_url: { url: `data:${mime};base64,${bytes.toString("base64")}`, detail: "high" } },
         ],
       },
@@ -237,6 +236,8 @@ export async function POST(
     const bytes = Buffer.from(await imageRes.arrayBuffer());
     if (bytes.length < 32 || bytes.length > 4_000_000) return jsonError("The card picture didn't load", 502);
     const mime = imageRes.headers.get("content-type")?.split(";")[0]?.trim() || "image/jpeg";
+    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "Card";
+    const setName = typeof raw.set_name === "string" ? raw.set_name.trim() : "";
 
     let token: string;
     try {
@@ -244,7 +245,7 @@ export async function POST(
     } catch {
       return jsonError("Christmasfy isn't available right now.", 503);
     }
-    const planned = await planChristmasPrompt(bytes, mime).catch(() => null);
+    const planned = await planChristmasPrompt(bytes, mime, name).catch(() => null);
     if (!planned) console.error("[christmasfy] plan failed");
     const generated = await fetch(MODEL, {
       method: "POST",
@@ -255,7 +256,7 @@ export async function POST(
             role: "user",
             parts: [
               { inlineData: { mimeType: mime, data: bytes.toString("base64") } },
-              { text: planned ?? PROMPT },
+              { text: painterPrompt(name, planned) },
             ],
           },
         ],
@@ -273,8 +274,6 @@ export async function POST(
       .find((part) => part?.data);
     if (!picture?.data) return jsonError("Christmasfy didn't answer. Try again.", 502);
     const outMime = picture.mimeType || ("mime_type" in picture ? picture.mime_type : "") || "image/png";
-    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "Card";
-    const setName = typeof raw.set_name === "string" ? raw.set_name.trim() : "";
     let card: Awaited<ReturnType<typeof addChristmasCard>> | null = null;
     try {
       card = await addChristmasCard({

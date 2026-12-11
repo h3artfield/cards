@@ -3,9 +3,10 @@ import { requireFirestore } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import {
   cardsForGallery,
+  christmasStoragePaths,
   type ChristmasGalleryCard,
 } from "@/lib/christmas-gallery";
-import { uploadStoredDataUrl } from "@/lib/storage/card-images";
+import { deleteStoredObject, uploadStoredDataUrl } from "@/lib/storage/card-images";
 
 export type LodgeChristmasCard = ChristmasGalleryCard;
 
@@ -99,6 +100,23 @@ export async function addChristmasCard(input: {
     createdAt,
     hidden: false,
   };
+}
+
+/** Remove a painting from the wall and from storage. */
+export async function deleteChristmasCard(storeId: string, id: string): Promise<boolean> {
+  if (!/^[\w-]+$/.test(id)) return false;
+  const ref = wall(storeId).doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) return false;
+  const data = snap.data() ?? {};
+  const paths = christmasStoragePaths({
+    storagePath: typeof data.storagePath === "string" ? data.storagePath : null,
+    image: typeof data.image === "string" ? data.image : null,
+    thumb: typeof data.thumb === "string" ? data.thumb : null,
+  });
+  await Promise.all(paths.map((path) => deleteStoredObject(path).catch(() => undefined)));
+  await ref.delete();
+  return true;
 }
 
 export async function setChristmasCardHidden(

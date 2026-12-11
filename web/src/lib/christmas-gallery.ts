@@ -25,6 +25,38 @@ export function cardsForGallery<T extends { hidden: boolean }>(cards: T[], limit
   return limit == null ? visible : visible.slice(0, limit);
 }
 
+/** Storage objects for one painting, including the homepage thumb. */
+export function christmasStoragePaths(input: {
+  storagePath?: string | null;
+  image?: string | null;
+  thumb?: string | null;
+}): string[] {
+  const paths = new Set<string>();
+  const add = (value: string | null | undefined) => {
+    if (!value) return;
+    const path = value.startsWith("https://") ? pathFromStoredUrl(value) : value;
+    if (path && !path.includes("..")) paths.add(path);
+  };
+  add(input.storagePath);
+  add(input.image);
+  add(input.thumb);
+  for (const path of [...paths]) {
+    if (/-thumb\./i.test(path)) continue;
+    const thumb = path.replace(/(\.[a-z0-9]+)$/i, "-thumb.jpg");
+    if (thumb !== path) paths.add(thumb);
+  }
+  return [...paths];
+}
+
+function pathFromStoredUrl(url: string): string | null {
+  try {
+    const match = new URL(url).pathname.match(/\/o\/(.+)$/);
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function publicChristmasCard(card: ChristmasGalleryCard) {
   return {
     id: card.id,

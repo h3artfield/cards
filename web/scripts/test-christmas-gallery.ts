@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { cardsForGallery, parseGalleryLimit } from "../src/lib/christmas-gallery";
-import { paintingBrief } from "../src/lib/christmasfy-brief";
+import { cardsForGallery, christmasStoragePaths, parseGalleryLimit } from "../src/lib/christmas-gallery";
+import { nameTurn, painterPrompt, paintingBrief, plannerPlan } from "../src/lib/christmasfy-brief";
 import { christmasThumb } from "../src/lib/lodge-christmas-cards";
 
 assert.equal(parseGalleryLimit(null), null);
@@ -31,6 +31,26 @@ const brief = paintingBrief("  The hippo rises as a river-lantern, its breath a 
 assert.ok(brief?.includes("river-lantern"));
 assert.ok(brief?.endsWith("Return only the painting."));
 assert.equal(paintingBrief("too short"), null);
+
+const sand = plannerPlan("Sandworm");
+assert.ok(sand.includes('"Sandworm"'));
+assert.ok(sand.includes("goes in the water"));
+assert.equal(nameTurn("Sandworm"), "Put this creature in the water.");
+assert.equal(nameTurn("Bull Hippo"), null);
+const sandPaint = painterPrompt("Sandworm", "The worm crosses a black sea under green lights.");
+assert.ok(sandPaint.startsWith('The card is named "Sandworm". Put this creature in the water.'));
+const hippoPaint = painterPrompt("Bull Hippo", null);
+assert.ok(hippoPaint.startsWith('The card is named "Bull Hippo".'));
+assert.equal(hippoPaint.includes("Put this creature in the water"), false);
+
+const files = christmasStoragePaths({
+  storagePath: "christmas/store/card.png",
+  image: "https://firebasestorage.googleapis.com/v0/b/bucket/o/christmas%2Fstore%2Fcard.png?alt=media&token=abc",
+  thumb: "https://firebasestorage.googleapis.com/v0/b/bucket/o/christmas%2Fstore%2Fcard-thumb.jpg?alt=media&token=abc",
+});
+assert.ok(files.includes("christmas/store/card.png"));
+assert.ok(files.includes("christmas/store/card-thumb.jpg"));
+assert.deepEqual(christmasStoragePaths({ storagePath: "../secret" }), []);
 
 void sharp({
   create: { width: 900, height: 1200, channels: 3, background: { r: 180, g: 40, b: 40 } },
