@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { cardsForGallery, christmasStoragePaths, parseGalleryLimit, toggleGallerySelection } from "../src/lib/christmas-gallery";
-import { nameTurn, painterPrompt, paintingBrief, plannerPlan } from "../src/lib/christmasfy-brief";
+import { painterPrompt, paintingBrief, plannerPlan } from "../src/lib/christmasfy-brief";
 import { christmasThumb } from "../src/lib/lodge-christmas-cards";
 
 assert.equal(parseGalleryLimit(null), null);
@@ -37,14 +37,15 @@ assert.equal(paintingBrief("too short"), null);
 
 const sand = plannerPlan("Sandworm");
 assert.ok(sand.includes('"Sandworm"'));
-assert.ok(sand.includes("goes in the water"));
-assert.equal(nameTurn("Sandworm"), "Put this creature in the water.");
-assert.equal(nameTurn("Bull Hippo"), null);
-const sandPaint = painterPrompt("Sandworm", "The worm crosses a black sea under green lights.");
-assert.ok(sandPaint.startsWith('The card is named "Sandworm". Put this creature in the water.'));
+assert.ok(sand.includes("creative and funny"));
+assert.ok(sand.includes("staying true to the card's identity"));
+assert.equal(sand.includes("water"), false);
+const sandPaint = painterPrompt("Sandworm", "The worm wears the desert as a red-and-green scarf and grins at its own shadow.");
+assert.ok(sandPaint.startsWith('The card is named "Sandworm". Stay true to that identity.'));
+assert.equal(sandPaint.includes("water"), false);
 const hippoPaint = painterPrompt("Bull Hippo", null);
-assert.ok(hippoPaint.startsWith('The card is named "Bull Hippo".'));
-assert.equal(hippoPaint.includes("Put this creature in the water"), false);
+assert.ok(hippoPaint.startsWith('The card is named "Bull Hippo". Stay true to that identity.'));
+assert.ok(hippoPaint.includes("creative, funny Christmas"));
 
 const files = christmasStoragePaths({
   storagePath: "christmas/store/card.png",
