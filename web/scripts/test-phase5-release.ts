@@ -162,6 +162,51 @@ const importedNearMint = decideNewInventoryMatch({
   }],
 });
 assert.equal(importedNearMint.action, "increase", "a hand-added NM joins the imported Near Mint row");
+const promoNumber = decideNewInventoryMatch({
+  storeId: store,
+  cardLinkKey: "645509-nm",
+  condition: "NM",
+  providerProductId: "645509",
+  setCode: "Edge of Eternities Promos",
+  collectorNumber: "210p",
+  displayName: "Terrasymbiosis Near Mint",
+  finish: "nonfoil",
+  treatment: "none",
+  rows: [{
+    id: "promo-210",
+    storeId: store,
+    cardLinkKey: "645509-nm",
+    condition: "Near Mint",
+    status: "listed",
+    providerProductId: "645509",
+    setCode: "Promo Pack: Edge of Eternities",
+    collectorNumber: "210",
+    displayName: "Terrasymbiosis Near Mint",
+    finish: "nonfoil",
+    treatment: "none",
+  }],
+});
+assert.equal(promoNumber.action, "increase", "Scryfall 210p joins the TCGplayer 210 row for the same product");
+const stampedPromo = decideNewInventoryMatch({
+  storeId: store,
+  cardLinkKey: "645509-nm",
+  providerProductId: "645509",
+  collectorNumber: "210s",
+  displayName: "Terrasymbiosis Near Mint",
+  finish: "nonfoil",
+  treatment: "none",
+  rows: [{
+    id: "promo-210",
+    storeId: store,
+    cardLinkKey: "645509-nm",
+    providerProductId: "645509",
+    collectorNumber: "210",
+    displayName: "Terrasymbiosis Near Mint",
+    finish: "nonfoil",
+    treatment: "none",
+  }],
+});
+assert.equal(stampedPromo.action, "staff", "a stamped 210s does not join the 210 row");
 const soldCopy = decideNewInventoryMatch({
   storeId: store,
   cardLinkKey: "553174-nm",

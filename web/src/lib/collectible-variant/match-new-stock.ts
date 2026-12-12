@@ -63,6 +63,22 @@ function norm(value: string | undefined): string {
   return (value ?? "").trim().toLowerCase();
 }
 
+/**
+ * "210" and "210p" are one promo when the product id already matched.
+ * TCGplayer stores the pack number; Scryfall adds p. A trailing s, z, or a
+ * different number stays a different printing.
+ */
+export function collectorNumbersSameProduct(left: string, right: string): boolean {
+  const a = norm(left).replace(/^#/, "");
+  const b = norm(right).replace(/^#/, "");
+  if (!a || !b || a === b) return true;
+  const bare = (value: string) => value.replace(/^0+(?=\d)/, "");
+  const aBare = bare(a);
+  const bBare = bare(b);
+  if (!/^\d+p?$/.test(aBare) || !/^\d+p?$/.test(bBare)) return false;
+  return aBare.replace(/p$/, "") === bBare.replace(/p$/, "");
+}
+
 export function finishEvidence(key: string, label?: string): { finish: "nonfoil" | "foil" | "unknown"; treatment: string } {
   const withoutLanguage = key.replace(LANGUAGE_SUFFIX, "");
   const ending = withoutLanguage.split("-").pop() ?? "";
@@ -187,7 +203,7 @@ export function decideNewInventoryMatch(input: NewStockEvidence): NewStockDecisi
       candidateIds: [existing.id],
     };
   }
-  if (held.collector && incoming.collector && held.collector !== incoming.collector) {
+  if (held.collector && incoming.collector && !collectorNumbersSameProduct(held.collector, incoming.collector)) {
     return {
       action: "staff",
       reason: "The collector numbers do not agree.",
