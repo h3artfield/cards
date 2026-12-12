@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { pickupLineKey, pickupLinesSoldElsewhere, pickupShelfLocations } from "../src/lib/pickup/shelf-locations";
 import { pickupPullCards } from "../src/lib/pickup/pull-list";
-import { pickupPullToken, pickupPullTokenSlug } from "../src/lib/pickup/pull-link";
+import { pickupPullToken, pickupPullTokenReservation } from "../src/lib/pickup/pull-link";
 import type { PickupReservation } from "../src/lib/types";
 
 const r = (id: string, status: PickupReservation["status"], items: string[], more: Partial<PickupReservation> = {}) =>
@@ -71,10 +71,17 @@ assert.deepEqual(
   [["2-1", "Card", 1, "#D10"], ["10-1", "Bolt", 2, "#D2"], ["", "Island", 1, "#D2"]],
   "pull list walks shelf order, skips a card sold elsewhere and a pickup already handed over, and leaves blank shelves last",
 );
+const oneOrder = pickupPullCards(
+  [r("1", "active", ["a"], { draftOrderName: "#D2", customerName: "Bea" })],
+  { a: "10-1" },
+  {},
+);
+assert.deepEqual(oneOrder.map((card) => card.orderName), ["#D2"]);
 const now = 1_700_000_000_000;
-const token = pickupPullToken("the-game-lodge", now);
-assert.equal(pickupPullTokenSlug(token, now + 1000), "the-game-lodge");
-assert.equal(pickupPullTokenSlug(token, now + 17 * 60 * 60 * 1000), null, "a scan from yesterday does not open the list");
-assert.equal(pickupPullTokenSlug(`${token}x`, now), null);
+const token = pickupPullToken("order-1", now);
+assert.equal(pickupPullTokenReservation(token, now + 1000), "order-1");
+assert.equal(pickupPullTokenReservation(token, now + 17 * 60 * 60 * 1000), null, "a scan from yesterday does not open the list");
+assert.equal(pickupPullTokenReservation(`${token}x`, now), null);
+assert.equal(pickupPullTokenReservation(token.replace("order-1", "order-2"), now), null);
 
 console.log("pickup shelf locations: all assertions passed");

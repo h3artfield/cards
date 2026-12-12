@@ -1,9 +1,9 @@
 import type { PickupPullCard } from "@/lib/pickup/pull-list";
 
-/** Cards to walk the shelf for, grouped by where they sit. */
-export function PickupPullSheet({ cards }: { cards: PickupPullCard[] }) {
+/** One order's cards, grouped by shelf. */
+export function PickupPullSheet({ cards, roomy = false }: { cards: PickupPullCard[]; roomy?: boolean }) {
   if (!cards.length) {
-    return <p className="text-sm text-gray-600">Nothing to pull.</p>;
+    return <p className={roomy ? "text-base text-gray-600" : "text-sm text-gray-600"}>Nothing to pull.</p>;
   }
   const groups: { shelf: string; cards: PickupPullCard[] }[] = [];
   for (const card of cards) {
@@ -12,19 +12,18 @@ export function PickupPullSheet({ cards }: { cards: PickupPullCard[] }) {
     else groups.push({ shelf: card.shelf, cards: [card] });
   }
   return (
-    <ol className="space-y-4">
+    <ol className={roomy ? "space-y-4" : "space-y-2"}>
       {groups.map((group) => (
         <li key={group.shelf || "none"}>
-          <p className="text-2xl font-bold text-gray-900">{group.shelf || "No shelf location"}</p>
-          <ul className="mt-1 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
+          <p className={roomy ? "text-2xl font-bold text-gray-900" : "text-sm font-semibold text-gray-900"}>
+            {group.shelf || "No shelf location"}
+          </p>
+          <ul className={roomy ? "mt-1 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white" : "mt-0.5"}>
             {group.cards.map((card, index) => (
-              <li key={`${group.shelf}:${card.orderName}:${card.cardName}:${index}`} className="px-3 py-3">
-                <p className="text-lg font-semibold text-gray-900">
+              <li key={`${group.shelf}:${card.cardName}:${index}`} className={roomy ? "px-3 py-3" : "py-0.5"}>
+                <p className={roomy ? "text-lg font-semibold text-gray-900" : "text-sm text-gray-800"}>
                   {card.quantity > 1 ? `${card.quantity}× ` : ""}
                   {card.cardName}
-                </p>
-                <p className="text-sm text-gray-600">
-                  {card.orderName} · {card.customerName}
                 </p>
               </li>
             ))}

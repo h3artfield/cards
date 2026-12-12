@@ -3,8 +3,8 @@
 import { useEffect, useRef } from "react";
 import QRCode from "qrcode";
 
-/** A phone scan of the code on the pickup screen. */
-export function PickupPullQr({ url }: { url: string }) {
+/** A small phone scan of one order's pull list. */
+export function PickupPullQr({ url, size = 72 }: { url: string; size?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -12,15 +12,28 @@ export function PickupPullQr({ url }: { url: string }) {
     if (!canvas) return;
     void QRCode.toCanvas(canvas, url, {
       margin: 1,
-      width: 168,
-      errorCorrectionLevel: "M",
+      width: size,
+      errorCorrectionLevel: "L",
       color: { dark: "#111827", light: "#ffffff" },
     }).catch(() => {});
-  }, [url]);
+  }, [url, size]);
 
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-lg bg-white p-1 ring-1 ring-gray-300">
-      <canvas ref={canvasRef} width={168} height={168} className="block h-[168px] w-[168px]" aria-label="QR code that opens the pull list on a phone" />
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Scan to open this order's cards on a phone"
+      className="shrink-0 rounded bg-white ring-1 ring-gray-300"
+    >
+      <canvas
+        ref={canvasRef}
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+        className="block"
+        aria-label="QR code that opens this order's cards on a phone"
+      />
     </a>
   );
 }

@@ -97,8 +97,8 @@ export default function AdminPickupsPage() {
   const [error, setError] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [query, setQuery] = useState("");
-  const [showPull, setShowPull] = useState(false);
-  const [pullUrl, setPullUrl] = useState<string | null>(null);
+  const [openListId, setOpenListId] = useState<string | null>(null);
+  const [pullUrls, setPullUrls] = useState<Record<string, string>>({});
   const [shopDomain, setShopDomain] = useState<string | undefined>();
   /** Where each reserved card is on the shelf, by inventory row. */
   const [locations, setLocations] = useState<Record<string, string>>({});
@@ -132,6 +132,11 @@ export default function AdminPickupsPage() {
     setLocations(data.locations ?? {});
     setSoldElsewhere(data.soldElsewhere ?? {});
     setMissingNotes(data.missingNotes ?? []);
+    const link = await adminFetch("/api/admin/pickups/pull-link");
+    if (link.ok) {
+      const body = (await link.json()) as { urls?: Record<string, string> };
+      setPullUrls(body.urls ?? {});
+    }
   }, []);
 
   useEffect(() => {
@@ -142,12 +147,6 @@ export default function AdminPickupsPage() {
         setError(err instanceof Error ? err.message : "Could not load pickups"),
       )
       .finally(() => setLoading(false));
-    void adminFetch("/api/admin/pickups/pull-link")
-      .then(async (res) => {
-        const data = (await res.json()) as { url?: string };
-        if (res.ok && data.url) setPullUrl(data.url);
-      })
-      .catch(() => {});
   }, [activeStore, load]);
 
   async function refresh() {
@@ -253,7 +252,6 @@ export default function AdminPickupsPage() {
   const closed = reservations.filter((r) => !isWaiting(r));
   const pool = showClosed ? [...waiting, ...closed] : waiting;
   const shown = pool.filter((r) => reservationMatchesQuery(r, query));
-  const pullCards = pickupPullCards(reservations, locations, soldElsewhere);
 
   return (
     <AdminLayout>
@@ -287,33 +285,6 @@ export default function AdminPickupsPage() {
           />
         </label>
 
-        {waiting.length > 0 ? (
-          <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-gray-900">Cards to pull</h2>
-                <p className="mt-1 text-sm text-gray-700">
-                  {pullCards.length} {pullCards.length === 1 ? "card" : "cards"} across the waiting orders, with the shelf for each.
-                </p>
-                <Button className="mt-3" variant="secondary" onClick={() => setShowPull((open) => !open)}>
-                  {showPull ? "Hide the list" : "Show the list"}
-                </Button>
-              </div>
-              {pullUrl ? (
-                <div className="flex items-center gap-3">
-                  <PickupPullQr url={pullUrl} />
-                  <p className="max-w-[12rem] text-sm text-gray-700">Scan with a phone to open this list there.</p>
-                </div>
-              ) : null}
-            </div>
-            {showPull ? (
-              <div className="mt-4">
-                <PickupPullSheet cards={pullCards} />
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
         {error ? (
           <p className="mt-4 rounded-lg border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-200">
             {error}
@@ -333,6 +304,9 @@ export default function AdminPickupsPage() {
           <ul className="mt-6 space-y-3">
             {shown.map((r) => {
               const url = shopifyAdminUrl(shopDomain, r);
+              const waitingOrder = isWaiting(r);
+              const pullUrl = waitingOrder ? pullUrls[r.id] : undefined;
+              const orderCards = waitingOrder ? pickupPullCards([r], locations, soldElsewhere) : [];
               const gone = r.lines.filter((l) => soldElsewhere[pickupLineKey(r.id, l.inventoryItemId)]);
               const goneTotal = gone.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
               const stillDue = Math.round((r.subtotal - goneTotal) * 100) / 100;
@@ -342,9 +316,22 @@ export default function AdminPickupsPage() {
                   className="rounded-xl border border-gray-200 bg-white p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-lg font-bold text-gray-900">
-                        {r.draftOrderName} · {r.customerName || "Online customer"}
+                    <div className="flex min-w-0 items-center gap-2">
+                      {pullUrl ? <PickupPullQr url={pullUrl} /> : null}
+                      <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2 text-lg font-bold text-gray-900">
+                        <span>
+                          {r.draftOrderName} · {r.customerName || "Online customer"}
+                        </span>
+                        {waitingOrder ? (
+                          <button
+                            type="button"
+                            onClick={() => setOpenListId((id) => (id === r.id ? null : r.id))}
+                            className="rounded-md border border-gray-300 px-2 py-0.5 text-xs font-semibold text-gray-800 hover:border-indigo-400"
+                          >
+                            {openListId === r.id ? "Hide list" : "Show list"}
+                          </button>
+                        ) : null}
                       </p>
                       <p className="text-sm text-gray-700">
                         {[r.customerEmail, r.customerPhone].filter(Boolean).join(" · ") ||
@@ -356,6 +343,7 @@ export default function AdminPickupsPage() {
                           ? ` · held until ${shortDate(r.reserveUntil)}`
                           : ""}
                       </p>
+                      </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-2">
                       <span
@@ -374,6 +362,12 @@ export default function AdminPickupsPage() {
                       </span>
                     </div>
                   </div>
+
+                  {openListId === r.id ? (
+                    <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                      <PickupPullSheet cards={orderCards} />
+                    </div>
+                  ) : null}
 
                   {gone.length ? (
                     <p className="mt-3 rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
