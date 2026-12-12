@@ -4,9 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Button } from "@/components/Button";
 import { CardThumb, useCardPreview } from "@/components/admin/CardPreview";
+import { PickupPullQr } from "@/components/admin/PickupPullQr";
+import { PickupPullSheet } from "@/components/admin/PickupPullSheet";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { pickupLineKey, type SoldElsewhere } from "@/lib/pickup/shelf-locations";
+import { pickupPullCards } from "@/lib/pickup/pull-list";
 import type { PickupMissingNote, PickupReservation, PickupReservationStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<PickupReservationStatus, string> = {
@@ -94,6 +97,8 @@ export default function AdminPickupsPage() {
   const [error, setError] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [query, setQuery] = useState("");
+  const [showPull, setShowPull] = useState(false);
+  const [pullUrl, setPullUrl] = useState<string | null>(null);
   const [shopDomain, setShopDomain] = useState<string | undefined>();
   /** Where each reserved card is on the shelf, by inventory row. */
   const [locations, setLocations] = useState<Record<string, string>>({});
@@ -137,6 +142,12 @@ export default function AdminPickupsPage() {
         setError(err instanceof Error ? err.message : "Could not load pickups"),
       )
       .finally(() => setLoading(false));
+    void adminFetch("/api/admin/pickups/pull-link")
+      .then(async (res) => {
+        const data = (await res.json()) as { url?: string };
+        if (res.ok && data.url) setPullUrl(data.url);
+      })
+      .catch(() => {});
   }, [activeStore, load]);
 
   async function refresh() {
@@ -242,6 +253,7 @@ export default function AdminPickupsPage() {
   const closed = reservations.filter((r) => !isWaiting(r));
   const pool = showClosed ? [...waiting, ...closed] : waiting;
   const shown = pool.filter((r) => reservationMatchesQuery(r, query));
+  const pullCards = pickupPullCards(reservations, locations, soldElsewhere);
 
   return (
     <AdminLayout>
@@ -274,6 +286,33 @@ export default function AdminPickupsPage() {
             className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base text-gray-900 shadow-sm placeholder:text-gray-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
           />
         </label>
+
+        {waiting.length > 0 ? (
+          <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-gray-900">Cards to pull</h2>
+                <p className="mt-1 text-sm text-gray-700">
+                  {pullCards.length} {pullCards.length === 1 ? "card" : "cards"} across the waiting orders, with the shelf for each.
+                </p>
+                <Button className="mt-3" variant="secondary" onClick={() => setShowPull((open) => !open)}>
+                  {showPull ? "Hide the list" : "Show the list"}
+                </Button>
+              </div>
+              {pullUrl ? (
+                <div className="flex items-center gap-3">
+                  <PickupPullQr url={pullUrl} />
+                  <p className="max-w-[12rem] text-sm text-gray-700">Scan with a phone to open this list there.</p>
+                </div>
+              ) : null}
+            </div>
+            {showPull ? (
+              <div className="mt-4">
+                <PickupPullSheet cards={pullCards} />
+              </div>
+            ) : null}
+          </section>
+        ) : null}
 
         {error ? (
           <p className="mt-4 rounded-lg border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-200">

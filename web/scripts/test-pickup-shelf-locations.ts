@@ -1,6 +1,8 @@
 /** Where reserved cards are on the shelf. No network.  npx tsx scripts/test-pickup-shelf-locations.ts */
 import assert from "node:assert/strict";
 import { pickupLineKey, pickupLinesSoldElsewhere, pickupShelfLocations } from "../src/lib/pickup/shelf-locations";
+import { pickupPullCards } from "../src/lib/pickup/pull-list";
+import { pickupPullToken, pickupPullTokenSlug } from "../src/lib/pickup/pull-link";
 import type { PickupReservation } from "../src/lib/types";
 
 const r = (id: string, status: PickupReservation["status"], items: string[], more: Partial<PickupReservation> = {}) =>
@@ -50,5 +52,29 @@ assert.deepEqual(
   "finished and cancelled pickups are not checked",
 );
 assert.equal(pickupLineKey("1", "annie"), "1:annie");
+
+const pull = pickupPullCards(
+  [
+    r("1", "active", ["a", "c"], { draftOrderName: "#D2", customerName: "Bea", lines: [
+      { inventoryItemId: "a", displayName: "Bolt", variantId: "v", quantity: 2, unitPrice: 1 },
+      { inventoryItemId: "c", displayName: "Island", variantId: "v", quantity: 1, unitPrice: 1 },
+      { inventoryItemId: "annie", displayName: "Sold one", variantId: "v", quantity: 1, unitPrice: 1 },
+    ] }),
+    r("2", "completed", ["d"], { payOnline: true, draftOrderName: "#D10", customerName: "Cam" }),
+    r("3", "completed", ["f"], { payOnline: true, pickedUpAt: "x" }),
+  ],
+  { a: "10-1", d: "2-1" },
+  { "1:annie": { soldAt: "x" } },
+);
+assert.deepEqual(
+  pull.map((card) => [card.shelf, card.cardName, card.quantity, card.orderName]),
+  [["2-1", "Card", 1, "#D10"], ["10-1", "Bolt", 2, "#D2"], ["", "Island", 1, "#D2"]],
+  "pull list walks shelf order, skips a card sold elsewhere and a pickup already handed over, and leaves blank shelves last",
+);
+const now = 1_700_000_000_000;
+const token = pickupPullToken("the-game-lodge", now);
+assert.equal(pickupPullTokenSlug(token, now + 1000), "the-game-lodge");
+assert.equal(pickupPullTokenSlug(token, now + 17 * 60 * 60 * 1000), null, "a scan from yesterday does not open the list");
+assert.equal(pickupPullTokenSlug(`${token}x`, now), null);
 
 console.log("pickup shelf locations: all assertions passed");
