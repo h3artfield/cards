@@ -23,8 +23,8 @@ import {
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
 import { EventDeckPickerV1 } from "@/components/calendar/EventDeckPickerV1";
 import { QuestBoard } from "@/components/calendar/QuestBoard";
-import { questArt } from "@/components/calendar/quest-art";
-import { questCategoryId } from "@/lib/store-calendar/quest-events";
+import { isStoreClosure } from "@/lib/store-calendar/signup-utils";
+import { LodgeCalendar } from "@/components/calendar/LodgeCalendar";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { eventRequiredBracketV1 } from "@/lib/store-calendar/event-required-bracket-v1";
 import { eventWantsDeckRegistrationV1 } from "@/lib/store-calendar/event-wants-deck-registration-v1";
@@ -170,6 +170,7 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
 
         {showQuest ? (
           <QuestBoard
+            dialogOpen={Boolean(selected)}
             events={events}
             status={error ? "error" : loading || loadedMonth !== monthKey(month) ? "loading" : "ready"}
             month={monthKey(month)}
@@ -308,45 +309,16 @@ function CalendarGrid({
 }) {
   if (illustrated) {
     return (
-      <div className="qb-calendar">
-        <div className="qb-cal">
-          <div className="qb-weekdays">
-            {WEEKDAYS.map((day) => (
-              <div key={day} className="qb-weekday">{day}</div>
-            ))}
-          </div>
-          <div className="qb-days">
-            {days.map((day) => {
-              const inMonth = day.getMonth() === month.getMonth();
-              const dayEvents = events.filter((event) => eventOverlapsDay(event, day));
-              const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-              return (
-                <div key={day.toISOString()} className={`qb-day${inMonth ? "" : " is-out"}${key === selectedDay ? " is-selected" : ""}`}>
-                  {onSelectDay ? (
-                    <button type="button" className="qb-daynum" onClick={() => onSelectDay(key)}>
-                      {day.getDate()}
-                    </button>
-                  ) : (
-                    <div className="qb-daynum">{day.getDate()}</div>
-                  )}
-                  {dayEvents.map((event) => (
-                    <button
-                      key={`${event.id}-${day.toISOString()}`}
-                      type="button"
-                      className="qb-event"
-                      onClick={() => onOpen(event)}
-                      style={{ background: questArt(questCategoryId(event)).fill }}
-                    >
-                      <small>{formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}</small>
-                      {event.title}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      <LodgeCalendar
+        days={days}
+        weekdays={WEEKDAYS}
+        month={month}
+        events={events}
+        timeZone={timeZone}
+        onOpen={onOpen}
+        onSelectDay={onSelectDay}
+        selectedDay={selectedDay}
+      />
     );
   }
   return (
@@ -397,7 +369,7 @@ function CalendarGrid({
                       style={{ backgroundColor: eventBlockColor(event.category, event.color, categories) }}
                     >
                       <span className="block font-medium opacity-95">
-                        {formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}
+                        {isStoreClosure(event) ? "Store closed" : formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}
                       </span>
                       <span className="block truncate">{event.title}</span>
                     </button>
@@ -462,6 +434,7 @@ function EventModal({
 }) {
   const { customer } = useCustomer();
   const meta = categoryMeta(event.category, categories);
+  const closure = isStoreClosure(event);
   const wantsDeck = eventWantsDeckRegistrationV1(event);
   const requiredBracket = eventRequiredBracketV1(event);
   const [firstName, setFirstName] = useState(customer?.firstName ?? "");
@@ -486,7 +459,7 @@ function EventModal({
   }, [customer]);
 
   useEffect(() => {
-    if (!customer) return;
+    if (closure || !customer) return;
     let cancelled = false;
     void fetch(
       `/api/store/${encodeURIComponent(slug)}/events/${encodeURIComponent(event.id)}/signup`,
@@ -504,7 +477,7 @@ function EventModal({
     return () => {
       cancelled = true;
     };
-  }, [customer, slug, event.id]);
+  }, [customer, slug, event.id, closure]);
 
   const isFull = event.spotsRemaining === 0;
 
@@ -581,7 +554,7 @@ function EventModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-lo)]">
-              {meta.label}
+              {closure ? "Store closure" : meta.label}
             </p>
             <h3 id="event-modal-title" className="mt-1 text-lg font-bold text-[var(--text-hi)]">
               {event.title}
@@ -598,7 +571,9 @@ function EventModal({
         </div>
 
         <p className="mt-3 text-sm text-[var(--text)]">
-          {formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}
+          {closure
+            ? new Date(event.startAt).toLocaleDateString("en-US", { dateStyle: "full", timeZone: timeZone || "America/Chicago" })
+            : formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}
         </p>
 
         {requiredBracket != null ? (
@@ -629,7 +604,7 @@ function EventModal({
           </p>
         ) : null}
 
-        {success ? (
+        {closure ? null : success ? (
           <div className="mt-5 space-y-3">
             <p className="rounded-lg border border-[var(--ok-line)] bg-[var(--ok-wash)] px-3 py-2 text-sm text-[var(--ok)]">
               You&apos;re signed up! A confirmation email is on its way.
@@ -758,7 +733,7 @@ function EventModal({
           </form>
         )}
 
-        {event.signupUrl ? (
+        {!closure && event.signupUrl ? (
           <a
             href={event.signupUrl}
             target="_blank"
@@ -769,7 +744,7 @@ function EventModal({
           </a>
         ) : null}
 
-        {!success && !event.signupUrl && isFull ? (
+        {!closure && !success && !event.signupUrl && isFull ? (
           <p className={`mt-5 ${authSubtext}`}>
             Contact the store to join the waitlist.
           </p>

@@ -2,6 +2,7 @@ import { dataStore } from "@/lib/storage/data-store";
 import { normalizeStoreEventSignupInput } from "@/lib/store-calendar/normalize";
 import {
   eventAcceptsSignups,
+  isStoreClosure,
   spotsRemaining,
 } from "@/lib/store-calendar/signup-utils";
 import type {
@@ -36,6 +37,10 @@ export async function registerEventSignup(
 ): Promise<RegisterEventSignupResult> {
   if (event.storeId !== storeId || event.published === false) {
     return { ok: false, error: "Event not found", status: 404 };
+  }
+
+  if (isStoreClosure(event)) {
+    return { ok: false, error: "The store is closed on this date.", status: 409 };
   }
 
   const email = input.email.trim().toLowerCase();

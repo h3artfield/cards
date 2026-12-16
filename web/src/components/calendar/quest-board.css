@@ -5,10 +5,11 @@
   width: 100%;
   max-width: 1400px;
   margin: 0 auto;
-  padding: 0 36px 0;
+  --room-edge: 36px;
+  padding: 0 var(--room-edge);
   overflow: hidden;
   color: #f6e6ce;
-  background: #362b43 url("/quest-board/v4/wall-tile.png") repeat;
+  background: linear-gradient(#19120eea,#22150ef2), url("/war-table/assets/wood_diff.jpg") center top / 680px auto;
   box-shadow: 0 0 0 1px #241923, 0 16px 45px #0008;
   font: 15px/1.4 var(--font-body), system-ui, sans-serif;
   color-scheme: dark;
@@ -29,98 +30,93 @@
 .qb::before { left: 0; }
 .qb::after { right: 0; transform: scaleX(-1); }
 
-.qb .lodge-header {
-  height: 200px;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  isolation: isolate;
-  margin: 0 -10px;
-  background: radial-gradient(ellipse at 85% 43%, #b77b3322, transparent 35%);
-}
-.qb .lodge-header::before {
-  content: "";
-  position: absolute;
-  inset: 0 -12px auto;
-  height: 24px;
-  background: url("/quest-board/v4/timber-horizontal.png") repeat-x left / auto 100%;
-  z-index: 2;
-  pointer-events: none;
-}
-.qb .lodge-header img,
-.qb .lodge-footer img,
-.qb .feature img,
-.qb .icon { object-fit: contain; }
-.qb .window {
-  position: absolute;
-  left: -7px;
-  top: 23px;
-  width: 170px;
-  height: 182px;
-  object-fit: fill;
-  pointer-events: none;
-}
-.qb .banners {
-  position: absolute;
-  left: 155px;
-  top: 18px;
-  width: 190px;
-  max-height: 122px;
-  z-index: 0;
-  pointer-events: none;
-}
-.qb .shelf {
-  position: absolute;
-  right: 0;
-  top: 35px;
-  width: 240px;
-  max-height: 163px;
-  object-position: right center;
-  pointer-events: none;
-}
-.qb .title-sign {
-  position: relative;
-  z-index: 1;
-  background: url("/quest-board/v4/wood-sign-dark.png") center / 100% 100% no-repeat;
-  text-align: center;
-  width: min(43%, 530px);
-  min-height: 155px;
-  padding: 34px 54px 28px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  margin: 0;
-}
-.qb .title-sign h1 {
-  margin: 0;
-  font: bold italic clamp(29px, 4.1vw, 55px) / 1.05 Georgia, serif;
-  letter-spacing: -0.045em;
-  color: #fff1d6;
-  text-shadow: 2px 2px #2a1520, 0 2px 1px #000;
-}
-.qb .title-sign p {
-  margin: 7px 0 0;
-  font-weight: 800;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: #fff1d6;
-  text-shadow: 1px 1px #201219;
-}
 
+.qb .lodge-room {
+  position: relative;
+  margin: 0 calc(-1 * var(--room-edge)) 16px;
+  container-type: inline-size;
+  isolation: isolate;
+  aspect-ratio: 1672 / 941;
+  background: #281729 url("/quest-board/shop.webp") center / cover no-repeat;
+}
+.qb .lodge-room[data-rendered] { background-image: none; }
+.qb .lodge-room:not([data-rendered]) canvas { visibility: hidden; }
+.qb .lodge-room canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.qb .lodge-posting {
+  position: absolute;
+  top: 25.6%;
+  transform: translateX(-50%);
+  width: 15%;
+  height: 34%;
+  display: grid;
+  grid-template-rows: 19% 35% 29% 17%;
+  place-items: center;
+  padding: 1% .9%;
+  font: bold 1.28cqw/1.12 Georgia, serif;
+  text-align: center;
+  background: transparent;
+  color: #260f14;
+  cursor: pointer;
+  border: 0;
+}
+.qb .lodge-posting:nth-of-type(1) { --fairy: #48faff; }
+.qb .lodge-posting:nth-of-type(2) { --fairy: #ffbf42; }
+.qb .lodge-posting:nth-of-type(3) { --fairy: #ff64ee; }
+.qb .lodge-posting span { font-size: 2.6cqw; }
+.qb .lodge-posting:is(:hover, :focus-visible, :active) span {
+  color: white;
+  text-shadow: 0 0 .15cqw #301121, 0 0 .42cqw var(--fairy), 0 0 1cqw var(--fairy);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .qb .lodge-posting:is(:hover, :focus-visible) span {
+    transition: color .15s .37s, text-shadow .15s .37s;
+  }
+}
+.qb .lodge-posting strong {
+  font: bold italic 1.63cqw/1.05 Georgia, serif;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.qb .lodge-posting time {
+  width: 90%;
+  border-top: 1px solid #71342099;
+  padding-top: .5cqw;
+}
+.qb .lodge-posting em { margin-right: 22%; }
+.qb .lodge-posting:is(:hover, :focus-visible) em { text-decoration: underline; }
+.qb .lodge-posting:is(:hover, :focus-visible) {
+  background: radial-gradient(ellipse, #ffe9a750, transparent 74%);
+  color: #38110b;
+}
+.qb .lodge-room:not([data-rendered]) .lodge-posting:is(:hover, :focus-visible, :active) {
+  box-shadow: inset 0 0 .9cqw var(--fairy), 0 0 1.1cqw var(--fairy);
+}
+.qb .lodge-posting:focus-visible { outline: 2px solid #ffeb80; }
+@media (max-width: 680px) {
+  .qb .lodge-posting strong { font-size: 1.95cqw; }
+  .qb .lodge-posting time { font-size: 1.55cqw; }
+}
 .qb .toolbar {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 18px;
+  gap: 22px;
   flex-wrap: wrap;
-  margin: 0 0 9px;
+  margin: 0 0 11px;
 }
 .qb .toggle,
 .qb .month {
   display: flex;
-  gap: 5px;
+  gap: 7px;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
@@ -137,7 +133,7 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  margin: 0 auto 8px;
+  margin: 0 auto 14px;
 }
 .qb .filters img {
   width: 20px;
@@ -145,74 +141,134 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
-.qb .date-control {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 13px;
-  margin: 0 0 11px;
-  color: #eadfc9;
-}
-.qb .date-control input {
-  background: #211a2b;
-  border: 1px solid #b88c60;
-  color: #fff2d9;
-  padding: 5px 8px;
-  border-radius: 3px;
-  min-height: 36px;
-  font: inherit;
-}
 
+.qb .lodge-posting strong[data-long] { font-size: 1.31cqw; -webkit-line-clamp: 4; }
+.qb .lodge-night strong[data-long] { font-size: 1.7cqw; }
+.qb .page-count { align-self: center; padding: 0 6px; font: bold 15px Georgia,serif; }
+.qb .lodge-night {
+  position: absolute;
+  left: 22.1%;
+  top: 63.5%;
+  width: 50.3%;
+  height: 14.6%;
+  padding: .25cqw 7.4cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .21cqw;
+  color: #2c1010;
+  border: 0;
+  background: transparent;
+  text-shadow: 0 1px #ffe6b366, 0 0 .65cqw #ffd48599;
+  font: bold 1.15cqw/1.1 Georgia,serif;
+  cursor: pointer;
+}
+.qb .lodge-night:disabled { cursor: default; opacity: 1; }
+.qb .lodge-night:is(:hover,:focus-visible):enabled {
+  color: #35100b;
+  text-shadow: 0 1px #ffedc1;
+}
+.qb .lodge-room:not([data-rendered]) .lodge-night:enabled:is(:hover,:focus-visible,:active) {
+  box-shadow: inset 0 0 1cqw #fffad9, 0 0 .7cqw #ffe9ad;
+}
+.qb .lodge-night .night-label {
+  color: #fff4d3;
+  background: #501e18;
+  padding: .12cqw 1.3cqw .16cqw;
+  clip-path: polygon(0 0,100% 0,97% 50%,100% 100%,0 100%,3% 50%);
+  text-shadow: none;
+  letter-spacing: .065em;
+  text-transform: uppercase;
+  font: 700 1.26cqw/1.1 Georgia,serif;
+}
+.qb .night-spark {
+  position: absolute;
+  left: 10%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #682e16;
+  font: 2.65cqw/1 Georgia,serif;
+  transition: color .18s, text-shadow .18s;
+}
+.qb .lodge-night:enabled:is(:hover,:focus-visible,:active) .night-spark {
+  transition-delay: .49s;
+  color: white;
+  text-shadow: 0 0 .45cqw white, 0 0 1cqw #ffecad;
+}
+.qb .lodge-night strong {
+  font-size: 1.92cqw;
+  line-height: 1.03;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.qb .lodge-night small { font-size: 1.2cqw; }
 .qb button.qb-control {
-  --button-art: url("/quest-board/v4/button-neutral.png");
+  --trim: #b47940;
+  --inlay: #d397525c;
   appearance: none;
   position: relative;
-  isolation: isolate;
-  border: 0;
-  background: none;
-  color: #251713;
+  border: 1px solid var(--trim);
+  border-radius: 4px;
+  background:
+    linear-gradient(#f7ae5c36, #622b151f 45%, #1606058a),
+    url("/war-table/assets/wood_diff.jpg") center / 520px 80px;
+  box-shadow: inset 0 1px #ffe19c57, inset 0 -3px 4px #12040294, 0 2px 0 #120603, 0 3px 6px #0b020299;
+  color: #ffe3b0;
   min-height: 44px;
-  padding: 11px 19px;
+  padding: 11px 21px;
   cursor: pointer;
-  font: 750 14px var(--font-body), system-ui, sans-serif;
+  font: bold 16px/1.15 Georgia, serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  white-space: normal;
-  text-shadow: none;
+  gap: 6px;
+  text-shadow: 0 1px 2px #140500;
+  transition: filter .18s, transform .18s, box-shadow .18s;
 }
 .qb button.qb-control::before {
   content: "";
   position: absolute;
-  inset: 0;
-  z-index: -1;
+  inset: 3px;
   pointer-events: none;
-  border: 13px solid transparent;
-  border-image: var(--button-art) 48 85 fill / 13px stretch;
+  border: 1px solid var(--inlay);
+  border-radius: 2px;
 }
-.qb button.qb-control.is-on,
-.qb button.qb-control.qb-cta {
-  --button-art: url("/quest-board/v4/button-orange.png");
-  color: #24140a;
+.qb .toolbar button.qb-control:not(.qb-step)::after {
+  content: "";
+  position: absolute;
+  inset: 0 7px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 3px 50%, #ffdfa1 0.6px, #ae692b 1.7px, #3d180e 2.3px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 3px) 50%, #ffdfa1 0.6px, #ae692b 1.7px, #3d180e 2.3px, transparent 2.8px);
 }
-.qb .filters button.qb-control { font-size: 12px; padding: 8px 12px; min-height: 44px; }
-.qb .qb-step { min-width: 44px; padding-inline: 10px; }
+.qb button.qb-control.is-on {
+  --trim: #f3c67c;
+  --inlay: #833a1e9c;
+  color: #42180c;
+  background:
+    linear-gradient(#ffda9233, #d9974626 65%, #af542c66),
+    url("/quest-board/v4/paper-amber.png") center / 155% 150%;
+  box-shadow: inset 0 1px 4px #fff4b8, 0 2px 0 #46180a, 0 0 13px #ffae443b;
+  text-shadow: 0 1px #fff2c98c;
+}
+.qb .filters button.qb-control { font-size: 13px; padding: 8px 13px; }
+.qb .filters img { filter: drop-shadow(0 1px 1px #210a09a3); }
+.qb button.qb-step { min-width: 44px; padding: 0 10px 3px; font-size: 28px; line-height: 1; }
+.qb .page-count, .qb .month strong { color: #f7d69c; text-shadow: 0 2px 2px #100501; }
 @media (hover: hover) and (pointer: fine) {
-  .qb button.qb-control:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
-  .qb button.qb-control.is-on:hover,
-  .qb button.qb-control.qb-cta:hover {
-    --button-art: url("/quest-board/v4/button-hover.png");
-    filter: none;
+  .qb button.qb-control:hover:not(:disabled) {
+    --trim: #ffda91;
+    filter: brightness(1.16);
+    transform: translateY(-1px);
+    box-shadow: inset 0 0 12px #ffc46933, 0 0 10px #ffac4a45, 0 2px 1px #170600;
   }
 }
-.qb button.qb-control:active:not(:disabled) { transform: translateY(2px); filter: brightness(0.88); }
-.qb button.qb-control.is-on:active,
-.qb button.qb-control.qb-cta:active {
-  --button-art: url("/quest-board/v4/button-pressed.png");
-  filter: none;
-}
+.qb button.qb-control:active:not(:disabled) { transform: translateY(1px); filter: brightness(.91); }
 .qb button.qb-control:focus-visible,
 .qb input:focus-visible,
 .qb .qb-event:focus-visible,
@@ -221,256 +277,200 @@
   outline-offset: 3px;
 }
 .qb button.qb-control:disabled {
-  --button-art: url("/quest-board/v4/button-disabled.png");
-  color: #2f2118;
+  color: #cbb396;
   cursor: not-allowed;
   opacity: 0.65;
   transform: none;
   filter: none;
 }
 
-.qb .feature,
-.qb .quest {
-  position: relative;
-  isolation: isolate;
-  --panel: url("/quest-board/v4/paper-neutral.png");
-  color: #21151d;
+/* Project the calendar sheet at z=23 onto the fixed camera's frame. */
+/* Black is neutral in lighten mode. The same wings already rendered in the
+   room stay at their original brightness wherever there is no ink. */
+.qb .lodge-room canvas.qb-fairy-layer {
+  z-index: 2;
+  mix-blend-mode: lighten;
+  pointer-events: none;
 }
-.qb .feature::before,
-.qb .quest::before {
-  content: "";
+.qb .lodge-room canvas.qb-fairy-layer,
+.qb .qb-calendar {
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  border: 25px solid transparent;
-  border-image: var(--panel) 65 75 fill / 25px stretch;
+  left: 20.69%;
+  top: 25.31%;
+  width: 53.16%;
+  height: 55%;
 }
-.qb .feature {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) auto 100px;
-  gap: 17px;
-  align-items: center;
-  padding: 31px 36px;
-  min-height: 185px;
-  margin: 6px 0 13px;
-  filter: drop-shadow(0 5px 0 #1d1422);
-}
-.qb .feature::before { inset: 9px; border-width: 30px; border-image-width: 30px; }
-.qb .feature::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  border: 12px solid #29171a;
-  border-image: url("/quest-board/v4/wood-sign.png") 50 65 fill / 22px stretch;
-  filter: brightness(0.79);
-}
-.qb .feature h2 {
-  margin: 5px 0;
-  font: bold clamp(22px, 2.5vw, 34px) / 1.05 Georgia, serif;
-  letter-spacing: -0.035em;
-  color: #21151d;
-  text-shadow: none;
-  overflow-wrap: break-word;
-}
-.qb .feature img { width: 100%; max-height: 115px; }
-.qb .feature .mug { width: 100px; max-height: 120px; justify-self: end; pointer-events: none; }
-.qb .ribbon {
-  display: inline-block;
-  color: #fff0d3;
-  background: #833b48;
-  border: 2px solid #291724;
-  padding: 3px 10px;
-  font: 700 12px Georgia, serif;
-  letter-spacing: 0.1em;
-}
-.qb .date {
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.35;
-  color: #21151d;
-  margin: 6px 0;
-  text-shadow: none;
-}
-.qb .description {
-  color: #21151d;
-  font-size: 14px;
-  line-height: 1.4;
-  text-shadow: none;
-}
-.qb .feature .qb-cta { min-width: 140px; }
-
-.qb .section-title {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 13px;
-  margin: 12px 0 10px;
-}
-.qb .section-title::before,
-.qb .section-title::after {
-  content: "";
-  height: 5px;
-  background: url("/quest-board/v4/timber-horizontal.png") center / auto 15px repeat-x;
-  flex: 1;
-}
-.qb .section-title h2 {
-  margin: 0;
-  font: bold 23px Georgia, serif;
-  color: #fae3bf;
-  text-shadow: 2px 2px #241421;
-}
-.qb .quest-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-.qb .quest {
-  padding: 18px 22px 64px;
-  min-height: 150px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  filter: drop-shadow(0 4px 0 #201425);
-}
-.qb .quest .head { display: flex; gap: 8px; align-items: flex-start; }
-.qb .icon {
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  image-rendering: pixelated;
-  pointer-events: none;
-}
-.qb .quest h3 {
-  font: bold 19px / 1.12 Georgia, serif;
-  margin: 0;
-  letter-spacing: -0.025em;
-  color: #21151d;
-  text-shadow: none;
-  overflow-wrap: break-word;
-}
-.qb .quest .date { margin: 6px 0 5px; }
-.qb .quest .qb-cta { align-self: center; margin-top: auto; font-size: 13px; padding: 7px 17px; min-height: 44px; }
-.qb .today-tag {
-  background: #773445;
-  color: #fff0dc;
-  padding: 2px 5px;
-  border: 1px solid #39202d;
-  font-size: 11px;
-}
-.qb .lodge-footer {
-  min-height: 112px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  position: relative;
-  margin: 14px -10px 0;
-  padding-bottom: 42px;
+.qb .qb-calendar {
+  color: #32140d;
+  font: bold 1.1cqw/1.1 Georgia,serif;
   text-align: center;
-  color: #e7ceb1;
-  font: bold italic 17px Georgia, serif;
+  text-shadow: 0 1px #fff0b85c;
+  padding: .42cqw 1.55cqw;
 }
-.qb .lodge-footer::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: -14px;
-  right: -14px;
-  height: 32px;
-  background: url("/quest-board/v4/cobblestone-strip.png") repeat-x left bottom / auto 32px;
-  pointer-events: none;
+.qb .lodge-room:not([data-rendered]) .qb-calendar {
+  background: #dcb47f url("/quest-board/v4/paper-amber.png") center / 118% 119%;
+  box-shadow: 0 4px 8px #1d090e99;
 }
-.qb .lodge-footer img {
-  position: absolute;
-  left: 5px;
-  bottom: 24px;
-  width: 130px;
-  z-index: 1;
-  pointer-events: none;
-}
-.qb .empty, .qb .qb-message {
-  padding: 25px;
-  color: #f0e1c7;
-  text-align: center;
-}
-.qb .next-month { display: flex; justify-content: center; margin: 14px 0 4px; }
-
-.qb .qb-calendar { margin: 10px 0 16px; overflow-x: auto; }
+.qb .qb-picker { display: none; }
+.qb .qb-message { display: grid; place-items: center; }
 .qb .qb-cal {
-  min-width: 720px;
-  background: #231a2c;
-  padding: 6px;
-  border: 4px solid #8d593b;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 12% 8% 67% 13%;
 }
-.qb .qb-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.qb .qb-weekday {
-  text-align: center;
-  color: #f5dfbd;
-  font: 700 13px Georgia, serif;
-  padding: 9px 0;
+.qb .qb-cal h2 {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1cqw;
+  font: bold 2.18cqw/1 Georgia,serif;
+  color: #45180e;
 }
-.qb .qb-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.qb .qb-cal h2::before, .qb .qb-cal h2::after {
+  content: "✦";
+  font-size: 1.3cqw;
+  color: #853819;
+}
+.qb .qb-weekdays, .qb .qb-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.qb .qb-weekdays {
+  background: #581f16;
+  color: #fff0ce;
+  text-shadow: 0 1px #30140b;
+  text-transform: uppercase;
+  align-items: center;
+  font-size: 1.02cqw;
+  letter-spacing: .08em;
+}
+.qb .qb-days {
+  grid-auto-rows: minmax(0, 1fr);
+  border-left: 1px solid #67281785;
+  background: #ffdea728;
+}
 .qb .qb-day {
-  min-height: 122px;
-  background: #33263e;
-  padding: 4px;
-  min-width: 0;
-  border: 1px solid #5d495a;
+  position: relative;
+  border-right: 1px solid #67281785;
+  border-bottom: 1px solid #67281785;
+  display: grid;
+  grid-template-rows: 45% 55%;
+  place-items: center;
 }
-.qb .qb-day.is-out { opacity: 0.55; }
-.qb .qb-day.is-selected { outline: 2px solid #f1913d; outline-offset: -2px; }
-.qb .qb-daynum {
-  min-height: 30px;
-  width: 100%;
-  padding: 4px 8px;
-  border: 0;
+.qb .qb-day.is-out { background: #44220c18; color: #724933; }
+.qb .qb-day.is-selected { background: #ffe3a570; box-shadow: inset 0 0 0 .14cqw #85291a; }
+.qb .qb-day button, .qb .qb-agenda button {
+  cursor: pointer;
   background: transparent;
-  color: #f5dfbd;
-  text-align: right;
-  font: 700 12px Georgia, serif;
-  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  border: 0;
 }
-.qb .qb-event {
+.qb .qb-day .qb-daynum {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: start;
+  font-size: 1.29cqw;
+  padding-top: .13cqw;
+}
+.qb .qb-daynum span { min-width: 2.07cqw; line-height: 1.47cqw; }
+.qb .is-selected .qb-daynum span {
+  color: #fff0cd;
+  background: #8a271a;
+  border-radius: 50%;
+}
+.qb .qb-daynum:is(:hover,:focus-visible) { background: #ffe39e68; }
+.qb .qb-marks { grid-row: 2; display: flex; position: relative; }
+.qb .qb-marks .qb-event {
+  width: 2.15cqw;
+  height: 1.87cqw;
+  display: grid;
+  place-items: center;
+}
+.qb .qb-event img {
+  width: 1.72cqw;
+  height: 1.72cqw;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px #471d125e);
+}
+.qb .qb-event:is(:hover,:focus-visible) img {
+  filter: drop-shadow(0 0 .25cqw #fff3ad);
+  transform: scale(1.16);
+}
+.qb .qb-cal button:focus-visible { outline: .18cqw solid #712315; outline-offset: -.12cqw; }
+.qb .qb-preview {
+  align-self: center;
+  margin-inline: 5.1cqw;
+  font-size: 1.06cqw;
+  font-style: italic;
+}
+.qb .qb-preview strong {
   display: block;
-  width: 100%;
-  margin: 4px 0;
-  padding: 7px;
-  border: 2px solid #271927;
-  border-radius: 4px;
-  background: var(--event-bg, #d8bc8c);
-  color: #21151d;
-  text-align: left;
-  font: 700 12px / 1.2 var(--font-body), system-ui, sans-serif;
-  white-space: normal;
-  overflow-wrap: break-word;
-  min-height: 44px;
-  cursor: pointer;
+  font-size: 1.13cqw;
+  font-style: normal;
+  line-height: 1.05;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.qb .qb-event small { display: block; font-weight: 600; margin-top: 2px; color: #21151d; }
+.qb .qb-preview strong[data-long] {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 1cqw;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 760px) {
+  .qb .qb-calendar { padding: .22cqw 1.2cqw; font-size: 1.65cqw; }
+  .qb .qb-cal h2 { font-size: 2.6cqw; }
+  .qb .qb-weekdays { font-size: 1.55cqw; }
+  .qb .qb-day .qb-daynum { font-size: 1.75cqw; padding-top: 0; }
+  .qb .qb-daynum span { line-height: 1.62cqw; min-width: 2.6cqw; }
+  .qb .qb-marks .qb-event { width: 2.28cqw; height: 1.9cqw; }
+  .qb .qb-event img { width: 1.88cqw; height: 1.88cqw; }
+  .qb .qb-preview { margin-inline: 4cqw; font-size: 1.48cqw; }
+  .qb .qb-preview strong { font-size: 1.4cqw; }
+}
+.qb .qb-agenda { grid-template-rows: 14% 72% 14%; }
+.qb .qb-agenda > div { overflow: auto; }
+.qb .qb-agenda .qb-event {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: .55cqw;
+  gap: .7cqw;
+  text-align: left;
+  border-top: 1px solid #67281785;
+}
+.qb .qb-agenda small { margin-left: auto; white-space: nowrap; }
+.qb .qb-agenda button:hover { text-decoration: underline; }
 
 @media (max-width: 1050px) {
-  .qb .banners { width: 130px; left: 125px; }
-  .qb .window { width: 140px; }
-  .qb .shelf { width: 180px; }
-  .qb .title-sign { width: 49%; margin: 0; }
-  .qb .quest-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .qb .feature { grid-template-columns: 100px minmax(0, 1fr) auto 65px; }
-  .qb { padding-inline: 27px; }
+  .qb { --room-edge: 27px; }
   .qb::before, .qb::after { width: 20px; }
 }
 @media (max-width: 760px) {
-  .qb { padding-inline: 17px; }
+  .qb { --room-edge: 17px; }
   .qb::before, .qb::after { width: 12px; }
-  .qb .lodge-header { height: 132px; }
-  .qb .lodge-header::before { height: 13px; }
-  .qb .window { width: 78px; height: 110px; top: 15px; left: -1px; }
-  .qb .banners { display: none; }
-  .qb .shelf { width: 88px; height: auto; right: -2px; top: 27px; }
-  .qb .title-sign { width: 65%; margin: 0; min-height: 112px; padding: 28px 18px 18px; }
-  .qb .title-sign h1 { font-size: clamp(21px, 5vw, 34px); }
   .qb .toolbar { gap: 6px; }
+  .qb .qb-picker {
+    display: block;
+    width: 145px;
+    min-height: 44px;
+    padding: 6px 9px;
+    border: 1px solid #ca935a;
+    border-radius: 4px;
+    background: #432413;
+    box-shadow: inset 0 0 0 3px #321809, inset 0 0 0 4px #976747;
+    color: #ffe3b0;
+    font: bold 15px Georgia, serif;
+    cursor: pointer;
+  }
+  .qb .qb-picker:focus-visible { outline: 2px solid #ffe0a6; outline-offset: 2px; }
   .qb .filters {
     justify-content: flex-start;
     flex-wrap: nowrap;
@@ -479,27 +479,6 @@
     scrollbar-width: thin;
   }
   .qb .filters button.qb-control { flex: none; }
-  .qb .feature { grid-template-columns: 65px minmax(0, 1fr); gap: 9px; padding: 24px; min-height: 0; }
-  .qb .feature img { max-height: 90px; }
-  .qb .feature h2 { font-size: 24px; }
-  .qb .feature .qb-cta { grid-column: 1 / -1; justify-self: center; min-width: 140px; }
-  .qb .feature .mug { display: none; }
-  .qb .quest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .qb .quest { padding: 16px 15px 56px; }
-  .qb .lodge-footer img { width: 83px; }
-  .qb .lodge-footer { font-size: 13px; padding-left: 75px; min-height: 80px; }
-  .qb .section-title h2 { font-size: 20px; }
-  .qb .lodge-header .window { top: 15px; }
-  .qb .lodge-header .shelf { top: 27px; }
-}
-@media (max-width: 480px) {
-  .qb .quest-grid { grid-template-columns: 1fr; }
-  .qb .quest { min-height: 126px; }
-  .qb .title-sign { width: 71%; }
-  .qb .window { width: 64px; }
-  .qb .shelf { width: 70px; }
-  .qb .feature h2 { font-size: 22px; }
-  .qb .feature { grid-template-columns: 55px minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .qb *, .qb *::before, .qb *::after {

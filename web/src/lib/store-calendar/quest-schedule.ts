@@ -67,6 +67,7 @@ export function monthBounds(month: string): [string, string] {
 }
 
 export function timeLabel(event: QuestRaw, zone = STORE_ZONE): string {
+  if (event.kind === "closure") return "Store closed";
   if (event.allDay) return "All day";
   const fmt = new Intl.DateTimeFormat("en-US", {
     timeZone: zone,
@@ -207,4 +208,27 @@ export function selectBoard(input: {
     history: remaining.filter((e) => e.kind === "event" && e.phase === "past" && e.firstDay > input.anchorDay),
     monthItems,
   };
+}
+
+// Keep the selected night's event separate from the three pageable notices.
+export function lodgePostings(items: QuestItem[], day: string, zone = STORE_ZONE) {
+  const hours = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", hourCycle: "h23" });
+  const evening = (item: QuestItem) => !item.allDay && Number(hours.format(item.startMs)) >= 17;
+  const onDay = items.filter(
+    (item) =>
+      item.firstDay <= day && item.lastDay >= day && item.kind === "event" && item.status === "scheduled",
+  );
+  const nightly =
+    items.find((item) => item.kind === "closure" && item.status === "scheduled" && item.firstDay <= day && day <= item.lastDay) ??
+    onDay.find((item) => item.phase === "live") ??
+    onDay.find((item) => evening(item) && item.phase !== "past") ??
+    onDay.find((item) => item.phase !== "past") ??
+    onDay.at(-1);
+  const remaining = items.filter((item) => item !== nightly);
+  const notices = [
+    ...remaining.filter((item) => item.lastDay >= day && item.phase !== "past"),
+    ...remaining.filter((item) => item.lastDay >= day && item.phase === "past"),
+    ...remaining.filter((item) => item.lastDay < day).reverse(),
+  ];
+  return { nightly, notices, isEvening: Boolean(nightly?.kind === "event" && evening(nightly)) };
 }

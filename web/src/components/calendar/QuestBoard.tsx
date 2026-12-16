@@ -6,28 +6,18 @@ import type { StoreEventPublic } from "@/lib/store-calendar/types";
 import { storeEventToQuest } from "@/lib/store-calendar/quest-events";
 import {
   STORE_ZONE,
-  canRegister,
+  lodgePostings,
   dayKey,
   normalizeOccurrences,
   selectBoard,
   shiftMonth,
   timeLabel,
-  type QuestItem,
 } from "@/lib/store-calendar/quest-schedule";
-import { QUEST_ART, questArt } from "./quest-art";
+import { questArt } from "./quest-art";
+import { LodgeRoom } from "./LodgeRoom";
 import "./quest-board.css";
 
 const HIDDEN_FILTERS = new Set(["standard", "lorcana"]);
-
-const STATUS: Record<string, string> = {
-  past: "Ended",
-  live: "Happening now",
-  upcoming: "Upcoming",
-  today: "Today",
-  cancelled: "Cancelled",
-  postponed: "Postponed",
-  "started-unconfirmed": "Check event details",
-};
 
 function dateLabel(key: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -45,6 +35,7 @@ function monthLabel(key: string): string {
 }
 
 export function QuestBoard({
+  dialogOpen = false,
   events,
   status,
   month,
@@ -55,6 +46,7 @@ export function QuestBoard({
   renderCalendar,
 }: {
   events: StoreEventPublic[];
+  dialogOpen?: boolean;
   status: "loading" | "ready" | "error";
   month: string;
   timeZone?: string;
@@ -71,6 +63,7 @@ export function QuestBoard({
   const [now, setNow] = useState(() => Date.now());
   const [browse, setBrowse] = useState<{ day: string; explicit: boolean } | null>(null);
   const [view, setView] = useState<"quest" | "calendar">("quest");
+  const [page, setPage] = useState({ key: "", index: 0 });
   const [category, setCategory] = useState("all");
 
   useEffect(() => {
@@ -119,82 +112,8 @@ export function QuestBoard({
   }
 
   function selectDay(day: string) {
-    setBrowse({ day, explicit: true });
-  }
-
-  function look(item: QuestItem) {
-    return questArt(item.categoryIds[0] || "");
-  }
-
-  function when(item: QuestItem): string {
-    const days =
-      item.lastDay !== item.firstDay ? `${dateLabel(item.firstDay)} – ${dateLabel(item.lastDay)}` : dateLabel(item.firstDay);
-    return `${days} · ${timeLabel(item, zone)}`;
-  }
-
-  function openButton(item: QuestItem) {
-    const source = byId.get(item.occurrenceId);
-    const registration = canRegister(item);
-    return (
-      <button
-        className={registration ? "qb-control qb-cta" : "qb-control"}
-        type="button"
-        disabled={!source}
-        onClick={() => source && onOpenEvent(source)}
-        aria-label={`${registration ? "Accept quest" : "View details"}: ${item.title}`}
-      >
-        {registration ? "Accept quest" : "Details"} <span aria-hidden="true">›</span>
-      </button>
-    );
-  }
-
-  function notice(item: QuestItem) {
-    const art = look(item);
-    const onToday = item.firstDay <= today && item.lastDay >= today;
-    const note = item.kind === "closure" ? "Store notice" : item.phase === "past" || item.phase === "cancelled" ? STATUS[item.phase] : "";
-    return (
-      <article key={item.occurrenceId} className="quest" style={{ ["--panel" as string]: `url(${art.paper})` }}>
-        <div className="head">
-          <img className="icon" src={art.icon} alt="" />
-          <h3>{item.title}</h3>
-        </div>
-        <p className="date">
-          {onToday ? <strong className="today-tag">TODAY</strong> : null}
-          {onToday ? " " : null}
-          {note ? `${note} · ` : null}
-          {when(item)}
-        </p>
-        {openButton(item)}
-      </article>
-    );
-  }
-
-  function featured(item: QuestItem) {
-    return (
-      <article key={item.occurrenceId} className="feature" style={{ ["--panel" as string]: `url(${QUEST_ART}/parchment.png)` }}>
-        <img src={`${QUEST_ART}/cards-dice.png`} alt="" />
-        <div>
-          <p className="ribbon">Featured quest</p>
-          <h2>{item.title}</h2>
-          <p className="date">{when(item)}</p>
-          {item.descriptionPlain ? <p className="description">{item.descriptionPlain}</p> : null}
-        </div>
-        {openButton(item)}
-        <img className="mug" src={`${QUEST_ART}/mug.png`} alt="" />
-      </article>
-    );
-  }
-
-  function section(name: string, rows: QuestItem[]) {
-    if (rows.length === 0) return null;
-    return (
-      <section>
-        <div className="section-title">
-          <h2>{name}</h2>
-        </div>
-        <div className="quest-grid">{rows.map((row) => notice(row))}</div>
-      </section>
-    );
+    setBrowse(day === today ? null : { day, explicit: true });
+    setView("quest");
   }
 
   const calendarEvents = board
@@ -204,93 +123,213 @@ export function QuestBoard({
       })
     : [];
 
-  const listed = board
-    ? [...board.dayEvents, ...board.upcoming].filter((item) => item.occurrenceId !== board.featured?.occurrenceId)
-    : [];
+  const { nightly, notices, isEvening } = lodgePostings(board?.monthItems ?? [], anchor, zone);
+  const pageKey = [anchor, category, nightly?.occurrenceId].join("/");
+  const pages = Math.ceil(notices.length / 3);
+  const index = page.key === pageKey && page.index < pages ? page.index : 0;
+  const postings = notices.slice(index * 3, index * 3 + 3);
+  const failed = status === "error" && month === visibleMonth;
+  const headline = !ready
+    ? failed
+      ? "Retry loading events"
+      : "Loading events…"
+    : (nightly?.title ?? (category === "all" ? "No events scheduled" : "No matching events"));
+  const label = anchor === today && isEvening ? "Tonight" : anchor === today ? "Today" : "At the Lodge";
+  const detail =
+    nightly?.kind === "closure"
+      ? "Store closed"
+      : nightly
+        ? [
+            timeLabel(nightly, zone).replace("end time not confirmed", "end TBC"),
+            nightly.phase === "past"
+              ? "Ended"
+              : nightly.phase === "live"
+                ? "Live now"
+                : nightly.registrationState === "full"
+                  ? "Full"
+                  : "Details ›",
+          ].join(" · ")
+        : "";
+  function open(id: string) {
+    const event = byId.get(id);
+    if (event)
+      onOpenEvent({
+        ...event,
+        description:
+          board?.monthItems.find((item) => item.occurrenceId === id)?.descriptionPlain ?? event.description,
+      });
+  }
 
   return (
     <main className="qb" aria-label="The Game Lodge events">
-      <header className="lodge-header">
-        <img className="window" src={`${QUEST_ART}/window-ivy.png`} alt="" />
-        <img className="banners" src={`${QUEST_ART}/guild-banners.png`} alt="" />
-        <div className="title-sign">
-          <h1>Quest Board</h1>
-        </div>
-        <img className="shelf" src={`${QUEST_ART}/shelf-lantern.png`} alt="" />
-      </header>
+      <LodgeRoom
+        paused={dialogOpen}
+        calendar={
+          view === "calendar" ? (
+            ready && board ? (
+              <section key={category} className="qb-calendar" aria-label={monthLabel(visibleMonth)}>
+                {renderCalendar({ selectedDay: anchor, events: calendarEvents, onSelectDay: selectDay })}
+              </section>
+            ) : (
+              <p role="status" className="qb-calendar qb-message">
+                {failed ? (
+                  <button type="button" className="qb-control" onClick={() => onMonthChange(visibleMonth)}>
+                    Retry loading events
+                  </button>
+                ) : (
+                  "Loading events…"
+                )}
+              </p>
+            )
+          ) : null
+        }
+        nightly={{
+          label: label + " · " + dateLabel(anchor),
+          title: headline,
+          detail,
+          onClick: failed
+            ? () => onMonthChange(visibleMonth)
+            : nightly
+              ? () => open(nightly.occurrenceId)
+              : undefined,
+        }}
+        events={postings.map((item) => ({
+          title: item.title,
+          time: timeLabel(item, zone).split(/ – | · /)[0],
+          date: dateLabel(item.firstDay),
+          action:
+            item.kind === "closure"
+              ? "Details ›"
+              : item.status !== "scheduled"
+                ? item.status
+                : item.phase === "past"
+                  ? "Ended"
+                  : item.phase === "live"
+                    ? "Live now"
+                    : item.registrationState === "full"
+                      ? "Full"
+                      : "Details ›",
+        }))}
+        onSelect={(slot) => open(postings[slot].occurrenceId)}
+      />
       <div className="toolbar">
         <div className="toggle" role="group" aria-label="Event view">
-          <button type="button" className={view === "quest" ? "qb-control is-on" : "qb-control"} aria-pressed={view === "quest"} onClick={() => setView("quest")}>
-            Quest Board
+          <button
+            type="button"
+            className={view === "quest" ? "qb-control is-on" : "qb-control"}
+            aria-pressed={view === "quest"}
+            onClick={() => setView("quest")}
+          >
+            Lodge Board
           </button>
-          <button type="button" className={view === "calendar" ? "qb-control is-on" : "qb-control"} aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
+          <button
+            type="button"
+            className={view === "calendar" ? "qb-control is-on" : "qb-control"}
+            aria-pressed={view === "calendar"}
+            onClick={() => setView("calendar")}
+          >
             Calendar
           </button>
         </div>
+        {view === "quest" && pages > 1 && (
+          <div className="toggle" role="group" aria-label="Board notices">
+            <button
+              type="button"
+              className="qb-control qb-step"
+              aria-label="Previous notices"
+              onClick={() => setPage({ key: pageKey, index: (index + pages - 1) % pages })}
+            >
+              ‹
+            </button>
+            <span className="page-count" aria-live="polite">
+              Notices {index + 1} / {pages}
+            </span>
+            <button
+              type="button"
+              className="qb-control qb-step"
+              aria-label="Next notices"
+              onClick={() => setPage({ key: pageKey, index: (index + 1) % pages })}
+            >
+              ›
+            </button>
+          </div>
+        )}
         <div className="month" role="group" aria-label="Month">
-          <button type="button" className="qb-control qb-step" aria-label="Previous month" onClick={() => navigate(-1)}>
+          <button
+            type="button"
+            className="qb-control qb-step"
+            aria-label="Previous month"
+            onClick={() => navigate(-1)}
+          >
             ‹
           </button>
           <strong aria-live="polite">{monthLabel(visibleMonth)}</strong>
-          <button type="button" className="qb-control qb-step" aria-label="Next month" onClick={() => navigate(1)}>
+          <button
+            type="button"
+            className="qb-control qb-step"
+            aria-label="Next month"
+            onClick={() => navigate(1)}
+          >
             ›
           </button>
-          <button type="button" className="qb-control" onClick={() => setBrowse(null)}>
+          <button
+            type="button"
+            className="qb-control"
+            onClick={() => {
+              setBrowse(null);
+              setPage({ key: "", index: 0 });
+            }}
+          >
             Today
           </button>
+          {view === "calendar" && board && board.monthItems.length > 0 && (
+            <select
+              className="qb-picker"
+              aria-label="Find an event"
+              value=""
+              onChange={(event) => {
+                if (event.target.value) open(event.target.value);
+              }}
+            >
+              <option value="" disabled>
+                Find an event
+              </option>
+              {board.monthItems.map((item) => (
+                <option key={item.occurrenceId} value={item.occurrenceId}>
+                  {dateLabel(item.firstDay)} · {item.title} · {timeLabel(item, zone)}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
       <div className="filters" role="group" aria-label="Filter events">
-        <button type="button" className={category === "all" ? "qb-control is-on" : "qb-control"} aria-pressed={category === "all"} onClick={() => setCategory("all")}>
-          All quests
+        <button
+          type="button"
+          className={category === "all" ? "qb-control is-on" : "qb-control"}
+          aria-pressed={category === "all"}
+          onClick={() => setCategory("all")}
+        >
+          All events
         </button>
-        {categories.filter((row) => !HIDDEN_FILTERS.has(row.id)).map((row) => {
-          const art = questArt(row.id);
-          return (
-            <button key={row.id} type="button" className={category === row.id ? "qb-control is-on" : "qb-control"} aria-pressed={category === row.id} onClick={() => setCategory(row.id)}>
-              <img src={art.icon} alt="" />
-              {row.label}
-            </button>
-          );
-        })}
-      </div>
-      {!ready || !board ? (
-        <div className="qb-message qb-paper" role="status">
-          {status === "error" && month === visibleMonth ? (
-            <>
-              Events could not load.{" "}
-              <button type="button" className="qb-control" onClick={() => onMonthChange(visibleMonth)}>
-                Retry
+        {categories
+          .filter((row) => !HIDDEN_FILTERS.has(row.id))
+          .map((row) => {
+            const art = questArt(row.id);
+            return (
+              <button
+                key={row.id}
+                type="button"
+                className={category === row.id ? "qb-control is-on" : "qb-control"}
+                aria-pressed={category === row.id}
+                onClick={() => setCategory(row.id)}
+              >
+                <img src={art.icon} alt="" />
+                {row.label}
               </button>
-            </>
-          ) : (
-            "Loading quests…"
-          )}
-        </div>
-      ) : view === "calendar" ? (
-        <div className="qb-calendar">
-          {renderCalendar({ selectedDay: anchor, events: calendarEvents, onSelectDay: selectDay })}
-        </div>
-      ) : (
-        <>
-          {board.featured ? featured(board.featured) : null}
-          {section("Upcoming quests", listed)}
-          {section("Store notices", board.notices)}
-          {section("Earlier events", board.history)}
-          {!board.featured && listed.length + board.notices.length + board.history.length === 0 ? (
-            <p className="empty">No quests on this schedule. Try another date or category.</p>
-          ) : null}
-          <div className="next-month">
-            <button type="button" className="qb-control" onClick={() => navigate(1)}>
-              Explore next month ›
-            </button>
-          </div>
-        </>
-      )}
-      <footer className="lodge-footer">
-        <img src={`${QUEST_ART}/wizard-barrel.png`} alt="" />
-        <span>See you at the Lodge.</span>
-      </footer>
+            );
+          })}
+      </div>
     </main>
   );
 }

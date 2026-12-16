@@ -1,7 +1,7 @@
 import type { StoreEventPublic } from "@/lib/store-calendar/types";
 import { dayKey, shiftDay, type QuestRaw } from "@/lib/store-calendar/quest-schedule";
+import { isStoreClosure } from "./signup-utils";
 
-/** The store calendar has no cancellation or closure records yet. Those stay scheduled events. */
 export function registrationStateFor(event: Pick<StoreEventPublic, "spotsRemaining">): string {
   if (event.spotsRemaining === 0) return "full";
   return "open";
@@ -46,12 +46,12 @@ export function storeEventToQuest(event: StoreEventPublic, zone: string): QuestR
     title: event.title,
     descriptionPlain: plainDescription(event.description),
     categoryIds: categoryId ? [categoryId] : [],
-    kind: "event",
+    kind: isStoreClosure(event) ? "closure" : "event",
     status: "scheduled",
     startAt: event.startAt,
     endAt: event.endAt,
     allDay: Boolean(event.allDay),
-    registrationState: registrationStateFor(event),
+    registrationState: isStoreClosure(event) ? "closed" : registrationStateFor(event),
   };
   if (event.allDay && event.startAt) {
     raw.startDay = dayKey(event.startAt, zone);

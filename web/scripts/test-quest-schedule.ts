@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { eventAcceptsSignups } from "../src/lib/store-calendar/signup-utils";
 import { storeEventToQuest } from "../src/lib/store-calendar/quest-events";
 import {
   canRegister,
+  lodgePostings,
   dayKey,
   normalizeOccurrences,
   selectBoard,
@@ -122,5 +124,35 @@ const armory = storeEventToQuest(
 );
 assert.deepEqual(armory.categoryIds, ["flesh-and-blood"]);
 assert.equal(armory.descriptionPlain, "Join us for our Flesh and Blood Armory");
+
+const tonight = lodgePostings(featured.monthItems, "2026-12-10");
+assert.equal(tonight.nightly?.occurrenceId, "last night");
+assert.equal(tonight.isEvening, true);
+assert.equal(tonight.notices[0]?.occurrenceId, "friday");
+assert.equal(tonight.notices.length, featured.monthItems.length - 1);
+assert.equal(lodgePostings(featured.monthItems, "2026-12-13").nightly, undefined);
+assert.equal(lodgePostings(featured.monthItems, "2026-12-12").nightly?.occurrenceId, "bracket");
+const double = normalizeOccurrences([
+  e("early", "2026-12-12T11:00:00-06:00", "2026-12-12T13:00:00-06:00"),
+  e("late", "2026-12-12T18:00:00-06:00", "2026-12-12T20:00:00-06:00"),
+]).items;
+assert.equal(lodgePostings(double, "2026-12-12").nightly?.occurrenceId, "late");
+assert.equal(lodgePostings(double, "2026-12-12").notices[0]?.occurrenceId, "early");
+assert.equal(lodgePostings(double, "2026-12-13").notices.length, 2);
+
+const christmas = {
+  id: "calee-65007", storeId: "the-game-lodge", title: "Christmas (Closed)", category: "other",
+  startAt: "2026-12-25T17:00:00Z", endAt: "2026-12-26T04:00:00Z",
+  published: true, signupCount: 0, spotsRemaining: null,
+  createdAt: "2026-11-19T07:55:21Z", updatedAt: "2026-12-01T18:59:00Z",
+};
+assert.equal(eventAcceptsSignups(christmas, 0), false);
+assert.equal(eventAcceptsSignups({ ...christmas, id: "regular-event" }, 0), true);
+assert.equal(eventAcceptsSignups({ ...christmas, storeId: "another-store" }, 0), true);
+const notice = storeEventToQuest(christmas, "America/Chicago");
+assert.equal(notice.kind, "closure");
+assert.equal(notice.registrationState, "closed");
+assert.equal(timeLabel(notice), "Store closed");
+assert.equal(lodgePostings(normalizeOccurrences([notice]).items, "2026-12-25").nightly?.occurrenceId, christmas.id);
 
 console.log("quest schedule: ok");
