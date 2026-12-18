@@ -1,6 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 
 import { useCallback, useEffect, useState } from "react";
 import type { SolDirectedBuildStatusV111 } from "@/lib/deck-synthesis/professor-sol-directed-build-types-v1-1-1";
@@ -26,7 +26,6 @@ const POLL_MS = 2000;
  * build, with the swaps offered rather than made.
  */
 export function HandDeckWorkspace({ slug, deckId }: { slug: string; deckId: string }) {
-  const unconfirmed = useSearchParams().get("review") === "unconfirmed";
   const endpoint = `/api/store/${slug}/professor/deck-review`;
   const [state, setState] = useState<ReviewState | null>(null);
   const [starting, setStarting] = useState(false);
@@ -175,10 +174,17 @@ export function HandDeckWorkspace({ slug, deckId }: { slug: string; deckId: stri
   }
 
   const job = state?.view?.job;
-  const failed = state?.review?.status === "failed" || job?.status === "FAILED";
 
   return (
     <>
+      <div className="px-4 py-3 sm:px-5 lg:px-8">
+        <Link
+          href={`/s/${encodeURIComponent(slug)}/collection?view=decks`}
+          className="professor-mtg-link text-sm"
+        >
+          ← My decks
+        </Link>
+      </div>
       {running && job ? (
         <ProfessorSolDirectedBuildProgressPanel
           status={job.status as SolDirectedBuildStatusV111}
@@ -187,37 +193,7 @@ export function HandDeckWorkspace({ slug, deckId }: { slug: string; deckId: stri
           buildId={job.buildId}
           mode="optimize"
         />
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mtg-stone-border)] px-4 py-3 sm:px-5 lg:px-8">
-          <div className="min-w-0 text-sm">
-            <p className="professor-mtg-label text-xs">
-              {failed ? "The Professor couldn't finish the review" : "Want a second opinion?"}
-            </p>
-            <p className="professor-mtg-muted mt-0.5 text-xs">
-              {failed
-                ? (state?.review?.failureMessage ??
-                  result?.failureMessage ??
-                  "Something went wrong. Try again.")
-                : "Open Deck workshop below for immediate feedback and chat. A full review also evaluates your strategy, win conditions and swap options."}
-            </p>
-            {unconfirmed && !state?.review && (
-              <p role="status" className="mt-1 text-sm text-amber-200">
-                Your deck was saved. We couldn’t confirm the review started. You can retry here without
-                importing it again.
-              </p>
-            )}
-            {error ? <p className="mt-1 text-xs text-red-300">{error}</p> : null}
-          </div>
-          <button
-            type="button"
-            className="professor-mtg-btn shrink-0 px-4 py-2 text-[12px]"
-            disabled={starting}
-            onClick={() => void startReview()}
-          >
-            {starting ? "Starting…" : failed ? "Try the review again" : "Have the Professor review this deck"}
-          </button>
-        </div>
-      )}
+      ) : null}
       <ProfessorDeckEditorPanel key={editorKey} slug={slug} deckId={deckId} />
     </>
   );

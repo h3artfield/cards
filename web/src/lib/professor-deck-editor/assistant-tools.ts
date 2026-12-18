@@ -658,26 +658,26 @@ export function inspectRows(t: Tool, rows: BridgeRow[], selected: string[], hasS
   const cart = planCart(group, true);
   const details =
     group.length <= 6
-      ? group.map(
-          (r) =>
+      ? group.flatMap((r) => {
+          const offers = r.offers.filter((o) => o.maxQuantity > 0);
+          if (!hasStock || !offers.length) return [];
+          return [
             r.card.name +
-            " · " +
-            r.owned +
-            " owned" +
-            (hasStock
-              ? " · " +
-                (r.offers
-                  .map(
-                    (o) =>
-                      (o.setName || o.setCode || "Store copy") +
-                      " $" +
-                      o.unitPrice.toFixed(2) +
-                      " × " +
-                      o.maxQuantity,
-                  )
-                  .join(", ") || "no listed stock")
-              : ""),
-        )
+              " · " +
+              r.owned +
+              " owned · " +
+              offers
+                .map(
+                  (o) =>
+                    (o.setName || o.setCode || "Store copy") +
+                    " $" +
+                    o.unitPrice.toFixed(2) +
+                    " × " +
+                    o.maxQuantity,
+                )
+                .join(", "),
+          ];
+        })
       : [];
   return [
     owned + " of " + need + " cards covered by your binder.",

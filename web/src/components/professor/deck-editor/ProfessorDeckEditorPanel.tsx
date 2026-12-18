@@ -982,7 +982,7 @@ function ProfessorDeckEditorBody({
       onCreateTag={(card, label) => createAndAssignMarker(card, label, "deck", true)}
     >
       <div className="relative">
-        {hideHeroTitle ? null : (
+        {hideHeroTitle || workshopOpen ? null : (
           <DeckWorkspaceSummary
             commanderName={deckCommanderLabelV1(deck)}
             commanderImageUrl={

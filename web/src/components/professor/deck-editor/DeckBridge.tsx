@@ -133,23 +133,25 @@ export function useDeckBridge(slug: string, editor: DeckEditorState, pieces: Pie
     }
     const match = await request(base + "/professor/brew/inventory-match", "POST", {cardNames:plan.items.map(i=>i.name)});
     if(!match?.inventoryByName || !records) throw Error("Lookup unavailable.");
-    const { rows: checks, unverified, unmatched, basket: estimate, overLimit } = quoteAccountCards(plan, match.inventoryByName, records, cart.lines);
+    const { rows: checks, unmatched, basket: estimate, overLimit } = quoteAccountCards(plan, match.inventoryByName, records, cart.lines);
     const summary = planCart(checks,true);
     if(unmatched.length)return "I couldn’t verify enough identical copies of "+unmatched.join(", ")+". I won’t mix printings.";
     const subtotal=action.quantity&&action.quantity>1&&!estimate.unavailable
       ? estimate.count+" to add · "+amount(estimate.price)+" before tax"+
         (plan.maxSubtotal==null?"":" · "+amount(Math.abs(estimate.price-plan.maxSubtotal))+(overLimit?" over budget":" left"))+"\n"
       : "";
-    const lines = checks.map(row=>{
-      const sets = [...new Set(row.held.map(c=>c.setName).filter(Boolean))];
-      const versions = row.offers.map(o=>[
+    const lines = checks.flatMap(row=>{
+      const versions = row.offers.filter(o=>o.maxQuantity>0).map(o=>[
         o.setName || o.setCode || "Store copy", o.collectorNumber && "#"+o.collectorNumber,
         o.finish, amount(o.unitPrice), "× "+o.maxQuantity
       ].filter(Boolean).join(" "));
-      return row.card.name+" · "+row.owned+" owned"+(sets.length?" ("+sets.join(", ")+")":"")+" · "+row.card.quantity+" requested\n"+
-        (versions.join("\n") || (unverified.includes(row.card.name)?"Stock recorded, checkout availability unknown.":"No priced store copies available."));
+      if(!versions.length) return [];
+      const sets = [...new Set(row.held.map(c=>c.setName).filter(Boolean))];
+      return [row.card.name+" · "+row.owned+" owned"+(sets.length?" ("+sets.join(", ")+")":"")+" · "+row.card.quantity+" requested\n"+
+        versions.join("\n")];
     });
-    return [subtotal+summary.count+" missing copies available for "+amount(summary.price)+" · "+summary.covered+" already in cart · "+summary.unavailable+" unavailable.", ...lines].join("\n");
+    if(!lines.length) return "None of those cards are in stock.";
+    return [subtotal+summary.count+" in stock for "+amount(summary.price)+(summary.covered?" · "+summary.covered+" already in cart.":"."), ...lines].join("\n");
   }
   async function fromCoach(action: BridgeAction) {
     const absent = action.cards.filter((name) => !cards.some((c) => c.name === name));
