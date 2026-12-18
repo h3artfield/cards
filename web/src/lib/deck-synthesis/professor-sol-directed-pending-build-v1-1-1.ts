@@ -11,6 +11,7 @@ export type SolDirectedPendingBuildPayloadV111 = {
   winPreference?: string;
   commanderStyle: string;
   deckPreferences?: string;
+  budgetConstraints?: string[];
   userSemanticPreferences?: UserSemanticPreferencesV111;
   mode?: SolDirectedBuildModeV111;
   importedCards?: ProfessorImportedDeckCardV111[];

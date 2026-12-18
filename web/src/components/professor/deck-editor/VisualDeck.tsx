@@ -20,6 +20,7 @@ import type { DeckEditorState } from "./useDeckEditor";
 import { groupLibrary, livePieces, copies, shuffleLibrary, type Group } from "./visual-library";
 import "./visual-deck.css";
 import { Crest, FanTable, useFanPreview } from "./FanTable";
+import { PlayTable } from "./PlayTable";
 import "./fan-table.css";
 import { lightControls } from "./button-rim";
 import { CommanderLandscape } from "./Horizon";
@@ -164,6 +165,25 @@ export function VisualDeck({
     rememberedGroup === "Mana value" || rememberedGroup === "All cards" || rememberedGroup === "Role"
       ? rememberedGroup
       : "Type";
+  const fileKey = "vd-file:" + deck.deckId;
+  const [filed, setFiled] = useState<Record<string, string>>({});
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(fileKey) || "{}") as Record<string, string>;
+      setFiled(saved && typeof saved === "object" ? saved : {});
+    } catch {
+      setFiled({});
+    }
+  }, [fileKey]);
+  function fileUnder(cardKey: string, category: string) {
+    const next = { ...filed, [cardKey]: category };
+    setFiled(next);
+    try {
+      localStorage.setItem(fileKey, JSON.stringify(next));
+    } catch {
+      /* The deck still shows its default category. */
+    }
+  }
   const [order, saveOrder] = useViewSetting("professor.sort");
   const alpha = order === "name";
   const [query, filter] = useState("");
@@ -211,8 +231,8 @@ export function VisualDeck({
     leaders = cards.filter((c) => c.isCommander),
     library = total - leaders.length;
   const groups = useMemo(
-    () => groupLibrary(cards, group, alpha, query, jobsOf),
-    [cards, group, alpha, query],
+    () => groupLibrary(cards, group, alpha, query, jobsOf, (card) => filed[card.key]),
+    [cards, group, alpha, query, filed],
   );
   const types = useMemo(() => groupLibrary(cards, "Type", false, "", jobsOf), [cards]);
   function jumpTo(label: string) {
@@ -255,10 +275,30 @@ export function VisualDeck({
     : undefined;
   const other = names.find((c) => c.name === (link?.from === active?.name ? link?.to : link?.from));
   const reserves = deck.cards.filter((c) => c.board !== "mainboard");
-  function open(c: Piece, partner = "") {
+  function place(box: DOMRect) {
+    const panel = dialog.current;
+    if (!panel) return;
+    const width = Math.min(440, window.innerWidth - 24);
+    let left = box.right + 12;
+    if (left + width > window.innerWidth - 12) left = Math.max(12, box.left - width - 12);
+    const top = Math.max(12, Math.min(box.top, window.innerHeight - 160));
+    panel.style.width = width + "px";
+    panel.style.margin = "0";
+    panel.style.position = "fixed";
+    panel.style.left = left + "px";
+    panel.style.top = top + "px";
+  }
+  function open(c: Piece, partner = "", box?: DOMRect) {
     trace(partner);
     choose(c.key);
     if (!dialog.current?.open) dialog.current?.showModal();
+    if (box) place(box);
+    else if (dialog.current) {
+      dialog.current.style.position = "fixed";
+      dialog.current.style.margin = "0";
+      dialog.current.style.left = "max(12px, calc(50vw - 220px))";
+      dialog.current.style.top = "12vh";
+    }
     if (dialog.current) dialog.current.scrollTop = 0;
   }
   function close() {
@@ -321,7 +361,11 @@ export function VisualDeck({
             pickedPartner.current = undefined;
             return;
           }
-          open(c, e.currentTarget.dataset.partner ?? (e.detail ? pickedPartner.current : undefined));
+          open(
+            c,
+            e.currentTarget.dataset.partner ?? (e.detail ? pickedPartner.current : undefined),
+            e.currentTarget.getBoundingClientRect(),
+          );
           pickedPartner.current = undefined;
         }}
         title={fan || c.isCommander ? undefined : c.name}
@@ -482,30 +526,21 @@ export function VisualDeck({
         </details>
       )}
       {hand && (
-        <div className="vd-hand">
-          <div className="vd-tools">
-            <strong>
-              {hand.kept ? "In hand" : "Opening hand"} · {hand.held.length}
-            </strong>
-            <span>
-              {hand.held.filter((c) => c.land).length} lands
-              {hand.held.some((c) => c.flexLand && !c.land) &&
-                " + " + hand.held.filter((c) => c.flexLand && !c.land).length + " modal"}{" "}
-              · {hand.held.filter((c) => !c.land && !c.flexLand && c.mv != null && c.mv <= 2).length} nonmodal
-              spells at MV 0–2
-            </span>
-            {hand.kept ? (
-              <button
-                type="button"
-                disabled={!hand.library.length}
-                onClick={() =>
-                  deal({ ...hand, held: [...hand.held, hand.library[0]], library: hand.library.slice(1) })
-                }
-              >
-                Draw one · {hand.library.length} left
-              </button>
-            ) : (
-              <>
+        <PlayTable
+          key={hand.mulligans + ":" + (hand.kept ? "kept" : "open") + ":" + hand.held.map((card) => card.key).join("|")}
+          held={hand.held}
+          library={hand.library}
+          commanders={leaders}
+          images={images}
+          onClose={() => deal(null)}
+          tools={
+            <>
+              <span>
+                {hand.held.filter((c) => c.land).length} lands
+                {hand.held.some((c) => c.flexLand && !c.land) &&
+                  " + " + hand.held.filter((c) => c.flexLand && !c.land).length + " modal"}
+              </span>
+              {!hand.kept && (
                 <button
                   className="vd-gold"
                   type="button"
@@ -522,49 +557,40 @@ export function VisualDeck({
                 >
                   Keep {7 - owe}
                 </button>
-                {owe < 7 && (
-                  <button type="button" onClick={() => shuffle(hand.mulligans + 1)}>
-                    {hand.mulligans ? "Mulligan to " + (6 - owe) : "Free mulligan"}
-                  </button>
-                )}
-              </>
-            )}
-            {planHand && <button type="button" onClick={planHand}>Plan this hand</button>}
-            <button type="button" onClick={() => shuffle()}>
-              New hand
+              )}
+              {!hand.kept && owe < 7 && (
+                <button type="button" onClick={() => shuffle(hand.mulligans + 1)}>
+                  {hand.mulligans ? "Mulligan to " + (6 - owe) : "Free mulligan"}
+                </button>
+              )}
+              {planHand && <button type="button" onClick={planHand}>Plan this hand</button>}
+              <button type="button" onClick={() => shuffle()}>New hand</button>
+            </>
+          }
+        />
+      )}
+      {hand && <HandCoach first={hand.mulligans===0} held={hand.held} owed={owe} bottom={hand.bottom} kept={hand.kept} library={hand.library}/>}
+      {hand && !hand.kept && owe > 0 && (
+        <div className="vd-tools">
+          <span>Select {owe} to put on the bottom, last selected goes deepest.</span>
+          {hand.held.map((card, i) => (
+            <button
+              type="button"
+              key={card.key + i}
+              className="vd-bottom"
+              aria-pressed={hand.bottom.includes(i)}
+              disabled={!hand.bottom.includes(i) && hand.bottom.length === owe}
+              onClick={() =>
+                deal({
+                  ...hand,
+                  bottom: hand.bottom.includes(i) ? hand.bottom.filter((j) => j !== i) : [...hand.bottom, i],
+                })
+              }
+            >
+              {hand.bottom.includes(i) ? "Bottom ✓ " : "Bottom "}
+              {card.name}
             </button>
-          </div>
-          <HandCoach first={hand.mulligans===0} held={hand.held} owed={owe} bottom={hand.bottom} kept={hand.kept} library={hand.library}/>
-          {!hand.kept && owe > 0 && <p>Select {owe} to put on the bottom, last selected goes deepest.</p>}
-          {layout === "Fans" && (hand.kept || !owe) ? (
-            <FanTable hand expand={false} groups={[["Hand", hand.held]]} tile={tile} />
-          ) : (
-            <div className="vd-seven">
-              {hand.held.map((c, i) => (
-                <div key={i}>
-                  {tile(c, i, true)}
-                  {!hand.kept && owe > 0 && (
-                    <button
-                      type="button"
-                      className="vd-bottom"
-                      aria-pressed={hand.bottom.includes(i)}
-                      disabled={!hand.bottom.includes(i) && hand.bottom.length === owe}
-                      onClick={() =>
-                        deal({
-                          ...hand,
-                          bottom: hand.bottom.includes(i)
-                            ? hand.bottom.filter((j) => j !== i)
-                            : [...hand.bottom, i],
-                        })
-                      }
-                    >
-                      {hand.bottom.includes(i) ? "Bottom ✓" : "Bottom"}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+          ))}
         </div>
       )}
 
@@ -614,7 +640,7 @@ export function VisualDeck({
         >
           {["Type", "Mana value", "Role", "All cards"].map((g) => (
             <option key={g} value={g}>
-              {g === "All cards" ? g : "By " + g.toLowerCase()}
+              {g === "Role" ? "By category" : g === "All cards" ? g : "By " + g.toLowerCase()}
             </option>
           ))}
         </select>
@@ -653,8 +679,8 @@ export function VisualDeck({
       </div>
       {group === "Role" && (
         <p>
-          Each card appears once under its first detected role, or its type if none is known. Open it to see
-          all detected roles.
+          Each card appears once under its category. A card with more than one job can be filed under another
+          category from its preview.
         </p>
       )}
       {!groups.length && (
@@ -770,6 +796,19 @@ export function VisualDeck({
                 </div>
               )}
               {jobsOf(active).length > 0 && <p>{jobsOf(active).join(" · ")}</p>}
+              {jobsOf(active).length > 1 && (
+                <label>
+                  Category
+                  <select
+                    value={filed[active.key] || jobsOf(active)[0]}
+                    onChange={(event) => fileUnder(active.key, event.target.value)}
+                  >
+                    {jobsOf(active).map((category) => (
+                      <option key={category} value={category}>{category}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {row?.professor?.whyInThisDeck && <p>{row.professor.whyInThisDeck}</p>}
               {locked && <p>Protected from suggested cuts. You can still bench or cut this card yourself.</p>}
               {row?.markerIds.includes("build-around") && <small>Saved build-around</small>}

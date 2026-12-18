@@ -272,6 +272,26 @@
   align-items: center;
   gap: 5px;
 }
+.shelf-manage {
+  position: relative;
+}
+.shelf-manage summary {
+  cursor: pointer;
+  list-style: none;
+}
+.shelf-manage summary::-webkit-details-marker {
+  display: none;
+}
+.shelf-manage[open] {
+  display: grid;
+  gap: 4px;
+  min-width: 8.5rem;
+}
+.shelf-manage button,
+.shelf-manage span {
+  text-align: left;
+  font: 500 12px/1.3 system-ui;
+}
 .shelf-facts .shelf-score {
   background: linear-gradient(150deg, #184244, #0a232e);
   color: #a6e3db;

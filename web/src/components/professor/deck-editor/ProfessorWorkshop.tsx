@@ -529,7 +529,7 @@ function Session({
     d.lands +
     " lands, " +
     counts +
-    ". Game Changers: " +
+    ". Name the three strongest Game Changers first: " +
     (d.policy.gameChangers.join(", ") || "none found") +
     ". " +
     (d.conflicts.join(" ") || "Discuss pace and finishers.") +
@@ -2557,8 +2557,8 @@ function Session({
                   {d.directOdds == null
                     ? "Third land by ten cards counts for 25 points. Color odds are unavailable or inapplicable."
                     : "Third land by ten cards counts for 15 points. Another 10 use the mean chance of meeting each color’s hardest cost with direct land sources."}{" "}
-                  An opening spell costing two or less counts for 15, role coverage for 40 and inferred links
-                  across half the spells for 20. Roles overlap. Targets are starting points for a typical
+                  An opening spell costing two or less counts for 15, category coverage for 40 and inferred links
+                  across half the spells for 20. Categories overlap. Targets are starting points for a typical
                   deck. This does not predict wins or set your bracket.
                 </p>
                 {d.groups.map((g) => (

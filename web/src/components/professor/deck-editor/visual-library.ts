@@ -75,6 +75,7 @@ export function groupLibrary(
   alphabetical: boolean,
   search: string,
   roles: (c: Piece) => string[],
+  filed?: (c: Piece) => string | undefined,
 ) {
   const buckets = new Map<string, Piece[]>(),
     q = search.trim().toLowerCase();
@@ -94,7 +95,7 @@ export function groupLibrary(
           : c.land
             ? "Lands"
             : group === "Role"
-              ? jobs[0] || cardType(c)
+              ? filed?.(c) || jobs[0] || cardType(c)
               : c.mv == null
                 ? "Unknown"
                 : "MV " + c.mv;

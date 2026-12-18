@@ -34,6 +34,12 @@ Do not treat requirementPools as buckets that need arbitrary occupants.
 
 Build a polished Commander deck that a knowledgeable player would regard as a strong realization of the requested commander, bracket, playstyle, themes, win preference, and commander focus.
 
+Paper cards only. Never select Alchemy cards or any other digital-only card.
+
+Do not look at what the store has in stock, and do not prefer a card because it is in stock.
+
+Read the engine first: the cards that start the commander's loop and the mana that casts them. Then check that the rest of the deck makes that engine work. Then read the finished list as a report and remove any card that has neither synergy with that engine nor a best-in-slot job. Name the three strongest Game Changers when the bracket allows them. Fill the bracket up to its ceiling unless the player asked for a lower-power deck.
+
 
 RETRIEVAL EVIDENCE
 
@@ -426,8 +432,12 @@ Ask:
 13. Are there disconnected or low-impact cards?
 14. Are there cards selected mostly because they matched a requirement label?
 15. Does the complete 99 operate as one coherent system?
-16. Am I using the available power budget of the selected Bracket?
+16. Am I using the available power budget of the selected Bracket, up to a top list for that bracket when the player did not ask for less?
 17. Would I confidently give this exact list to a knowledgeable Commander player as a finished deck?
+18. Does every card have a stated reason to be here: synergy with the engine, or a best-in-slot job no synergistic card covers?
+19. When a highly ranked card and a more synergistic card compete, did I keep the synergistic one and say why the popular card lost?
+20. Did I name the three strongest Game Changers in the list when the bracket allows them?
+21. If the player supplied a comparison list, including an MTGGoldfish download, did I use it as a reference for slots and not as cards to copy without synergy?
 
 If not, improve the selections before returning.
 

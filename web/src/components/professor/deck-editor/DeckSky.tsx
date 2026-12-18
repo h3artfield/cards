@@ -461,7 +461,7 @@ export function DeckSky({
     <div className="sky" data-size={names.length}>
       <div className="sky-geometry">
         <button type="button" aria-pressed={spatial} disabled={!graph.edges.length} onClick={()=>{changeLayout("effects");setCloud("");reset()}}>Interactions</button>
-        <button type="button" aria-pressed={!spatial} onClick={()=>{changeLayout("roles");setCloud("");reset()}}>Roles</button>
+        <button type="button" aria-pressed={!spatial} onClick={()=>{changeLayout("roles");setCloud("");reset()}}>Categories</button>
         {spatial&&<button type="button" aria-pressed={close} onClick={()=>{zoomGroup(!close);setCloud("");reset()}}>{close?"Show all groups":"Focus links"}</button>}
         <span>{spatial ? graph.edges.length+" mapped pairs · "+graph.isolated+" names without a mapped link" : "One main job per name · sequence shown separately"}</span>
       </div>

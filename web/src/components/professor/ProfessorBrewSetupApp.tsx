@@ -109,6 +109,7 @@ export function ProfessorBrewSetupApp({
   const [commanderStyleId, setCommanderStyleId] = useState("");
   const [winPreferenceId, setWinPreferenceId] = useState("");
   const [deckPreferencesText, setDeckPreferencesText] = useState("");
+  const [budgetDollars, setBudgetDollars] = useState("");
   const [showAdvancedCardPreferences, setShowAdvancedCardPreferences] = useState(false);
   const [preferSemanticIds, setPreferSemanticIds] = useState<string[]>([]);
   const [avoidSemanticIds, setAvoidSemanticIds] = useState<string[]>([]);
@@ -272,6 +273,14 @@ export function ProfessorBrewSetupApp({
     const composedWinPreference = winPreference?.userIntentPatch;
     const composedCommanderStyle =
       commanderStyle?.userIntentPatch ?? "Let Professor decide commander dependence based on this commander's mechanics and bracket";
+    const budgetAmount = Number(budgetDollars);
+    const budgetConstraints =
+      Number.isFinite(budgetAmount) && budgetAmount > 0
+        ? [`Keep the whole deck under $${budgetAmount}.`]
+        : undefined;
+    const deckPreferences = [deckPreferencesText.trim(), budgetConstraints?.[0]]
+      .filter(Boolean)
+      .join(" ");
     const userSemanticPreferences: UserSemanticPreferencesV111 = {
       prefer: preferSemanticIds,
       avoid: avoidSemanticIds,
@@ -305,7 +314,7 @@ export function ProfessorBrewSetupApp({
             deckTheme: composedDeckTheme,
             winPreference: composedWinPreference,
             commanderStyle: composedCommanderStyle,
-            deckPreferences: deckPreferencesText.trim() || undefined,
+            deckPreferences: deckPreferences || undefined,
           }),
         }).catch(() => null);
         const reviewFlag = review?.ok ? "" : "?review=unconfirmed";
@@ -321,7 +330,7 @@ export function ProfessorBrewSetupApp({
         if (!professorChoosesThemes && selectedThemeIds.length) table.set("themes", selectedThemeIds.join(","));
         if (preferSemanticIds.length) table.set("prefer", preferSemanticIds.join(","));
         if (avoidSemanticIds.length) table.set("avoid", avoidSemanticIds.join(","));
-        if (deckPreferencesText.trim()) table.set("prefs", deckPreferencesText.trim().slice(0, 300));
+        if (deckPreferences) table.set("prefs", deckPreferences.slice(0, 300));
         window.location.assign(`/s/${encodeURIComponent(slug)}/table?${table.toString()}`);
         return;
       }
@@ -334,7 +343,8 @@ export function ProfessorBrewSetupApp({
           deckTheme: composedDeckTheme,
           winPreference: composedWinPreference,
           commanderStyle: composedCommanderStyle,
-          deckPreferences: deckPreferencesText.trim() || undefined,
+          deckPreferences: deckPreferences || undefined,
+          budgetConstraints,
           userSemanticPreferences: isUserSemanticPreferencesNoneV111(userSemanticPreferences)
             ? undefined
             : userSemanticPreferences,
@@ -520,7 +530,7 @@ export function ProfessorBrewSetupApp({
                     setImportPreview(null);
                   }}
                   rows={8}
-                  placeholder={"Commander\n1 The Cabbage Merchant\n\nDeck\n1 Sol Ring\n1 Beast Within\n…"}
+                  placeholder={"Commander\n1 The Cabbage Merchant\n\nDeck\n1 Sol Ring\n1 Beast Within\n…\n\nA MTGGoldfish download works here too."}
                   className="professor-mtg-input mt-2 w-full px-3 py-3 font-mono text-xs"
                 />
                 <button
@@ -743,6 +753,20 @@ export function ProfessorBrewSetupApp({
                 </div>
 
                 {solDirectedEnabled ? (
+                  <>
+                  <label className="block">
+                    <span className="professor-mtg-label">Budget</span>
+                    <input
+                      inputMode="decimal"
+                      value={budgetDollars}
+                      onChange={(e) => setBudgetDollars(e.target.value.replace(/[^\d.]/g, ""))}
+                      placeholder="No limit"
+                      className="professor-mtg-input mt-2 w-full px-3 py-3 text-sm"
+                    />
+                    <p className="professor-mtg-muted mt-2 text-[11px] leading-relaxed">
+                      Optional dollar cap for the whole deck. Leave blank to build without a price limit.
+                    </p>
+                  </label>
                   <label className="block">
                     <span className="professor-mtg-label">Deck preferences</span>
                     <textarea
@@ -757,6 +781,7 @@ export function ProfessorBrewSetupApp({
                       {useWarTable ? ", and you can change them at the table by telling him" : ""}.
                     </p>
                   </label>
+                  </>
                 ) : null}
 
                 {solDirectedEnabled ? (

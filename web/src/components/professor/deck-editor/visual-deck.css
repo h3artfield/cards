@@ -301,15 +301,16 @@
   color: var(--gold);
 }
 .pw .vd-dialog {
-  width: min(820px, 94vw);
-  max-height: 90dvh;
+  width: min(440px, 92vw);
+  max-height: min(70dvh, 640px);
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 16px;
   background: #191724;
   color: #f4ede1;
   padding: 0;
-  margin: auto;
+  margin: 0;
+  position: fixed;
   border: 1px solid #967650;
   box-shadow: 0 16px 60px #000a;
 }

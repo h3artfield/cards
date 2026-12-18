@@ -40,6 +40,7 @@ export function MyDeckShelf({
   ownership,
   view,
   onRoster,
+  onChanged,
 }: {
   slug: string;
   decks: readonly CustomerDeckListEntryV1[];
@@ -51,6 +52,7 @@ export function MyDeckShelf({
     roster: NonNullable<CustomerDeckListEntryV1["roster"]>,
     colorIdentity?: string[],
   ) => void;
+  onChanged?: () => void;
 }) {
   const [scores, setScores] = useState(() => new Map<string, number | null>());
   const onDetails = useCallback(
@@ -266,6 +268,7 @@ export function MyDeckShelf({
                 isDragging={isDragging}
                 suppressNavigation={() => didDrag.current}
                 ownership={ownership.get(deck.key) ?? null}
+                onChanged={onChanged}
               />
             </li>
           );

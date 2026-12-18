@@ -2,7 +2,10 @@ import { isGameChanger, isFastMana, isMassLandDenial } from "../bracket-policy/d
 /**
  * Requirement-specific retrieval with global candidate dictionary, seeds, guardrails, land plan.
  */
-import type { DeckResolutionCatalog } from "../../../scripts/lib/load-deck-resolution-catalog";
+import {
+  paperMetaForOracle,
+  type DeckResolutionCatalog,
+} from "../../../scripts/lib/load-deck-resolution-catalog";
 
 /** The catalog's card record, named locally so land ranking can be typed. */
 type CatalogCardV11 = NonNullable<ReturnType<DeckResolutionCatalog["byOracleId"]["get"]>>;
@@ -339,6 +342,7 @@ function legalNonlandCorpus(args: {
     if (args.prohibitedOracleIds.has(card.oracleId)) continue;
     if (args.setRestrictions && !cardMatchesDeckSetRestrictions(card, args.setRestrictions)) continue;
     if (!isCurrentlyCommanderLegal(card)) continue;
+    if (!paperMetaForOracle(args.catalog, card.oracleId).paperEligible) continue;
     if (!commanderLegalInIdentity(card.colorIdentity ?? [], args.commanderColorIdentity)) continue;
     const truth = resolveCanonicalCardTruthV4164({
       name: card.canonicalName,
@@ -480,7 +484,8 @@ function retrieveRequirementPool(args: {
       !args.prohibitedOracleIds.has(resolution.oracleId) &&
       // An architect naming a Game Changer must not smuggle one into a bracket
       // whose hard rules allow none.
-      !bracketPowerForOracleV11(args.bracketPower, resolution.oracleId).excluded
+      !bracketPowerForOracleV11(args.bracketPower, resolution.oracleId).excluded &&
+      paperMetaForOracle(args.catalog, resolution.oracleId).paperEligible
     ) {
       const facts = toCardFacts({ oracleId: resolution.oracleId, catalog: args.catalog });
       if (facts && !facts.isLand) {
@@ -584,6 +589,7 @@ function resolveLandName(args: {
   });
   if (!isCanonicalLandForDeckPartition(truth)) return null;
   if (!isCurrentlyCommanderLegal(card)) return null;
+  if (!paperMetaForOracle(args.catalog, identity.oracleId).paperEligible) return null;
   const landColorIdentity = isBasicLandName(truth.name)
     ? basicLandColorIdentity(truth.name)
     : truth.colorIdentity;
@@ -721,6 +727,7 @@ function buildLandPool(args: {
       });
       if (!isCanonicalLandForDeckPartition(truth)) continue;
       if (!isCurrentlyCommanderLegal(card)) continue;
+      if (!paperMetaForOracle(args.catalog, card.oracleId).paperEligible) continue;
       if (!commanderLegalInIdentity(truth.colorIdentity, args.commanderColorIdentity)) continue;
       if (args.setRestrictions && !cardMatchesDeckSetRestrictions(card, args.setRestrictions)) continue;
       if (seen.has(card.oracleId)) continue;

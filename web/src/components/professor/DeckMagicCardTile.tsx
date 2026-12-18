@@ -117,7 +117,7 @@ export function Structure({
     <span
       className="shelf-score"
       ref={ref}
-      title="Deck structure measures early plays, mana access, role coverage and card connections."
+      title="Deck structure measures early plays, mana access, category coverage and card connections."
     >
       <span>{background ? deck.deckName + " · Color unavailable" : "Structure"}</span>
       {error ? (
@@ -151,6 +151,7 @@ export function DeckMagicCardTile({
   ownership,
   onDetails,
   eager,
+  onChanged,
 }: {
   basket: ReturnType<typeof useShelfCart>;
   deck: CustomerDeckListEntryV1;
@@ -161,8 +162,67 @@ export function DeckMagicCardTile({
   ownership?: DeckOwnership | null;
   onDetails?: Notify;
   eager?: boolean;
+  onChanged?: () => void;
 }) {
   const front = deck.commanderName.split(" //")[0].split(" & ")[0].trim();
+  const categoryKey = "tgl-deck-category:" + (slug || "") + ":" + deck.key;
+  const [category, setCategory] = useState("");
+  const [manageNote, setManageNote] = useState("");
+  useEffect(() => {
+    try {
+      setCategory(localStorage.getItem(categoryKey) || "");
+    } catch {
+      setCategory("");
+    }
+  }, [categoryKey]);
+  const endpoint = slug ? "/api/store/" + encodeURIComponent(slug) + "/professor/deck-editor" : "";
+  async function renameDeck() {
+    const deckName = window.prompt("Deck name", deck.deckName)?.trim();
+    if (!deckName || !endpoint) return;
+    const res = await fetch(endpoint, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deckId: deck.deckId, ops: [{ op: "renameDeck", deckName }] }),
+    });
+    setManageNote(res.ok ? "Renamed." : "Could not rename this deck.");
+    if (res.ok) onChanged?.();
+  }
+  function recategorize() {
+    const next = window.prompt("Category", category || "Aggro")?.trim();
+    if (!next) return;
+    try {
+      localStorage.setItem(categoryKey, next);
+    } catch {
+      /* The label still shows until the page reloads. */
+    }
+    setCategory(next);
+  }
+  async function duplicateDeck() {
+    const deckName = window.prompt("Name for the copy", deck.deckName + " copy")?.trim();
+    if (!deckName || !endpoint) return;
+    const res = await fetch(endpoint + "/clone?deckId=" + encodeURIComponent(deck.deckId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deckName }),
+    });
+    setManageNote(res.ok ? "Duplicated." : "Could not duplicate this deck.");
+    if (res.ok) onChanged?.();
+  }
+  async function shareDeck() {
+    const link = new URL(deck.href, window.location.origin).toString();
+    try {
+      await navigator.clipboard.writeText(link);
+      setManageNote("Link copied.");
+    } catch {
+      setManageNote(link);
+    }
+  }
+  async function deleteDeck() {
+    if (!endpoint || !window.confirm("Delete " + deck.deckName + "?")) return;
+    const res = await fetch(endpoint + "?deckId=" + encodeURIComponent(deck.deckId), { method: "DELETE" });
+    setManageNote(res.ok ? "Deleted." : "Could not delete this deck.");
+    if (res.ok) onChanged?.();
+  }
   const monogram = (front || deck.deckName)
     .split(",")[0]
     .trim()
@@ -271,7 +331,7 @@ export function DeckMagicCardTile({
         </div>
         <div className="shelf-caption">
           <h3>{deck.deckName}</h3>
-          <p>{deck.commanderName}</p>
+          <p>{deck.commanderName}{category ? " · " + category : ""}</p>
         </div>
       </Link>
       <div className="shelf-facts">
@@ -355,6 +415,17 @@ export function DeckMagicCardTile({
             <span>{ownership ? "All cards owned" : when}</span>
           )}
         </div>
+        {slug && !onPick && (
+          <details className="shelf-manage">
+            <summary>Manage</summary>
+            <button type="button" onClick={() => void renameDeck()}>Rename</button>
+            <button type="button" onClick={recategorize}>Recategorize</button>
+            <button type="button" onClick={() => void duplicateDeck()}>Duplicate</button>
+            <button type="button" onClick={() => void shareDeck()}>Link share</button>
+            <button type="button" onClick={() => void deleteDeck()}>Delete</button>
+            {manageNote && <span>{manageNote}</span>}
+          </details>
+        )}
         {slug && !onPick && <TopDeckButton slug={slug} deck={deck} />}
         {canBuy && (
           <button

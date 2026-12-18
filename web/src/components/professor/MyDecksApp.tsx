@@ -226,6 +226,7 @@ export function MyDecksApp({
             decks={error ? [] : decks}
             onPick={onPickDeck}
             ownership={ownership}
+            onChanged={() => retry((value) => value + 1)}
           />
         )}
       </section>
