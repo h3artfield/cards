@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { MoxfieldDeckSummaryV1 } from "@/lib/professor-deck-editor/moxfield-import-v1";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
@@ -14,6 +14,7 @@ import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
  */
 export function ImportMoxfieldDecksApp({ slug }: { slug: string }) {
   const router = useRouter();
+  const check = useSearchParams().get("check") === "1";
   const [username, setUsername] = useState("");
   const [deckUrl, setDeckUrl] = useState("");
   const [decks, setDecks] = useState<MoxfieldDeckSummaryV1[]>([]);
@@ -94,6 +95,7 @@ export function ImportMoxfieldDecksApp({ slug }: { slug: string }) {
       const fail = data?.failed?.length ?? 0;
       if (ok === 1 && fail === 0 && data?.imported?.[0]) {
         router.push(
+          check ? "/s/" + encodeURIComponent(slug) + "/decks/check-bracket" + "?deckId=" + encodeURIComponent(data.imported[0].deckId) :
           `/s/${encodeURIComponent(slug)}/decks/${encodeURIComponent(data.imported[0].deckId)}`,
         );
         return;
@@ -149,6 +151,7 @@ export function ImportMoxfieldDecksApp({ slug }: { slug: string }) {
           deck public there first, or paste its export when you create a deck by hand.
         </p>
 
+        {check && <p className="mt-3 text-sm text-amber-200">Import one list to save it and check its bracket. Multiple imports open My decks.</p>}
         <div className="professor-mtg-card mt-8 px-5 py-5">
           <label className="professor-mtg-label block" htmlFor="moxfield-username">
             Moxfield username
@@ -197,7 +200,7 @@ export function ImportMoxfieldDecksApp({ slug }: { slug: string }) {
                 onClick={() => void importSelected([deckUrl.trim()])}
                 className="professor-mtg-btn shrink-0 px-4 py-3 text-xs"
               >
-                {busy === "import" ? "Importing…" : "Import link"}
+                {busy === "import" ? "Importing…" : check ? "Import and check bracket" : "Import link"}
               </button>
             </div>
           </div>

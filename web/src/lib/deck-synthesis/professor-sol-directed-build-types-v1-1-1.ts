@@ -119,6 +119,8 @@ export type SolDirectedBuildActivityEntryV111 = {
 };
 
 export type SolDirectedBuildJobRecordV111 = {
+  /** Captured at job creation so an old sealed build stays classic when first opened. */
+  reportVersion?: 2;
   buildId: string;
   userId: string | null;
   storeId: string;

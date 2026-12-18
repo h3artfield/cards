@@ -1,3 +1,6 @@
+import { supportsCounterPickup } from "@/lib/pickup/counter";
+import { reservedQuantities } from "@/lib/pickup/reservations";
+import { dataStore } from "@/lib/storage/data-store";
 import { NextRequest } from "next/server";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
 import {
@@ -210,6 +213,7 @@ export async function GET(
       sp.get("condition")?.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean) ?? [];
 
     const result = await browseStoreInventory({
+      counterHolds: supportsCounterPickup(store) ? reservedQuantities(await dataStore.getActivePickupLines(store.id)) : undefined,
       storeId: store.id,
       storeSlug: slug,
       q,

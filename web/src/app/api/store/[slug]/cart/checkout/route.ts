@@ -8,6 +8,8 @@ import {
   TOKEN_CART_PREFIX,
 } from "@/lib/token-creator/orders-v1";
 import { inventoryOnlineQuantity } from "@/lib/inventory/status";
+import { customerCanActAtStore, storeMismatchResponse } from "@/lib/auth/customer-store-binding";
+import { supportsCounterPickup } from "@/lib/pickup/counter";
 import { pickupContactProblem } from "@/lib/pickup/contact";
 import {
   createPickupReservation,
@@ -19,10 +21,12 @@ import { resolveShopifyAccessTokenForStore } from "@/lib/shopify/resolve-access-
 import { dataStore } from "@/lib/storage/data-store";
 import {
   validateCartForCheckout,
-  type CartCheckoutRequestLine,
+  cartChange,
+  checkoutRequest,
+  invalidCartMessage,
 } from "@/lib/store-inventory/validate-cart";
 
-const MAX_CART_LINES = 50;
+import { beginCartHandoff } from "@/lib/store-inventory/cart-handoff";
 
 function handoffUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -42,22 +46,25 @@ function handoffUrl(url: string | null | undefined): string | null {
 }
 
 /** A form posted at the top of the shop page. Sending JSON would replace the shop with raw text. */
-function pageFor(message: string, status = 400) {
+function pageFor(store: { id: string; storeSlug: string }, message: string, status = 400) {
+  const back = store.id === "the-game-lodge"
+    ? "https://thegamelodge.store/pages/singles"
+    : "/s/" + encodeURIComponent(store.storeSlug) + "/inventory";
   const safe = message
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
   return new NextResponse(
-    `<!doctype html><html><body style="font-family:sans-serif;background:#111;color:#eee;padding:24px"><p>${safe}</p><p><a style="color:#e4d3a1" href="https://thegamelodge.store/pages/singles">Back to the shop</a></p></body></html>`,
+    `<!doctype html><html><body style="font-family:sans-serif;background:#111;color:#eee;padding:24px"><p>${safe}</p><p><a style="color:#e4d3a1" href="${back}">Back to the shop</a></p></body></html>`,
     { status, headers: { "content-type": "text/html; charset=utf-8" } },
   );
 }
 
-async function readCartBody(req: NextRequest): Promise<{ items: unknown; redirect: boolean }> {
+async function readCartBody(req: NextRequest): Promise<{ items: unknown; redirect: boolean; attempt?: unknown }> {
   const contentType = req.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
-    const body = (await req.json()) as { items?: unknown };
-    return { items: body.items, redirect: false };
+    const body = (await req.json().catch(() => null)) as { items?: unknown; attempt?: unknown } | null;
+    return { items: body?.items, redirect: false, attempt: body?.attempt };
   }
   const form = await req.formData();
   const raw = form.get("items");
@@ -69,7 +76,7 @@ async function readCartBody(req: NextRequest): Promise<{ items: unknown; redirec
       items = [];
     }
   }
-  return { items, redirect: true };
+  return { items, redirect: true, attempt: form.get("attempt") };
 }
 
 /**
@@ -87,32 +94,25 @@ export async function POST(
 
     const body = await readCartBody(req);
     const fail = (message: string, status = 400) =>
-      body.redirect ? pageFor(message, status) : jsonError(message, status);
+      body.redirect ? pageFor(store, message, status) : jsonError(message, status);
     const done = (checkoutUrl: string | null, payload: Record<string, unknown>) => {
       const next = handoffUrl(checkoutUrl);
+      if (!next) return fail("Checkout did not return a usable invoice. Check with staff before resubmitting.", 502);
       if (body.redirect && next) return NextResponse.redirect(next, 303);
-      if (body.redirect) return pageFor("None of these cards can be bought online right now.");
-      return jsonOk({ ...payload, checkoutUrl });
+      return jsonOk({ ...payload, checkoutUrl: next });
     };
-    const requested: CartCheckoutRequestLine[] = Array.isArray(body.items)
-      ? body.items
-          .filter(
-            (item): item is { inventoryItemId: string; quantity?: number } =>
-              Boolean(item) &&
-              typeof (item as { inventoryItemId?: unknown }).inventoryItemId ===
-                "string",
-          )
-          .slice(0, MAX_CART_LINES)
-          .map((item) => ({
-            inventoryItemId: item.inventoryItemId,
-            quantity: Number(item.quantity ?? 1),
-          }))
-      : [];
-
+    const requested = checkoutRequest(body.items);
+    if (!requested) return fail(invalidCartMessage, 400);
     if (!requested.length) {
       return fail("Your cart is empty");
     }
 
+    const session = getCustomerSession(req);
+    const customer = session ? await loadCustomer(session.customerId) : null;
+    if (customer && !customerCanActAtStore(customer, store.id)) {
+      return body.redirect ? fail("Use the account registered at this store.", 403) : storeMismatchResponse();
+    }
+    if (supportsCounterPickup(store)) return fail("Reserve these cards for pickup and pay at the counter.");
     const integration = store.shopifyIntegration;
     if (!integration?.enabled || !integration.shopDomain) {
       return fail(
@@ -132,13 +132,19 @@ export async function POST(
       inventory,
       reservedQuantities(reservations),
     );
+    const changed = cartChange(split.inventory, validation);
+    if (changed) return fail(changed, 409);
+    const attempt = typeof body.attempt === "string" && /^[\da-f-]{36}$/i.test(body.attempt) ? body.attempt : null;
+    // Older anonymous clients have no stable identity. Never merge different guest buyers.
+    const buyer = customer?.email?.trim().toLowerCase() || (attempt ? "guest:" + attempt : null);
+    const claim = () => beginCartHandoff(store.id, buyer, requested, inventory, reservations);
 
     // Custom tokens carry a design reference on their line, which a cart link
     // cannot hold, so a cart with tokens checks out through a draft order.
     if (split.tokens.length) {
-      const session = getCustomerSession(req);
-      const customer = session ? await loadCustomer(session.customerId) : null;
       if (!customer) return fail("Sign in to buy custom tokens.", 401);
+      const handoff = await claim();
+      if (handoff.error) return fail(handoff.error, 409);
       let result;
       try {
         result = await startTokenCheckoutV1({
@@ -151,6 +157,7 @@ export async function POST(
         return fail(formatShopifyApiErrorMessage(err), 502);
       }
       if (!result.ok) {
+        if (body.redirect) return fail(result.message, result.status);
         return jsonOk({
           checkoutUrl: null,
           lines: validation.lines,
@@ -179,17 +186,18 @@ export async function POST(
       return item != null && l.quantity > inventoryOnlineQuantity(item);
     });
     if (pickupOnly && validation.lines.length) {
-      const session = getCustomerSession(req);
-      const customer = session ? await loadCustomer(session.customerId) : null;
       // Pickup checkout needs a real contact so staff know who to hand cards to.
       if (!customer) {
         return fail("Sign in to pay for in-store pickup.", 401);
       }
       const contactProblem = pickupContactProblem(customer, { requirePhone: false });
       if (contactProblem) return fail(contactProblem);
+      const handoff = await claim();
+      if (handoff.error) return fail(handoff.error, 409);
       let reservation;
       try {
         reservation = await createPickupReservation({
+          handoffId: handoff.id,
           store,
           customerId: customer.id,
           contact: {
@@ -215,14 +223,9 @@ export async function POST(
     // Cart permalinks 410 ("Link no longer exists") because singles are published
     // to the register, not the Online Store. A guest invoice is the checkout
     // Shopify will actually open. The hold releases on its own if they never pay.
-    if (!validation.lines.length) {
-      return fail(
-        validation.rejected[0]?.message ??
-          "None of these cards can be bought online right now.",
-      );
-    }
-
     const { accessToken } = await resolveShopifyAccessTokenForStore(store.id, store);
+    const handoff = await claim();
+    if (handoff.error) return fail(handoff.error, 409);
     let invoiceUrl: string | undefined;
     try {
       const draft = await createPickupDraftOrder(

@@ -173,7 +173,7 @@ async function main() {
       types: card.types ?? [],
       subtypes: card.subtypes ?? [],
       layout: card.layout,
-      commanderEligible: Boolean(card.commanderEligibility?.canBeSoleCommander),
+      commanderEligible: Boolean(card.commanderEligibility?.eligible),
       power: card.cardFaces?.[0]?.power,
       toughness: card.cardFaces?.[0]?.toughness,
       publishable: shadow.publishable,

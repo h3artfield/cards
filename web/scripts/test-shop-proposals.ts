@@ -249,7 +249,7 @@ async function main() {
     const m = roles({ lead, writer: [draftJson(GOOD)], checker: ['{"ok": true}'] });
     const turn = await ask(m.model, owner);
     assert(turn.status === 200 && turn.body.proposal?.text === GOOD && turn.body.proposal.connected === true && isProposalId(turn.body.proposal.id) && turn.body.caution === undefined, "the owner asks, a draft is shown as a card, and the reply's figures pass");
-    assert(m.of(buildAgentPrompt(NOW, { canDraftPost: true }))[0]!.tools.some((t) => t.name === "draft_discord_post"), "the owner is offered the draft tool");
+    assert(m.of(buildAgentPrompt(NOW, { canDraftPost: true, shiftChecks: true }))[0]!.tools.some((t) => t.name === "draft_discord_post"), "the owner is offered the draft tool");
     same([(await store.get(STORE, turn.status === 200 ? turn.body.proposal!.id : ""))?.status, sends.length], ["pending", 4], "it is recorded as pending, and nothing was sent");
     assert(!JSON.stringify(m.of(POST_WRITER_PROMPT)).includes("post on discord that") , "the writer got the lead's brief, not the conversation");
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { CustomerDeckNavV1 } from "./CustomerDeckNavV1";
@@ -13,6 +13,7 @@ import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
  */
 export function ImportDeckCheckDecksApp({ slug }: { slug: string }) {
   const router = useRouter();
+  const check = useSearchParams().get("check") === "1";
   const [deckText, setDeckText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +47,7 @@ export function ImportDeckCheckDecksApp({ slug }: { slug: string }) {
       const fail = data?.failed?.length ?? 0;
       if (ok === 1 && fail === 0 && data?.imported?.[0]) {
         router.push(
+          check ? "/s/" + encodeURIComponent(slug) + "/decks/check-bracket" + "?deckId=" + encodeURIComponent(data.imported[0].deckId) :
           `/s/${encodeURIComponent(slug)}/decks/${encodeURIComponent(data.imported[0].deckId)}`,
         );
         return;
@@ -86,6 +88,7 @@ export function ImportDeckCheckDecksApp({ slug }: { slug: string }) {
           DeckCheck — make the deck public or unlisted there first.
         </p>
 
+        {check && <p className="mt-3 text-sm text-amber-200">Import one list to save it and check its bracket. Multiple imports open My decks.</p>}
         <div className="professor-mtg-card mt-8 px-5 py-5">
           <label className="professor-mtg-label block" htmlFor="deckcheck-url">
             DeckCheck deck link
@@ -107,7 +110,7 @@ export function ImportDeckCheckDecksApp({ slug }: { slug: string }) {
             onClick={() => void importLinks()}
             className="professor-mtg-btn professor-mtg-btn--primary mt-4 w-full px-6 py-4 text-sm"
           >
-            {busy ? "Importing…" : "Import from DeckCheck"}
+            {busy ? "Importing…" : check ? "Import and check bracket" : "Import from DeckCheck"}
           </button>
         </div>
 

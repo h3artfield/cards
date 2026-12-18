@@ -38,13 +38,7 @@ export function isProfessorSolDirectedBracketAttainmentEnabled(): boolean {
   return false;
 }
 
-/**
- * Server-only — set PROFESSOR_SOL_DIRECTED_BRACKET_CEILING_ENABLED=true to trim a deck that
- * measures *above* the requested bracket back down to it. Off means a request for a casual
- * Core deck can ship as an Optimized one: across nine measured builds, four came out above
- * the request and one came out two brackets high, every case driven by an infinite combo
- * nobody asked for.
- */
+/** Creation defaults to checking the requested ceiling. Explicit false remains an operational opt-out. */
 export function isProfessorSolDirectedBracketCeilingEnabled(): boolean {
-  return process.env.PROFESSOR_SOL_DIRECTED_BRACKET_CEILING_ENABLED === "true";
+  return process.env.PROFESSOR_SOL_DIRECTED_BRACKET_CEILING_ENABLED !== "false";
 }

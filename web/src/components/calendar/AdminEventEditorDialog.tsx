@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { EventSignupsPanel } from "@/components/EventSignupsPanel";
 import { adminFetch } from "@/lib/api-client";
 import type { StoreEventCategoryMeta } from "@/lib/store-calendar/categories";
+import { calendarLocalInput, localWallTimeToIso } from "@/lib/store-calendar/date-utils";
 import { WEEKDAY_LABELS } from "@/lib/store-calendar/recurrence";
 import type { StoreEvent } from "@/lib/store-calendar/types";
 
@@ -34,7 +35,8 @@ export function endOfMonthInputValue(isoOrLocal: string): string {
   return `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
 }
 
-export function toLocalInput(iso: string): string {
+export function toLocalInput(iso: string, timeZone?: string): string {
+  if (iso && timeZone) return calendarLocalInput(new Date(iso), timeZone);
   if (!iso) return "";
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -69,14 +71,14 @@ export function emptyEventForm(day?: Date): EventEditorFormState {
   };
 }
 
-export function formFromEvent(event: StoreEvent): EventEditorFormState {
+export function formFromEvent(event: StoreEvent, timeZone?: string): EventEditorFormState {
   return {
     title: event.title,
     description: event.description ?? "",
     category: event.category,
     color: event.color ?? "",
-    startAt: toLocalInput(event.startAt),
-    endAt: toLocalInput(event.endAt),
+    startAt: toLocalInput(event.startAt,timeZone),
+    endAt: toLocalInput(event.endAt,timeZone),
     allDay: event.allDay ?? false,
     signupUrl: event.signupUrl ?? "",
     capacity: event.capacity != null ? String(event.capacity) : "",
@@ -85,8 +87,8 @@ export function formFromEvent(event: StoreEvent): EventEditorFormState {
       event.requiredBracket != null ? String(event.requiredBracket) : "",
     published: event.published,
     repeatWeekly: false,
-    repeatWeekday: String(new Date(event.startAt).getDay()),
-    repeatUntil: endOfMonthInputValue(event.startAt),
+    repeatWeekday: String(new Date(toLocalInput(event.startAt,timeZone)).getDay()),
+    repeatUntil: endOfMonthInputValue(toLocalInput(event.startAt,timeZone)),
   };
 }
 
@@ -418,6 +420,7 @@ export function AdminEventEditorDialog({
               <div className="mt-3 space-y-3">
                 <label className="block">
                   <span className="font-medium">External signup URL</span>
+                  <span className="mt-1 block text-xs text-gray-600">Use a https://topdeck.gg/event/… link to let players choose a saved Commander deck here and finish registration on TopDeck.gg.</span>
                   <input
                     type="url"
                     value={form.signupUrl}
@@ -478,7 +481,8 @@ export function AdminEventEditorDialog({
   );
 }
 
-export function fromLocalInput(value: string): string {
+export function fromLocalInput(value: string,timeZone?: string): string {
+  if (value && timeZone) return localWallTimeToIso(value, timeZone);
   if (!value) return new Date().toISOString();
   return new Date(value).toISOString();
 }

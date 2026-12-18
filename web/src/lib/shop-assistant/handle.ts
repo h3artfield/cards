@@ -1,3 +1,5 @@
+import { shiftAnswer, shiftAllowed } from "./shift-brief";
+import { shiftQuestion, type ShiftQuestion } from "./shift-questions";
 import type { AdminSession } from "../types";
 import { canUseShopTool } from "./access";
 import { chooseShopTool, QUESTION_MAX_CHARS, type ChooseOptions, type ShopChoiceResult } from "./choose";
@@ -18,7 +20,7 @@ export const SHOP_ASSISTANT_RATE_WINDOW_MS = 60_000;
 
 export type ShopAssistantResponse = {
   matched: boolean;
-  tool?: ShopToolId;
+  tool?: ShopToolId | ShiftQuestion;
   /** The tool shows customer data. Send again with `confirm: true` and this `tool`. */
   needsConfirm?: boolean;
   via?: "model" | "fallback" | "confirm";
@@ -41,7 +43,7 @@ export type ShopAssistantAudit = {
   userId: string;
   staffId: string | null;
   storeId: string;
-  tool: ShopToolId | null;
+  tool: ShopToolId | ShiftQuestion | null;
   via: "model" | "fallback" | "confirm" | null;
   outcome: ShopAssistantOutcome;
   ms: number;
@@ -91,7 +93,7 @@ export async function handleShopAssistant(
   deps: ShopAssistantDeps,
 ): Promise<ShopAssistantResult> {
   const started = Date.now();
-  let tool: ShopToolId | null = null;
+  let tool: ShopAssistantAudit["tool"] = null;
   let via: ShopAssistantAudit["via"] = null;
 
   let costMicro = 0;
@@ -132,6 +134,20 @@ export async function handleShopAssistant(
     }
 
     const now = deps.now();
+
+    // Explicit shift questions never call a chooser, a model or a write tool.
+    const shift = !confirm && shiftQuestion(query);
+    if (shift) {
+      via = "fallback";
+      tool = shift;
+      const allowed = shiftAllowed(shift, input.session);
+      if (!allowed || (!input.staff && !input.setupNeeded && input.session.role !== "platform")) {
+        return done("not_allowed", { status: 403, body: { error: "Sign in with your PIN for the shift briefing." } });
+      }
+      const answer = await shiftAnswer(shift, deps.loader, input.storeId, now);
+      return done("answered", { status: 200, body: { matched: true, tool, via, answer } });
+    }
+
     let args: unknown = {};
 
     // A confirmation names the tool it confirms, so the answer is the one the

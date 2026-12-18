@@ -184,7 +184,7 @@ function applyOne(
       if (copies < 1 || copies > MAX_COPIES_V1) {
         return { deck, reason: `Copies must be between 1 and ${MAX_COPIES_V1}` };
       }
-      if (copies > 1 && !card.isBasicLand) {
+      if (copies > 1 && !card.isBasicLand && !isBasicLandNameV1(card.name)) {
         return { deck, reason: `${card.name} is not a basic land, so it is limited to one copy` };
       }
       return { deck: replaceCard(deck, op.cardKey, (c) => ({ ...c, copies })) };

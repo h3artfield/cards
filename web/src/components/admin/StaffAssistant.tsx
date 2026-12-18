@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { isSetupQuestion } from "@/lib/staff-assistant/setup-guide";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { ShopAgentDrawer } from "@/components/admin/ShopAgentDrawer";
 import { ShopAnswerPanel } from "@/components/admin/ShopAnswerPanel";
+import { SHIFT_QUESTIONS, shiftQuestion } from "@/lib/shop-assistant/shift-questions";
 import { useShopChat } from "@/components/admin/useShopChat";
 import {
   isShopQuestion,
@@ -74,17 +76,20 @@ function customerScore(customer: CustomerHit, query: string): number {
  * rebuilt from nothing whenever that person changes.
  */
 export function StaffAssistant() {
-  const { staff } = useAdmin();
-  const staffId = staff?.staffId ?? "no-staff";
+  const { staff, activeStore, session } = useAdmin();
+  // A platform operator can change shops without changing identity.
+  const staffId = JSON.stringify([activeStore?.id, session?.userId, staff?.staffId]);
   return <StaffAssistantFor key={staffId} staffId={staffId} />;
 }
 
 function StaffAssistantFor({ staffId }: { staffId: string }) {
+  const { staff, isOwner } = useAdmin();
   const router = useRouter();
   const listId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
+  const [query, changeQuery] = useState("");
+  const shift = shiftQuestion(query);
   const [open, setOpen] = useState(false);
   const [customers, setCustomers] = useState<CustomerHit[] | null>(null);
   const [active, setActive] = useState(0);
@@ -95,14 +100,13 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
   const shopAskedFor = useRef<string | null>(null);
   const shopRequest = useRef<AbortController | null>(null);
   const chat = useShopChat(staffId);
-  const [chatOpen, setChatOpen] = useState(false);
-  useEffect(() => {
+  const [chatOpen, setChatOpen] = useState(() => {
     try {
-      if (sessionStorage.getItem(`shop-assistant-open:${staffId}`) === "1") setChatOpen(true);
+      return typeof window !== "undefined" && sessionStorage.getItem(`shop-assistant-open:${staffId}`) === "1";
     } catch {
-      /* a private window can refuse the store */
+      return false;
     }
-  }, [staffId]);
+  });
   useEffect(() => {
     try {
       sessionStorage.setItem(`shop-assistant-open:${staffId}`, chatOpen ? "1" : "0");
@@ -124,7 +128,7 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
   useEffect(() => {
     // The assistant needs the list too: it shows customers' names in place of
     // the tokens the model writes, and lets the person pick one.
-    if ((!open && !chatOpen) || customers) return;
+    if ((!chatOpen && (!open || shift)) || customers) return;
     let cancelled = false;
     adminFetch("/api/admin/customers?include=shopify")
       .then(async (res) => {
@@ -138,7 +142,7 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [open, chatOpen, customers]);
+  }, [open, chatOpen, customers, shift]);
 
   useEffect(() => {
     function onPointer(event: MouseEvent) {
@@ -160,8 +164,9 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
       .map((row) => row.customer);
   }, [customers, query]);
 
-  const question = isStaffQuestion(query);
-  const shopQuestion = isShopQuestion(query);
+  const setup = isSetupQuestion(query);
+  const question = setup || (!shift && isStaffQuestion(query));
+  const shopQuestion = !setup && (Boolean(shift) || isShopQuestion(query));
   const rows = useMemo<Row[]>(() => {
     const next: Row[] = [];
     if (shop.status === "confirm") {
@@ -220,7 +225,7 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
     // box or a one-word jump it stays last and never displaces a page.
     const wordy = query.trim().split(/\s+/).length >= 3;
     const request = wordy || question || shopQuestion;
-    if (chat.enabled && (!query.trim() || request)) {
+    if (!setup && !shift && chat.enabled && (!query.trim() || request)) {
       const row: Row = {
         key: "chat",
         kind: "chat",
@@ -233,16 +238,19 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
       else next.push(row);
     }
     return next;
-  }, [pages, people, question, shopQuestion, answer, asking, shop, chat.enabled, query]);
+  }, [pages, people, question, shopQuestion, answer, asking, shop, chat.enabled, query, shift, setup]);
 
-  useEffect(() => {
+  function setQuery(next: string) {
+    if (next === query) return;
+    changeQuery(next);
     setActive(0);
+    setAsking(false);
     setAnswer(null);
     // A new question starts clean: no earlier answer carries over.
     shopRequest.current?.abort();
     shopAskedFor.current = null;
     setShop({ status: "idle" });
-  }, [query]);
+  }
 
   const askShop = useCallback((text: string, confirmTool?: string) => {
     shopRequest.current?.abort();
@@ -277,7 +285,7 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setShop({ status: "idle" });
+        setShop({ status: "error", message: "Could not reach the store. Try again." });
       });
   }, []);
 
@@ -335,6 +343,17 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
     };
   }, [open, question, query]);
 
+  function showShift(text: string) {
+    setOpen(true);
+    inputRef.current?.focus();
+    if (text === query) {
+      shopAskedFor.current = text;
+      askShop(text);
+    } else {
+      setQuery(text);
+    }
+  }
+
   function go(row: Row) {
     if (row.kind === "answer") return;
     if (row.kind === "confirm") {
@@ -376,6 +395,7 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
       <label htmlFor={listId} className="sr-only">
         Search customers, pages, or ask a question about the store
       </label>
+      <div className="flex items-center gap-2">
       <input
         id={listId}
         ref={inputRef}
@@ -385,7 +405,7 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
         aria-controls={`${listId}-list`}
         aria-autocomplete="list"
         placeholder="Search a customer, a page, or ask a question…"
-        className="w-full rounded-lg border border-[var(--line)] bg-[var(--ink-750)] px-3 py-2 text-sm text-[var(--text-hi)] placeholder:text-[var(--text-lo)] focus:border-[var(--accent)] focus:outline-none"
+        className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--ink-750)] px-3 py-2 text-sm text-[var(--text-hi)] placeholder:text-[var(--text-lo)] focus:border-[var(--accent)] focus:outline-none"
         onFocus={() => setOpen(true)}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -393,6 +413,15 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
         }}
         onKeyDown={onKeyDown}
       />
+      {staff || isOwner ? (
+        <button type="button"
+          className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium text-[var(--text-hi)] hover:border-[var(--accent)]"
+          title="Check buybacks, shelf moves and slow stock without using a model"
+          onClick={() => showShift(SHIFT_QUESTIONS.shift_brief.question)}>
+          Shift briefing
+        </button>
+      ) : null}
+      </div>
       {open && (rows.length > 0 || shop.status !== "idle") ? (
         <div className="absolute z-30 mt-1 max-h-[70vh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white text-slate-900 shadow-lg">
           {shop.status === "answer" ? (
@@ -411,6 +440,16 @@ function StaffAssistantFor({ staffId }: { staffId: string }) {
             <p className="border-b border-slate-200 px-3 py-2 text-xs text-slate-600" aria-live="polite">
               {shop.message}
             </p>
+          ) : null}
+          {shift && shop.status === "answer" ? (
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 p-2">
+              {Object.entries(SHIFT_QUESTIONS).filter(([key]) => key !== shift).map(([key, value]) => (
+                <button key={key} type="button" onClick={() => showShift(value.question)}
+                  className="rounded-lg border border-indigo-200 px-2 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
+                  {value.label}
+                </button>
+              ))}
+            </div>
           ) : null}
           {rows.length > 0 ? (
             <ul id={`${listId}-list`} role="listbox" className="py-1">

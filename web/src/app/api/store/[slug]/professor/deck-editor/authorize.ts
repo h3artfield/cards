@@ -29,7 +29,8 @@ export async function authorizeDeckEditorV1(
   if (!session) return { error: jsonError("Sign in to edit a deck", 401) };
 
   const customer = await loadCustomer(session.customerId);
-  if (customer && !customerCanActAtStore(customer, store.id)) {
+  if (!customer) return { error: jsonError("Please sign in again", 401) };
+  if (!customerCanActAtStore(customer, store.id)) {
     return { error: storeMismatchResponse(await boundStoreName(customer)) };
   }
   return { customerId: session.customerId, storeId: store.id };

@@ -1,3 +1,5 @@
+import { sanitizeCustomer } from "@/lib/auth/sanitize-customer";
+import { getConfiguredAppUrl } from "@/lib/app-url";
 import { after, NextRequest } from "next/server";
 import { dataStore } from "@/lib/storage/data-store";
 import { countOrderCardsProcessed } from "@/lib/order-processing-progress";
@@ -16,7 +18,7 @@ import {
   requireAdminSession,
   requireStoreScope,
 } from "@/lib/admin-auth";
-import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
+import { jsonOk, jsonError } from "@/lib/api-utils";
 import { DEFAULT_STORE_ID } from "@/lib/firebase/collections";
 import { notifyOfferReady } from "@/lib/processing/notifications";
 import { sendBuybackCompletionReceipt } from "@/lib/receipts/send-receipts";
@@ -98,7 +100,8 @@ export async function PATCH(
     const priced = [];
     for (const update of cardUpdates) {
       const card = await dataStore.getCard(update.id);
-      if (card && cardPriceChanged(card, update)) priced.push(card);
+      if (!card || card.orderId !== id) return jsonError("Card is not on this order.", 400);
+      if (cardPriceChanged(card, update)) priced.push(card);
     }
     let author: { name: string; staffId?: string } | null = null;
     if (priced.length) {
@@ -122,7 +125,7 @@ export async function PATCH(
 
     for (const update of cardUpdates) {
       const card = await dataStore.getCard(update.id);
-      if (!card) continue;
+      if (!card || card.orderId!==id) continue;
 
       let merged = { ...card, ...update, id: card.id };
       merged = await applyStaffOfferEditToCard({
@@ -239,7 +242,7 @@ export async function PATCH(
         );
       }
 
-      await dataStore.saveCard(merged);
+      await dataStore.saveCard({...merged,id:card.id,orderId:id});
       await dataStore.logAdminAction({
         action: "edit_card",
         orderId: id,
@@ -456,7 +459,7 @@ export async function PATCH(
     await dataStore.logAdminAction({ action: "retry_processing", orderId: id, worker });
     // The worker now owns the order; saving the copy held here would undo what it writes.
     const customer = await dataStore.getCustomer(order.customerId);
-    return jsonOk({ order: restarted, cards, customer });
+    return jsonOk({ order: restarted, cards, customer: customer && (!customer.storeId || customer.storeId===scope.storeId) ? sanitizeCustomer(customer) : null });
   } else if (action === "offer_ready") {
     order.status = "offer_ready";
     order.reviewedAt = new Date().toISOString();
@@ -478,8 +481,8 @@ export async function PATCH(
   if (sendNotification || action === "offer_ready" || action === "approve") {
     const customer = await dataStore.getCustomer(order.customerId);
     const settings = await dataStore.getSettings(scope.storeId);
-    if (customer && settings.emailNotificationsEnabled) {
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+    if (customer && (!customer.storeId || customer.storeId===scope.storeId) && settings.emailNotificationsEnabled) {
+      const appUrl = getConfiguredAppUrl();
       await notifyOfferReady(customer, order, settings.storeName, appUrl);
     }
   }
@@ -489,7 +492,7 @@ export async function PATCH(
   return jsonOk({
     order,
     cards,
-    customer,
+    customer: customer && (!customer.storeId || customer.storeId===scope.storeId) ? sanitizeCustomer(customer) : null,
     ...(creditWarnings.length ? { creditWarnings } : {}),
     ...(shelveWarnings.length ? { shelveWarnings } : {}),
     ...(shelveLines ? { shelveLines } : {}),

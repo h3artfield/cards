@@ -1,3 +1,36 @@
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function wallClock(timeZone: string) {
+  const known = formatters.get(timeZone);
+  if (known) return known;
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  formatters.set(timeZone, formatter);
+  return formatter;
+}
+
+/** Wall-clock value for a datetime-local field in the shop's time zone. */
+export function calendarLocalInput(instant: Date, timeZone: string) {
+  const parts = wallClock(timeZone).formatToParts(instant);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)!.value;
+  return (
+    value("year") + "-" + value("month") + "-" + value("day") + "T" + value("hour") + ":" + value("minute")
+  );
+}
+
+export function calendarToday(timeZone?: string) {
+  const now = new Date();
+  return timeZone ? new Date(calendarLocalInput(now, timeZone).slice(0, 10) + "T12:00") : now;
+}
+
 /** Wall-clock local time in `timeZone` → ISO UTC. "2026-12-04 19:00" in Chicago is 7:00 PM Friday. */
 export function localWallTimeToIso(local: string, timeZone: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local.trim());
@@ -10,18 +43,16 @@ export function localWallTimeToIso(local: string, timeZone: string): string {
   const s = Number(m[6] ?? 0);
   let guess = Date.UTC(y, mo - 1, d, h, mi, s);
   for (let i = 0; i < 4; i += 1) {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(new Date(guess));
+    const parts = wallClock(timeZone).formatToParts(new Date(guess));
     const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
-    const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+    const asUtc = Date.UTC(
+      get("year"),
+      get("month") - 1,
+      get("day"),
+      get("hour"),
+      get("minute"),
+      get("second"),
+    );
     const wanted = Date.UTC(y, mo - 1, d, h, mi, s);
     guess += wanted - asUtc;
   }
@@ -37,11 +68,7 @@ export function addMonths(date: Date, months: number): Date {
 }
 
 export function sameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
 export function formatMonthYear(date: Date): string {
@@ -87,12 +114,19 @@ export function monthQueryRange(month: Date): { from: string; to: string } {
 }
 
 /** `YYYY-MM` → ISO range for that calendar month. */
-export function monthRangeIso(monthKey: string): { from: string; to: string } | null {
+export function monthRangeIso(monthKey: string, timeZone?: string): { from: string; to: string } | null {
   const m = /^(\d{4})-(\d{2})$/.exec(monthKey.trim());
   if (!m) return null;
   const year = Number(m[1]);
   const monthIndex = Number(m[2]) - 1;
   if (monthIndex < 0 || monthIndex > 11) return null;
+  if (timeZone) {
+    const next = new Date(Date.UTC(year, monthIndex + 1, 1)).toISOString().slice(0, 10);
+    return {
+      from: localWallTimeToIso(monthKey.trim() + "-01T00:00", timeZone),
+      to: localWallTimeToIso(next + "T00:00", timeZone),
+    };
+  }
   const from = new Date(year, monthIndex, 1);
   const to = new Date(year, monthIndex + 1, 1);
   return { from: from.toISOString(), to: to.toISOString() };
@@ -107,7 +141,18 @@ export function monthKey(date: Date): string {
 export function eventOverlapsDay(
   event: { startAt: string; endAt: string },
   day: Date,
+  timeZone?: string,
 ): boolean {
+  if (timeZone) {
+    const first = Date.parse(event.startAt),
+      end = Date.parse(event.endAt);
+    if (!Number.isFinite(first) || !Number.isFinite(end)) return false;
+    const key = monthKey(day) + "-" + String(day.getDate()).padStart(2, "0");
+    return (
+      calendarLocalInput(new Date(first), timeZone).slice(0, 10) <= key &&
+      calendarLocalInput(new Date(Math.max(first, end - 1)), timeZone).slice(0, 10) >= key
+    );
+  }
   const start = new Date(event.startAt);
   const end = new Date(event.endAt);
   const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());

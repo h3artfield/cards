@@ -3,11 +3,53 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AdminProvider, useAdmin } from "@/context/AdminContext";
+import { StaffGate } from "@/components/admin/StaffGate";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { subscriptionStatusLabel } from "@/lib/subscription-access";
 import type { StoreSubscription } from "@/lib/types";
 
 export default function BillingPage() {
+  return (
+    <AdminProvider>
+      <BillingAccess />
+    </AdminProvider>
+  );
+}
+
+function BillingAccess() {
+  const { staff, staffSetupNeeded, loading, session, signOutStaff } = useAdmin();
+  if (!loading && session?.role === "store" && !staffSetupNeeded && staff?.role !== "owner") {
+    return (
+      <MarketingShell>
+        <div className="mx-auto max-w-md px-4 py-12 text-center">
+          <h1 className="text-2xl font-bold text-slate-900">Owner sign-in required</h1>
+          <p className="mt-2 text-slate-600">Use your owner profile to manage this store’s subscription.</p>
+          {staff ? (
+            <button type="button" onClick={() => void signOutStaff()} className="mt-4 underline">
+              Switch staff profile
+            </button>
+          ) : (
+            <div className="text-left">
+              <StaffGate />
+            </div>
+          )}
+        </div>
+      </MarketingShell>
+    );
+  }
+  if (loading)
+    return (
+      <MarketingShell>
+        <p role="status" className="p-8 text-center">
+          Checking access…
+        </p>
+      </MarketingShell>
+    );
+  return <BillingDetails />;
+}
+
+function BillingDetails() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [subscription, setSubscription] = useState<StoreSubscription | null>(null);
@@ -131,14 +173,16 @@ export default function BillingPage() {
                 Status: {subscriptionStatusLabel(subscription?.status)}
               </p>
               <div className="mt-6 flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={startCheckout}
-                  disabled={busy != null}
-                  className="rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
-                >
-                  {busy === "checkout" ? "Starting checkout…" : "Start for $100/month"}
-                </button>
+                {subscription?.status !== "past_due" && (
+                  <button
+                    type="button"
+                    onClick={startCheckout}
+                    disabled={busy != null}
+                    className="rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+                  >
+                    {busy === "checkout" ? "Starting checkout…" : "Start for $100/month"}
+                  </button>
+                )}
                 {subscription?.stripeCustomerId ? (
                   <button
                     type="button"

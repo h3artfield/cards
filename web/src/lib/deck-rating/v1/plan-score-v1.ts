@@ -1,7 +1,7 @@
 /**
  * Four-digit deck score.
  * The thousands digit is the bracket rubric. The last three digits are the
- * log-odds of how often the Professor's named line reaches a rules win.
+ * log-odds of a simulated win with all required spells cast.
  * 500 is a line that resolves on 25% of seeds. An unverified claim has no W.
  */
 import type { PlanTrialV1 } from "./plan-checker-v1";
@@ -23,27 +23,23 @@ function normalize(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-/** Seeds where the rules win happened and a named piece besides the commander was cast or tutored. */
+/** Conservative participation proxy. A tutor or a substring match is insufficient. */
 export function namedLineWins(args: {
   trials: PlanTrialV1[];
   requiredNames: string[];
   commanderName: string;
 }): number {
-  const commander = normalize(args.commanderName);
-  const others = args.requiredNames.filter((name) => normalize(name) !== commander);
-  let wins = 0;
-  for (const trial of args.trials) {
-    if (trial.winTurn == null) continue;
-    if (!others.length) {
-      wins += 1;
-      continue;
+  const required = new Set((args.requiredNames.length ? args.requiredNames : [args.commanderName]).map(normalize).filter(Boolean));
+  if (!required.size) return 0;
+  return args.trials.filter(trial=>{
+    if(trial.winTurn==null||trial.winningPlan!=="primary")return false;
+    const casts=new Set<string>();
+    for(const event of trial.log){
+      const match=/^T(\d+) cast (.+)$/.exec(event);
+      if(match&&Number(match[1])<=trial.winTurn)casts.add(normalize(match[2]));
     }
-    const used = others.some((name) =>
-      trial.log.some((line) => line.includes(`cast ${name}`) || line.includes(`tutor ${name}`)),
-    );
-    if (used) wins += 1;
-  }
-  return wins;
+    return [...required].every(name=>casts.has(name));
+  }).length;
 }
 
 /** Locked scale: 500 at 25%, about +120 when the odds double, clipped to 000–999. */
@@ -91,6 +87,6 @@ export function deckScoreFromPlan(args: {
     namedLineWins: wins,
     trials: args.trials.length,
     reason:
-      "The last three digits are how often the named line reaches a rules win on one silent seat. 500 is a line that resolves on 25% of seeds.",
+      "The last three digits summarize unopposed trials won after casting all named cards. A value of 500 corresponds to 25%. This measures participation and cannot establish which card caused a win.",
   };
 }

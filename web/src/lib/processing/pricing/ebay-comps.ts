@@ -30,7 +30,7 @@ interface EbaySoldItem {
 
 const EBAY_TOKEN_SCOPE = "https://api.ebay.com/oauth/api_scope";
 
-async function mintEbayTokenDiagnostic(): Promise<{
+async function mintEbayTokenDiagnostic(signal?: AbortSignal): Promise<{
   token: string | null;
   scopesGranted?: string;
 }> {
@@ -47,7 +47,7 @@ async function mintEbayTokenDiagnostic(): Promise<{
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: `grant_type=client_credentials&scope=${encodeURIComponent(EBAY_TOKEN_SCOPE)}`,
-      signal: AbortSignal.timeout(15_000),
+      signal: signal ?? AbortSignal.timeout(15_000),
     });
     if (!res.ok) return { token: null };
     const data = (await res.json()) as {
@@ -66,11 +66,11 @@ async function mintEbayTokenDiagnostic(): Promise<{
   }
 }
 
-async function getEbayAccessToken(): Promise<string | null> {
+export async function getEbayAccessToken(signal?: AbortSignal): Promise<string | null> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.value;
   }
-  const minted = await mintEbayTokenDiagnostic();
+  const minted = await mintEbayTokenDiagnostic(signal);
   return minted.token;
 }
 

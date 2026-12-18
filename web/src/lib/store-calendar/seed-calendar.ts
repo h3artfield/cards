@@ -74,7 +74,7 @@ export async function createRecurringStoreEvents(
         endAt: occ.endAt,
         seriesId,
       },
-      { storeId },
+      { storeId, id: crypto.randomUUID() },
     );
     await dataStore.saveStoreEvent(event);
     created.push(event);
@@ -88,6 +88,9 @@ export async function seedTglMonthSchedule(
   year: number,
   month: number,
 ): Promise<{ created: number; skipped: boolean; reason?: string }> {
+  if (storeId !== "the-game-lodge") {
+    return { created: 0, skipped: true, reason: "This schedule belongs to another store." };
+  }
   const from = startOfMonthDate(year, month - 1).toISOString();
   const to = endOfMonth(year, month - 1).toISOString();
   const existing = await dataStore.listStoreEvents(storeId, { from, to });

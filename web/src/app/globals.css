@@ -106,7 +106,7 @@
 /* Light mode for the singles page and the customer site. Dark stays the default.
    The attribute selector is written without an html prefix because the Tailwind
    compiler drops rules whose selector starts with html. */
-[data-storefront="light"] .storefront-theme,
+[data-storefront="light"] .storefront-theme:not(.admin-theme),
 [data-storefront="light"] .auth-page-ground,
 [data-storefront="light"] .storefront-theme.lodge-singles {
   --ink-900: #fffdf8;
@@ -159,13 +159,6 @@
   color: #075985;
 }
 
-[data-storefront="light"] .auth-page-ground--scene {
-  background: var(--ink-850);
-}
-
-[data-storefront="light"] .auth-page-ground > .auth-scene {
-  display: none;
-}
 
 /* Binder and decks share this page. Pale gray and white type were written for
    the dark ground, and Cinzel's thin capitals disappear at label size on cream. */
@@ -369,6 +362,7 @@
   --color-slate-700: #c5cbd4;
   --color-slate-800: #e6e9ee;
   --color-slate-900: #f3f5f8;
+  --color-slate-950: #fcfcfd;
   --color-gray-50: #11141a;
   --color-gray-100: #161a21;
   --color-gray-200: #242a33;
@@ -379,6 +373,7 @@
   --color-gray-700: #c5cbd4;
   --color-gray-800: #e6e9ee;
   --color-gray-900: #f3f5f8;
+  --color-gray-950: #fcfcfd;
 }
 
 .admin-theme .bg-white,
@@ -1570,6 +1565,109 @@ button {
   .auth-page-ground--scene .ui-shader-stone,
   .auth-page-ground--scene .ui-shader-foil { background: rgba(16, 18, 26, 0.82); }
 }
+
+/* Day uses the same composition as the night shader. The scenery stays behind
+   the heading and outside the focus order even while WebGL is starting up. */
+.lodge-day-sky { display: none; }
+[data-storefront="light"] .auth-page-ground--scene {
+  --text-hi: #122f3d;
+  --text: #183b48;
+  --text-lo: #244453;
+  --accent-lo: #aa5721;
+  background: #b3d8e2;
+}
+[data-storefront="light"] .auth-scene .lodge-night-sky { display: none; }
+[data-storefront="light"] .auth-scene::after {
+  background: radial-gradient(ellipse min(46rem, 88vw) 64% at 50% 16%, #fff8e9ad, transparent 92%);
+}
+[data-storefront="light"] .lodge-day-sky {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #78b8d8 0%, #b4dce8 24%, #ffe3ba 52%, #e9c29a 68%);
+  overflow: hidden;
+}
+.lodge-day-sky svg { position: absolute; pointer-events: none; }
+.lodge-sun {
+  position: absolute;
+  left: 19%;
+  top: 22%;
+  transform: translate(-50%, -50%);
+  width: clamp(52px, 9vmin, 112px);
+  aspect-ratio: 1;
+  background: #fffceb;
+  border-radius: 50%;
+  box-shadow: 0 0 25px 9px #fff5b89c, 0 0 9vmin 6vmin #ffffbd70, 0 0 15vmin 9vmin #fff9cb52;
+}
+.lodge-clouds { top: 5%; left: -5%; width: 110%; height: 38%; }
+.lodge-ridges { width: 100%; bottom: 0; height: 62%; }
+.lodge-woods { width: 100%; bottom: 0; height: 39%; }
+.lodge-day-cabin { width: min(11vw, 18vh); left: 74%; bottom: 16.38%; transform: translate(-24.34%, 10.87%); }
+.lodge-birds { width: clamp(75px, 10vw, 140px); left: 76%; top: 24%; }
+@media (prefers-reduced-motion: no-preference) {
+  .lodge-clouds { animation: lodge-wind 70s linear alternate infinite; }
+  .lodge-birds { animation: lodge-flight 14s ease-in-out alternate infinite; }
+}
+@keyframes lodge-wind { from { transform: translateX(-3%); } to { transform: translateX(3%); } }
+@keyframes lodge-flight { to { transform: translate(-18%, -10%) rotate(-6deg); } }
+@media (max-width: 800px) {
+  [data-storefront="light"] .auth-page-ground--scene > .auth-scene { position: absolute; }
+  [data-storefront="light"] .auth-page-ground--scene > .auth-scene + div { padding-bottom: max(19vh, 145px); }
+  .auth-page-ground--scene > .auth-scene + div > .mt-8 { margin-top: 1rem; }
+  .auth-page-ground--scene > .auth-scene + div > .mt-10 { margin-top: 1.25rem; }
+  .lodge-ridges { height: 47%; }
+  .lodge-woods { height: 30%; }
+  .lodge-day-cabin { width: 17vw; bottom: 12.6%; }
+  .lodge-sun { left: 11%; top: 21%; }
+  .lodge-birds { left: auto; right: 3%; top: 22%; }
+}
+
+/* Inset outlines remain visible against a scroll container's edge, including
+   at fractional zoom. Scope the treatment to actual controls, never card art. */
+:is(.auth-page-ground, .storefront-theme:not(.admin-theme), .professor-mtg-page)
+  :is(button, a):is(.ui-shader-foil, .ui-shader-stone, .professor-mtg-btn, .inventory-filter-chip, .store-home-action, .border.rounded-md, .border.rounded-lg, .border.rounded-full) {
+  outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  outline-offset: -1px;
+  background-clip: padding-box;
+}
+:is(.auth-page-ground, .storefront-theme:not(.admin-theme), .professor-mtg-page)
+  :is(button, a):is(.ui-shader-foil, .ui-shader-stone, .professor-mtg-btn, .inventory-filter-chip, .store-home-action, .border.rounded-md, .border.rounded-lg, .border.rounded-full):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.store-home-action {
+  border: 1px solid #f6ac6d;
+  box-shadow: inset 0 1px 0 #ffddab57, inset 0 -1px 0 #852d1426, 0 2px 6px #0815261f;
+}
+[data-storefront="light"] .auth-page-ground--scene .store-home-action {
+  border-color: #a6521b;
+  background-color: #ffac5d;
+  color: #352114;
+}
+[data-storefront="light"] .auth-page-ground--scene :is(.ui-shader-foil, .ui-shader-stone) {
+  border-color: #8a9d96;
+  background: rgb(254 253 245 / 92%);
+  color: #163944;
+  box-shadow: inset 0 1px 0 white, 0 2px 7px #193e4929;
+}
+[data-storefront="light"] .auth-page-ground--scene :is(.ui-shader-foil, .ui-shader-stone, .store-home-action):is(:hover,:focus-visible) {
+  background: #fff4d8;
+  color: #683312;
+  border-color: #a6521b;
+}
+[data-storefront="light"] .auth-page-ground--scene .store-home-signout {
+  background: rgb(254 253 245 / 90%);
+  color: #193d45;
+  border: 1px solid #8a9d96;
+  border-radius: .375rem;
+}
+[data-storefront="light"] .auth-page-ground--scene .store-home-signout:hover { background: white; }
+[data-storefront="light"] .auth-page-ground:not(.auth-page-ground--scene) .ui-shader-foil,
+[data-storefront="light"] .storefront-theme:not(.admin-theme) .inventory-filter-chip-active,
+[data-storefront="light"] .storefront-theme:not(.admin-theme) button.bg-\[var\(--accent\)\] {
+  color: #271809;
+}
+[data-storefront="light"] .storefront-theme:not(.admin-theme) a[aria-current="page"] { color: #763a0a; }
 
 .professor-mtg-option {
   border: 1px solid var(--line-subtle);
@@ -5737,3 +5835,16 @@ body.professor-mtg-grabbing {
 .token-blend__mix .token-range__value:first-child { text-align: left; }
 .token-slot__style { margin: 0 0 0.35rem; font-size: 11px; font-weight: 600; color: var(--mtg-gold-bright, #e8c766); text-align: center; }
 .token-panels { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1.25rem; }
+
+.admin-theme .shopSetup input { background-color:white; color:#173436; border:1px solid #aaccc1; }
+.admin-theme #integration a { color:var(--text-hi); text-underline-offset:3px; }
+.admin-theme #integration [aria-pressed=true]{border-color:#65ceb8;box-shadow:inset 0 0 0 1px #65ceb8;}
+
+.pickup-contact form label input[name] {
+  background-color: #fff !important;
+  color: #172831 !important;
+  color-scheme: light;
+}
+[data-storefront="light"] .storefront-theme button.cart-build-link {
+  color: #773708 !important;
+}

@@ -39,7 +39,7 @@ const OWNER: Who = { label: "the owner", session: { userId: "u1", role: "store" 
 const PLATFORM: Who = { label: "a platform admin with no staff profile", session: { userId: "p1", role: "platform" }, staff: null, setupNeeded: false };
 
 const LOOKUPS = listShopTools().map((tool) => tool.id);
-const EVERYONE = [...LOOKUPS, "build_report", "store_notes"];
+const EVERYONE = [...LOOKUPS, "shift_brief", "shift_restock", "build_report", "store_notes"];
 
 async function main() {
   clearUsageMemory();
@@ -79,14 +79,14 @@ async function main() {
 
   console.log("\nwhat each kind of person is offered");
   same(await offered(DISPLAY), { status: 403, tools: null }, `${DISPLAY.label}: no conversation at all, and no model is called`);
-  same(await offered(CLERK), { status: 200, tools: EVERYONE }, `${CLERK.label}: the twelve lookups, reports and the store's notes; nothing that posts, saves or runs SQL`);
+  same(await offered(CLERK), { status: 200, tools: EVERYONE }, `${CLERK.label}: lookups and shift checks, reports and the store's notes; nothing that posts, saves or runs SQL`);
   same(await offered(CLERK, true), { status: 200, tools: EVERYONE }, `${CLERK.label}, with SQL switched on for the store: still no SQL`);
-  same(await offered(OWNER), { status: 200, tools: [...LOOKUPS, "build_report", "draft_discord_post", "store_notes", "suggest_store_note"] }, `${OWNER.label}: the same, plus drafting a post and suggesting a note`);
-  same(await offered(OWNER, true), { status: 200, tools: [...LOOKUPS, "build_report", "draft_discord_post", "run_sql", "store_notes", "suggest_store_note"] }, `${OWNER.label}, with SQL switched on: plus SQL`);
+  same(await offered(OWNER), { status: 200, tools: [...LOOKUPS, "shift_brief", "shift_restock", "build_report", "draft_discord_post", "store_notes", "suggest_store_note"] }, `${OWNER.label}: the same, plus drafting a post and suggesting a note`);
+  same(await offered(OWNER, true), { status: 200, tools: [...LOOKUPS, "shift_brief", "shift_restock", "build_report", "draft_discord_post", "run_sql", "store_notes", "suggest_store_note"] }, `${OWNER.label}, with SQL switched on: plus SQL`);
   for (const who of [SETUP, PLATFORM]) {
     same(await offered(who, true), { status: 200, tools: EVERYONE }, `${who.label}: may ask, but is offered nothing owner-only (an owner is a staff profile with that role, signed in)`);
   }
-  same(listChooserTools().map((tool) => tool.id), LOOKUPS.filter((id) => id !== "stock_query" && id !== "sales_query" && id !== "calendar_events"), "the search box, for anyone: the fixed lookups only (the two query tools and the calendar are conversation only)");
+  same(listChooserTools().map((tool) => tool.id), LOOKUPS.filter((id) => id !== "stock_query" && id !== "sales_query" && id !== "calendar_events" && id !== "offer_price_notes" && id !== "inventory_removals"), "the search box, for anyone: the fixed lookups only (queries, calendar and staff change histories stay in conversation)");
 
   console.log("\na tool that was not offered is refused when called anyway");
   {

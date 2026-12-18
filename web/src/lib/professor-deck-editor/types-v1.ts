@@ -118,12 +118,16 @@ export type DeckChangeLogEntryV1 = {
 };
 
 export type EditableDeckCommanderV1 = {
+  /** Keep the selected art when a favorite moves into the command zone. */
+  printing?: DeckCardPrintingV1 | null;
   oracleId: string;
   name: string;
   colorIdentity: string[];
 };
 
 export type EditableDeckV1 = {
+  /** Unmarked lists retain the classic editor. */
+  reportVersion?: 2;
   version: typeof PROFESSOR_DECK_EDITOR_TYPES_V1_VERSION;
   deckId: string;
   /** The sealed build this came from, or null for a deck started by hand. */
@@ -181,6 +185,7 @@ export type DeckProfessorReviewV1 = {
 };
 
 export type MeasuredBracketV1 = {
+  verified?: boolean;
   bracket: number;
   /** The deck revision the measurement describes. */
   atRevision: number;

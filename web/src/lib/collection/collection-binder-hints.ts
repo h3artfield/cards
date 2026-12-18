@@ -1,3 +1,4 @@
+import { resolveCatalogRows } from "../deck-builder/resolve-catalog-rows";
 import { deckBuilderStore } from "../deck-builder/deck-builder-store";
 import {
   getCommanderSearchCatalogRuntime,
@@ -6,9 +7,7 @@ import {
 import type { CollectionCard } from "../types";
 
 /** Attach type line + commander hint so the binder can highlight and start decks. */
-export async function withBinderDeckHints(
-  cards: CollectionCard[],
-): Promise<CollectionCard[]> {
+export async function withBinderDeckHints(cards: CollectionCard[]): Promise<CollectionCard[]> {
   if (cards.length === 0) return cards;
 
   const ids = [
@@ -20,10 +19,28 @@ export async function withBinderDeckHints(
   ]);
   const byId = new Map(catalogCards.map((card) => [card.id, card]));
 
+  // Older imports may only carry an Oracle ID. Resolve those cards in
+  // batches, leaving unresolved printings visible if the catalog is offline.
+  const missing = cards
+    .filter(
+      (card) =>
+        (card.category ?? "magic") === "magic" &&
+        !card.needsReview &&
+        !card.typeLine?.trim() &&
+        !byId.get(card.scryfallId?.trim() ?? "")?.typeLine,
+    )
+    .map((card) => ({ name: card.displayName, oracleId: card.oracleId ?? null }));
+  const fallback = missing.length ? await resolveCatalogRows(missing).catch(() => null) : null;
+
   return cards.map((card) => {
-    const cat = card.scryfallId ? byId.get(card.scryfallId) : undefined;
-    const typeLine = card.typeLine ?? cat?.typeLine;
+    const cat = card.scryfallId ? byId.get(card.scryfallId.trim()) : undefined;
     const category = card.category ?? "magic";
+    const typeLine =
+      card.typeLine?.trim() ||
+      cat?.typeLine ||
+      (category === "magic" && !card.needsReview
+        ? fallback?.({ name: card.displayName, oracleId: card.oracleId ?? null })?.typeLine
+        : undefined);
     // Same list the deck editor uses — not catalog.isCommander or type-line guesses.
     const canBeCommander =
       !card.needsReview &&
@@ -48,9 +65,7 @@ export async function withBinderDeckHints(
   });
 }
 
-export async function withBinderDeckHint(
-  card: CollectionCard,
-): Promise<CollectionCard> {
+export async function withBinderDeckHint(card: CollectionCard): Promise<CollectionCard> {
   const [next] = await withBinderDeckHints([card]);
   return next ?? card;
 }

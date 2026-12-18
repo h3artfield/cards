@@ -5,12 +5,23 @@ import type { CollectionCard } from "../types";
  * Printings differ between a binder scan and store stock, so a card matches
  * on oracle id or name as well as the exact Scryfall printing.
  */
+export type OwnedPrinting = Pick<CollectionCard, "displayName" | "quantity" | "scryfallId" | "oracleId"> &
+  Partial<
+    Pick<
+      CollectionCard,
+      "frontImageUrl" | "setName" | "cardNumber" | "finish" | "conditionEstimate" | "detailsChosen"
+    >
+  >;
+
 export type OwnedCardIndex = {
+  printings?: Map<string, OwnedPrinting[]>;
   scryfallIds: Set<string>;
   oracleIds: Set<string>;
   names: Set<string>;
   qtyByOracleId: Map<string, number>;
   qtyByName: Map<string, number>;
+  unresolvedByName?: Map<string, number>;
+  oracleByName?: Map<string, string>;
   count: number;
 };
 
@@ -53,11 +64,14 @@ export function collectionCardQuantity(card: { quantity?: number }): number {
 
 export function emptyOwnedCardIndex(): OwnedCardIndex {
   return {
+    printings: new Map(),
     scryfallIds: new Set(),
     oracleIds: new Set(),
     names: new Set(),
     qtyByOracleId: new Map(),
     qtyByName: new Map(),
+    unresolvedByName: new Map(),
+    oracleByName: new Map(),
     count: 0,
   };
 }
@@ -66,19 +80,32 @@ function bump(map: Map<string, number>, key: string, qty: number) {
   map.set(key, (map.get(key) ?? 0) + qty);
 }
 
+export function repeatedFace(name: string) {
+  const parts = name?.split("//");
+  if (parts?.length !== 2) return null;
+  const [a, b] = parts.map((face) => face.trim());
+  return a && a.toLowerCase() === b.toLowerCase() ? a : null;
+}
+
+export function playableCopy(c: Pick<CollectionCard, "status" | "displayName"> &
+  Partial<Pick<CollectionCard, "setName" | "needsReview" | "typeLine" | "category" | "quantity">>) {
+  return c.status === "owned" &&
+    !c.needsReview &&
+    (c.category ?? "magic") === "magic" &&
+    Number.isSafeInteger(c.quantity ?? 1) && (c.quantity ?? 1) > 0 &&
+    !repeatedFace(c.displayName) &&
+    !/\bart series\b/i.test(c.setName ?? "") &&
+    !/^(?:token|emblem|art series|memorabilia)\b/i.test(c.typeLine ?? "");
+}
+
 /** Only cards still in the binder count — anything traded in is gone. */
 export function buildOwnedCardIndex(
-  cards: Array<
-    Pick<
-      CollectionCard,
-      "scryfallId" | "oracleId" | "displayName" | "status" | "needsReview" | "quantity"
-    >
-  >,
+  cards: Array<OwnedPrinting & Pick<CollectionCard, "status" | "needsReview">>,
 ): OwnedCardIndex {
   const index = emptyOwnedCardIndex();
 
   for (const card of cards) {
-    if (card.status !== "owned") continue;
+    if (!playableCopy(card)) continue;
     const qty = collectionCardQuantity(card);
     index.count += qty;
     if (card.scryfallId) index.scryfallIds.add(card.scryfallId);
@@ -87,9 +114,17 @@ export function buildOwnedCardIndex(
       bump(index.qtyByOracleId, card.oracleId, qty);
     }
     const name = normalizeCardName(card.displayName);
+    const identity = card.oracleId ? "o:" + card.oracleId : "n:" + name;
+    if (index.printings) {
+      const printings = index.printings.get(identity) ?? [];
+      printings.push(card);
+      index.printings.set(identity, printings);
+    }
     if (name) {
       index.names.add(name);
       bump(index.qtyByName, name, qty);
+      if (card.oracleId) index.oracleByName?.set(name, card.oracleId);
+      else if (index.unresolvedByName) bump(index.unresolvedByName, name, qty);
     }
   }
 
@@ -109,51 +144,76 @@ export function ownedQuantityFor(
   return 0;
 }
 
-type RosterIdentity = { name: string; oracleId?: string | null };
+type RosterIdentity = { name: string; oracleId?: string | null; copies?: number };
+export type DeckOwnership = {
+  printings?: OwnedPrinting[];
+  owned: number;
+  total: number;
+  percent: number;
+  missing: { name: string; copies: number }[];
+};
 
-/** One row per oracle id, or per name when the deck has no oracle id. */
-function uniqueRoster<T extends RosterIdentity>(roster: readonly T[] | undefined): T[] {
-  const keys = new Set<string>();
-  const rows: T[] = [];
-  for (const card of roster ?? []) {
-    const name = normalizeCardName(card.name);
-    const oracleId = card.oracleId?.trim() ?? "";
-    const key = oracleId || name;
-    if (!key || keys.has(key)) continue;
-    keys.add(key);
-    rows.push(card);
+/** Pool printings and repeated deck rows before allocating binder copies.
+ * The roster already contains one copy of each commander. */
+export function rosterOwnership<T extends RosterIdentity>(
+  roster: readonly T[] | undefined,
+  index: OwnedCardIndex,
+) {
+  const aliases = new Map<string, string>();
+  for (const row of roster ?? []) {
+    const name = normalizeCardName(row.name);
+    if (name && row.oracleId) aliases.set(name, row.oracleId);
   }
-  return rows;
+  const rows = new Map<string, { row: T; wanted: number; names: Set<string>; id?: string }>();
+  for (const row of roster ?? []) {
+    const name = normalizeCardName(row.name),
+      id = row.oracleId?.trim() || aliases.get(name) || index.oracleByName?.get(name);
+    if (!id && !name) continue;
+    const key = id ? "o:" + id : "n:" + name;
+    const group = rows.get(key) ?? { row, wanted: 0, names: new Set<string>(), id };
+    group.wanted +=
+      row.copies == null ? 1 : Number.isFinite(row.copies) ? Math.max(0, Math.trunc(row.copies)) : 0;
+    if (name) group.names.add(name);
+    rows.set(key, group);
+  }
+  let owned = 0,
+    total = 0;
+  const missing: Array<T & { copies: number }> = [];
+  const printings: OwnedPrinting[] = [];
+  const assigned = new Set<string>();
+  for (const { row, wanted, names, id } of rows.values()) {
+    if (!wanted) continue;
+    if (id) printings.push(...(index.printings?.get("o:" + id) ?? []));
+    const byId = id ? (index.qtyByOracleId.get(id) ?? 0) : 0;
+    let fallback = 0;
+    for (const name of names) {
+      if (assigned.has(name)) continue;
+      assigned.add(name);
+      printings.push(...(index.printings?.get("n:" + name) ?? []));
+      fallback +=
+        index.unresolvedByName?.get(name) ??
+        (!index.unresolvedByName && !byId ? (index.qtyByName.get(name) ?? 0) : 0);
+    }
+    const covered = Math.min(wanted, byId + fallback);
+    total += wanted;
+    owned += covered;
+    if (covered < wanted) missing.push({ ...row, copies: wanted - covered });
+  }
+  if (!total) return null;
+  const percent = owned === total ? 100 : Math.min(99, Math.round((owned * 100) / total));
+  return { owned, total, percent, missing, printings };
 }
-
-/** Same match the ownership ring uses: oracle id, or the card name. */
 export function rosterCardInBinder(card: RosterIdentity, index: OwnedCardIndex): boolean {
-  const name = normalizeCardName(card.name);
-  const oracleId = card.oracleId?.trim() ?? "";
-  return Boolean((oracleId && index.oracleIds.has(oracleId)) || (name && index.names.has(name)));
+  return ownedQuantityFor(card, index) > 0;
 }
-
-/** Deck cards the binder does not currently hold. Sold cards are missing. */
 export function missingRosterCards<T extends RosterIdentity>(
   roster: readonly T[] | undefined,
   index: OwnedCardIndex,
-): T[] {
-  return uniqueRoster(roster).filter((card) => !rosterCardInBinder(card, index));
+) {
+  return rosterOwnership(roster, index)?.missing ?? [];
 }
-
-/**
- * Share of a deck's unique card names that are already in the binder.
- * Copies do not count twice: one Island in the binder covers the Island in the list.
- * Null when the deck has no card list yet.
- */
-export function deckOwnershipPercent(
-  roster: readonly RosterIdentity[] | undefined,
-  index: OwnedCardIndex,
-): number | null {
-  const rows = uniqueRoster(roster);
-  if (rows.length === 0) return null;
-  const owned = rows.filter((card) => rosterCardInBinder(card, index)).length;
-  return Math.round((owned / rows.length) * 100);
+export function deckOwnershipPercent(roster: readonly RosterIdentity[] | undefined, index: OwnedCardIndex) {
+  return rosterOwnership(roster, index)?.percent ?? null;
 }
 
 export function isCardOwned(
@@ -179,11 +239,7 @@ export function cardOwnershipTag(
  * Split a deck line across binder copies, then this shop's shelf.
  * Owned always wins: a binder Sol Ring covers the deck's Sol Ring.
  */
-export function splitCopyOwnership(
-  wanted: number,
-  ownedQty: number,
-  shopQty: number,
-): CopyOwnershipSplit {
+export function splitCopyOwnership(wanted: number, ownedQty: number, shopQty: number): CopyOwnershipSplit {
   const need = Number.isFinite(wanted) && wanted > 0 ? Math.floor(wanted) : 0;
   const owned = Math.min(need, Math.max(0, Math.floor(ownedQty) || 0));
   const remaining = need - owned;
@@ -192,11 +248,7 @@ export function splitCopyOwnership(
 }
 
 export function overlayTone(split: CopyOwnershipSplit): OverlayTone {
-  const parts = [
-    split.owned > 0,
-    split.buyHere > 0,
-    split.needElsewhere > 0,
-  ].filter(Boolean).length;
+  const parts = [split.owned > 0, split.buyHere > 0, split.needElsewhere > 0].filter(Boolean).length;
   if (parts === 0) return "none";
   if (parts > 1) return "mixed";
   if (split.owned > 0) return "owned";

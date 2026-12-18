@@ -1,4 +1,4 @@
-# The Game Lodge staff handbook
+# Card Scanner 9000 staff handbook
 
 This is the procedure book for store employees using Card Scanner. Answer a how-to question from the matching article. If no article covers the question, say so. Do not invent a button, a menu, or a click path.
 
@@ -263,13 +263,13 @@ Cards purchased on a buyback order are separate. When any of those are still on 
 
 Questions: what do customers see, where is the singles page, why can they add it to a cart, the picture is blank.
 
-Customers browse `https://cardscanner9000.com/s/the-game-lodge/inventory`.
+Customers browse the shop’s inventory page at /s/{store-slug}/inventory. Use the current store URL slug from Settings.
 
 That page shows catalog stock with a quantity above 0. A card from the full card catalog, rather than the store’s shelf, can be viewed and cannot be added to the cart.
 
 Tapping an in-stock card adds it to the cart at the shelf price. Checkout opens Shopify, and Shopify charges the last exported price.
 
-The **Singles** item on the shop menu still goes to TCGplayer until that menu item is changed. The inventory page and the Shopify shop are both live. They are not the same link yet.
+Check where the Singles menu item actually goes before sharing it. The store owner controls the destination.
 
 A missing picture is a catalog match problem, not a sign that the card is out of stock. **Cache all to storage** and **Retry missed images** on the inventory page store art for rows that already have a match.
 
@@ -325,7 +325,7 @@ Questions: how do I change the store name, where is the QR, how do I add an even
 - The event calendar embed.
 - The store QR code. Customers use it to start a buyback and to create an account.
 - The logo upload.
-- **Store details**: store name, URL slug, email notifications, and SMS. Press **Save store settings**. The slug is the public address `/s/` plus that slug. The Game Lodge slug is `the-game-lodge`.
+- **Store details**: store name, URL slug, email notifications, and SMS. Press **Save store settings**. The slug is the public address `/s/` plus that slug. Use the slug for the current store.
 - The Shopify connection.
 - **Your account**, for the owner’s email and password.
 

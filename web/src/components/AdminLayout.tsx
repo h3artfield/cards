@@ -34,7 +34,7 @@ const STORE_TABS = [
     match: ["/admin/reports", "/admin/customers"],
   },
   { href: "/admin/news", label: "News", match: ["/admin/news"] },
-  { href: "/admin/settings", label: "Settings", match: ["/admin/settings", "/admin/calendar"] },
+  { href: "/admin/settings", label: "Setup & settings", match: ["/admin/settings", "/admin/calendar"] },
 ];
 
 const CLERK_TABS = STORE_TABS.map((tab) =>
@@ -95,7 +95,7 @@ export function AdminLayout({
   const inStoreContext = Boolean(activeStore);
   const isPlatformInStore = session?.role === "platform" && inStoreContext;
   const needsStaff = session?.role === "store" && inStoreContext && !staff;
-  const seesSettings = canOpenStoreSettings({ staffName: staff?.name, email: session?.email });
+  const seesSettings = canOpenStoreSettings(session, activeStore?.id, staff?.role);
   const tabs = seesSettings ? STORE_TABS : CLERK_TABS;
 
   useIdleStaffLock(Boolean(staff), signOutStaff);
@@ -103,7 +103,7 @@ export function AdminLayout({
   return (
     <div className="storefront-theme admin-theme min-h-screen bg-[var(--ink-850)] text-[var(--text)]">
       <header className="border-b border-[var(--line-subtle)] bg-[var(--ink-800)]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <Link
             href={session?.role === "platform" ? "/admin/stores" : "/admin"}
             className="flex min-w-0 items-center gap-3"
@@ -121,7 +121,7 @@ export function AdminLayout({
               }
             />
           </Link>
-          <div className="flex shrink-0 items-center gap-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
             {session?.role === "platform" && activeStore && (
               <Link
                 href="/admin/stores"
@@ -181,14 +181,15 @@ export function AdminLayout({
         </div>
         {activeStore && !needsStaff ? <StaffAssistant /> : null}
         {showStoreTabs && activeStore && !needsStaff && (
-          <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-3">
+          <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto [scrollbar-width:thin] [scrollbar-color:#475569_transparent] px-4 pt-1 pb-3">
             {tabs.map((tab) => {
               const active = isTabActive(pathname, tab);
               return (
                 <Link
                   key={tab.href}
+                  aria-current={active ? "page" : undefined}
                   href={tab.href}
-                  className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold uppercase tracking-wide transition ${
+                  className={`shrink-0 whitespace-nowrap rounded-md border border-transparent px-3 py-2 text-sm font-semibold uppercase tracking-wide transition ${
                     active
                       ? "bg-[var(--accent)] text-[var(--ink-900)]"
                       : "text-[var(--text-lo)] hover:bg-[var(--ink-750)] hover:text-[var(--text-hi)]"

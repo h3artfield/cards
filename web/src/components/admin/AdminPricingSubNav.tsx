@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 const ITEMS = [
   { id: "rules", label: "Rules", href: "/admin/pricing?section=rules", pricingSection: true },
+  { id: "news-review", label: "News review", href: "/admin/pricing/news-review", pricingSection: false },
   { id: "buy", label: "Buy %", href: "/admin/pricing?section=buy", pricingSection: true },
   {
     id: "conditions",

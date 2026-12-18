@@ -1,0 +1,251 @@
+.sp-preview {
+  position: relative;
+  flex: none;
+  align-self: center;
+  line-height: 0;
+}
+.sp-preview > span {
+  position: absolute;
+  bottom: -2px;
+  right: -4px;
+  padding: 2px 5px;
+  font: 700 11px system-ui;
+  color: #171d23;
+  background: #f5d399;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.sp-preview button.sp-thumb,
+.sp-options button.sp-thumb,
+.pw .db-dialog .sp-preview button.sp-thumb {
+  display: block;
+  box-sizing: border-box;
+  width: 57px;
+  aspect-ratio: 63/88;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+  color: #f8e5bf;
+  background: linear-gradient(155deg, #264554, #111929);
+  border-radius: 5px;
+  box-shadow:
+    0 0 0 1px #8c9da64f,
+    0 5px 12px #02091194;
+  flex: none;
+}
+.sp-preview button.sp-thumb:is(:hover, :focus-visible),
+.sp-options button.sp-thumb:is(:hover, :focus-visible, [aria-pressed="true"]),
+.pw .db-dialog .sp-preview button.sp-thumb:hover {
+  outline: 2px solid #edc684;
+  outline-offset: 2px;
+}
+.sp-preview img,
+.sp-options img,
+.sp-zoom img,
+.sp-art > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 63/88;
+  object-fit: contain;
+  border-radius: inherit;
+}
+.sp-unavailable {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px;
+  font: 500 10px/1.2 system-ui;
+  overflow-wrap: anywhere;
+  color: #c8e0ea;
+  text-align: center;
+}
+.sp-unavailable b {
+  color: #f9daa1;
+}
+.sp-zoom[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+  border-radius: 12px;
+  background: #0e1e2b;
+  color: #ffdda0;
+  box-shadow:
+    0 0 0 1px #e9c58790,
+    0 14px 60px #000b;
+  overflow: hidden;
+}
+.sp-zoom b {
+  display: block;
+  text-align: center;
+  padding: 9px 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 13px/1.4 system-ui;
+}
+.sp-dialog {
+  border: 1px solid #566678;
+  padding: 0;
+  border-radius: 18px;
+  margin: auto;
+  width: min(760px, 94vw);
+  max-height: 91dvh;
+  color: #e4eef1;
+  background: linear-gradient(145deg, #1a3343, #0c1824 55%, #101e29);
+  box-shadow: 0 22px 110px #000b;
+  overscroll-behavior: contain;
+}
+.sp-dialog::backdrop {
+  background: #030810ba;
+  backdrop-filter: blur(5px);
+}
+.sp-dialog article {
+  padding: clamp(14px, 3vw, 26px);
+  font: 400 14px/1.5 system-ui;
+}
+.sp-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.sp-dialog header button {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid #5b757d;
+  color: white;
+  cursor: pointer;
+  font-size: 24px;
+}
+.sp-dialog header button:hover {
+  background: #345367;
+}
+.sp-dialog small {
+  font: 650 11px system-ui;
+  color: #80e2cb;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.sp-dialog h2 {
+  font: 500 clamp(23px, 3vw, 31px)/1.18 Georgia;
+  color: #ffe3ac;
+  margin: 4px 0 0;
+}
+.sp-dialog h3 {
+  font: 600 15px/1.42 system-ui;
+  color: #f0f5f8;
+  margin: 12px 0 4px;
+}
+.sp-dialog p {
+  font: 400 14px/1.5 system-ui;
+  color: #bed0d9;
+  margin: 5px 0;
+}
+.sp-dialog p button {
+  color: #9ae4d8;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sp-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  gap: 22px;
+}
+.sp-art {
+  position: relative;
+  align-self: start;
+  border-radius: 11px;
+  box-shadow: 0 3px 14px #0008;
+  aspect-ratio: 63/88;
+  background: #08131d;
+}
+.sp-art .sp-unavailable {
+  font-size: 15px;
+}
+.sp-price {
+  color: #afe9d9;
+}
+.sp-price b {
+  font-size: 25px;
+  line-height: 1.25;
+}
+.sp-dialog .oracle-copy {
+  margin: 9px 0;
+  font: 400 14px/1.55 system-ui;
+}
+.sp-options {
+  border-top: 1px solid #375365;
+  margin-top: 15px;
+}
+.sp-options > div {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 5px 4px 10px;
+}
+.sp-options > div > div {
+  flex: 0 0 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  font-size: 12px;
+  color: #cadde2;
+  overflow-wrap: anywhere;
+}
+.sp-options button.sp-thumb {
+  width: 64px;
+  margin-bottom: 4px;
+}
+.sp-options b {
+  color: #ffe2b4;
+}
+.db-items .sp-preview + span {
+  flex: 1;
+}
+@media (max-width: 590px) {
+  .sp-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sp-art {
+    width: min(60vw, 29dvh);
+    align-self: center;
+  }
+  .sp-dialog header {
+    margin-bottom: 12px;
+  }
+  .sp-preview button.sp-thumb,
+  .pw .db-dialog .sp-preview button.sp-thumb {
+    width: 48px;
+  }
+  .sp-dialog h3 {
+    margin-top: 8px;
+  }
+}
+.sp-options > div > div > span:last-child {
+  margin-top: auto;
+  color: #8ce3ce;
+}
+.sp-dialog header button:focus-visible,
+.sp-dialog p button:focus-visible {
+  outline: 2px solid #ffda95;
+}
+.sp-dialog .sp-options h3 {
+  margin-top: 10px;
+}
+.sp-dialog .sp-options p {
+  margin-block: 3px;
+}

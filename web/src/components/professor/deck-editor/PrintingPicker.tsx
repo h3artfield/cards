@@ -1,4 +1,5 @@
 "use client";
+import { OracleExplain } from "../OracleExplain";
 
 import { useEffect, useState } from "react";
 import type { DeckCardPrintingV1 } from "@/lib/professor-deck-editor/types-v1";
@@ -81,10 +82,10 @@ export function PrintingPicker({
             printing.language && printing.language !== "en" ? ` · ${printing.language}` : ""
           }`;
           return (
+            <div key={printing.scryfallId} className="oracle-plate">
             <button
-              key={printing.scryfallId}
               type="button"
-              className={`rounded p-1 text-left ${
+              className={`w-full rounded p-1 text-left ${
                 selected ? "bg-[rgba(224,180,76,0.16)] ring-2 ring-[var(--accent)]" : "hover:bg-[rgba(224,180,76,0.08)]"
               }`}
               aria-pressed={selected}
@@ -102,6 +103,10 @@ export function PrintingPicker({
                 <span className="block text-[10px] text-[var(--ok)]">In stock</span>
               ) : null}
             </button>
+            <div className="oracle-frame">
+              <OracleExplain slug={slug} name={cardName} image />
+            </div>
+            </div>
           );
         })}
       </div>

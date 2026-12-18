@@ -1,194 +1,262 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CommanderBracketRubricResult } from "@/lib/commander-bracket-rubric/v1/types";
+import { COMMANDER_BRACKET_META_V1 } from "@/lib/bracket-policy/commander-bracket-snapshot-v1";
+import { BRACKET_SOURCE } from "@/lib/bracket-policy/december-2026";
+import "./bracket-check.css";
+import { BracketStamp } from "./BracketStamp";
 
-type Evidence = { oracleId: string; name: string };
-
-type Signal = {
-  id: string;
-  label: string;
-  count: number;
-  bracketFloor: number | null;
-  evidence: Evidence[];
-  detail: string;
-};
-
-type BracketResult = {
-  assignedBracket: number;
-  assignedBracketName: string;
-  determiningSignals: Signal[];
-  signals: Signal[];
-  nextBracketTriggers: string[];
-  declaredOnlyBrackets: Array<{ bracket: number; reason: string }>;
-  notes: string[];
-};
-
-type Fetched = {
-  status: "loading" | "ready" | "error";
-  result: BracketResult | null;
+type Report = {
+  bracket: CommanderBracketRubricResult;
   unresolved: string[];
+  stamped?: boolean;
+  provisional?: boolean;
 };
-
-/** Evidence lists can run long; show enough to check the call without flooding. */
-const EVIDENCE_PREVIEW = 8;
-
-export function ProfessorDeckBracketPanel({
-  storeSlug,
-  commanderName,
-  cards,
-  requestedBracket,
-  onMeasured,
-}: {
+type Props = {
   storeSlug: string;
   commanderName: string;
+  partnerName?: string | null;
   cards: Array<{ name: string; copies?: number }>;
   requestedBracket?: number | null;
-  /** Called with the assigned bracket so an owner of this list can keep it. */
+  declared?: number;
+  stamp?: { query: string; revision: number };
   onMeasured?: (bracket: number) => void;
-}) {
-  const [fetched, setFetched] = useState<Fetched>({
-    status: "loading",
-    result: null,
-    unresolved: [],
+};
+
+export function useBracketCheck({
+  storeSlug,
+  commanderName,
+  partnerName,
+  cards,
+  declared,
+  stamp,
+  onMeasured,
+}: Props) {
+  const count = 1 + Number(Boolean(partnerName)) + cards.reduce((n, c) => n + (c.copies ?? 1), 0);
+  const payload = JSON.stringify({
+    commander: commanderName,
+    partner: partnerName || undefined,
+    cards,
+    declared,
   });
-  const [openSignal, setOpenSignal] = useState<string | null>(null);
-
-  // Serialized once so an equal decklist re-render does not refetch.
-  const payload = JSON.stringify({ commander: commanderName, cards });
-
+  const persist = count === 100 && stamp ? stamp : undefined;
+  const endpoint =
+    "/api/store/" +
+    encodeURIComponent(storeSlug) +
+    "/professor/" +
+    (persist ? "deck-editor/measured-bracket?" + persist.query : "bracket");
+  const body = persist ? JSON.stringify({ atRevision: persist.revision, declared }) : payload;
+  const key = endpoint + "|" + body + "|" + payload;
+  const [reply, setReply] = useState<{ key: string; result?: Report; error?: string } | null>(null);
+  const [attempt, retry] = useState(0);
+  const measured = useRef(onMeasured);
   useEffect(() => {
-    if (!commanderName || cards.length === 0) return;
-    const controller = new AbortController();
+    measured.current = onMeasured;
+  }, [onMeasured]);
 
+  const valid = !!commanderName && cards.length > 0;
+  useEffect(() => {
+    if (!valid) return;
+    const controller = new AbortController();
     void (async () => {
       try {
-        const res = await fetch(
-          `/api/store/${encodeURIComponent(storeSlug)}/professor/bracket`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: payload,
-            signal: controller.signal,
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.bracket) {
+          if (!controller.signal.aborted)
+            setReply({
+              key,
+              error:
+                res.status >= 400 && res.status < 500
+                  ? data.error
+                  : "No bracket available. Check the commander and card names, then try again.",
+            });
+          return;
+        }
+        if (controller.signal.aborted) return;
+        setReply({
+          key,
+          result: {
+            stamped:
+              data.measuredBracket?.verified === true && data.measuredBracket?.atRevision === data.revision,
+            bracket: data.bracket,
+            unresolved: data.unresolved ?? [],
+            provisional: data.provisional,
           },
-        );
-        if (!res.ok) throw new Error(`bracket request failed: ${res.status}`);
-        const data = (await res.json()) as {
-          bracket: BracketResult | null;
-          unresolved?: string[];
-        };
-        setFetched({ status: "ready", result: data.bracket, unresolved: data.unresolved ?? [] });
-        if (data.bracket) onMeasured?.(data.bracket.assignedBracket);
-      } catch (err) {
-        if ((err as Error)?.name === "AbortError") return;
-        setFetched({ status: "error", result: null, unresolved: [] });
+        });
+        if (!data.provisional && !data.unresolved?.length && count === 100)
+          measured.current?.(data.bracket.assignedBracket);
+      } catch {
+        if (!controller.signal.aborted)
+          setReply({ key, error: "The bracket check could not finish. Your list is still here." });
       }
     })();
-
     return () => controller.abort();
-    // payload carries commanderName and cards; listing them again would refetch
-    // on every render that rebuilds an equal array.
-  }, [storeSlug, payload]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, valid, endpoint, body, attempt, count]);
 
-  if (fetched.status === "loading") {
-    return <p className="professor-mtg-muted text-xs">Measuring the decklist…</p>;
-  }
-  if (fetched.status === "error" || !fetched.result) return null;
-
-  const result = fetched.result;
-  const missedRequest = requestedBracket != null && result.assignedBracket !== requestedBracket;
-
-  return (
-    <div>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="professor-mtg-label">Measured bracket</p>
-        {missedRequest ? (
-          <p className="professor-mtg-label text-amber-300">you asked for {requestedBracket}</p>
-        ) : null}
+  return {
+    valid,
+    count,
+    key,
+    reply: reply?.key === key ? reply : null,
+    retry: () => {
+      setReply(null);
+      retry((n) => n + 1);
+    },
+  };
+}
+export function ProfessorDeckBracketPanel(props: Props) {
+  const check = useBracketCheck(props);
+  return <BracketCheckResult check={check} requestedBracket={props.requestedBracket} />;
+}
+export function BracketCheckResult({
+  check,
+  requestedBracket,
+}: {
+  check: ReturnType<typeof useBracketCheck>;
+  requestedBracket?: number | null;
+}) {
+  const { valid, count, key, reply, retry } = check;
+  if (!valid) return <p className="brx-note">Choose a commander and add cards to check your bracket.</p>;
+  if (reply?.key !== key)
+    return (
+      <p className="brx-note" role="status">
+        Reading the deck and checking card interactions…
+      </p>
+    );
+  if (!reply.result)
+    return (
+      <div className="brx-note" role="alert">
+        {reply.error || "Check the card names."}{" "}
+        <button type="button" onClick={retry}>
+          Try again
+        </button>
       </div>
+    );
+  return <BracketReport key={key} {...reply.result} count={count} requested={requestedBracket} />;
+}
 
-      <p className="professor-mtg-body mt-1 text-lg font-bold">
-        {result.assignedBracket} · {result.assignedBracketName}
-      </p>
-      {result.assignedBracket <= 4 ? (
-        <p className="professor-mtg-muted mt-1 text-[11px] leading-relaxed">
-          Deck Rating publishes the bracket digit only (B{result.assignedBracket}). The last three
-          digits stay unpublished for every band, including 5xxx, until W moves with the list.
-        </p>
-      ) : null}
-
-      <p className="professor-mtg-muted mt-2 text-xs leading-relaxed">
-        {result.determiningSignals.length === 0
-          ? "Nothing in this list pushes it above the baseline bracket."
-          : `Set by ${result.determiningSignals.map((s) => s.label.toLowerCase()).join(" and ")}.`}
-      </p>
-      <p className="professor-mtg-muted mt-1 text-[11px] leading-relaxed">
-        Tutors no longer affect brackets (WotC, Oct 2025). Game Changer list is the 2026-08-11 snapshot.
-      </p>
-
-      <ul className="mt-3 space-y-1">
-        {result.signals.map((signal) => {
-          const open = openSignal === signal.id;
-          const determining = result.determiningSignals.some((s) => s.id === signal.id);
-          const expandable = signal.evidence.length > 0;
-          return (
-            <li key={signal.id}>
-              <button
-                type="button"
-                className="flex w-full items-baseline justify-between gap-3 text-left"
-                onClick={() => setOpenSignal(open ? null : signal.id)}
-                disabled={!expandable}
-              >
-                <span className="professor-mtg-body text-xs">
-                  <span className={determining ? "font-bold text-amber-300" : undefined}>
-                    {signal.label}
-                  </span>
-                  <span className="professor-mtg-muted ml-2">{signal.count}</span>
-                </span>
-                {expandable ? (
-                  <span className="professor-mtg-muted shrink-0 text-[10px]">
-                    {open ? "hide" : "show"}
-                  </span>
-                ) : null}
-              </button>
-              {open ? (
-                <p className="professor-mtg-muted mt-1 text-[11px] leading-relaxed">
-                  {signal.detail}
-                  {signal.evidence.length > 0 ? (
-                    <>
-                      {" "}
-                      {signal.evidence
-                        .slice(0, EVIDENCE_PREVIEW)
-                        .map((e) => e.name)
-                        .join(", ")}
-                      {signal.evidence.length > EVIDENCE_PREVIEW
-                        ? ` and ${signal.evidence.length - EVIDENCE_PREVIEW} more`
-                        : ""}
-                    </>
-                  ) : null}
-                </p>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-
-      {result.nextBracketTriggers.length > 0 ? (
-        <div className="mt-3">
-          <p className="professor-mtg-label">What would raise it</p>
-          <ul className="professor-mtg-muted mt-1 list-disc space-y-0.5 pl-4 text-[11px]">
-            {result.nextBracketTriggers.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+export function BracketReport({
+  bracket,
+  unresolved,
+  count,
+  requested,
+  provisional: incomplete,
+  stamped,
+}: Report & {
+  count: number;
+  requested?: number | null;
+}) {
+  const floor = bracket.assignedBracket;
+  const provisional = incomplete || count !== 100 || unresolved.length > 0;
+  const [inspect, setInspect] = useState(floor);
+  const reasons = new Set(bracket.determiningSignals.map((s) => s.id));
+  const signals = [...bracket.signals].sort((a, b) => Number(reasons.has(b.id)) - Number(reasons.has(a.id)));
+  return (
+    <section className="brx" aria-label="Commander bracket result">
+      <header className="brx-banner" role="status">
+        {provisional ? (
+          <div className="brx-seal" aria-hidden="true">
+            {floor}
+          </div>
+        ) : (
+          <BracketStamp value={floor} reveal />
+        )}
+        <div>
+          <small>
+            {provisional
+              ? "Provisional estimate"
+              : stamped
+                ? "Saved deck · Professor check"
+                : "Professor estimate · Unsaved list"}{" "}
+            · {count} cards
+          </small>
+          <h2>
+            {provisional ? "Bracket " + floor : "Deck qualifies for bracket " + floor} ·{" "}
+            {bracket.assignedBracketName}
+          </h2>
+          <p>
+            {reasons.size
+              ? "Based on " + bracket.determiningSignals.map((s) => s.label).join(" and ") + "."
+              : floor === 1
+                ? "You declared a theme-first deck."
+                : "No card signal raised the starting bracket. A theme-first deck may qualify for Exhibition."}
+          </p>
+          {requested != null && requested !== floor && <p>Original build goal · Bracket {requested}.</p>}
         </div>
-      ) : null}
-
-      {fetched.unresolved.length > 0 ? (
-        <p className="professor-mtg-muted mt-3 text-[11px]">
-          {fetched.unresolved.length} card{fetched.unresolved.length === 1 ? "" : "s"} could not be
-          read, so this may measure low.
+      </header>
+      {(count !== 100 || unresolved.length > 0) && (
+        <div className="brx-warning">
+          {count !== 100 && <p>Counted {count} of 100 cards including the command zone.</p>}
+          {unresolved.length > 0 && (
+            <p>Unmatched cards can lower this estimate. Check {unresolved.join(", ")}.</p>
+          )}
+        </div>
+      )}
+      <div className="brx-body">
+        <small>Explore the brackets · viewing a bracket leaves your result unchanged</small>
+        <div className="brx-track">
+          {([1, 2, 3, 4, 5] as const).map((n) => (
+            <button
+              type="button"
+              key={n}
+              aria-pressed={inspect === n}
+              data-floor={n === floor}
+              aria-label={"Bracket " + n + " · " + COMMANDER_BRACKET_META_V1[n].name}
+              onClick={() => setInspect(n)}
+            >
+              <b>{n}</b>
+              <span>{COMMANDER_BRACKET_META_V1[n].name}</span>
+            </button>
+          ))}
+        </div>
+        <p aria-live="polite">
+          <strong>{COMMANDER_BRACKET_META_V1[inspect].name}</strong> ·{" "}
+          {COMMANDER_BRACKET_META_V1[inspect].intentPhilosophy}
         </p>
-      ) : null}
-    </div>
+        <h3>Why this bracket?</h3>
+        {signals.map((signal) => (
+          <details key={signal.id} open={reasons.has(signal.id)} className="brx-signal">
+            <summary>
+              <b>{signal.count}</b>
+              <span>{signal.label}</span>
+              {signal.bracketFloor && <em>B{signal.bracketFloor}</em>}
+            </summary>
+            <p>{signal.detail}</p>
+            {signal.evidence.length > 0 && (
+              <ul>
+                {signal.evidence.map((c) => (
+                  <li key={c.oracleId || c.name}>{c.name}</li>
+                ))}
+              </ul>
+            )}
+          </details>
+        ))}
+        {bracket.nextBracketTriggers.length > 0 && (
+          <details className="brx-signal">
+            <summary>
+              <span>What could raise this bracket?</span>
+            </summary>
+            {bracket.nextBracketTriggers.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </details>
+        )}
+        <footer>
+          {bracket.notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+          <a href={BRACKET_SOURCE} target="_blank" rel="noreferrer">
+            Wizards bracket guidance ↗
+          </a>
+        </footer>
+      </div>
+    </section>
   );
 }

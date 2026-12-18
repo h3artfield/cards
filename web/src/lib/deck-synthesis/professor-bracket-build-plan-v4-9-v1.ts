@@ -4,7 +4,7 @@
 import type { CommanderBracket } from "@/lib/bracket-policy/commander-bracket-snapshot-v1";
 import type { DeckCharterV45 } from "./professor-council-state-v4-5-v1";
 import type { CreativeProfessorPass1V4 } from "./professor-creative-pass1-contracts-v4";
-import { loadCommanderBracketPolicyV49, type CommanderBracketPolicyV49 } from "./professor-bracket-policy-v4-9-v1";
+import { loadCommanderBracketPolicyV49 } from "./professor-bracket-policy-v4-9-v1";
 
 export const PROFESSOR_BRACKET_BUILD_PLAN_V4_9_V1_VERSION = "professor-bracket-build-plan-v4-9-v1";
 
@@ -111,7 +111,7 @@ export function buildBracketBuildPlanV49(args: {
       policy.gameChangerMax === 0
         ? "No Game Changers"
         : `Select Game Changers that improve ${primary}, not generic power inserts`,
-    fastManaStrategy: args.bracket >= 4 ? "Prioritize premium mana rocks and efficient ramp" : args.bracket === 3 ? "Solid ramp without cEDH fast mana density" : "Modest ramp only",
+    fastManaStrategy: args.bracket >= 4 ? "Prioritize premium mana rocks and efficient ramp" : args.bracket === 3 ? "Ramp without Permanent Fast Mana Game Changers" : "Modest ramp only",
     tutorStrategy: args.bracket >= 4 ? "Efficient tutors to key engine/finisher pieces" : args.bracket === 3 ? "Limited tutors for missing roles" : "Minimal tutoring",
     protectionStrategy: args.bracket >= 3 ? "Protect high-value turns and commander when relevant" : "Light protection",
     disruptionStrategy: args.bracket >= 4 ? "Free/cheap interaction and stack interaction where colors allow" : "Role-appropriate interaction",
@@ -146,11 +146,11 @@ export function buildBracketStrategyCouncilTurnsV49(args: {
   return {
     creative:
       b >= 4
-        ? `The player asked for B${b} Optimized. ${args.primaryStrategy} alone isn't enough — we need this deck to convert development into a fast, decisive kill while keeping ${args.playStyle.toLowerCase()} identity.`
+        ? `The player asked for B${b} ${b===4?'High-Power':'Unlimited'}. ${args.primaryStrategy} alone isn't enough — we need this deck to convert development into a fast, decisive kill while keeping ${args.playStyle.toLowerCase()} identity.`
         : `We're building for B${b}. Keep ${args.primaryStrategy.toLowerCase()} as the spine, but every pick must respect ${args.plan.expectedExperience.toLowerCase()}`,
     research:
       b >= 4
-        ? `B${b} gives us the full Game Changer pool. I'll search for premium acceleration, efficient tutors, snowballing engines, low-cost protection/interaction, and compact finishers that reinforce ${args.commanderName.split(",")[0]} — not generic cEDH soup.`
+        ? `B${b} calls for ${b===4?"at most six Game Changers, including at most three Permanent Fast Mana cards":"unlimited Game Changers"}. I'll search for premium acceleration, efficient tutors, snowballing engines, low-cost protection/interaction, and compact finishers that reinforce ${args.commanderName.split(",")[0]} — not generic cEDH soup.`
         : `I'll filter candidates by B${b} policy: ${args.plan.gameChangerStrategy}. Search targets ${args.plan.bracketPowerLeversToUse.slice(0, 3).join(", ")}.`,
     critic:
       `Our target is not merely legality — the finished deck must play like B${b}. I'll track speed, consistency, mana quality, tutor density, interaction efficiency, and kill compactness vs ${args.relationship}.`,

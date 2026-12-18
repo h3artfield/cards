@@ -49,7 +49,8 @@ export function useCardEnrichment(
   useEffect(() => {
     if (!slug || nameKey.length === 0) return;
     const all = nameKey.split("\u0001");
-    let cancelled = false;
+    const controller = new AbortController();
+    const pending = new Set<() => void>();
 
     const load = async <T,>(
       path: string,
@@ -59,17 +60,22 @@ export function useCardEnrichment(
     ): Promise<void> => {
       if (names.length === 0) return;
       names.forEach((name) => requested.add(name));
+      const release = () => names.forEach(name => requested.delete(name));
+      pending.add(release);
       try {
         const response = await fetch(`/api/store/${slug}/professor/${path}`, {
           method: "POST",
+          signal: controller.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ cardNames: names }),
         });
         if (!response.ok) throw new Error(`${path} returned ${response.status}`);
         const data = (await response.json()) as T;
-        if (!cancelled) apply(data);
+        if (!controller.signal.aborted) apply(data);
       } catch {
-        for (const name of names) requested.delete(name);
+        if (!controller.signal.aborted) release();
+      } finally {
+        pending.delete(release);
       }
     };
 
@@ -113,7 +119,9 @@ export function useCardEnrichment(
     }
 
     return () => {
-      cancelled = true;
+      controller.abort();
+      // An interrupted request cannot mark names as loaded on the next pass.
+      pending.forEach(release => release());
     };
   }, [nameKey, slug, wantImages, wantInventory, wantPrices]);
 

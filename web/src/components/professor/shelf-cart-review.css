@@ -1,0 +1,10 @@
+.shelf-quote{display:grid;gap:10px;margin:12px 0;padding:16px;border:1px solid var(--line,#73737380);border-radius:14px;box-shadow:0 5px 14px #0001;min-width:0;text-align:left;font-size:15px;line-height:1.4;color:var(--text-hi,inherit);background:var(--ink-800,transparent)}
+.shelf-quote label{display:flex;gap:9px;align-items:center;cursor:pointer}
+.shelf-quote input[type=checkbox]{width:17px;height:17px;accent-color:#ee893b}
+.shelf-quote small{display:block;font-size:13px;opacity:.88}
+.shelf-quote ul{max-height:330px;overflow:auto;list-style:none;margin:0;padding:0}
+.shelf-quote li{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:10px;border-top:1px solid var(--line,#7776);padding:8px 3px;overflow-wrap:anywhere}
+.shelf-quote .shelf-quote-go{display:block;background:#f39441;color:#221507;width:100%;border-radius:8px;padding:12px 10px;font-size:16px;font-weight:bold}
+.shelf-quote .shelf-toggle{justify-self:start;font-weight:600;text-decoration:underline;cursor:pointer}
+.shelf-quote button:disabled{opacity:.6;cursor:default}
+.shelf-quote [role=alert]{font-weight:600}

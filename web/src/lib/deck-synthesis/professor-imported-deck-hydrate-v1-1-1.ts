@@ -1,3 +1,5 @@
+import {winningLines} from "../semantic-visualization/finishes";
+import {observed} from "../semantic-visualization/observed";
 /**
  * Resolve an imported Commander list against the deck-resolution catalog.
  */
@@ -54,10 +56,12 @@ export function canonicalFactsFromOracleIdV111(
   if (!cardTruthAllowsIntelligenceParticipation(truth) || !truth.oracleId) return null;
   const oracleText = truth.oracleText;
   const typeLine = truth.typeLine;
+  const power=card.cardFaces?.[0]?.power??(card as {power?:string}).power;
   return {
     oracleId: truth.oracleId,
     name: truth.name,
     manaValue: truth.manaValue,
+    ...(power&&/^\d+$/.test(power)?{printedPower:Number(power)}:{}),
     typeLine,
     colorIdentity: truth.colorIdentity,
     oracleText,
@@ -289,18 +293,25 @@ export function hydrateProfessorImportedDeckV111(args: {
 
   const landCount = lands.reduce((sum, land) => sum + land.copies, 0);
   const theme = args.deckTheme?.trim();
+  const inventory=[commander,...nonlands,...lands];
+  const names=new Set(inventory.map(c=>c.name));
+  const verified=winningLines(inventory,[commander.name]);
+  const routes=[...verified,...observed.filter(r=>r.names.every(n=>names.has(n)))];
+  const examples=routes.slice(0,4).map(r=>r.title+" · "+r.names.join(" + ")+". "+r.steps.join(" ")+" "+r.caveat);
+  const core=new Set(verified.flatMap(r=>r.names));
+  const independent=routes.find(r=>!r.names.includes(commander.name));
   const deck: SolDirectedConstructedDeckV11 = {
     commander,
     landCount,
     lands,
     nonlands,
-    primaryWinPaths: theme
+    primaryWinPaths: examples.length?examples:theme
       ? [`Preserve the imported ${commander.name} list's existing win conditions (${theme}).`]
       : [`Preserve the imported ${commander.name} list's existing win conditions.`],
-    secondaryWinPaths: [],
+    secondaryWinPaths: independent?[independent.title+" · "+independent.names.join(" + ")]:[],
     expectedPlayPattern: args.playstyle,
-    structuralNecessities: [commander.name],
-    replaceableFlex: nonlands.map((card) => card.name),
+    structuralNecessities: [...new Set([commander.name,...core])],
+    replaceableFlex: nonlands.filter(c=>!core.has(c.name)).map((card) => card.name),
   };
 
   return { commander, deck, preview };

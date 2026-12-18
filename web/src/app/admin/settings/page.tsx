@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AdminLayout } from "@/components/AdminLayout";
 import { AdminAccountForms } from "@/components/admin/AdminAccountForms";
 import { StoreOwnerPasswordForm } from "@/components/admin/StoreOwnerPasswordForm";
+import { StoreSetupGuide } from "@/components/admin/StoreSetupGuide";
 import { StaffManagementPanel } from "@/components/admin/StaffManagementPanel";
 import { ShopAgentUsageLine } from "@/components/admin/ShopAgentUsageLine";
 import { ShopAgentNotes } from "@/components/admin/ShopAgentNotes";
@@ -12,12 +13,11 @@ import { Button } from "@/components/Button";
 import { StoreQrCode } from "@/components/StoreQrCode";
 import { StoreCalendarEmbedPanel } from "@/components/StoreCalendarEmbedPanel";
 import { StoreLogoUpload } from "@/components/StoreLogoUpload";
-import { ShopifyIntegrationSettings } from "@/components/admin/ShopifyIntegrationSettings";
+import { RegisterSetup } from "@/components/admin/RegisterSetup";
 import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
 import { canOpenStoreSettings } from "@/lib/staff/settings-access";
 import { slugifyStoreName } from "@/lib/store-slug";
-import { getConfiguredAppUrl } from "@/lib/app-url";
 import type { StoreSettings } from "@/lib/types";
 
 type AccountInfo = {
@@ -28,7 +28,7 @@ type AccountInfo = {
 
 export default function AdminSettingsPage() {
   const { loading: authLoading, activeStore, session, refresh, staff } = useAdmin();
-  const seesSettings = canOpenStoreSettings({ staffName: staff?.name, email: session?.email });
+  const seesSettings = canOpenStoreSettings(session, activeStore?.id, staff?.role);
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [storeSlug, setStoreSlug] = useState("");
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -57,6 +57,7 @@ export default function AdminSettingsPage() {
     setStoreMessage(null);
     const form = new FormData(e.currentTarget);
     const payload: Record<string, unknown> = {
+      storeId:settings?.id,
       storeName: form.get("storeName"),
       storeSlug: form.get("storeSlug") || storeSlug,
       emailNotificationsEnabled: form.get("emailNotificationsEnabled") === "on",
@@ -85,7 +86,7 @@ export default function AdminSettingsPage() {
         <div className="max-w-md rounded-xl border bg-white p-6 text-sm">
           <h2 className="text-lg font-semibold text-slate-900">Settings</h2>
           <p className="mt-2 text-slate-600">
-            Store settings stay with Heartfield and Cody. The calendar is in the main menu.
+            Sign in with an owner profile to manage this shop. The calendar is in the main menu.
           </p>
           <p className="mt-3">
             <Link href="/admin/calendar" className="text-indigo-600 hover:underline">
@@ -97,7 +98,7 @@ export default function AdminSettingsPage() {
     );
   }
 
-  if (!settings) return <AdminLayout><p>Loading...</p></AdminLayout>;
+  if (!settings||settings.id!==activeStore?.id) return <AdminLayout><p>Loading...</p></AdminLayout>;
 
   return (
     <AdminLayout>
@@ -109,7 +110,8 @@ export default function AdminSettingsPage() {
         </div>
       </div>
 
-      <StaffManagementPanel />
+      <StoreSetupGuide key={settings.id+"-"+settings.posProvider} storeId={settings.id} />
+      <div id="staff"><StaffManagementPanel /></div>
 
       <div className="mt-4 max-w-lg">
         <ShopAgentNotes />
@@ -146,7 +148,7 @@ export default function AdminSettingsPage() {
         onSubmit={saveStoreSettings}
         className="mt-4 max-w-md space-y-4 rounded-xl border bg-white p-6"
       >
-        <h3 className="font-semibold text-gray-900">Store details</h3>
+        <h3 id="details" className="font-semibold text-gray-900">Store details</h3>
         <label className="block text-sm">
           <span className="font-medium">Store name</span>
           <input
@@ -221,7 +223,7 @@ export default function AdminSettingsPage() {
             {storeMessage}
           </p>
         ) : null}
-        <Button type="submit">Save store settings</Button>
+        <Button type="submit">Save store settings</Button> <a className="text-sm underline" href="#setup">Back to setup</a>
       </form>
 
       {isPlatformAdmin && (
@@ -231,17 +233,7 @@ export default function AdminSettingsPage() {
         />
       )}
 
-      <div className="mt-4 max-w-lg rounded-xl border bg-white p-4 text-sm">
-        <p className="font-medium text-gray-900">Customer app URL</p>
-        <p className="mt-1 text-xs text-gray-600">
-          QR codes point customers to this URL.
-        </p>
-        <p className="mt-2 break-all font-mono text-xs text-indigo-800">
-          {getConfiguredAppUrl()}
-        </p>
-      </div>
-
-      <ShopifyIntegrationSettings />
+      <RegisterSetup key={settings.id} storeId={settings.id} provider={settings.posProvider} onSaved={posProvider=>setSettings(prev=>prev&&prev.id===settings.id?{...prev,posProvider}:prev)}/>
 
       {isStoreOwner && (
         <div className="mt-8 max-w-md">

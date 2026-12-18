@@ -1,3 +1,5 @@
+import {inventoryImageProxyPath} from "./image-url";
+export {inventoryImageProxyPath};
 import { tcgplayerCdnImageCandidates } from "../tcgplayer-inventory/cdn-image-fetch";
 import {
   cardNameFromInventoryItem,
@@ -247,12 +249,7 @@ export async function resolveInventoryImageBuffer(
   };
 }
 
-export function inventoryImageProxyPath(
-  slug: string,
-  inventoryItemId: string,
-): string {
-  return `/api/store/${encodeURIComponent(slug)}/inventory/image?itemId=${encodeURIComponent(inventoryItemId)}&v=23`;
-}
+
 
 /** Short label for clerk / search context. */
 export function inventoryCardLabel(item: InventoryItem): string {

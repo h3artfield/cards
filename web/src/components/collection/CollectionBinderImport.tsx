@@ -185,8 +185,8 @@ export function CollectionBinderImport({
   return (
     <div className="space-y-4">
       {layout === "line" ? (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="collection-import space-y-2">
+          <div className="collection-import-row flex flex-wrap items-center gap-2">
             {game === "magic" ? (
               <CollectionCardSearch
                 slug={slug}
@@ -207,12 +207,12 @@ export function CollectionBinderImport({
               disabled={busy}
               onClick={() => fileRef.current?.click()}
             >
-              Upload list
+              Upload<span className="hidden sm:inline">&nbsp;list</span>
             </button>
             <input
               value={url}
               onChange={(event) => setUrl(event.target.value)}
-              placeholder="Moxfield, Archidekt, Goldfish, DeckCheck, CubeCobra link"
+              placeholder="Paste a deck link" title="Moxfield, Archidekt, MTGGoldfish, DeckCheck or CubeCobra"
               className={`${authInput} !mt-0 h-12 min-w-[12rem] flex-1 !py-0 lg:max-w-xs`}
               aria-label="Collection link"
             />
@@ -229,7 +229,7 @@ export function CollectionBinderImport({
             </Link>
           </div>
           <p className={authSubtext}>
-            ManaBox, Deckbox, Delver Lens, and TCGPlayer collections upload as a CSV. A public deck link pulls the list in.
+            Upload a CSV or text file, or paste a public deck link.
           </p>
         </div>
       ) : (

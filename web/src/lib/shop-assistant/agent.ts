@@ -1,3 +1,4 @@
+import { shiftAllowed, shiftAnswer } from "./shift-brief";
 import { STORE_TIME_ZONE, storeDay } from "../reports/daily-reports";
 import type { AdminSession } from "../types";
 import { canUseShopTool } from "./access";
@@ -52,7 +53,7 @@ export const AGENT_ROWS_FOR_MODEL = 12;
 export type AgentHistoryTurn = { role: "user" | "assistant"; text: string };
 
 export type AgentPanel = {
-  tool: ShopToolId | "run_sql" | "card_lookup" | CustomerToolId;
+  tool: ShopToolId | ShiftTool | "run_sql" | "card_lookup" | CustomerToolId;
   answer: ShopAnswer;
   /** For a lookup about one customer: which token it is about. The browser puts the name on the card. */
   customer?: number;
@@ -103,7 +104,13 @@ export const CUSTOMER_TOOLS: AgentToolDefinition[] = [
 ];
 
 /** A lookup, or the one extra thing the conversation can do: put a report together. */
-export type AgentToolName = ShopToolId | "card_lookup" | "build_report" | "draft_discord_post" | "draft_calendar_event" | "edit_calendar_event" | "remove_calendar_event" | "draft_event_flyers" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
+const SHIFT_CHECKS = {
+  shift_brief: "Rank this shop’s shift priorities across stalled buybacks, recent sales vs stock, shelf moves and slow inventory. For opening a shift, next steps or a daily briefing.",
+  shift_restock: "Compare recorded sales from the last seven complete report days with the seven before and flag catalog rows with fewer available units than recently sold. No forecast or orders.",
+};
+type ShiftTool = keyof typeof SHIFT_CHECKS;
+
+export type AgentToolName = ShopToolId | ShiftTool | "card_lookup" | "build_report" | "draft_discord_post" | "draft_calendar_event" | "edit_calendar_event" | "remove_calendar_event" | "draft_event_flyers" | "run_sql" | "store_notes" | "suggest_store_note" | CustomerToolId;
 
 /** Runs one SQL question. Given only when the SQL runner is switched on for this person. */
 export type SqlRunner = (sql: unknown) => Promise<SqlToolOutcome>;
@@ -385,6 +392,7 @@ export type AgentTurnInput = {
 
 export type AgentTurnDeps = {
   model: AgentModel;
+  shiftChecks?: boolean;
   loader: ShopDataLoader;
   now: Date;
   /** Stops the turn between model calls, for when the person closes the conversation. */
@@ -436,6 +444,8 @@ const STATUS_WORDS: Record<AgentToolName, string> = {
   valuable_stock: "Finding the most valuable cards…",
   stock_query: "Searching the stock…",
   sales_query: "Searching the sales…",
+  shift_brief: "Checking shift priorities…",
+  shift_restock: "Comparing sales and stock…",
   stuck_orders: "Checking the open buyback orders…",
   calendar_events: "Checking the event calendar…",
   offer_price_notes: "Reading the price notes…",
@@ -499,7 +509,7 @@ export const STORE_NOTES_FRAMING =
 
 export function buildAgentPrompt(
   now: Date,
-  options: { canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean; customers?: "cards" | "figures"; canDraftEvent?: boolean; canDraftFlyers?: boolean; canLookUpCards?: boolean } = {},
+  options: { shiftChecks?: boolean; canDraftPost?: boolean; canRunSql?: boolean; notes?: TurnNotes; canSuggestNote?: boolean; customers?: "cards" | "figures"; canDraftEvent?: boolean; canDraftFlyers?: boolean; canLookUpCards?: boolean } = {},
 ): string {
   const noteTopics = Object.keys(options.notes?.byTopic ?? {}) as NoteTopic[];
   return [
@@ -508,7 +518,7 @@ export function buildAgentPrompt(
     "",
     `Today is ${weekday.format(now)}, ${storeDay(now)}.`,
     "",
-    "Facts about the store come only from your tools.",
+    "Facts about the store come only from your tools. A lookup cannot change anything. Drafts require explicit approval before taking effect.",
     "- For anything about sales, stock, shelves, prices the store would pay, or cards to move, call a tool. Never answer those from memory or from earlier in the conversation if the person is asking for current figures.",
     "- Never state a number that is not in a tool result from this turn or an earlier reply. You may add, subtract or take a percentage of figures the tools gave you, and nothing else. If you do not have a figure, say so.",
     "- The person sees each tool's full table under your reply. Do not repeat the table. Say what matters in one to three sentences and point at the table.",
@@ -553,6 +563,9 @@ export function buildAgentPrompt(
             "- Those three tools show the person a card to open. You never see its contents: say it is ready for you to open, and never state or guess a balance, an amount, a date or a card from it. You cannot answer follow-up questions about what the card holds; say they can read it on the card.",
           ]
         : ["- You cannot look up one customer's details in this conversation. If asked about a specific customer, say so and offer the store credit list."]),
+    ...(options.shiftChecks ? [
+      "- For a morning handoff, workload triage, or what to tackle next, use shift_brief. For what is selling faster than stock on hand or what to check before reordering, use shift_restock. State the date window. These are current checks only. Mention partial reads, never predict sales, propose purchase quantities or claim you placed an order.",
+    ] : []),
     "- After stuck_orders: say how many buyback orders have stopped and name each one by its order number, with whether to retry or cancel it (if there are more than five, name the five that stopped longest ago). Then say Retry and Cancel are buttons on the Orders page. You cannot press them: never say you retried, restarted or cancelled an order, or that you will.",
     "- The tables for what you looked up in this reply are shown underneath your words. Call one \"the table below\", never \"the table above\". \"Above\" is only for something from an earlier reply.",
     "- Say a list or card is \"ready for you to open\" only in a reply where you called its tool. If it was shown earlier, call it \"the list above\". Never say you opened it, or that it is open: it stays closed until the person presses its button.",
@@ -646,10 +659,13 @@ export function plainText(text: string): string {
 }
 
 export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): Promise<AgentTurnResult> {
-  const system = buildAgentPrompt(deps.now, { canDraftEvent: Boolean(deps.draftEvent), canDraftFlyers: Boolean(deps.draftFlyers), canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote), customers: deps.customers ? (deps.customers.figuresToModel ? "figures" : "cards") : undefined, canLookUpCards: Boolean(deps.cardLookup) });
+  const system = buildAgentPrompt(deps.now, { shiftChecks: deps.shiftChecks, canDraftEvent: Boolean(deps.draftEvent), canDraftFlyers: Boolean(deps.draftFlyers), canDraftPost: Boolean(deps.draftPost), canRunSql: Boolean(deps.runSql), notes: deps.notes, canSuggestNote: Boolean(deps.suggestNote), customers: deps.customers ? (deps.customers.figuresToModel ? "figures" : "cards") : undefined, canLookUpCards: Boolean(deps.cardLookup) });
   const noteTopics = Object.keys(deps.notes?.byTopic ?? {}) as NoteTopic[];
   const tools = [
     ...agentToolDefinitions(),
+    ...(deps.shiftChecks ? Object.entries(SHIFT_CHECKS)
+      .filter(([name]) => shiftAllowed(name as ShiftTool, input.session))
+      .map(([name, description]) => ({name, description, parameters: {type: "object", properties: {}, additionalProperties: false}})) : []),
     BUILD_REPORT_TOOL,
     ...(deps.draftPost ? [DRAFT_POST_TOOL] : []),
     ...(deps.runSql ? [RUN_SQL_TOOL] : []),
@@ -931,6 +947,18 @@ export async function runAgentTurn(input: AgentTurnInput, deps: AgentTurnDeps): 
   };
 
   const runCall = async (call: AgentToolCall): Promise<string> => {
+    if (call.name === "shift_brief" || call.name === "shift_restock") {
+      const args = parseArgs(call.arguments);
+      if (!deps.shiftChecks || !shiftAllowed(call.name, input.session) || !args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).length) {
+        return JSON.stringify({error: "That shift check is unavailable or received unexpected arguments."});
+      }
+      const prior = panels.find(panel => panel.tool === call.name);
+      if (prior) return forModel(prior.answer);
+      const answer = await shiftAnswer(call.name, deps.loader, input.storeId, deps.now);
+      noteUsed(call.name);
+      panels.push({tool: call.name, answer});
+      return forModel(answer);
+    }
     if (call.name === CARD_LOOKUP_TOOL.name) return runCardLookup(parseArgs(call.arguments));
     if (call.name === BUILD_REPORT_TOOL.name) return runReport(parseArgs(call.arguments));
     if (call.name === DRAFT_POST_TOOL.name) return runDraftPost(parseArgs(call.arguments));

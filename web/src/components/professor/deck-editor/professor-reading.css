@@ -1,0 +1,10 @@
+.pw .prof-reading{max-width:930px;margin:20px auto;padding:clamp(16px,3vw,34px);background:linear-gradient(132deg,#1f3441,#101923 68%);color:#e0e9ed;border:1px solid #645640;border-radius:15px;box-shadow:0 13px 32px #0003;overflow-wrap:anywhere}
+.pw .prof-reading small{color:#91dccb;letter-spacing:.11em;font-size:.72rem;text-transform:uppercase;font-weight:700}
+.pw .prof-reading h3{font:500 clamp(24px,3vw,32px) Georgia,serif;color:#ffdc9e;margin:9px 0 16px}
+.pw .prof-reading h4,.pw .prof-reading summary{font-size:1rem;color:#f2c98b;font-weight:650;margin:12px 0 6px}
+.pw .prof-reading p{font:400 15px/1.68 system-ui;color:#e0e9ed;white-space:pre-line;margin:5px 0 16px;max-width:82ch}
+.pw .prof-reading .prof-essay>div:first-of-type p{font:400 19px/1.6 Georgia,serif;color:#f6e7ce}
+.pw .prof-notes{columns:2 310px;column-gap:32px}
+.pw .prof-notes>div{break-inside:avoid;border-top:1px solid #ffffff20}
+.pw .prof-reading summary{cursor:pointer}
+.pw .prof-reading button{margin-top:12px}

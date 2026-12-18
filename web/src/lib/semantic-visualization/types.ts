@@ -74,6 +74,9 @@ export type SemanticMapClusterSummary = {
 };
 
 export type SemanticMapCardDetail = {
+  explainedNeighbor?:string;
+  localProjection?:{offsets: Record<string,number[]>; stress:number};
+  contributors?:{feature:string;weight:number}[];
   oracleId: string;
   name: string;
   manaCost?: string;
@@ -121,9 +124,10 @@ export type SemanticMapCardDetail = {
 };
 
 export type SemanticMapCompareResult = {
+  contributors?:{feature:string;weight:number}[];
   cardA: { oracleId: string; name: string; coordinates: { x: number; y: number; z: number } };
   cardB: { oracleId: string; name: string; coordinates: { x: number; y: number; z: number } };
-  semanticDistance: number;
+  semanticDistance: number | null;
   sharedActions: string[];
   differentActionsA: string[];
   differentActionsB: string[];
@@ -155,7 +159,7 @@ export type SemanticMapManifest = {
   version: typeof SEMANTIC_VISUALIZATION_VERSION;
   generatedAt: string;
   status: "EXPERIMENTAL";
-  label: "RC8 Semantic Map — Experimental";
+  label: "RC8 Semantic Map — Experimental" | "Professor · Card atlas";
   disclaimer: string;
   shadowParseManifestPath: string;
   shadowParseContentHash?: string;
@@ -165,7 +169,7 @@ export type SemanticMapManifest = {
   featureVectorVersion: typeof FEATURE_VECTOR_VERSION;
   derivedFeatureVersion: typeof DERIVED_FEATURE_VERSION;
   projectionAlgorithm: "UMAP";
-  projectionVersion: typeof PROJECTION_VERSION;
+  projectionVersion: typeof PROJECTION_VERSION | "umap-3d-refined-v2";
   projectionParameters: {
     nComponents: 3;
     nNeighbors: number;
@@ -173,7 +177,7 @@ export type SemanticMapManifest = {
     randomSeed: number;
     metric: "cosine";
   };
-  pca2dVersion: "pca-2d-v1";
+  pca2dVersion: "pca-2d-v1" | "pca-2d-v2";
   clusterVersion: typeof CLUSTER_VERSION;
   clusterCount: number;
   randomSeed: number;

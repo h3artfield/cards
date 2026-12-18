@@ -1,3 +1,4 @@
+import { isGameChanger, isFastMana, isMassLandDenial } from "../bracket-policy/december-2026";
 /**
  * Requirement-specific retrieval with global candidate dictionary, seeds, guardrails, land plan.
  */
@@ -5,7 +6,7 @@ import type { DeckResolutionCatalog } from "../../../scripts/lib/load-deck-resol
 
 /** The catalog's card record, named locally so land ranking can be typed. */
 type CatalogCardV11 = NonNullable<ReturnType<DeckResolutionCatalog["byOracleId"]["get"]>>;
-import { isCurrentlyCommanderLegal } from "../../../scripts/lib/load-deck-resolution-catalog";
+import { isPlayableInCommanderFormat as isCurrentlyCommanderLegal } from "@/lib/deck-builder/commander-format-legality-snapshot-v1";
 import { combinedGoldenOracleText } from "../../../scripts/lib/load-golden-catalog-index";
 import { commanderLegalInIdentity } from "@/lib/semantic-visualization/filters-v1";
 import {
@@ -476,6 +477,7 @@ function retrieveRequirementPool(args: {
       resolution.commanderLegal &&
       resolution.colorLegal &&
       !resolution.excludedByGuardrail &&
+      !args.prohibitedOracleIds.has(resolution.oracleId) &&
       // An architect naming a Game Changer must not smuggle one into a bracket
       // whose hard rules allow none.
       !bracketPowerForOracleV11(args.bracketPower, resolution.oracleId).excluded
@@ -803,7 +805,13 @@ export function runSolDirectedRetrievalV11(args: {
   }
 
   for (const [oracleId, card] of args.catalog.byOracleId.entries()) {
-    if (isExcludedByGuardrail(card.canonicalName, prohibitedNames)) {
+    const target=args.requestedBracket;
+    const blockedByBracket = target != null && (
+      (target <= 2 && isGameChanger(card.canonicalName)) ||
+      (target <= 3 && isFastMana(card.canonicalName)) ||
+      (target <= 4 && isMassLandDenial(card.canonicalName))
+    );
+    if (blockedByBracket || isExcludedByGuardrail(card.canonicalName, prohibitedNames)) {
       prohibitedOracleIds.add(oracleId);
     }
   }
@@ -832,7 +840,7 @@ export function runSolDirectedRetrievalV11(args: {
         }
       : null;
 
-  let expansionPasses = 0;
+  const expansionPasses = 0;
   const requirementPools: RequirementPoolV11[] = [];
   for (const requirement of args.contract.cardRequirements) {
     requirementPools.push(
@@ -865,6 +873,8 @@ export function runSolDirectedRetrievalV11(args: {
     setRestrictions,
   });
 
+  landPool.entries = landPool.entries.filter(entry => !prohibitedOracleIds.has(entry.oracleId));
+  landPool.nonBasicOracleIds = landPool.nonBasicOracleIds.filter(id => !prohibitedOracleIds.has(id));
   for (const oracleId of landPool.nonBasicOracleIds) {
     const card = args.catalog.byOracleId.get(oracleId);
     if (!card) continue;

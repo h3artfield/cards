@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { OracleExplain } from "@/components/professor/OracleExplain";
+import { cardMatchesCollectionGame } from "@/lib/collection/collection-binder";
 import { CollectionPrintingPicker } from "@/components/collection/CollectionPrintingPicker";
 import { apiFetch } from "@/lib/api-client";
 import { authButtonSecondary, authError, authSubtext } from "@/lib/customer-auth-ui";
@@ -221,7 +223,7 @@ export function CollectionPrintingDialog({
               const chosen = hit.scryfallId === selectedId;
               const finishes = finishesFromUnknown(hit.finishes);
               return (
-                <li key={hit.scryfallId}>
+                <li key={hit.scryfallId} className="oracle-plate">
                   <button
                     type="button"
                     className={`w-full rounded-lg border p-1 text-left ${
@@ -245,6 +247,9 @@ export function CollectionPrintingDialog({
                       </span>
                     ) : null}
                   </button>
+                  {cardMatchesCollectionGame(card, "magic") && <div className="oracle-frame">
+                    <OracleExplain slug={slug} name={card.displayName} oracleId={card.oracleId} image />
+                  </div>}
                 </li>
               );
             })}

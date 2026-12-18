@@ -1,7 +1,11 @@
+import {professorBrief} from "../professor-deck-editor/bulletins-server";
+import { loadCommanderBracketPolicyV49 } from "./professor-bracket-policy-v4-9-v1";
+import { parseProfessorBrewBracket } from "./professor-brew-bracket-v4-v1";
+import {GAME_CHANGER_CATEGORIES} from "../bracket-policy/december-2026";
 /**
  * CALL 1 — Sol Deck Architect (v1.1 raw plan shape for lossless ingestion).
  */
-import { searchMtgKnowledge, formatKnowledgeHitsForLlm } from "../deck-intelligence/mtg-knowledge-service";
+import { searchMtgKnowledge } from "../deck-intelligence/mtg-knowledge-service";
 import { callHeadProfessorJsonV48 } from "./professor-head-professor-caller-v4-8-v1";
 import type { CommanderBlueprintV417 } from "./professor-brew-blueprint-v4-17-v1";
 import { createModelTelemetryCollector } from "./professor-model-telemetry-v4-15-1-v1";
@@ -40,7 +44,15 @@ The objective is not simply to create a legal or functional deck. The objective 
 
 The selected Bracket is a power ceiling and construction constraint, not a reason to make the deck weaker than necessary within that bracket.
 
+STRESS TEST THE STRATEGY
+Before choosing package sizes, compare a normal draw, a draw missing the favorite payoff, and a board after commander removal. For each route identify a starter, conversion step and finish, plus a fallback when the scarcest part is missing. Give the player a concrete sequence within the existing gamePlan and winLines fields. Count distinct slots. One flexible card cannot occupy two primary slots. Price activation costs, mana colors, haste, tapped lands and timing into the sequence.
+
+Before selecting cards, check the player's constraints against the commander’s actual trigger. If the request removes its normal enablers, explain the lost payoff and the commander-change option. Never silently solve a creature-type conflict by changing types. If the player explicitly keeps the commander despite a mismatch, respect the requested theme and use a win condition that works independently.
+Separate casting a spell, copying a spell, and a permanent entering. A copied spell usually was never cast. Do not count an artifact spell copy toward an artifact-cast trigger. Count how many naturally eligible follow-ups remain after ramping, then check if one can be paid for on the next turn while holding interaction. Count mana from the actual colors and timing. Do not replace low-cost interaction or land drops with late ramp to improve a role total.
+
 COMMANDER-FIRST STRATEGY
+
+Compare two competing ways of meeting the brief before assigning slots. Pick one primary plan and name an independent fallback in the existing game plan fields. Identify what has to be in hand before the commander, the first payoff after it, the mana left for protection and a restart after removal. Specify different jobs for enablers and payoffs. A card filling both jobs still uses one slot. Distinguish a kill against one player from a line capable of finishing a pod. Tie each requirement to a turn or a failure case. Reject a theme that depends on a trigger the requested cards cannot satisfy unless the player explicitly chooses to keep that mismatch.
 
 Use the commander's abilities, color identity, mana value, card type, rules text, and strategic characteristics as meaningful competitive advantages.
 
@@ -338,7 +350,7 @@ export async function buildArchitectKnowledgeContextV11(args: {
       limit: 8,
     });
     if (primer.hits.length === 0) return "";
-    return formatKnowledgeHitsForLlm(primer.hits.slice(0, 6));
+    return primer.hits.slice(0, 6).map(hit=>[hit.citationLabel,hit.retrievalText].join("\n")).join("\n\n");
   } catch {
     return "";
   }
@@ -376,13 +388,14 @@ export async function runSolDirectedArchitectV11(args: {
     commanderStyle: args.commanderStyle,
     deckPreferences: args.deckPreferences,
     userSemanticPreferences: args.userSemanticPreferences,
-    bracketConstraints: args.bracketConstraints,
+    bracketConstraints: [...(args.bracketConstraints??[]), JSON.stringify(loadCommanderBracketPolicyV49(parseProfessorBrewBracket(args.bracket))), "Count commanders and lands. Use this December 2026 list: "+JSON.stringify(GAME_CHANGER_CATEGORIES)],
     inventoryConstraints: args.inventoryConstraints,
   });
 
   const userPrompt = JSON.stringify(
     {
       ...JSON.parse(basePrompt),
+      wizardsUpdates: await professorBrief([args.commander.name]),
       outputFormat: "v1.1 ArchitectRawPlan — see system instructions",
       budgetConstraints: args.budgetConstraints ?? [],
       mtgKnowledgeContext: ragContext || undefined,
@@ -428,8 +441,8 @@ export async function runSolDirectedArchitectV11(args: {
       model,
       callId,
       latencyMs: Date.now() - startedAt,
-      inputTokens: usage?.inputTokens ?? usage?.promptTokens ?? null,
-      outputTokens: usage?.outputTokens ?? usage?.completionTokens ?? null,
+      inputTokens: usage?.inputTokens ?? null,
+      outputTokens: usage?.outputTokens ?? null,
       reasoningTokens: usage?.reasoningTokens ?? null,
       totalTokens: usage?.totalTokens ?? null,
     },

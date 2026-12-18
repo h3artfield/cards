@@ -45,6 +45,7 @@ export function createSolDirectedBuildJobV111(args: {
   const ts = nowIso();
   const userInputs = normalizeSolDirectedBuildUserInputsV111(args.userInputs);
   const job: SolDirectedBuildJobRecordV111 = {
+    reportVersion: 2,
     buildId,
     userId: args.userId ?? null,
     storeId: args.storeId,

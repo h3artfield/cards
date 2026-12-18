@@ -7,7 +7,8 @@ import {
   SHOP_ASSISTANT_RATE_WINDOW_MS,
   handleShopAssistant,
 } from "@/lib/shop-assistant/handle";
-import { createShopDataLoader } from "@/lib/shop-assistant/load";
+import { createSaleRecordStore } from "@/lib/inventory/sale-records";
+import { createShopDataLoader, type StoredSale } from "@/lib/shop-assistant/load";
 import { createShopRedaction } from "@/lib/shop-assistant/redact-load";
 import { storeDay } from "@/lib/reports/daily-reports";
 import { staffAssistantModel } from "@/lib/shop-assistant/choose";
@@ -22,7 +23,9 @@ import { openOrdersFor } from "./open-orders";
 
 // The store id is always passed explicitly: the data store's own default
 // store must never be what a question is answered from.
+const sales = createSaleRecordStore();
 const loader = createShopDataLoader({
+  getSales: async (storeId) => (await sales.list(storeId)) as unknown as StoredSale[],
   getInventory: (storeId) => dataStore.getInventory(storeId),
   getCustomers: async (storeId) => (await storeCustomerList(storeId)).customers,
   getTradeCreditEntries: (storeId) => dataStore.getTradeCreditEntries(storeId),

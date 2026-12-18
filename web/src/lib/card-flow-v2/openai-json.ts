@@ -22,7 +22,7 @@ function supportsReasoningEffortNone(model: string): boolean {
 export async function callOpenAiJsonWithUsage<T>(
   system: string,
   userContent: VisionMessageContent[],
-  options?: { model?: string; maxTokens?: number; temperature?: number },
+  options?: { model?: string; maxTokens?: number; reasoningEffort?: 'low' | 'medium' | 'high'; temperature?: number; schema?:Record<string,unknown> },
 ): Promise<{ parsed: T; usage: ReturnType<typeof extractChatCompletionUsage> }> {
   const apiKey = requireOpenAiApiKey();
   trackApiCall("openai");
@@ -34,7 +34,7 @@ export async function callOpenAiJsonWithUsage<T>(
 
   const requestBody: Record<string, unknown> = {
     model,
-    response_format: { type: "json_object" },
+    response_format: options?.schema ? {type:"json_schema",json_schema:{name:"professor_plan",strict:true,schema:options.schema}} : { type: "json_object" },
     messages: [
       { role: "system", content: system },
       { role: "user", content: userContent },
@@ -42,7 +42,7 @@ export async function callOpenAiJsonWithUsage<T>(
   };
 
   if (supportsReasoningEffortNone(model)) {
-    requestBody.reasoning_effort = "none";
+    requestBody.reasoning_effort = options?.reasoningEffort ?? "none";
     requestBody.max_completion_tokens = options?.maxTokens ?? 1200;
   } else {
     requestBody.max_tokens = options?.maxTokens ?? 1200;
@@ -67,6 +67,8 @@ export async function callOpenAiJsonWithUsage<T>(
   }
 
   const data = await response.json();
+  if (options?.schema && data.choices?.[0]?.finish_reason === "length")
+    throw new Error("OpenAI completion reached its token limit");
   const content = data.choices?.[0]?.message?.content;
   if (!content) throw new Error("OpenAI returned empty content");
   return { parsed: JSON.parse(content) as T, usage: extractChatCompletionUsage(data) };
@@ -75,7 +77,7 @@ export async function callOpenAiJsonWithUsage<T>(
 export async function callOpenAiJson<T>(
   system: string,
   userContent: VisionMessageContent[],
-  options?: { model?: string; maxTokens?: number; temperature?: number },
+  options?: { model?: string; maxTokens?: number; reasoningEffort?: 'low' | 'medium'; temperature?: number },
 ): Promise<T> {
   const { parsed } = await callOpenAiJsonWithUsage<T>(system, userContent, options);
   return parsed;

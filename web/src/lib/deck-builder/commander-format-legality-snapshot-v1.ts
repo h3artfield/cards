@@ -16,6 +16,12 @@ import type { CatalogCard } from "./types";
 export const COMMANDER_FORMAT_LEGALITY_SNAPSHOT_VERSION =
   "commander-format-legality-snapshot-v1" as const;
 
+// https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-december-14-2026
+const UNBAN_DATE = "2026-12-14";
+export function decemberCommanderUnban(oracleId:string|undefined,asOf=new Date().toISOString()) {
+  return (oracleId === "52b88034-bf0f-4d29-b776-40ce421f1107" || oracleId === "f759d112-76db-4091-a22b-b9f19ab6fa5f") && asOf.slice(0,10)>=UNBAN_DATE;
+}
+
 export type StructuralCommandZoneEligibility = "ELIGIBLE" | "INELIGIBLE";
 
 export type CurrentCommanderFormatLegality =
@@ -201,7 +207,7 @@ export function resolveProductCommanderFormatLegal(input: {
   const assessment = assessCommanderFormatLegality({
     card,
     snapshot,
-    legalityAsOf: input.legalityAsOf,
+    legalityAsOf: input.legalityAsOf ?? (input.snapshot ? input.snapshot.legalityAsOf : new Date().toISOString()),
   });
 
   const commanderFormatLegal =
@@ -213,7 +219,7 @@ export function resolveProductCommanderFormatLegal(input: {
   return {
     commanderFormatLegal,
     canBeSoleCommander:
-      input.classification.canBeSoleCommander &&
+      (input.classification.canBeSoleCommander || decemberCommanderUnban(card.oracleId,assessment.legalityAsOf)) &&
       assessment.liveCommanderLegal &&
       assessment.structurallyCanBeCommander,
     assessment,
@@ -366,6 +372,24 @@ export function assessCommanderFormatLegality(input: {
       staleLegalityMetadata: false,
       liveCommanderLegal: false,
       previewTheorycraftPermitted: false,
+    };
+  }
+
+  // Preserve historical as-of reports and leave newer policies in control.
+  if (decemberCommanderUnban(input.card.oracleId,legalityAsOf) && input.snapshot.legalityAsOf.slice(0,10)<=UNBAN_DATE) {
+    return {
+      ...structural,
+      currentCommanderFormatLegality:"LEGAL",
+      configurationLegality:structural.structurallyCanBeCommander,
+      legalityEffectiveDate:UNBAN_DATE,
+      legalityReason:"Unbanned by Wizards on December 14, 2026.",
+      legalitySource:"wizards_banned_policy",
+      legalityCheckedAt:checkedAt,
+      legalityAsOf,
+      provenance:{...provenanceBase,legalitySource:"wizards_banned_policy",legalitySourceUpdatedAt:UNBAN_DATE},
+      staleLegalityMetadata:scryfallCommander==="banned",
+      liveCommanderLegal:structural.structurallyCanBeCommander,
+      previewTheorycraftPermitted:true,
     };
   }
 
@@ -525,7 +549,7 @@ export function isPlayableInCommanderFormat(
   const snapshot = loadCommanderFormatLegalitySnapshot();
   if (!snapshot) {
     const cmd = card.legalities?.commander?.toLowerCase();
-    return cmd === "legal" || cmd === "restricted";
+    return decemberCommanderUnban(card.oracleId,legalityAsOf) || cmd === "legal" || cmd === "restricted";
   }
 
   const assessment = assessCommanderFormatLegality({

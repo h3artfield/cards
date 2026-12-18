@@ -16,10 +16,9 @@
  */
 import type { ProfessorImportedResolvedCardV111 } from "../deck-synthesis/professor-imported-decklist-v1-1-1";
 import type { DeckEditOpV1 } from "./ops-v1";
-import type { DeckBoardV1 } from "./types-v1";
+import { deckCardKeyV1, isBasicLandNameV1, type DeckBoardV1 } from "./types-v1";
 
-export const PROFESSOR_DECK_EDITOR_IMPORT_OPS_V1_VERSION =
-  "professor-deck-editor-import-ops-v1";
+export const PROFESSOR_DECK_EDITOR_IMPORT_OPS_V1_VERSION = "professor-deck-editor-import-ops-v1";
 
 export function handDeckImportOpsV1(args: {
   cards: readonly ProfessorImportedResolvedCardV111[];
@@ -28,17 +27,29 @@ export function handDeckImportOpsV1(args: {
   const board = args.board ?? "mainboard";
   const ops: DeckEditOpV1[] = [];
 
+  // Different printings of a basic land often occupy separate lines in exports.
+  const basics = new Map<string, Extract<DeckEditOpV1, { op: "addCard" }>>();
   for (const card of args.cards) {
     const name = (card.resolved ? card.name : card.sourceName).trim();
     if (!name) continue;
-    ops.push({
+    const add: Extract<DeckEditOpV1, { op: "addCard" }> = {
       op: "addCard",
       oracleId: card.resolved ? card.oracleId : null,
       name,
       board,
       copies: Math.max(1, Math.floor(card.copies)),
       isLand: card.isLand,
-    });
+    };
+    if (isBasicLandNameV1(name)) {
+      const key = deckCardKeyV1(add);
+      const prior = basics.get(key);
+      if (prior) {
+        prior.copies = (prior.copies ?? 1) + (add.copies ?? 1);
+        continue;
+      }
+      basics.set(key, add);
+    }
+    ops.push(add);
   }
 
   return ops;

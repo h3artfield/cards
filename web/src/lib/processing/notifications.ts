@@ -6,7 +6,7 @@ interface EmailPayload {
   html: string;
 }
 
-function defaultFromAddress(): string {
+export function defaultFromAddress(): string {
   if (process.env.EMAIL_FROM?.trim()) return process.env.EMAIL_FROM.trim();
   const fromEmail = process.env.PRICECHARTING_IMPORT_EMAIL_FROM?.trim();
   const fromName =

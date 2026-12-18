@@ -85,6 +85,7 @@ export async function POST(
     let storeSent = false;
     try {
       const mailed = await sendSellDropOffEmails({
+        storeId: context.store.id,
         storeName: context.store.storeName,
         ownerEmail: context.store.ownerEmail,
         customer: context.customer,

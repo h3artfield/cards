@@ -9,6 +9,7 @@
  * gets the same safety without taking the deck away from its owner.
  */
 import { COLLECTIONS } from "../firebase/collections";
+import type { ReviewProgress } from "./review-swap-v1";
 import { getAdminFirestore } from "../firebase/admin";
 import { applyDeckEditOpsV1 } from "./ops-v1";
 import type { DeckEditOpV1, DeckEditRejectionV1 } from "./ops-v1";
@@ -104,6 +105,8 @@ export async function recordMeasuredBracketV1(args: {
   deckId: string;
   customerId: string;
   bracket: number;
+  storeId?: string;
+  verified?: boolean;
   /** The revision the measurement was taken against. */
   atRevision: number;
   now?: string;
@@ -111,13 +114,15 @@ export async function recordMeasuredBracketV1(args: {
   const measuredBracket = {
     bracket: args.bracket,
     atRevision: args.atRevision,
+    ...(args.verified ? { verified: true } : {}),
     measuredAt: args.now ?? new Date().toISOString(),
   };
 
   const stamp = (current: EditableDeckV1 | null): EditableDeckV1 | null => {
-    if (!current || current.customerId !== args.customerId) return null;
+    if (!current || current.customerId !== args.customerId || (args.storeId && current.storeId !== args.storeId)) return null;
     // A measurement of a list that has already moved on is not worth keeping.
     if (current.revision !== args.atRevision) return current;
+    if (args.verified && current.measuredBracket?.verified && current.measuredBracket.atRevision===args.atRevision && current.measuredBracket.bracket===args.bracket) return current;
     return { ...current, measuredBracket };
   };
 
@@ -134,8 +139,9 @@ export async function recordMeasuredBracketV1(args: {
   const ref = col.doc(args.deckId);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const next = stamp(snap.exists ? (snap.data() as EditableDeckV1) : null);
-    if (next) tx.set(ref, next);
+    const current = snap.exists ? (snap.data() as EditableDeckV1) : null;
+    const next = stamp(current);
+    if (next && next !== current) tx.set(ref, next);
     return next;
   });
 }
@@ -264,6 +270,8 @@ export async function mutateEditableDeckV1(args: {
   customerId: string;
   ops: readonly DeckEditOpV1[];
   expectedRevision?: number;
+  atomic?: boolean;
+  reviewSwap?: { buildId: string; atRevision: number; index: number; storeId: string; storeSlug: string };
   now?: string;
 }): Promise<EditableDeckMutationV1> {
   const now = args.now ?? new Date().toISOString();
@@ -284,8 +292,29 @@ export async function mutateEditableDeckV1(args: {
       };
     }
 
+    // Starting another review does not change the deck revision.
+    let progress: ReviewProgress | undefined;
+    if (args.reviewSwap) {
+      const next = args.reviewSwap;
+      const stamp: ReviewProgress | null | undefined = current.professorReview;
+      const done = stamp?.appliedSwapIndices ?? [];
+      if (
+        current.storeId !== next.storeId || current.storeSlug !== next.storeSlug ||
+        !stamp || stamp.status !== "complete" || stamp.buildId !== next.buildId ||
+        stamp.atRevision !== next.atRevision || current.revision !== stamp.atRevision + done.length ||
+        args.expectedRevision !== current.revision || done.includes(next.index)
+      ) {
+        return {
+          ok: false,
+          failure: "REVISION_CONFLICT",
+          message: "The saved review changed. Refresh this deck.",
+          deck: current,
+        };
+      }
+      progress = { ...stamp, appliedSwapIndices: [...done, next.index] };
+    }
     const outcome = applyDeckEditOpsV1({ deck: current, ops: args.ops, now });
-    if (!outcome.changed) {
+    if (!outcome.changed || ((args.atomic || progress) && outcome.rejected.length)) {
       return {
         ok: false,
         failure: "ALL_REJECTED",
@@ -295,7 +324,7 @@ export async function mutateEditableDeckV1(args: {
     }
     return {
       ok: true,
-      deck: outcome.deck,
+      deck: progress ? { ...outcome.deck, professorReview: progress } : outcome.deck,
       applied: outcome.applied,
       rejected: outcome.rejected,
     };

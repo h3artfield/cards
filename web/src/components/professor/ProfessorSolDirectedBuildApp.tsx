@@ -14,6 +14,7 @@ import type { SolDirectedHeadProfessorWholeDeckVerdictV111 } from "@/lib/deck-sy
 import type { SolDirectedDeckEnrichmentV111 } from "@/lib/deck-synthesis/professor-sol-directed-deck-enrichment-v1-1-1";
 import { ProfessorClientErrorBoundary } from "./ProfessorClientErrorBoundary";
 import { ProfessorSolDirectedBuildProgressPanel } from "./ProfessorSolDirectedBuildProgressPanel";
+import { ProfessorDeckEditorPanel } from "./deck-editor/ProfessorDeckEditorPanel";
 import { ProfessorSolDirectedDeckListPanel } from "./ProfessorSolDirectedDeckListPanel";
 import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
 import { CustomerDeckNavV1 } from "./CustomerDeckNavV1";
@@ -272,17 +273,20 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
         {isComplete && view?.result ? (
           <ProfessorClientErrorBoundary>
             {view.result.deckScore ? (
-              <div className="professor-mtg-card mx-auto mb-6 max-w-2xl p-6">
-                <p className="professor-mtg-label">Deck rating</p>
+              <details className="professor-mtg-card mx-auto mb-3 max-w-2xl p-3">
+                <summary className="professor-mtg-label cursor-pointer">Original build · simulation score</summary>
                 <p className="mt-2 text-3xl font-semibold tracking-wide">{view.result.deckScore.display}</p>
-                <p className="mt-2 text-sm text-[var(--mtg-parchment-muted)]">{view.result.deckScore.reason}</p>
+                <p className="mt-2 text-sm text-[var(--mtg-parchment-muted)]">{view.result.deckScore.w == null ? view.result.deckScore.reason : "The first digit is the original bracket. The remaining digits summarize unopposed trials with named cards. The live Structure score measures consistency separately."}</p>
                 {view.result.deckScore.w != null ? (
                   <p className="mt-1 text-xs text-[var(--mtg-parchment-muted)]">
-                    Named line {view.result.deckScore.namedLineWins} of {view.result.deckScore.trials} seeds.
+                    Wins involving named cards · {view.result.deckScore.namedLineWins} of {view.result.deckScore.trials} trials.
                   </p>
                 ) : null}
-              </div>
+              </details>
             ) : null}
+            {view.job.reportVersion === 2 ? (
+              <ProfessorDeckEditorPanel slug={slug} buildId={buildId ?? view.job.buildId} />
+            ) : (
             <ProfessorSolDirectedDeckListPanel
               slug={slug}
               buildId={buildId ?? view.job.buildId}
@@ -299,6 +303,7 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
               deckEnrichment={view.result.deckEnrichment}
               professorRepairApplied={view.result.professorRepairApplied}
             />
+            )}
           </ProfessorClientErrorBoundary>
         ) : null}
 

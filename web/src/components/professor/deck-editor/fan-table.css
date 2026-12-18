@@ -1,0 +1,575 @@
+/* A midnight playmat. The etched rings sit behind the controls. */
+.pw .vd {
+  position: relative;
+  isolation: isolate;
+  --edge: #465262;
+  --gold: #ffdb9d;
+  --muted: #b7cbd0;
+  background:
+    radial-gradient(ellipse 100% 560px at 28% 0%, #15434b88, transparent 84%),
+    radial-gradient(ellipse 56% 590px at 97% 38%, #5a346044, transparent),
+    linear-gradient(120deg, #101925, #101321 48%, #0a1821);
+}
+.vd-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 45% 28%, #9ce4ff59 0.55px, transparent 1.3px) 0 0/137px 131px,
+    radial-gradient(ellipse at 68% 72%, #f5d39450 0.7px, transparent 1.5px) 0 0/173px 149px,
+    radial-gradient(ellipse at 33% 40%, #decaff33 0.45px, transparent 1px) 0 0/63px 77px;
+}
+.vd-sky:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23aaa' filter='url(%23n)' opacity='.5' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
+  background-size: 160px;
+}
+.vd-top {
+  position: relative;
+  gap: 22px;
+  padding: 0 0 16px;
+}
+.vd-leaders {
+  margin-left: 7px;
+}
+.pw .vd-leaders .vd-tile {
+  width: clamp(74px, 7.6cqw, 102px);
+  transform: rotate(-5deg);
+  transition: transform 0.25s;
+  box-shadow:
+    0 0 0 1px #ffc77995,
+    0 8px 18px #040709ab,
+    0 0 30px #ffc47333;
+}
+.pw .vd-leaders .vd-tile:is(:focus-visible, :hover) {
+  transform: scale(1.19) rotate(0deg);
+  z-index: 6;
+}
+.vd-leaders .vd-tile + .vd-tile {
+  transform: rotate(5deg);
+  margin-left: -18px;
+}
+.pw .vd-intro small {
+  color: #bce5d9;
+  letter-spacing: 0.22em;
+}
+.pw .vd-intro small:before {
+  content: "✦";
+  margin-right: 8px;
+  color: var(--gold);
+}
+.pw .vd-intro h3 {
+  letter-spacing: -0.02em;
+  font-size: clamp(20px, 2.55cqw, 36px);
+  text-shadow: 0 3px 16px #ffce8640;
+}
+.pw .vd-intro .vd-tools {
+  margin-bottom: 0;
+}
+.pw .vd-tools button {
+  border-radius: 6px;
+  background: #141f2b;
+}
+.pw .vd-tools .vd-gold {
+  background: linear-gradient(#ffe4af, #deb171);
+  box-shadow:
+    0 2px 8px #09070940,
+    inset 0 0 0 2px #b1834644;
+}
+.pw .vd-tally {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 6px 0;
+  gap: 8px 0;
+}
+.pw .vd-tally button {
+  display: grid;
+  grid-template-columns: 26px auto;
+  grid-template-rows: 24px auto;
+  align-items: center;
+  text-align: left;
+  column-gap: 6px;
+  line-height: 16px;
+  border: 0;
+  border-radius: 0;
+  border-left: 1px solid #a4bcd038;
+  background: transparent;
+  padding: 4px 0 4px clamp(8px, 1.4cqw, 22px);
+  color: #d0d8e0;
+}
+.vd-tally svg {
+  grid-row: 1/3;
+  filter: drop-shadow(0 0 5px currentColor);
+}
+.vd-tally b {
+  font: normal 23px Georgia;
+  color: #fff1d6;
+}
+.pw .vd-search {
+  margin-bottom: 10px;
+}
+.pw .vd-search input,
+.pw .vd-search select,
+.pw .vd-controls input[type="search"],
+.pw .vd-controls select {
+  background: #0b131fc4;
+  border-color: #8ba3ad47;
+  color: #e0e5ed;
+  border-radius: 6px;
+}
+.pw .vd-tools .vd-switch {
+  display: flex;
+  padding: 3px;
+  border-radius: 8px;
+  gap: 1px;
+  background: #060c16a8;
+  box-shadow: inset 0 0 0 1px #90aace30;
+}
+.pw .vd-switch button {
+  background: transparent;
+  border: none;
+  padding: 7px 12px;
+  color: #b9c8d6;
+}
+.pw .vd-switch button[aria-pressed="true"] {
+  color: #ffe0a5;
+  background: linear-gradient(#574233, #38291f);
+  box-shadow: inset 0 0 0 1px #bc925a;
+}
+.pw .vd-switch span {
+  margin-right: 3px;
+}
+.vd-controls {
+  border-color: #a6c3c932;
+  gap: 10px;
+  padding: 10px 0;
+  margin-bottom: 21px;
+}
+.vd-paper {
+  display: block;
+  position: relative;
+}
+.vd-stacks .vd-paper {
+  flex: none;
+}
+.vd-fans {
+  --card: clamp(86px, 7.65cqw, 108px);
+  --spacing: 56px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px 24px;
+}
+.vd-bank {
+  min-width: 0;
+  flex: 1 1 100%;
+  scroll-margin-top: 140px;
+}
+.vd-bank h4 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  color: #f6e5c7;
+  font:
+    normal clamp(19px, 1.75cqw, 25px)/1.2 Georgia,
+    serif;
+  letter-spacing: 0.015em;
+}
+.vd-bank h4 svg {
+  filter: drop-shadow(0 0 7px color-mix(in srgb, currentColor 55%, transparent));
+}
+.vd-bank h4 b {
+  color: var(--tint);
+  font: 500 14px system-ui;
+}
+.vd-bank h4:after {
+  content: "";
+  height: 9px;
+  flex: 1;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--tint) 48%, transparent), #efd9ad29) left
+      center/calc(100% - 7px) 1px no-repeat,
+    linear-gradient(45deg, transparent 30%, #edcf96 31% 69%, transparent 70%) right center/5px 5px no-repeat;
+  opacity: 0.8;
+}
+.vd-runs {
+  display: grid;
+  gap: 12px 20px;
+}
+.vd-arc {
+  position: relative;
+  display: block;
+  width: min(calc(100% - 26px), calc(var(--card) + var(--spacing) * var(--gaps)));
+  margin: auto;
+  height: calc(var(--card) * 1.394 + 36px);
+}
+.vd-arc:before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0 -16px -12px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--tint) 19%, transparent),
+    transparent 72%
+  );
+}
+.vd-seat {
+  position: absolute;
+  top: 3px;
+  left: calc((100% - var(--card)) * var(--step));
+  width: var(--card);
+  pointer-events: none;
+}
+.pw .vd-arc .vd-tile,
+.pw .vd-arc .vd-tile:is(:focus-visible, :not(:disabled):hover) {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: calc(var(--card) * 1.394);
+  pointer-events: auto;
+  top: var(--dip);
+  transform: none;
+  transition: none;
+  outline: 0;
+  z-index: auto;
+  overflow: visible;
+  background: none;
+  touch-action: manipulation;
+}
+.vd-arc .vd-paper {
+  pointer-events: none;
+  /* Rasterize at reading size before fanning the cards. */
+  position: absolute;
+  width: 250%;
+  left: -75%;
+  top: -75%;
+  transform: perspective(850px) translate3d(0, 0, 0) rotateZ(var(--angle)) scale(0.4);
+  transition:
+    transform 0.29s cubic-bezier(0.19, 0.79, 0.22, 1),
+    box-shadow 0.23s;
+  border-radius: 6%/4%;
+  box-shadow:
+    -7px 7px 16px #04060bc9,
+    0 19px 34px #020711ac,
+    0 0 0 2px #f6e6bd55;
+}
+.vd-arc .vd-face {
+  box-shadow: none;
+}
+.vd-arc .vd-face > span {
+  font: normal 23px Georgia;
+  padding: 5px;
+}
+.vd-arc .vd-paper[data-pinned]:after {
+  content: "✦";
+  position: absolute;
+  z-index: 3;
+  left: 10px;
+  font-size: 26px;
+  top: 23%;
+  color: #ffda8d;
+  background: #241626;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+.vd-arc .vd-name {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: calc(50% + var(--rise, 0px) + var(--card) * var(--zoom, 1) * 0.697 + 9px);
+  width: max-content;
+  max-width: min(216px, calc(var(--card) * var(--zoom, 1)));
+  transform: translateX(calc(-50% + var(--shift, 0px)));
+  visibility: hidden;
+  opacity: 0;
+  padding: 5px 11px;
+  background: #0a101af7;
+  border: 1px solid #dfc08994;
+  border-radius: 6px;
+  text-align: center;
+  color: #ffebc4;
+  box-shadow: 0 5px 16px #000a;
+  font: 600 13px/1.3 system-ui;
+}
+.vd-arc .vd-tile[data-raised] .vd-paper {
+  z-index: 20;
+  transform: perspective(850px) translate3d(var(--shift), var(--rise), 0) rotateZ(0deg)
+    scale(calc(var(--zoom) * 0.4));
+  box-shadow:
+    0 0 0 1px #ffeabc,
+    0 0 0 2px #ab7c3b,
+    0 24px 36px #01040df2;
+}
+.vd-arc .vd-tile[data-raised] .vd-name {
+  z-index: 21;
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.16s 0.1s;
+}
+.vd-arc .vd-tile:focus-visible .vd-face {
+  outline: 2px solid #ffe0a3;
+}
+.vd-seat:has(+ .vd-seat [data-raised]) .vd-paper {
+  transform: translateX(-9px) rotate(calc(var(--angle) - 4deg)) scale(0.4);
+}
+.vd-seat:has([data-raised]) + .vd-seat .vd-paper {
+  transform: translateX(9px) rotate(calc(var(--angle) + 4deg)) scale(0.4);
+}
+.vd-arc .vd-count {
+  right: auto;
+  top: auto;
+  left: 9px;
+  bottom: 18px;
+  font-size: 24px;
+  padding: 1px 4px;
+}
+.pw .vd-hand {
+  background:
+    radial-gradient(ellipse at 50% 100%, #34656c55, transparent 73%),
+    linear-gradient(93deg, #171e2cbb, #0e1f2e99);
+  border: 1px solid #d7ac664f;
+  box-shadow: inset 0 0 22px #05091c44;
+  padding: 0 15px 9px;
+}
+.vd-hand .vd-tools > strong {
+  font: normal 18px Georgia;
+  color: #ffdda3;
+}
+.vd-hand .vd-dealt {
+  --card: clamp(92px, 9.5cqw, 128px);
+  --spacing: clamp(46px, 7.7cqw, 102px);
+  --tint: #f8c873;
+}
+.vd-dealt .vd-seat {
+  animation: vd-slide 0.36s cubic-bezier(0.22, 0.8, 0.19, 1) var(--delay) backwards;
+}
+@keyframes vd-slide {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@container (max-width:900px) {
+  .pw .vd-tally {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    flex: 1 1 100%;
+    padding: 0;
+  }
+  .pw .vd-tally button {
+    display: flex;
+    border: none;
+    gap: 4px;
+    padding: 2px;
+  }
+  .vd-tally svg {
+    width: 14px;
+    height: 14px;
+    filter: none;
+  }
+  .vd-tally b {
+    font: 600 12px system-ui;
+  }
+  .vd-top {
+    gap: 12px;
+  }
+}
+@container (max-width:540px) {
+  .vd-leaders {
+    margin-left: 2px;
+  }
+  .pw .vd-intro h3 {
+    font-size: 20px;
+  }
+  .vd-fans {
+    --card: 80px;
+    --spacing: 46px;
+  }
+  .vd-hand .vd-dealt {
+    --card: 84px;
+  }
+  .vd-controls {
+    gap: 6px;
+  }
+  .pw .vd-switch button {
+    padding: 7px;
+  }
+  .pw .vd-leaders .vd-tile {
+    width: 72px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-arc .vd-paper,
+  .vd-arc .vd-tile[data-raised] .vd-name,
+  .pw .vd-leaders .vd-tile {
+    transition: none;
+  }
+  .vd-dealt .vd-seat {
+    animation: none;
+  }
+}
+
+.vd-lightpath {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  opacity: 0;
+  overflow: hidden;
+}
+.vd-lightpath[data-lit] {
+  opacity: 1;
+  transition: opacity 0.32s;
+}
+.vd-lightpath > path {
+  fill: none;
+  stroke: #ffca72;
+  stroke-width: 1;
+  opacity: 0.3;
+}
+.vd-lightpath > path:nth-child(2) {
+  stroke: #fff4c3;
+  opacity: 0.96;
+  stroke-width: 1.6;
+  stroke-dasharray: 2 12;
+  stroke-linecap: round;
+}
+.vd-lightpath g {
+  fill: #fff4ba;
+  filter: drop-shadow(0 0 4px #ffb95c);
+}
+.vd-lightpath circle {
+  fill: #71471d;
+  stroke: #ffdf92;
+}
+.vd-thread-label:not(:empty) {
+  display: block;
+  color: #f5c87e;
+  font: 500 11px/1.4 system-ui;
+  margin: 2px 0;
+}
+.vd-arc .vd-tile[data-raised] .vd-count {
+  font-size: 16px;
+}
+.pw .vd-tile .vd-paper {
+  box-sizing: border-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-lightpath {
+    display: none;
+  }
+}
+
+.pw .vd-tools button.vd-gold:not(:disabled):hover {
+  background: linear-gradient(#fff0cc, #efa95e);
+  color: #281917;
+}
+.pw .vd-controls .vd-search {
+  flex: 1 1 295px;
+  min-width: 0;
+  margin: 0;
+}
+.pw .vd-controls .vd-search select {
+  width: 5.6rem;
+}
+.pw .vd-controls .vd-search input {
+  font-size: 13px;
+}
+.pw .vd-controls input[type="search"] {
+  flex: 1 1 154px;
+}
+.pw .vd-controls {
+  gap: 8px;
+}
+/* The stationary hit strips sit above all moving paper. Later strips
+   cover earlier ones in the same order as the resting fan. Normalize
+   the dip so a horizontal pass visits even the end cards. */
+.pw .vd-arc .vd-tile::before {
+  content: "";
+  position: absolute;
+  inset: calc(-3px - var(--dip)) 0 calc(var(--dip) - 24px);
+  z-index: 22;
+  pointer-events: auto;
+}
+.pw .vd-arc .vd-tile[data-raised]::after {
+  content:"";
+  position:absolute;
+  z-index:23;
+  pointer-events:none;
+  left:6px;
+  bottom:calc(var(--dip) - 23px);
+  width:16px;
+  height:3px;
+  border-radius:4px;
+  background:#ffe2a5;
+  box-shadow:0 0 5px #111,0 0 10px #ffba4c;
+}
+/* Put the action beyond the sweep so a reader can reach it vertically
+   without taking the next card's hover or click. */
+.pw .vd-arc .vd-tile > .oracle-zone {
+  display: none;
+  position: absolute;
+  inset: auto auto calc(100% + 2px + var(--dip)) 50%;
+  transform: translateX(calc(-50% + var(--shift, 0px)));
+  width: max-content;
+  z-index: 23;
+  padding-bottom: 3px;
+}
+.pw .vd-arc .vd-tile[data-raised] > .oracle-zone {
+  display: flex;
+  pointer-events: auto;
+}
+.pw .vd-arc .vd-tile[data-raised] > .oracle-zone .oracle-invite {
+  opacity: 1;
+  transform: none;
+  cursor: pointer;
+  font: 600 12px/1.25 system-ui;
+}
+
+
+@container (min-width:960px) {
+  .pw .deck-question.vd-ask {
+    padding: 10px 18px;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pw .deck-question.vd-ask[hidden] {
+    display: none;
+  }
+  .pw .vd-ask form {
+    flex: 1 1 580px;
+  }
+  .pw .vd-ask > small {
+    flex: 0 1 210px;
+    letter-spacing: 0.02em;
+    line-height: 1.4;
+  }
+  .pw .vd-ask .deck-answer {
+    flex-basis: 100%;
+  }
+}
+@container (max-width:1080px) {
+  .pw .vd-controls .vd-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+@container (max-width:540px) {
+  .pw .vd-controls input[type="search"] {
+    flex: 1 1 100%;
+  }
+}

@@ -1,3 +1,4 @@
+import { binderTypes, compareBinderType, matchesBinderType } from "./binder-card-type";
 import type { CollectionCard, ConditionEstimate } from "../types";
 import {
   parseCollectionGame,
@@ -61,7 +62,7 @@ function rarityMatchesAny(rarity: string | undefined, wanted: string[]): boolean
 import { importCandidatesFromCard } from "./collection-import-parse";
 
 export type CollectionBinderMode = "import" | "view" | "sell";
-export type CollectionBinderSort = "newest" | "name" | "set" | "quantity" | "color" | "cmc" | "rarity";
+export type CollectionBinderSort = "professor" | "type" | "newest" | "name" | "set" | "quantity" | "color" | "cmc" | "rarity";
 export type CollectionBinderFilter = "all" | "commanders" | "needs_printing" | "missing";
 
 /** The shop's left-hand filters, applied to a customer's own cards. */
@@ -156,10 +157,7 @@ function matchesBrowse(card: CollectionCard, browse: CollectionBrowseFilters | u
     return false;
   }
   if (!matchesTypeLineQuery(card.typeLine, browse.typeLine ?? "")) return false;
-  if (browse.typesAny?.length) {
-    const line = (card.typeLine ?? "").toLowerCase();
-    if (!browse.typesAny.some((type) => line.includes(type.toLowerCase()))) return false;
-  }
+  if (browse.typesAny?.length && !matchesBinderType(collectionTypeInfo(card), browse.typesAny)) return false;
   if (browse.rolesAny?.length) {
     const text = (card.oracleText ?? "").toLowerCase();
     const hit = browse.rolesAny.some((role) =>
@@ -236,6 +234,10 @@ export function isCollectionCommander(card: CollectionCard): boolean {
   );
 }
 
+export function collectionTypeInfo(card: CollectionCard) {
+  return { typeLine: card.typeLine, canBeCommander: isCollectionCommander(card) };
+}
+
 export function defaultBinderMode(cards: CollectionCard[]): CollectionBinderMode {
   const inGame = cards.filter((card) => card.status === "owned");
   if (inGame.some(cardNeedsPrintingPick)) return "import";
@@ -268,6 +270,13 @@ export function filterBinderCards(
     return matchesBrowse(card, args.browse);
   });
 
+  if (sort === "professor") return next;
+  if (sort === "type") {
+    const types = new Map(next.map((card) => [card, binderTypes(collectionTypeInfo(card))[0]]));
+    return next.sort((a, b) =>
+      compareBinderType(types.get(a)!, types.get(b)!) || a.displayName.localeCompare(b.displayName)
+    );
+  }
   next.sort((a, b) => {
     if (sort === "name") {
       return a.displayName.localeCompare(b.displayName) || b.createdAt.localeCompare(a.createdAt);

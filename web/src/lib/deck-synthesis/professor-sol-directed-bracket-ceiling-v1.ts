@@ -26,11 +26,7 @@
  * Pure: no catalog, no network, no disk. The server pass supplies candidates
  * and applies the result.
  */
-import {
-  BASE_BRACKET,
-  EXTRA_TURN_CHAIN_THRESHOLD,
-  UPGRADED_GAME_CHANGER_MAX,
-} from "../commander-bracket-rubric/v1";
+import { BRACKET_LIMITS, isFastMana, knownComboPairs, multipleTurnRisk } from "../bracket-policy/december-2026";
 import { spellbookTagFloorV1 } from "../commander-bracket-rubric/v1/spellbook-tag-floor";
 import type { CommanderBracket } from "../bracket-policy/bracket-policy-v1";
 
@@ -152,7 +148,7 @@ function isCuttable(card: CeilingDeckCardV1): boolean {
 /**
  * Counted signals get one exception to the land rule. Several Game Changers are
  * lands — Field of the Dead, Ancient Tomb, Gaea's Cradle — and a single one of
- * them pins the deck at Upgraded, so a bracket 2 request is unreachable while
+ * them can raise the floor to Clash or above, so a bracket 2 request is unreachable while
  * the land base is off limits. Measuring Omnath found exactly this: two nonland
  * cuts landed and the deck still read bracket 3 on Field of the Dead alone.
  *
@@ -248,17 +244,17 @@ function ceilingRequirements(requested: CommanderBracket): {
   maxGameChangers: number;
   allowMassLandDenial: boolean;
   maxExtraTurns: number;
-  maxLoopableExtraTurns: number;
+  maxFastMana: number;
   maxUnrestrictedTutors: number;
   allowTwoCardCombos: boolean;
   allowAnyCombos: boolean;
 } {
   return {
-    maxGameChangers: requested >= 4 ? Number.POSITIVE_INFINITY : requested === 3 ? UPGRADED_GAME_CHANGER_MAX : 0,
-    allowMassLandDenial: requested >= 4,
-    maxExtraTurns: requested >= 2 ? Number.POSITIVE_INFINITY : 0,
-    maxLoopableExtraTurns: requested >= 4 ? Number.POSITIVE_INFINITY : EXTRA_TURN_CHAIN_THRESHOLD - 1,
-    maxUnrestrictedTutors: Number.POSITIVE_INFINITY,
+    maxGameChangers: BRACKET_LIMITS[requested].gameChangerMax ?? Infinity,
+    maxFastMana: BRACKET_LIMITS[requested].fastManaMax ?? Infinity,
+    allowMassLandDenial: requested >= 5,
+    maxExtraTurns: requested >= 4 ? Infinity : 1,
+    maxUnrestrictedTutors: Infinity,
     allowTwoCardCombos: requested >= 4,
     allowAnyCombos: requested >= 3,
   };
@@ -302,9 +298,9 @@ function chooseReplacement(args: {
     for (const signalId of args.reducedSignals) {
       if (candidateCarriesSignal(candidate, signalId)) return false;
     }
-    if (candidate.isGameChanger && args.requirements.maxGameChangers <= 0) return false;
+    if (candidate.isGameChanger && Number.isFinite(args.requirements.maxGameChangers)) return false;
     if (candidate.isMassLandDenial && !args.requirements.allowMassLandDenial) return false;
-    if (candidate.isExtraTurn && args.requirements.maxExtraTurns <= 0) return false;
+    if (candidate.isExtraTurn && Number.isFinite(args.requirements.maxExtraTurns)) return false;
     if (candidate.isUnrestrictedTutor && args.requirements.maxUnrestrictedTutors <= 0) return false;
     // Adding a card that completes a combo would undo the removal that was just
     // made, so anything that closes a set the deck still has pieces for is out.
@@ -400,9 +396,10 @@ export function planBracketCeilingV1(input: {
     if (stillOver) unresolved.push({ signalId, reason: blockedReason });
   };
 
+  countdown("game_changers",input.deckCards.filter(c=>isFastMana(c.name)),requirements.maxFastMana,"Permanent Fast Mana remains that cannot be cut.");
   countdown(
     "game_changers",
-    input.deckCards.filter((c) => c.isGameChanger),
+    input.deckCards.filter((c) => c.isGameChanger && !removalReasons.has(c.oracleId)),
     requirements.maxGameChangers,
     "Game Changers remain that cannot be cut (commander or land).",
   );
@@ -412,18 +409,14 @@ export function planBracketCeilingV1(input: {
     requirements.allowMassLandDenial ? Number.POSITIVE_INFINITY : 0,
     "Mass land denial remains that cannot be cut.",
   );
+  if(input.requestedBracket<4) countdown("extra_turns",input.deckCards.filter(c=>multipleTurnRisk([c.name])),0,"Multiple extra turns on a protected card.");
   countdown(
     "extra_turns",
-    input.deckCards.filter((c) => c.isExtraTurn),
+    input.deckCards.filter((c) => c.isExtraTurn && !removalReasons.has(c.oracleId)),
     requirements.maxExtraTurns,
     "Extra-turn effects remain that cannot be cut.",
   );
-  countdown(
-    "extra_turns",
-    input.deckCards.filter((c) => c.isLoopableExtraTurn),
-    requirements.maxLoopableExtraTurns,
-    "Loopable extra-turn effects remain that cannot be cut.",
-  );
+
   countdown(
     "tutor_density",
     input.deckCards.filter((c) => c.isUnrestrictedTutor),
@@ -431,17 +424,20 @@ export function planBracketCeilingV1(input: {
     "Unrestricted tutors remain that cannot be cut.",
   );
 
-  // Combos: only the sets whose Spellbook floor exceeds the requested bracket.
-  // Untagged sets keep the old conservative floors so a missing tag map cannot
-  // under-cut a list that still measured hot.
+  // Complete pairs take precedence over speed tags. Longer lines remain a power heuristic.
   const comboFloorForCeiling = (set: CeilingComboSetV1): number | null => {
     if (set.requiresUnsatisfiedTemplate) return null;
-    if (set.bracketTag) return spellbookTagFloorV1(set.bracketTag);
     if (set.cardCount === 2) return 4;
-    if (set.cardCount >= 3) return 3;
+    if (set.bracketTag) return spellbookTagFloorV1(set.bracketTag);
     return null;
   };
-  const offendingSets = input.comboSets.filter((set) => {
+  const byName = new Map(input.deckCards.map(c=>[c.name,c.oracleId]));
+  const comboSets = [...input.comboSets];
+  for(const pair of knownComboPairs([...byName.keys()])){
+    const oracleIds=pair.map(n=>byName.get(n)!);
+    if(!comboSets.some(s=>!s.requiresUnsatisfiedTemplate && s.cardCount===2 && oracleIds.every(id=>s.oracleIds.includes(id)))) comboSets.push({oracleIds,signature:oracleIds.join("|"),cardCount:2});
+  }
+  const offendingSets = comboSets.filter((set) => {
     const floor = comboFloorForCeiling(set);
     return floor != null && floor > input.requestedBracket;
   });
@@ -534,7 +530,7 @@ export function planBracketCeilingV1(input: {
     ...base,
     swaps,
     unresolved,
-    projectedBracket: Math.max(projectedBracket, BASE_BRACKET) as CommanderBracket,
+    projectedBracket,
     notes,
   };
 }

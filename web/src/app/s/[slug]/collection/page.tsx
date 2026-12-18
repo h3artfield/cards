@@ -1,9 +1,13 @@
 "use client";
 
+import { StorefrontThemeSwitch } from "@/components/StorefrontThemeToggle";
+import "@/components/collection/collection-appearance.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import {binderSearch} from "@/lib/professor-deck-editor/customer-tools";
+import {BinderProfessor} from "@/components/collection/BinderProfessor";
 import { CollectionBinderGallery } from "@/components/collection/CollectionBinderGallery";
 import { MyDecksApp } from "@/components/professor/MyDecksApp";
 import { CollectionBinderValue } from "@/components/collection/CollectionBinderValue";
@@ -48,8 +52,6 @@ import {
   authButton,
   authError,
   authHeading,
-  authInput,
-  authLabel,
   authLink,
   authSubtext,
 } from "@/lib/customer-auth-ui";
@@ -65,6 +67,8 @@ export default function CollectionPage() {
   const { customer, loading: customerLoading } = useCustomer();
 
   const [cards, setCards] = useState<CollectionCard[]>([]);
+  const [results,setResults]=useState<{ids: Map<string,number>; revision:number}|null>(null);
+  const filteredIds=results?.ids;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [game, setGame] = useState<CollectionGame>("magic");
   const [mode, setMode] = useState<CollectionBinderMode | null>(startSell ? "sell" : null);
@@ -78,6 +82,10 @@ export default function CollectionPage() {
   const [binderPrices, setBinderPrices] = useState<Record<string, number> | null>(null);
   const [binderTotal, setBinderTotal] = useState<number | null>(null);
   const [binderDeckId, setBinderDeckId] = useState("");
+  const filterByProfessor=useCallback((ids:string[]|null)=>{
+    if(ids)setBinderDeckId("");
+    setResults(prev=>ids?{ids:new Map(ids.map((id,i)=>[id,i])),revision:(prev?.revision??0)+1}:null);
+  },[]);
   const [deckIntent, setDeckIntent] = useState<"browse" | "filter" | "add">("browse");
   const [pendingAdd, setPendingAdd] = useState<CollectionCard[] | null>(null);
   const [buildAsk, setBuildAsk] = useState<CollectionCard[] | null>(null);
@@ -93,7 +101,6 @@ export default function CollectionPage() {
   useEffect(() => {
     const stored = readCollectionGame(slug);
     if (stored !== "magic") writeCollectionGame(slug, "magic");
-    setGame("magic");
   }, [slug]);
 
   useEffect(() => {
@@ -166,6 +173,19 @@ export default function CollectionPage() {
     () => cards.filter((card) => cardMatchesCollectionGame(card, game)),
     [cards, game],
   );
+  useEffect(()=>{
+    if(!slug||game!=="magic"||loading||searchParams.get("find")!=="professor")return;
+    const key="professor-search:"+slug;
+    try{
+      const patch=sessionStorage.getItem(key);
+      if(patch){
+        const search=JSON.parse(patch);
+        if(!binderPrices && (search.listPriceMin!=null || search.listPriceMax!=null))return;
+        filterByProfessor(binderSearch(inGame,search,binderPrices).map(c=>c.id));
+        sessionStorage.removeItem(key);
+      }
+    }catch{/* A stored search is optional. */}
+  },[slug,game,loading,searchParams,inGame,binderPrices,filterByProfessor]);
   const owned = useMemo(
     () => inGame.filter(isVerifiedBinderCard),
     [inGame],
@@ -174,13 +194,10 @@ export default function CollectionPage() {
     () => cards.filter((c) => c.status !== "owned"),
     [cards],
   );
-  const resolvedMode = mode ?? defaultBinderMode(inGame);
-
-  useEffect(() => {
-    if (startSell) setMode("sell");
-  }, [startSell]);
+  const resolvedMode = startSell ? "sell" : mode ?? defaultBinderMode(inGame);
 
   function setView(next: "decks" | "binder") {
+    window.scrollTo({ top: 0, behavior: "instant" });
     const params = new URLSearchParams(searchParams.toString());
     if (next === "decks") params.set("view", "decks");
     else params.delete("view");
@@ -236,7 +253,7 @@ export default function CollectionPage() {
         }
       }
     }
-    if (deckIntent === "filter") setBinderDeckId(deck.deckId);
+    if (deckIntent === "filter") {filterByProfessor(null); setBinderDeckId(deck.deckId);}
     setPendingAdd(null);
     setDeckIntent("browse");
     setView("binder");
@@ -358,8 +375,9 @@ export default function CollectionPage() {
   }
 
   async function addMissing(names: string[]) {
-    const unique = [...new Set(names.map((name) => name.trim()).filter(Boolean))];
-    if (!unique.length) return;
+    const quantities=new Map<string,number>();
+    for(const name of names.map(n=>n.trim()).filter(Boolean))quantities.set(name,(quantities.get(name)??0)+1);
+    if (!quantities.size) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -372,7 +390,7 @@ export default function CollectionPage() {
       }>(`/api/store/${encodeURIComponent(slug)}/collection/import`, {
         method: "POST",
         body: JSON.stringify({
-          text: unique.map((name) => `1 ${name}`).join("\n"),
+          text: [...quantities].map(([name,count])=>count+" "+name).join("\n"),
           game,
         }),
       });
@@ -450,62 +468,48 @@ export default function CollectionPage() {
   return (
     <CustomerAuthShell edge>
       <CustomerStoreNavV1 slug={slug} active="collection" />
-      <label className={`mt-6 block ${authLabel}`} htmlFor="collection-game">
-        Game
-      </label>
-      <select
-        id="collection-game"
-        value={game}
-        onChange={(event) => changeGame(parseCollectionGame(event.target.value))}
-        className={authInput}
-      >
-        <option value="magic">{COLLECTION_GAME_LABELS.magic}</option>
-      </select>
-
-      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
-        <button
-          type="button"
-          className={`rounded-md px-3 py-3 text-sm font-semibold uppercase tracking-wide ${
-            view === "decks"
-              ? "bg-[#f2913d] text-[#07080c]"
-              : "border border-[#f2913d] text-[#ffb06a]"
-          }`}
-          onClick={() => openDecks("browse")}
-        >
-          Decks
-        </button>
-        <button
-          type="button"
-          className={`flex items-center justify-between gap-3 rounded-md px-3 py-2 text-sm font-semibold uppercase tracking-wide ${
-            view === "binder"
-              ? "bg-[#f2913d] text-[#07080c]"
-              : "border border-[#f2913d] text-[#ffb06a]"
-          }`}
-          onClick={() => {
-            setPendingAdd(null);
-            setDeckIntent("browse");
-            setView("binder");
-          }}
-        >
-          <span>Binder</span>
-          <span
-            className="binder-lcd"
-            aria-label={
-              loading
-                ? "Loading your binder"
-                : binderTotal == null
-                  ? `${owned.length} cards`
-                  : `$${binderTotal.toFixed(2)}, ${owned.length} cards`
-            }
+      <header className="collection-toolbar">
+        <div className="collection-summary">
+          <select
+            aria-label="Game"
+            id="collection-game"
+            value={game}
+            onChange={(event) => changeGame(parseCollectionGame(event.target.value))}
           >
-            <span className="binder-lcd__glass" aria-hidden />
-            <span className="binder-lcd__text">
-              <span>{binderTotal == null ? "…" : `$${binderTotal.toFixed(2)}`}</span>
-              <span>{loading ? "…" : owned.length}</span>
-            </span>
-          </span>
-        </button>
-      </div>
+            <option value="magic">{COLLECTION_GAME_LABELS.magic}</option>
+          </select>
+          <div>{loading ? "Loading your binder…" : (
+            <>
+              {owned.length.toLocaleString()} {owned.length === 1 ? "card" : "cards"}
+              {binderTotal != null && <strong> · ${binderTotal.toFixed(2)}</strong>}
+            </>
+          )}</div>
+        </div>
+        <div className="collection-slider" role="group" aria-label="Collection view" data-view={view}>
+          <button
+            type="button"
+            aria-pressed={view === "binder"}
+            onClick={() => {
+              setPendingAdd(null);
+              setDeckIntent("browse");
+              setView("binder");
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="3" width="16" height="18" rx="2" />
+              <path d="M9 3v18M2 8h4M2 16h4M12 8h5" />
+            </svg>
+            Binder
+          </button>
+          <button type="button" aria-pressed={view === "decks"} onClick={() => openDecks("browse")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" />
+            </svg>
+            Decks
+          </button>
+        </div>
+        <StorefrontThemeSwitch labelled />
+      </header>
       <CollectionBinderValue
         slug={slug}
         game={game}
@@ -523,15 +527,6 @@ export default function CollectionPage() {
           embedded
           ownedIndex={ownedIndex}
           onPickDeck={deckIntent === "browse" ? undefined : (deck) => void pickDeck(deck)}
-          onShowInBinder={
-            deckIntent === "browse"
-              ? (deck) => {
-                  setBinderDeckId(deck.deckId);
-                  setDeckIntent("browse");
-                  setView("binder");
-                }
-              : undefined
-          }
           pickHint={
             deckIntent === "add"
               ? pendingAdd?.length === 1
@@ -546,8 +541,8 @@ export default function CollectionPage() {
       <>
       {resolvedMode === "sell" ? (
         <p className={`mt-2 ${authSubtext}`}>
-          Scan, import a list, or type a name. You'll check the printings, then
-          pick the day you're bringing the cards in.
+          Scan, import a list, or type a name. You’ll check the printings, then
+          pick the day you’re bringing the cards in.
         </p>
       ) : null}
 
@@ -588,7 +583,7 @@ export default function CollectionPage() {
         <p className={`mt-8 ${authSubtext}`}>Loading your cards…</p>
       ) : (
         <>
-        <div className="mt-6">
+        <div className="mt-4">
           <CollectionBinderImport
             slug={slug}
             game={game}
@@ -602,10 +597,14 @@ export default function CollectionPage() {
             onError={setError}
           />
         </div>
+        {game==="magic" && <BinderProfessor slug={slug} cards={inGame} decks={decks} prices={binderPrices} selected={selected} onPick={toggleAll} onFilter={filterByProfessor} onCards={mergeCards}/>}
+        {game==="magic"&&filteredIds&&<button type="button" className="underline" onClick={()=>filterByProfessor(null)}>Clear Professor filter · {filteredIds.size} matches ×</button>}
         <CollectionBinderGallery
           slug={slug}
           game={game}
+          key={game==="magic"?results?.revision??0:0}
           cards={inGame}
+          professorResults={game==="magic"?filteredIds:undefined}
           selected={selected}
           busy={busy}
           onToggle={toggle}
@@ -709,7 +708,7 @@ export default function CollectionPage() {
                 Professor build
               </button>
               <button type="button" className={authButton} onClick={() => confirmBuild(false)}>
-                I'll build it
+                I’ll build it
               </button>
               <button type="button" className="text-sm text-[#3a3128] underline" onClick={() => setBuildAsk(null)}>
                 Cancel

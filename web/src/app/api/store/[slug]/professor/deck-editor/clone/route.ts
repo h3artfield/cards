@@ -23,11 +23,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     const sourceId = deckIdFromRequestV1(req, auth.customerId);
     if (!sourceId) return jsonError("buildId or deckId required", 400);
     const source = await getEditableDeckV1(sourceId);
-    if (!source || source.customerId !== auth.customerId || source.storeSlug !== slug) {
+    if (!source || source.customerId !== auth.customerId || source.storeSlug !== slug || source.storeId !== auth.storeId) {
       return jsonError("Deck not found", 404);
     }
 
-    const body = (await req.json().catch(() => ({}))) as { deckName?: string };
+    const body = (await req.json().catch(() => ({}))) as { deckName?: string;revision?:number };
+    if(body.revision!=null&&source.revision!==body.revision)return jsonError("Deck changed. Refresh before cloning.",409);
     const deckName = body.deckName?.trim().slice(0, 120);
     if (!deckName) return jsonError("Give the copy a name", 400);
 
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     const { measuredBracket: _measured, professorReview: _review, ...rest } = source;
     const copy: EditableDeckV1 = {
       ...rest,
+      reportVersion: 2,
       deckId: handDeckIdV1({ customerId: auth.customerId, handle: randomUUID() }),
       buildId: null,
       deckName,

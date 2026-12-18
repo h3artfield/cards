@@ -1,3 +1,5 @@
+import { supportsCounterPickup, counterStock } from "@/lib/pickup/counter";
+import { reservedQuantities } from "@/lib/pickup/reservations";
 import { NextRequest } from "next/server";
 import { jsonError, jsonOk, handleRouteError } from "@/lib/api-utils";
 import { resolveStoreBySlug } from "@/lib/deck-builder/deck-builder-service";
@@ -117,7 +119,7 @@ function samePrintingKey(item: InventoryItem): string {
 }
 
 /** Other in-stock copies of the same printing (foil/nonfoil, other conditions). */
-async function findPrintingVersions(slug: string, item: InventoryItem) {
+async function findPrintingVersions(slug: string, item: InventoryItem, holds?: Map<string, number>) {
   const db = getAdminFirestore();
   const name = item.productName?.trim();
   if (!db || !name) return [];
@@ -132,6 +134,7 @@ async function findPrintingVersions(slug: string, item: InventoryItem) {
   const key = samePrintingKey(item);
   return snap.docs
     .map((doc) => ({ ...(doc.data() as InventoryItem), id: doc.id }))
+    .map(other => holds ? counterStock(other, holds) : other)
     .filter((other) => samePrintingKey(other) === key && inventoryEffectiveQuantity(other) > 0)
     .map((other) => {
       const finishKind = inferInventoryFinish(other);
@@ -186,17 +189,19 @@ export async function GET(
     if (!itemId && !linkKey) return jsonError("itemId or key is required", 400);
     if (linkKey && !isCardLinkKeyV1(linkKey)) return jsonError("Card not found", 404);
 
-    const item = itemId
+    const raw = itemId
       ? await dataStore.getInventoryItem(itemId)
       : await findByCardLinkKey(store.id, linkKey!);
-    if (!item || item.storeId !== store.id) return jsonError("Item not found", 404);
+    if (!raw || raw.storeId !== store.id) return jsonError("Item not found", 404);
+    const holds = supportsCounterPickup(store) ? reservedQuantities(await dataStore.getActivePickupLines(store.id)) : undefined;
+    const item = holds ? counterStock(raw, holds) : raw;
     const wantVersions = Boolean(linkKey) || req.nextUrl.searchParams.get("versions") === "1";
     const [history, catalog, versions] = await Promise.all([
       readPriceHistory(item.id),
       item.catalogScryfallId
         ? deckBuilderStore.getCatalogCard(item.catalogScryfallId)
         : Promise.resolve(null),
-      wantVersions ? findPrintingVersions(slug, item) : Promise.resolve([]),
+      wantVersions ? findPrintingVersions(slug, item, holds) : Promise.resolve([]),
     ]);
     const samePrinting =
       catalog != null && collectorNumbersAgree(item.cardNumber, catalog.collectorNumber);

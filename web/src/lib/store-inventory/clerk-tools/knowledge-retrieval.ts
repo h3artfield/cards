@@ -145,6 +145,7 @@ export async function knowledgeRetrievalTool(input: {
           intent: "rules_question",
           corpora: ["comprehensive_rules"],
           aliasMatches: 0,
+          lexicalMatches: 0,
           vectorMatches: 0,
         },
       };
@@ -164,6 +165,7 @@ export async function knowledgeRetrievalTool(input: {
           intent,
           corpora: [],
           aliasMatches: 0,
+          lexicalMatches: 0,
           vectorMatches: 0,
         },
       };

@@ -512,10 +512,10 @@ export const COMMANDER_BRACKET_POLICY_SNAPSHOT_V1 = {
   },
   bracketNames: {
     1: "Exhibition",
-    2: "Core",
-    3: "Upgraded",
-    4: "Optimized",
-    5: "cEDH",
+    2: "Battlecruiser",
+    3: "Clash",
+    4: "High-Power",
+    5: "Unlimited",
   },
 } as const;
 

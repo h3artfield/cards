@@ -77,7 +77,35 @@ export type MagicNewsPoster = {
   sourceKey?: string;
 };
 
+export type WizardsHeadline = {
+  title: string;
+  sourceUrl: string;
+  publishedAt: string;
+};
+
+export type WizardsSignalType =
+  | "ban" | "unban" | "restriction" | "unrestriction"
+  | "game_changer_added" | "game_changer_removed"
+  | "reprint" | "rules_update" | "card_news";
+
+/** Facts from a fetched Wizards article. Pricing direction is a hypothesis for manual review. */
+export type WizardsSignal = WizardsHeadline & {
+  id: string;
+  verifiedAt: string;
+  effectiveAt?: string;
+  type: WizardsSignalType;
+  cardName: string;
+  oracleId: string;
+  format: string;
+  fact: string;
+  direction: "up" | "down" | "uncertain";
+  rationale: string;
+  uncertainty: string;
+};
+
 export type MagicNewsDigest = {
+  /** Internal cron handoff, never serialized into the public digest. */
+  wizardsSignals?: WizardsSignal[];
   updatedAt: string;
   briefing: MagicNewsBriefing | null;
   commanders: MagicNewsCommander[];

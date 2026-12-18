@@ -1,3 +1,5 @@
+import {campaignCode} from "../sales-campaign";
+import {registerProvider} from "../register-provider";
 import type { ConditionEstimate, StoreRule, StoreSettings, StoreSubscription } from "../types";
 import { DEFAULT_CONDITION_MULTIPLIERS, DEFAULT_STORE_SETTINGS } from "../constants";
 import { normalizeStoreSlug } from "../store-slug";
@@ -82,6 +84,7 @@ export function normalizeStoreSettings(
   return {
     id,
     storeName,
+    posProvider:registerProvider(raw.posProvider),
     storeSlug: normalizeStoreSlug(
       raw.storeSlug != null
         ? String(raw.storeSlug)
@@ -106,6 +109,8 @@ export function normalizeStoreSettings(
     phone: raw.phone != null ? String(raw.phone) : undefined,
     address: raw.address != null ? String(raw.address) : undefined,
     website: raw.website != null ? String(raw.website) : undefined,
+    ...(campaignCode(raw.signupCampaign)?{signupCampaign:campaignCode(raw.signupCampaign)}:{}),
+    ...(typeof raw.signupPending === "boolean" ? { signupPending: raw.signupPending } : {}),
     subscription: normalizeStoreSubscription(
       (raw.subscription as Record<string, unknown> | undefined) ??
         (raw.store_subscription as Record<string, unknown> | undefined),

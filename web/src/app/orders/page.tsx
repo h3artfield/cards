@@ -1,4 +1,5 @@
 "use client";
+import { PickupContact } from "@/components/PickupContact";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -120,8 +121,9 @@ export default function OrdersPage() {
     <PageShell slug={slug}>
       <h1 className="text-2xl font-bold">Account</h1>
       <p className="mt-1 text-sm text-[var(--text)]">
-        {customer.firstName} {customer.lastName} · {customer.email}
+        {customer.email}
       </p>
+      <PickupContact key={customer.id} />
 
       <Link href={slug ? `/s/${encodeURIComponent(slug)}/collection?sell=start` : "/"}>
         <Button fullWidth className="mt-6">
@@ -213,7 +215,7 @@ export default function OrdersPage() {
 }
 
 function PageShell({ children, slug }: { children: React.ReactNode; slug?: string | null }) {
-  const { branding } = usePublicStoreBranding();
+  const { branding } = usePublicStoreBranding(slug);
   const homeHref = useStoreHomeHref();
 
   // This page had no background of its own, so it rendered on the browser
@@ -236,7 +238,7 @@ function PageShell({ children, slug }: { children: React.ReactNode; slug?: strin
         />
         <div>{children}</div>
         <Link
-          href={homeHref}
+          href={slug ? `/s/${encodeURIComponent(slug)}` : homeHref}
           className={`mt-8 block text-center text-sm ${glassLink}`}
         >
           Back to home

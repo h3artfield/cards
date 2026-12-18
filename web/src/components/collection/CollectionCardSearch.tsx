@@ -38,13 +38,7 @@ export function CollectionCardSearch({
 
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2 || q === pickedRef.current) {
-      if (q.length < 2) {
-        setSuggestions([]);
-        setSuggestOpen(false);
-      }
-      return;
-    }
+    if (q.length < 2 || q === pickedRef.current) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -120,6 +114,8 @@ export function CollectionCardSearch({
       onAdded(data.card);
       setHits([]);
       setTotal(0);
+      setSuggestions([]);
+      setSuggestOpen(false);
       setQuery("");
       pickedRef.current = "";
       searchRef.current?.focus();
@@ -160,7 +156,8 @@ export function CollectionCardSearch({
             setTotal(0);
             setError(null);
             setQuery(event.target.value);
-            setSuggestOpen(true);
+            if (event.target.value.trim().length < 2) setSuggestions([]);
+            setSuggestOpen(event.target.value.trim().length >= 2);
           }}
           onFocus={() => {
             if (suggestions.length > 0 && query.trim() !== pickedRef.current) setSuggestOpen(true);
@@ -188,7 +185,7 @@ export function CollectionCardSearch({
               else if (query.trim().length >= 2) pickName(query.trim());
             }
           }}
-          placeholder={compact ? "Type a card" : "Card name, e.g. Lightning Bolt"}
+          placeholder={compact ? "Add card" : "Card name, e.g. Lightning Bolt"}
           className={compact ? `${authInput} !mt-0 h-12 w-full !py-0` : authInput}
           aria-label="Search for a card to add"
         />

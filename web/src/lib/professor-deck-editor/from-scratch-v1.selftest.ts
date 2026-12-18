@@ -94,7 +94,8 @@ assert.equal(reverted.rejected[0]?.reason, "This deck has no Professor baseline 
 const ops = handDeckImportOpsV1({
   cards: [
     imported({ sourceName: "Sol Ring" }),
-    imported({ sourceName: "Forest", copies: 8, isLand: true }),
+    imported({ sourceName: "Forest", copies: 6, isLand: true }),
+    imported({ sourceName: "Forest", copies: 2, isLand: true }),
     // Unresolved cards are imported under the name that was typed, with no
     // oracle id, so the legality report can name them as unmatched.
     imported({ sourceName: "Sol Rong", resolved: false, oracleId: null, name: "" }),

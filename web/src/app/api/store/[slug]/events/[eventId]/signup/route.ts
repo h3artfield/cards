@@ -1,3 +1,4 @@
+import { isStoreClosure } from "@/lib/store-calendar/signup-utils";
 import { NextRequest } from "next/server";
 import { dataStore } from "@/lib/storage/data-store";
 import { jsonError, jsonOk, handleRouteError } from "@/lib/api-utils";
@@ -25,12 +26,15 @@ export async function GET(
     const store = await dataStore.getStoreBySlug(slug);
     if (!store) return jsonError("Store not found", 404);
 
+    const event = await dataStore.getStoreEvent(eventId);
+    if (!store.calendarSettings?.published || store.calendarSettings.enabled === false || !event?.published || event.storeId !== store.id || isStoreClosure(event)) return jsonOk({ signup: null });
     const customer = await loadCustomer(session.customerId);
+    if (!customer || !customerCanActAtStore(customer, store.id)) return jsonOk({ signup: null });
     const email = (customer?.email ?? session.email ?? "").trim().toLowerCase();
     if (!email) return jsonOk({ signup: null });
 
     const signup = await dataStore.getEventSignupByEmail(eventId, email);
-    if (!signup || signup.storeId !== store.id) return jsonOk({ signup: null });
+    if (!signup || signup.storeId !== store.id || (signup.customerId && signup.customerId !== session.customerId)) return jsonOk({ signup: null });
 
     return jsonOk({
       signup: {
@@ -71,7 +75,8 @@ export async function POST(
     const session = getCustomerSession(request);
     if (session) {
       const customer = await loadCustomer(session.customerId);
-      if (customer && !customerCanActAtStore(customer, store.id)) {
+      if (!customer) return jsonError("Please sign in again", 401);
+      if (!customerCanActAtStore(customer, store.id)) {
         return storeMismatchResponse(await boundStoreName(customer));
       }
     }
@@ -158,7 +163,8 @@ export async function PATCH(
     if (!session) return jsonError("Sign in to register a deck for this event", 401);
 
     const customer = await loadCustomer(session.customerId);
-    if (customer && !customerCanActAtStore(customer, store.id)) {
+    if (!customer) return jsonError("Please sign in again", 401);
+    if (!customerCanActAtStore(customer, store.id)) {
       return storeMismatchResponse(await boundStoreName(customer));
     }
 
@@ -167,6 +173,7 @@ export async function PATCH(
       return jsonError("Event not found", 404);
     }
 
+    if (!store.calendarSettings?.published || store.calendarSettings.enabled === false || !event.published || isStoreClosure(event)) return jsonError("Event unavailable", 404);
     const body = (await request.json()) as { deckId?: string };
     const requestedDeckId = body.deckId?.trim();
     if (!requestedDeckId) return jsonError("deckId required", 400);
@@ -186,7 +193,7 @@ export async function PATCH(
     const signup = email
       ? await dataStore.getEventSignupByEmail(eventId, email)
       : null;
-    if (!signup) {
+    if (!signup || signup.storeId !== store.id || (signup.customerId && signup.customerId !== session.customerId)) {
       return jsonError("You are not signed up for this event yet", 404);
     }
 

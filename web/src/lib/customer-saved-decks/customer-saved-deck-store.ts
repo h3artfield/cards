@@ -13,6 +13,7 @@ export type CustomerSavedDeck = {
   buildId: string;
   deckName: string;
   commanderName: string;
+  colorIdentity?: string[];
   grade: string | null;
   classification: string | null;
   bracket: number;
@@ -46,6 +47,9 @@ export async function saveCustomerDeckFromBuildJob(args: {
     buildId: args.job.buildId,
     deckName: deckNameFromJob(args.job),
     commanderName: args.job.commanderName,
+    ...(Array.isArray(args.result.commander?.colorIdentity)
+      ? { colorIdentity: [...args.result.commander.colorIdentity] }
+      : {}),
     grade: args.result.headProfessor?.grade ?? args.job.finalGrade ?? null,
     classification:
       args.result.headProfessor?.classification ?? args.job.finalClassification ?? null,
@@ -62,6 +66,13 @@ export async function saveCustomerDeckFromBuildJob(args: {
     await db.collection(COLLECTIONS.customerSavedDecks).doc(id).set(record, { merge: true });
   }
   return record;
+}
+
+export async function getCustomerSavedDeck(id: string): Promise<CustomerSavedDeck | null> {
+  const db = getAdminFirestore();
+  if (!db) return memoryDecks.get(id) ?? null;
+  const snap = await db.collection(COLLECTIONS.customerSavedDecks).doc(id).get();
+  return snap.exists ? (snap.data() as CustomerSavedDeck) : null;
 }
 
 export async function listCustomerSavedDecks(args: {

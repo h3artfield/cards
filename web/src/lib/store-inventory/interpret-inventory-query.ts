@@ -19,18 +19,18 @@ export const INTERPRET_TIMEOUT_MS = 6000;
 const QUERY_MAX_CHARS = 300;
 
 const TAGS: Record<string, { tags: string[]; oracleTextAny?: string[]; keywordsAny?: string[] }> = {
-  removal: { tags: ["removal"] },
+  removal: { tags: ["removal"], oracleTextAny: ["destroy target", "exile target"] },
   burn: {
     tags: ["removal"],
     oracleTextAny: ["deals damage to any target", "deal damage to any target", "deals damage to target"],
   },
   "board-wipe": {
     tags: ["board-wipe"],
-    oracleTextAny: ["destroy all creatures", "destroy all permanents", "destroy all nonland permanents"],
+    oracleTextAny: ["destroy all creatures", "destroy all permanents", "destroy all nonland permanents", "exile all creatures", "exile all nonland permanents", "destroy all artifacts", "destroy all enchantments", "each creature gets -", "all creatures get -"],
   },
-  ramp: { tags: ["ramp"], oracleTextAny: ["search your library for a land", "add one mana of any"] },
+  ramp: { tags: ["ramp"], oracleTextAny: ["search your library for a land", "search your library for a basic land", "search your library for up to two basic land", "add one mana of any", "add {"] },
   draw: { tags: ["draw"], oracleTextAny: ["draw a card", "draw two cards", "draw three cards"] },
-  counterspell: { tags: ["counterspell"], keywordsAny: ["Counter"] },
+  counterspell: { tags: ["counterspell"], oracleTextAny: ["counter target"] },
   tutor: { tags: ["tutor"], oracleTextAny: ["search your library for"] },
   reanimation: {
     tags: ["reanimation"],
@@ -62,6 +62,138 @@ const COLORS = ["W", "U", "B", "R", "G", "C"] as const;
 const RARITIES = ["common", "uncommon", "rare", "mythic"] as const;
 const FORMATS = ["commander", "modern", "pioneer", "standard", "legacy", "vintage", "pauper"] as const;
 const SORTS = ["best_match", "name", "price_asc", "price_desc", "newest", "best_deal", "cmc_asc", "cmc_desc"] as const;
+
+
+// Reuse the same validated search dialect for account chat. The assistant
+// supplies these constraints alongside its tools, with no second model call.
+const searchList = (options?: readonly string[]) => ({
+  type: "array", items: options ? { type: "string", enum: options } : { type: "string" },
+});
+const searchChoice = (options?: readonly string[]) =>
+  options ? { type: ["string", "null"], enum: [...options, null] } : { type: ["string", "null"] };
+const searchFields = {
+  name: { ...searchChoice(), description: "Only a literal card name or part of one. Keep full names like Esper Sentinel." },
+  colors: searchList(COLORS),
+  colorMode: searchChoice(["including", "exact", "atmost"]),
+  types: searchList(CARD_TYPES),
+  subtype: { ...searchChoice(), description: "Singular type line word, e.g. Dragon, Equipment, Legendary." },
+  tags: searchList(Object.keys(TAGS)),
+  keywords: searchList(),
+  text: { ...searchChoice(), description: "A phrase that must occur in Oracle text. Omit when the tag suffices." },
+  priceMin: { type: ["number", "null"] },
+  priceMax: { type: ["number", "null"], description: "Inclusive dollars per copy. Under $5 means 4.99." },
+  finish: searchChoice(["foil", "nonfoil"]),
+  format: searchChoice(FORMATS),
+  rarity: searchList(RARITIES),
+  sort: searchChoice(SORTS),
+  manaValue: searchChoice(["0-2","3-4","5+"]),
+  commanderOnly: { type: "boolean" },
+};
+
+export const accountSearchFilters = {
+  type: ["object", "null"],
+  description: "Required with a search tool, otherwise null. Preserve all requested filters. Use null, [], false for unused fields.",
+  additionalProperties: false, properties: searchFields, required: Object.keys(searchFields),
+};
+
+type SearchCatalog = readonly {name:string; types:string}[];
+const queryKey = (text:string) => text.trim().replaceAll("’","'").replace(/\s+/g," ").toLowerCase();
+const catalogs = new WeakMap<SearchCatalog,{names:Map<string,string>;types:Map<string,string>}>();
+function catalogWords(pool:SearchCatalog){
+  const cached=catalogs.get(pool);
+  if(cached)return cached;
+  const names=new Map<string,string>(),types=new Map<string,string>();
+  for (const card of pool){
+    names.set(queryKey(card.name),card.name);
+    for(const face of (card.types??"").split("//")){
+      const [main,sub]=face.split(/\s+[—–-]\s+/);
+      if(!sub||!/\b(?:Creature|Artifact|Enchantment|Land)\b/i.test(main))continue;
+      for(const term of sub.trim().split(/\s+/)){
+        const k=queryKey(term);
+        if(k.length<2)continue;
+        types.set(k,term);
+        types.set(k.endsWith("lf") ? k.slice(0,-1)+"ves" : /[^aeiou]y$/.test(k) ? k.slice(0,-1)+"ies" : /(?:s|sh|ch|x)$/.test(k)?k+"es":k+"s",term);
+      }
+    }
+  }
+  const data={names,types};
+  catalogs.set(pool,data);
+  return data;
+}
+
+// Sparse tool replies can preserve the full query but omit one or more
+// fields. Only fill gaps when every remaining word has a known meaning.
+// A catalog title takes priority over modifiers embedded inside the title.
+function restoreCatalogFilters(query:string, patch:InterpretedPatch, pool:SearchCatalog){
+  const {names,types}=catalogWords(pool);
+  const phrase=queryKey(query).replace(/^(?:(?:please|find|show|list|get|all|my|me)\s+)+/,"")
+    .replace(/\s+(?:under|below|at most|less than|up to|over|above|more than)\s*\$?\s*\d+(?:\.\d+)?(?:\s*(?:dollars?|usd))?[?.!]*$/,"")
+    .replace(/\?$/,"").replace(/\bnon[- ]foil\b/g,"nonfoil");
+  const terms=phrase.split(" ");
+  const cardName=(term:string)=>{
+    const subtype=types.get(term);
+    return subtype&&subtype.toLowerCase()!==term ? undefined : names.get(term);
+  };
+  let literal=cardName(queryKey(query))||cardName(phrase);
+  if(literal)terms.length=0;
+  else for(let i=1;i<terms.length;i++){
+    const suffix=cardName(terms.slice(i).join(" "));
+    if(suffix){ literal=suffix;terms.length=i;break }
+  }
+  if(!literal && namedColorIdentities(query))return;
+  const colorWords:Record<string,string>={white:"W",blue:"U",black:"B",red:"R",green:"G",colorless:"C"};
+  const colors=new Set<string>(),baseTypes=new Set<string>(),subtypes=new Set<string>();
+  let finish:InterpretedPatch["finish"],mono=false;
+  for (const term of terms){
+    if(/^(?:the|cards?|copies|printings?|versions?|of|in|stock|only|cheap|cheapest|and|with|please)$/.test(term))continue;
+    if(term==="foil"||term==="nonfoil"){finish=term;continue}
+    if(term==="mono"){mono=true;continue}
+    if(Object.hasOwn(colorWords,term)){colors.add(colorWords[term]);continue}
+    const base=CARD_TYPES.find(t=>[t.toLowerCase(),t.toLowerCase().replace(/y$/, "ie")+"s"].includes(term));
+    if(base){baseTypes.add(base);continue}
+    const sub=types.get(term);
+    if(!sub)return;
+    subtypes.add(sub);
+  }
+  if(!literal&&!baseTypes.size&&!subtypes.size&&!finish&&!colors.size)return;
+  if(subtypes.size>1)return;
+  if(literal){
+    // The local fallback may misread words in a title (e.g. "Esper Sentinel").
+    patch.q=literal;
+    patch.baseSemantic=undefined;
+    patch.colorCount="all";patch.selectedColors=[];patch.colorInQuery=false;
+    patch.cardTypes=undefined;patch.typeLine=undefined;patch.colorMode=undefined;
+  }else patch.q="";
+  if(!patch.selectedColors?.length&&colors.size){
+    patch.selectedColors=[...colors];patch.colorInQuery=true;patch.colorMode=mono?"exact":"including";
+  }
+  if(finish)patch.finish=finish;
+  if(baseTypes.size&&!patch.cardTypes?.length)patch.cardTypes=[...baseTypes];
+  if(subtypes.size){patch.typeLine=[...subtypes][0];patch.typeLinePartial=false}
+}
+
+export function validatedAccountSearch(query: string, filters: unknown, ceilingCents?: number | null, pool?: SearchCatalog) {
+  const read = patchFromModelReply(filters);
+  const patch = read?.patch ?? fallbackInterpretation(query).patch;
+  if (read) {
+    const filterText = patch.q ? query.toLowerCase().replace(patch.q.toLowerCase(), "") : query;
+    fillPlainWords(patch, filterText);
+    const names = namedColorIdentities(filterText);
+    if (names) {
+      applyNamedColors(patch, filterText);
+      // Guild/shard requests constrain identity even on cards whose printed
+      // color omits colors in an activated ability.
+      if (names.anyOf?.length === 1) {
+        patch.baseSemantic = { ...patch.baseSemantic, colorIdentityAnyOf: names.anyOf };
+        patch.selectedColors = [];
+        patch.colorMode = undefined;
+      }
+    }
+  }
+  if(pool?.length)restoreCatalogFilters(query,patch,pool);
+  if (ceilingCents != null) patch.listPriceMax = Math.min(patch.listPriceMax ?? Infinity, ceilingCents / 100);
+  return patch;
+}
 
 export type InterpretedPatch = ClerkBrowseFilterPatch & {
   sortBy?: (typeof SORTS)[number];
@@ -162,7 +294,7 @@ export function patchFromModelReply(raw: unknown): {
   const keywords = new Set<string>();
   for (const tag of strings(r.tags)) {
     const entry = TAGS[tag.toLowerCase()];
-    if (!entry) continue;
+    if (!Object.hasOwn(TAGS, tag.toLowerCase()) || !entry) continue;
     entry.tags.forEach((t) => tagSlugs.add(t));
     entry.oracleTextAny?.forEach((t) => oracleText.add(t));
     entry.keywordsAny?.forEach((k) => keywords.add(k));
@@ -178,8 +310,10 @@ export function patchFromModelReply(raw: unknown): {
 
   const text = typeof r.text === "string" ? r.text.trim().slice(0, 80) : "";
   const name = typeof r.name === "string" ? r.name.trim().slice(0, 80) : "";
-  const commanderOnly = r.commanderOnly === true;
-  const format = commanderOnly ? undefined : oneOf(r.format, FORMATS);
+  // An instant or sorcery requested for the format isn't a commander filter.
+  const spellOnly=types.length>0&&types.every(t=>t==="Instant"||t==="Sorcery");
+  const commanderOnly = r.commanderOnly === true && !spellOnly;
+  const format = commanderOnly ? undefined : oneOf(r.format, FORMATS) ?? (r.commanderOnly===true&&spellOnly?"commander":undefined);
   const manaValue = oneOf(r.manaValue, ["0-2", "3-4", "5+"] as const);
   const game = oneOf(r.game, ["magic", "pokemon", "riftbound"] as const);
 
@@ -324,6 +458,8 @@ function applyNamedColors(patch: InterpretedPatch, query: string): boolean {
     name = name.replace(new RegExp(`\\b${word.replace(/[-]/g, "[- ]?")}\\b`, "i"), " ");
   }
   patch.q = name.replace(/\b(cards?|decks?|colou?rs?)\b/gi, " ").replace(/\s+/g, " ").trim();
+  // A color-only request can leave a determiner behind after the group is consumed.
+  if (/^(?:(?:show|find|me|all|the|my|of|please|any|every)\s*)+[!.?]*$/i.test(patch.q)) patch.q = "";
   return true;
 }
 

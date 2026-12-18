@@ -4,9 +4,14 @@
  */
 export type CartLine = {
   inventoryItemId: string;
+  scryfallId?: string;
   name: string;
   setName?: string;
   imageUrl?: string;
+  setCode?: string;
+  collectorNumber?: string;
+  condition?: string;
+  finish?: string;
   /** Shelf price when the card was added — Shopify shows the authoritative price. */
   unitPrice: number;
   quantity: number;
@@ -62,6 +67,10 @@ export function addCartLine(
     l.inventoryItemId === line.inventoryItemId
       ? {
           ...l,
+          ...(line.setCode?{setCode:line.setCode}:{}),
+          ...(line.collectorNumber?{collectorNumber:line.collectorNumber}:{}),
+          ...(line.condition?{condition:line.condition}:{}),
+          ...(line.finish?{finish:line.finish}:{}),
           maxQuantity: max,
           ...(line.onlineQty != null ? { onlineQty: line.onlineQty } : {}),
           quantity: clampQuantity(l.quantity + (line.quantity ?? 1), max),

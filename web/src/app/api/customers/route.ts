@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
     const saved = normalizeCustomer(customer);
 
     if (verificationToken) {
-      await sendCustomerVerificationEmail(
+      const delivered = await sendCustomerVerificationEmail(
         saved.email,
         saved.firstName,
         verificationToken,
@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
       );
       return jsonOk({
         customer: sanitizeCustomer(saved),
-        emailVerificationSent: true,
+        emailVerificationSent: delivered,
         requiresVerification: true,
       });
     }
@@ -156,7 +156,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
     return jsonError("Use GET /api/customers/me for the signed-in customer", 400);
   } catch (err) {

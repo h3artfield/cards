@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { useCustomer } from "@/context/CustomerContext";
 import {
@@ -51,6 +51,8 @@ import {
   inventoryUiStateFromSearchParams,
 } from "@/lib/store-inventory/inventory-ui-url-state";
 import { useCart } from "@/hooks/useCart";
+import { revealInventoryPage } from "./inventory-page-scroll";
+import "./inventory-browse.css";
 import { usePile } from "@/hooks/usePile";
 
 const BROWSE_PAGE_SIZE = 48;
@@ -157,6 +159,7 @@ function detailToGridCard(d: InventoryCardDetailData): InventoryGridCard {
 export function StoreInventoryApp({
   slug,
   storeName: storeNameProp,
+  logoUrl: initialLogo,
   initialSearch = "",
   initialCardKey,
 }: {
@@ -169,14 +172,17 @@ export function StoreInventoryApp({
   initialCardKey?: string;
 }) {
   const { customer } = useCustomer();
+  const [storeLogo, setStoreLogo] = useState(initialLogo);
   const [storeName, setStoreName] = useState(storeNameProp ?? titleFromSlug(slug));
   const [initialUi] = useState(() =>
     inventoryUiStateFromSearchParams(new URLSearchParams(initialSearch)),
   );
   const [filters, setFilters] = useState<InventoryFilterState>(initialUi.filters);
-  const [debouncedQ, setDebouncedQ] = useState(initialUi.filters.q);
   const [committedQ, setCommittedQ] = useState(initialUi.filters.q);
   const [page, setPage] = useState(initialUi.page);
+  const requestedPage = useRef<number | null>(null);
+  const resultsHeading = useRef<HTMLDivElement>(null);
+  const resultsPane = useRef<HTMLDivElement>(null);
   const urlSyncReady = useRef(false);
   const zeroRetryKey = useRef<string | null>(null);
   const [data, setData] = useState<BrowseResponse | null>(null);
@@ -189,11 +195,38 @@ export function StoreInventoryApp({
   /** Set once the store page's bridge script reports where the frame is on screen. */
   const [parentViewport, setParentViewport] = useState<EmbedFrameViewport | null>(null);
   const parentSized = embedded && parentViewport != null;
+
+  function changePage(next: number) {
+    if (loading || !data || next < 1 || next > data.totalPages || next === page) return;
+    requestedPage.current = next;
+    setPage(next);
+  }
+
+  // Only explicit page turns should move focus. Search, filters, restores and
+  // closing a card keep their existing position.
+  useLayoutEffect(() => {
+    if (requestedPage.current == null) return;
+    if (error || requestedPage.current !== page) {
+      requestedPage.current = null;
+      return;
+    }
+    if (loading || data?.page !== page || !resultsHeading.current || !resultsPane.current) return;
+    requestedPage.current = null;
+    revealInventoryPage(
+      resultsHeading.current,
+      resultsPane.current,
+      parentSized ? "parent" : window.matchMedia("(min-width: 1024px)").matches ? "desktop" : "phone",
+      () => postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "scroll" }),
+    );
+  }, [data, error, loading, page, parentSized]);
+
+
   const [openCard, setOpenCard] = useState<OpenCardState | null>(null);
   const openCardRef = useRef<OpenCardState | null>(null);
   openCardRef.current = openCard;
   const [clerkDeck, setClerkDeck] = useState<ClerkDeckList | null>(null);
   const [clerkPicks, setClerkPicks] = useState<ClerkPickCard[]>([]);
+  const [professorOpen, setProfessorOpen] = useState(false);
   const [queryBase, setQueryBase] = useState<StoreInventorySemanticFilter | undefined>(
     initialUi.queryBase,
   );
@@ -248,6 +281,13 @@ export function StoreInventoryApp({
     if (line) cart.add(line);
   }
   const [retryNonce, setRetryNonce] = useState(0);
+  useEffect(() => {
+    const refreshAfterHold = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail === slug) setRetryNonce(n => n + 1);
+    };
+    window.addEventListener("counter-hold-created", refreshAfterHold);
+    return () => window.removeEventListener("counter-hold-created", refreshAfterHold);
+  }, [slug]);
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   // On a phone the detailed filters (text, type, colours, mana) start folded away, so the first
   // screen is the store's name, the search box and cards. Wide screens always show them.
@@ -293,6 +333,7 @@ export function StoreInventoryApp({
       .then(async (r) => {
         const body = await r.json();
         if (!r.ok) return;
+        setStoreLogo(body.store?.logoUrl);
         setStoreName(body.store?.name ?? titleFromSlug(slug));
       })
       .catch(() => {
@@ -402,7 +443,6 @@ export function StoreInventoryApp({
     });
     if (withoutCard !== pathQueryRef.current) {
       setFilters(next.filters);
-      setDebouncedQ(next.filters.q);
       setCommittedQ(next.filters.q);
       setPage(next.page);
       setQueryBase(next.queryBase);
@@ -474,9 +514,14 @@ export function StoreInventoryApp({
   }, [embedded, parentSized, data, filters, page, resultsLabel, openCard]);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(filters.q.trim()), 500);
-    return () => clearTimeout(t);
-  }, [filters.q]);
+    const next = filters.q.trim();
+    if (next === committedQ) return;
+    const timer = setTimeout(() => {
+      setCommittedQ(next);
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [filters.q, committedQ]);
 
   // Keep the address bar in sync with filters/page. The frame's own URL is kept
   // too, so opening a card (or reloading the frame) never starts from a stale query.
@@ -492,11 +537,6 @@ export function StoreInventoryApp({
     }
     if (parentApplied.current) postParentState("replace", openCardKey);
   }, [pathQuery, openCardKey, postParentState]);
-
-  useEffect(() => {
-    setCommittedQ(debouncedQ);
-    setPage(1);
-  }, [debouncedQ]);
 
   useEffect(() => {
     if (!data?.facets?.games) return;
@@ -734,16 +774,16 @@ export function StoreInventoryApp({
         Skip to results
       </a>
       <div className="shrink-0 px-4 pt-3">
-        <CustomerStoreNavV1 slug={slug} active="shop" loggedIn={Boolean(customer)} />
+        <CustomerStoreNavV1 slug={slug} storeName={storeName} logoUrl={storeLogo} active="shop" loggedIn={Boolean(customer)} />
       </div>
       {/* Embedded in the store Singles page: hide duplicate title. Direct visits get a back link. */}
       {!embedded ? (
         <header className="shrink-0 px-3 pt-3">
           <a
-            href="https://thegamelodge.store/pages/singles"
+            href={slug === "the-game-lodge" ? "https://thegamelodge.store/pages/singles" : `/s/${encodeURIComponent(slug)}`}
             className="text-xs text-neutral-400 underline decoration-neutral-600 underline-offset-2 hover:text-neutral-200"
           >
-            Back to The Game Lodge
+            Back to {storeName}
           </a>
           <h1 className="mt-1 text-lg font-semibold text-neutral-100 lg:hidden">{storeName}</h1>
           <p className="text-xs text-neutral-400 lg:hidden">
@@ -752,7 +792,9 @@ export function StoreInventoryApp({
         </header>
       ) : (
         <p className="shrink-0 px-3 pt-2 text-xs text-neutral-400">
-          Pickup at the Lodge, Lebanon TN. Reserve online, pay in store or now.
+          {slug === "the-game-lodge"
+            ? "Pickup at the Lodge, Lebanon TN. Reserve online, pay in store or now."
+            : `Browse singles at ${storeName}. Select a card to view its availability.`}
         </p>
       )}
       <main
@@ -777,6 +819,8 @@ export function StoreInventoryApp({
               showBrowse={false}
             />
             <StoreClerkChat
+              shopCards={loading?undefined:data?.items}
+              onProfessorToggle={setProfessorOpen}
               slug={slug}
               storeName={storeName}
               filters={filters}
@@ -860,7 +904,6 @@ export function StoreInventoryApp({
                 manaCost: "",
               });
               setCommittedQ(patch.q);
-              setDebouncedQ(patch.q);
               setQueryBase(patch.baseSemantic);
               setData(null);
               setClerkPicks([]);
@@ -877,7 +920,6 @@ export function StoreInventoryApp({
                 listPriceMin: null,
               });
               setCommittedQ(q);
-              setDebouncedQ(q);
               setQueryBase(undefined);
               setData(null);
               setClerkPicks([]);
@@ -905,7 +947,6 @@ export function StoreInventoryApp({
               });
               if (nextQ != null) {
                 setCommittedQ(nextQ);
-                setDebouncedQ(nextQ);
               }
               setResultsLabel(
                 clerk.clearSearch ? null : clerk.asked?.trim() || clerk.searchQuery || null,
@@ -950,6 +991,10 @@ export function StoreInventoryApp({
 
           <div
             id="inventory-results"
+            ref={resultsHeading}
+            role="region"
+            aria-label={`Inventory results, page ${page}`}
+            tabIndex={-1}
             className={`flex min-h-0 min-w-0 flex-col gap-2 ${parentSized ? "" : "lg:overflow-hidden"}`}
           >
             {/* On a phone the count and the sort menu share one line. */}
@@ -991,7 +1036,6 @@ export function StoreInventoryApp({
                         listPriceMin: null,
                       });
                       setCommittedQ("");
-                      setDebouncedQ("");
                     }}
                   >
                     Clear
@@ -1021,7 +1065,7 @@ export function StoreInventoryApp({
             </div>
             </div>
 
-            <div className={`min-h-0 flex-1 ${parentSized ? "" : "lg:overflow-y-auto lg:pr-1"}`}>
+            <div ref={resultsPane} className={`inventory-results-pane min-h-0 flex-1 ${parentSized ? "" : "lg:overflow-y-auto lg:pr-1"}`}>
             <div className="inventory-card-stage space-y-2">
             {clerkDeck ? (
               <ClerkDeckPanel deck={clerkDeck} onAddToGathering={addCardToCart} />
@@ -1061,6 +1105,7 @@ export function StoreInventoryApp({
                 ) : null}
                 <InventoryCardGrid
                   cards={data?.items ?? []}
+                  numberResults={professorOpen}
                   highlightIds={highlightIds}
                   pileIds={cartIds}
                   pileQty={cartQtyById}
@@ -1074,11 +1119,11 @@ export function StoreInventoryApp({
                 />
 
                 {data && data.totalPages > 1 ? (
-                  <div className="mt-6 flex items-center justify-between text-sm">
+                  <nav aria-label="Inventory pages" className="inventory-pagination">
                     <button
                       type="button"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={loading || page <= 1}
+                      onClick={() => changePage(page - 1)}
                       className="rounded-lg border border-neutral-700 px-3 py-1.5 disabled:opacity-40"
                     >
                       Previous
@@ -1088,13 +1133,13 @@ export function StoreInventoryApp({
                     </span>
                     <button
                       type="button"
-                      disabled={page >= data.totalPages}
-                      onClick={() => setPage((p) => p + 1)}
+                      disabled={loading || page >= data.totalPages}
+                      onClick={() => changePage(page + 1)}
                       className="rounded-lg border border-neutral-700 px-3 py-1.5 disabled:opacity-40"
                     >
                       Next
                     </button>
-                  </div>
+                  </nav>
                 ) : null}
               </>
             )}

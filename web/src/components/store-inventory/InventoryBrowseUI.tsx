@@ -1,4 +1,5 @@
 "use client";
+import { groupFoilVersions } from "./display-printings";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -276,7 +277,7 @@ function RadioPill({
       disabled={disabled}
       title={title}
       onClick={disabled ? undefined : onClick}
-      className={`inline-flex min-h-8 items-center rounded-full px-3 py-1.5 text-xs font-medium transition sm:min-h-9 ${
+      className={`inventory-radio-pill inline-flex min-h-8 items-center rounded-full px-3 py-1.5 text-xs font-medium transition sm:min-h-9 ${
         disabled
           ? "cursor-not-allowed border border-neutral-800 bg-neutral-900 text-neutral-500 opacity-50"
           : active
@@ -1214,6 +1215,7 @@ function FilterChip({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`inventory-filter-chip transition ${
         active ? "inventory-filter-chip-active" : ""
       } inline-flex min-h-8 items-center rounded-full px-3 py-1.5 text-xs font-medium sm:min-h-9 ${
@@ -1391,44 +1393,6 @@ function underMarketPct(list?: number, market?: number): number | null {
   return pct >= 5 ? pct : null;
 }
 
-/** Collapse foil/nonfoil (and similar) of the same printing into one tile. */
-function groupFoilVersions(cards: InventoryGridCard[]): InventoryGridCard[] {
-  const groups = new Map<string, InventoryGridCard[]>();
-  for (const card of cards) {
-    // Condition often embeds finish ("Near Mint Foil"); group by printing only.
-    const key = [
-      card.name.trim().toLowerCase(),
-      (card.setName ?? "").trim().toLowerCase(),
-      (card.cardNumber ?? "").trim().toLowerCase(),
-    ].join("|");
-    const list = groups.get(key) ?? [];
-    list.push(card);
-    groups.set(key, list);
-  }
-  const out: InventoryGridCard[] = [];
-  for (const list of groups.values()) {
-    if (list.length === 1) {
-      out.push(list[0]!);
-      continue;
-    }
-    const prices = list
-      .map((c) => c.listPrice ?? c.tcgLowPrice)
-      .filter((p): p is number => p != null && Number.isFinite(p));
-    const cheapest = [...list].sort((a, b) => {
-      const pa = a.listPrice ?? a.tcgLowPrice ?? Number.POSITIVE_INFINITY;
-      const pb = b.listPrice ?? b.tcgLowPrice ?? Number.POSITIVE_INFINITY;
-      return pa - pb;
-    })[0]!;
-    out.push({
-      ...cheapest,
-      versionCount: list.length,
-      versionFromPrice: prices.length ? Math.min(...prices) : cheapest.listPrice,
-      versions: list,
-    });
-  }
-  return out;
-}
-
 export function sortInventoryCards<
   T extends { name: string; listPrice?: number; tcgLowPrice?: number; cmc?: number },
 >(cards: T[], sortBy: InventorySortBy): T[] {
@@ -1456,6 +1420,7 @@ export function sortInventoryCards<
 
 export function InventoryCardGrid({
   cards,
+  numberResults = false,
   onSelect,
   selectable = false,
   emptyMessage = "No cards match your filters.",
@@ -1469,6 +1434,7 @@ export function InventoryCardGrid({
   onSetQuantity,
 }: {
   cards: InventoryGridCard[];
+  numberResults?: boolean;
   onSelect?: (card: InventoryGridCard) => void;
   /** Open the details window in place, from the tile data already loaded. */
   onOpenCard?: (card: InventoryGridCard) => void;
@@ -1519,7 +1485,7 @@ export function InventoryCardGrid({
   return (
     <>
     <ul className={gridClass}>
-      {displayCards.map((card) => {
+      {displayCards.map((card,position) => {
         const highlighted = highlightIds?.has(card.inventoryItemId);
         const inCartQty = pileQty?.get(card.inventoryItemId) ?? 0;
         const inPile = inCartQty > 0 || (pileIds?.has(card.inventoryItemId) ?? false);
@@ -1591,7 +1557,7 @@ export function InventoryCardGrid({
                 onClick={() => openDetails(card)}
               >
                 <p className="inventory-card-name line-clamp-2 text-[15px] font-bold leading-tight text-white">
-                  {card.name}
+                  {numberResults && <span className="mr-1.5 inline-block text-xs font-semibold tabular-nums text-orange-300">#{position+1}</span>}{card.name}
                 </p>
               </button>
               {setLine ? (

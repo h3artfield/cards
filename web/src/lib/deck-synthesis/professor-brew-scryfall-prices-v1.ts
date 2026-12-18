@@ -34,12 +34,13 @@ function matchRequestedName(batch: string[], printed: string | undefined): strin
   );
 }
 
-async function fillNamedLookups(names: string[], prices: Record<string, number>): Promise<void> {
+async function fillNamedLookups(names: string[], prices: Record<string, number>, signal?:AbortSignal): Promise<void> {
   for (const name of names) {
+    if(signal?.aborted)break;
     if (prices[name] != null) continue;
     try {
       const exact = await scryfallFetch(
-        `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}`,
+        `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}`,{signal,attempts:1,background:true},
       );
       if (exact.ok) {
         const card = (await exact.json()) as ScryfallPriceCard;
@@ -49,13 +50,7 @@ async function fillNamedLookups(names: string[], prices: Record<string, number>)
           continue;
         }
       }
-      const fuzzy = await scryfallFetch(
-        `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(name)}`,
-      );
-      if (!fuzzy.ok) continue;
-      const card = (await fuzzy.json()) as ScryfallPriceCard;
-      const usd = parseUsd(card);
-      if (usd != null) remember(prices, name, card.name, usd);
+      // Never price a different card by fuzzy name.
     } catch {
       /* leave unpriced */
     }
@@ -63,7 +58,7 @@ async function fillNamedLookups(names: string[], prices: Record<string, number>)
 }
 
 export async function resolveProfessorBrewCardTcgPriceMap(
-  cardNames: string[],
+  cardNames: string[],signal?:AbortSignal,
 ): Promise<Record<string, number>> {
   const unique = [...new Set(cardNames.map((n) => n.trim()).filter(Boolean))];
   const prices: Record<string, number> = {};
@@ -72,11 +67,11 @@ export async function resolveProfessorBrewCardTcgPriceMap(
   for (let i = 0; i < unique.length; i += BATCH) {
     const batch = unique.slice(i, i + BATCH);
     try {
+      if(signal?.aborted)break;
       const res = await scryfallPost(COLLECTION_URL, {
         identifiers: batch.map((name) => ({ name })),
-      });
+      },{signal,background:true});
       if (!res.ok) {
-        missing.push(...batch);
         continue;
       }
       const json = (await res.json()) as {
@@ -95,12 +90,12 @@ export async function resolveProfessorBrewCardTcgPriceMap(
         if (!used.has(name) && prices[name] == null) missing.push(name);
       }
     } catch {
-      missing.push(...batch);
+      // A failed batch is an outage, not evidence that each name needs retrying.
     }
   }
 
   if (missing.length) {
-    await fillNamedLookups(missing, prices);
+    await fillNamedLookups(missing, prices,signal);
   }
 
   return prices;

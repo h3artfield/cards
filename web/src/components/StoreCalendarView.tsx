@@ -2,11 +2,14 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { EventTournament } from "./professor/TopDeckEntry";
+import { topdeckEvent } from "@/lib/professor-deck-editor/topdeck-export";
 import type { CalendarSettings, StoreEventPublic } from "@/lib/store-calendar/types";
 import { useCustomer } from "@/context/CustomerContext";
 import {
   addMonths,
   calendarGridDays,
+  calendarToday,
   eventOverlapsDay,
   formatEventTimeRange,
   formatMonthYear,
@@ -45,6 +48,13 @@ type Props = {
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
+function calendarTime(event: StoreEventPublic, timeZone?: string) {
+  if (event.topDeck?.startOnly) return new Date(event.startAt).toLocaleTimeString("en-US", {
+    hour:"numeric", minute:"2-digit", timeZone:timeZone || "America/Chicago"
+  });
+  return formatEventTimeRange(event.startAt,event.endAt,event.allDay,timeZone);
+}
+
 export function StoreCalendarView({ slug, embed = false }: Props) {
   const { customer } = useCustomer();
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
@@ -53,6 +63,7 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
     DEFAULT_CALENDAR_SETTINGS,
   );
   const [storeName, setStoreName] = useState("");
+  const [sourceStatus, setSourceStatus] = useState<string>();
   const [published, setPublished] = useState(true);
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +75,13 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
   const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
   const loading = loadedMonth !== monthKey(month);
   const request = useRef(0);
+  const returnEvent=useRef<string|null>(null);
+  useEffect(()=>{
+    const query=new URLSearchParams(window.location.search);
+    returnEvent.current=query.get("event");
+    const date=query.get("month")?.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+    if(returnEvent.current && date)setMonth(new Date(Number(date[1]),Number(date[2])-1,1));
+  },[]);
 
   const loadEvents = useCallback(() => {
     const ticket = ++request.current;
@@ -75,6 +93,11 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
         if (ticket !== request.current) return;
         if (!res.ok) throw new Error(data.error ?? "Could not load calendar");
         setEvents(data.events ?? []);
+        setSourceStatus(data.topDeckStatus);
+        if(returnEvent.current){
+          const match=data.events?.find((row:StoreEventPublic)=>row.id===returnEvent.current || (row.topDeck && "topdeck-"+row.topDeck.url.split("/").pop()===returnEvent.current));
+          if(match){setSelected(match);returnEvent.current=null}
+        }
         setError(null);
         setCalendarSettings(data.calendarSettings ?? DEFAULT_CALENDAR_SETTINGS);
         setCategories(
@@ -154,6 +177,10 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
           </div>
         ) : null}
 
+        {sourceStatus && <p className="mb-3 text-sm text-[var(--text-lo)]">
+          {sourceStatus==="current"?"Tournament data from ":"Live tournament lookup unavailable. Check "}
+          <a className="underline" href="https://topdeck.gg/thegamelodge" target="_blank" rel="noopener noreferrer">TopDeck.gg ↗</a>
+        </p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-semibold tracking-tight text-[var(--text-hi)] sm:text-2xl">
             {formatMonthYear(month)}
@@ -164,7 +191,7 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => goToMonth(startOfMonth(new Date()))}
+              onClick={() => goToMonth(startOfMonth(calendarToday(calendarSettings.timezone)))}
               className="rounded-md border border-[var(--line)] bg-[var(--ink-750)] px-3 py-1.5 text-sm font-medium text-[var(--text-hi)] hover:border-[var(--line-strong)]"
             >
               Today
@@ -233,6 +260,8 @@ export function StoreCalendarView({ slug, embed = false }: Props) {
 
       {selected ? (
         <EventModal
+          key={selected.id}
+          month={monthKey(month)}
           slug={slug}
           event={selected}
           categories={categories}
@@ -264,7 +293,7 @@ function CalendarGrid({
   timeZone?: string;
   onOpen: (event: StoreEventPublic) => void;
 }) {
-  const today = new Date();
+  const today = calendarToday(timeZone);
   // Drop trailing weeks outside the month, keeping the final Saturday.
   const lastDay = new Date(month.getFullYear(), month.getMonth() + 1, 0);
   const visibleDays = days.slice(0, 7 * Math.ceil((month.getDay() + lastDay.getDate()) / 7));
@@ -272,7 +301,7 @@ function CalendarGrid({
     day,
     inMonth: day.getMonth() === month.getMonth(),
     dayEvents:
-      day.getMonth() === month.getMonth() ? events.filter((event) => eventOverlapsDay(event, day)) : [],
+      day.getMonth() === month.getMonth() ? events.filter((event) => eventOverlapsDay(event, day, timeZone)) : [],
   }));
   const busy = entries.filter((entry) => entry.dayEvents.length);
   const firstDay =
@@ -348,17 +377,17 @@ function CalendarGrid({
                       key={`${event.id}-${day.toISOString()}`}
                       type="button"
                       onClick={() => onOpen(event)}
-                      aria-label={`${date} · ${event.title} · ${isStoreClosure(event) ? "Store closed" : formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}`}
+                      aria-label={`${date} · ${event.title} · ${isStoreClosure(event) ? "Store closed" : calendarTime(event, timeZone)}`}
                       className="block w-full rounded-md border-l-[3px] bg-[var(--ink-750)] px-2 py-1.5 text-left text-sm leading-snug transition hover:brightness-125 focus-visible:outline-[var(--accent)] min-[1200px]:px-1.5 min-[1200px]:py-0.5 min-[1200px]:text-xs min-[1200px]:leading-tight"
                       style={{ borderLeftColor: eventBlockColor(event.category, event.color, categories) }}
                     >
                       <span className="block font-semibold text-[var(--text-hi)] [overflow-wrap:anywhere]">
-                        {event.title}
+                        {event.title}{event.topDeck && " · TopDeck.gg"}
                       </span>
                       <span className="mt-0.5 block min-[1200px]:mt-0 text-xs min-[1200px]:leading-tight text-[var(--text)] min-[1200px]:text-[11px]">
                         {isStoreClosure(event)
                           ? "Store closed"
-                          : formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}
+                          : calendarTime(event, timeZone)}
                       </span>
                     </button>
                   ))}
@@ -407,6 +436,7 @@ function FilterChip({
 }
 
 function EventModal({
+  month,
   slug,
   event,
   categories,
@@ -415,6 +445,7 @@ function EventModal({
   onSignedUp,
 }: {
   slug: string;
+  month: string;
   event: StoreEventPublic;
   categories: StoreEventCategoryMeta[];
   timeZone?: string;
@@ -424,6 +455,7 @@ function EventModal({
   const { customer } = useCustomer();
   const meta = categoryMeta(event.category, categories);
   const closure = isStoreClosure(event);
+  const topdeck=topdeckEvent(event.signupUrl);
   const wantsDeck = eventWantsDeckRegistrationV1(event);
   const requiredBracket = eventRequiredBracketV1(event);
   const [firstNameInput, setFirstName] = useState<string>();
@@ -443,7 +475,7 @@ function EventModal({
   const [addingDeck, setAddingDeck] = useState(false);
 
   useEffect(() => {
-    if (closure || !customer) return;
+    if (closure || topdeck || !customer) return;
     let cancelled = false;
     void fetch(
       `/api/store/${encodeURIComponent(slug)}/events/${encodeURIComponent(event.id)}/signup`,
@@ -461,7 +493,7 @@ function EventModal({
     return () => {
       cancelled = true;
     };
-  }, [customer, slug, event.id, closure]);
+  }, [customer, slug, event.id, closure, topdeck]);
 
   const isFull = event.spotsRemaining === 0;
 
@@ -529,7 +561,7 @@ function EventModal({
       role="presentation"
     >
       <div
-        className="w-full max-w-md rounded-xl border border-[var(--line-subtle)] bg-[var(--ink-850)] p-6 shadow-xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain w-full max-w-md rounded-xl border border-[var(--line-subtle)] bg-[var(--ink-850)] p-4 sm:p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -557,7 +589,7 @@ function EventModal({
         <p className="mt-3 text-sm text-[var(--text)]">
           {closure
             ? new Date(event.startAt).toLocaleDateString("en-US", { dateStyle: "full", timeZone: timeZone || "America/Chicago" })
-            : formatEventTimeRange(event.startAt, event.endAt, event.allDay, timeZone)}
+            : <>{new Date(event.startAt).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric",timeZone})} · {calendarTime(event,timeZone)}</>}
         </p>
 
         {requiredBracket != null ? (
@@ -588,7 +620,17 @@ function EventModal({
           </p>
         ) : null}
 
-        {closure ? null : success ? (
+        {event.topDeck&&!event.topDeck.externalOnly&&<details open className="my-3">
+          <summary className="cursor-pointer font-semibold">Tournament registration on TopDeck.gg</summary>
+          {event.topDeck.commander?<EventTournament slug={slug} month={month} event={{...event,signupUrl:event.topDeck.url}} signedIn={!!customer}/>:
+          <a href={event.topDeck.url} target="_blank" rel="noopener noreferrer">View on TopDeck.gg ↗</a>}
+          <p>The shop’s signup below is separate from TopDeck.gg registration.</p>
+        </details>}
+        {closure ? null : topdeck && event.topDeck && !event.topDeck.commander ? (
+          <a className={authButton} target="_blank" rel="noopener noreferrer" href={topdeck}>View {event.topDeck.format} on TopDeck.gg ↗</a>
+        ) : topdeck ? (
+          <EventTournament key={customer?.id??"guest"} slug={slug} month={month} event={event} signedIn={!!customer}/>
+        ) : success ? (
           <div className="mt-5 space-y-3">
             <p className="rounded-lg border border-[var(--ok-line)] bg-[var(--ok-wash)] px-3 py-2 text-sm text-[var(--ok)]">
               You&apos;re signed up! A confirmation email is on its way.
@@ -717,7 +759,7 @@ function EventModal({
           </form>
         )}
 
-        {!closure && event.signupUrl ? (
+        {!closure && !topdeck && event.signupUrl ? (
           <a
             href={event.signupUrl}
             target="_blank"

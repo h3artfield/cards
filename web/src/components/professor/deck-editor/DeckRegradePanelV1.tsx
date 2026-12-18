@@ -31,13 +31,8 @@ export function DeckRegradePanelV1({
   revision: number;
 }) {
   const bracketCards = useMemo(
-    () => [
-      // The bracket rubric takes one commander; a partner still counts toward
-      // Game Changers and combos, so it rides along as a card.
-      ...(partnerName ? [{ name: partnerName, copies: 1 }] : []),
-      ...cards.map((card) => ({ name: card.name, copies: card.copies })),
-    ],
-    [cards, partnerName],
+    () => cards.map((card) => ({ name: card.name, copies: card.copies })),
+    [cards],
   );
 
   return (
@@ -45,20 +40,10 @@ export function DeckRegradePanelV1({
       <ProfessorDeckBracketPanel
         storeSlug={slug}
         commanderName={commanderName}
+        partnerName={partnerName}
         cards={bracketCards}
         requestedBracket={requestedBracket}
-        onMeasured={(bracket) => {
-          void fetch(
-            `/api/store/${encodeURIComponent(slug)}/professor/deck-editor/measured-bracket?${deckEditorKeyQueryV1(
-              deckKey,
-            )}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ bracket, atRevision: revision }),
-            },
-          ).catch(() => {});
-        }}
+        stamp={{query:deckEditorKeyQueryV1(deckKey),revision}}
       />
     </div>
   );

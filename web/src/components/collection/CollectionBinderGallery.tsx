@@ -1,17 +1,23 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import Link from "next/link";
+import "./binder-surface.css";
+import { BinderCardLabel, BinderTypeFilters } from "./BinderCardTypes";
+import { binderTypes, type BinderType } from "@/lib/collection/binder-card-type";
 import { createPortal } from "react-dom";
+import { OracleExplain } from "@/components/professor/OracleExplain";
 import { CollectionCardPriceSheet, PriceSparkline } from "@/components/collection/CollectionCardPriceSheet";
 import { CollectionPrintingDialog } from "@/components/collection/CollectionChangePrinting";
 import { apiFetch } from "@/lib/api-client";
 import { browseHidesDeckGaps, missingDeckCards } from "@/lib/collection/collection-deck-gaps";
 import { binderPriceGap, COLLECTION_FINISH_LABELS } from "@/lib/collection/collection-finish";
-import { buildOwnedCardIndex, normalizeCardName } from "@/lib/collection/owned-index";
+import { buildOwnedCardIndex, normalizeCardName, rosterOwnership } from "@/lib/collection/owned-index";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-list-v1";
 import {
   cardMatchesCollectionGame,
+  collectionTypeInfo,
   filterBinderCards,
   isCollectionCommander,
   type CollectionBinderFilter,
@@ -69,8 +75,7 @@ function AssignPriceGraph({ slug, cardId }: { slug: string; cardId: string }) {
 
   useEffect(() => {
     let active = true;
-    setPoints(null);
-    setNote(null);
+
     apiFetch<CollectionCardPricePayload>(
       `/api/store/${encodeURIComponent(slug)}/collection/${encodeURIComponent(cardId)}/price`,
     )
@@ -126,6 +131,7 @@ function CardFacts({
 }
 
 export function CollectionBinderGallery({
+  professorResults,
   slug,
   game,
   cards,
@@ -151,6 +157,7 @@ export function CollectionBinderGallery({
   onAddCardToDeck,
   onBuildDeck,
 }: {
+  professorResults?: Map<string,number>;
   slug: string;
   game: CollectionGame;
   cards: CollectionCard[];
@@ -183,8 +190,9 @@ export function CollectionBinderGallery({
 }) {
   const [query, setQuery] = useState("");
   const [buildCard, setBuildCard] = useState<CollectionCard | null>(null);
-  const [filter, setFilter] = useState<CollectionBinderFilter>("all");
-  const [sort, setSort] = useState<CollectionBinderSort>("newest");
+  const [tab, setFilter] = useState<CollectionBinderFilter>("all");
+  const filter = !deckId && tab === "missing" ? "all" : tab;
+  const [sort, setSort] = useState<CollectionBinderSort>(professorResults?"professor":"newest");
   const [browse, setBrowse] = useState<CollectionBrowseFilters>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -234,10 +242,42 @@ export function CollectionBinderGallery({
   const [assignFinish, setAssignFinish] = useState("");
 
   const visible = useMemo(
-    () => filterBinderCards(cards, { game, query, filter, sort, browse }),
-    [browse, cards, filter, game, query, sort],
+    () => {
+      // Presentation filters must never change ownership or deck shortfalls.
+      const input = professorResults ? cards.filter(c=>professorResults.has(c.id)) : cards;
+      const rows = filterBinderCards(input, { game, query, filter, sort, browse });
+      return professorResults && sort==="professor"
+        ? rows.sort((a,b)=>professorResults.get(a.id)!-professorResults.get(b.id)!)
+        : rows;
+    },
+    [browse, cards, filter, game, query, sort, professorResults],
   );
-  const activeDeck = decks.find((deck) => deck.deckId === deckId) ?? null;
+  const selectedDeck=decks.find(deck=>deck.deckId===deckId)??null;
+  const [resolved,setResolved]=useState<{key:string;rows:CustomerDeckListEntryV1["roster"]}|null>(null);
+  const unresolved=selectedDeck && (!selectedDeck.roster?.length || selectedDeck.roster.some((row) => !row.typeLine)) ? selectedDeck : null;
+  const rosterKey=JSON.stringify([slug,selectedDeck?.key,selectedDeck?.updatedAt]);
+  useEffect(()=>{
+    if(!unresolved)return;
+    const ctl=new AbortController(),params=new URLSearchParams({deckId:unresolved.deckId,source:unresolved.origin,binder:"types"});
+    void fetch("/api/store/"+encodeURIComponent(slug)+"/decks/structure?"+params,{signal:ctl.signal,cache:"no-store"})
+      .then(async res=>res.ok?res.json():null)
+      .then(data=>{if(!ctl.signal.aborted)setResolved({key:rosterKey,rows:data?.roster})})
+      .catch(()=>{if(!ctl.signal.aborted)setResolved({key:rosterKey,rows:undefined})});
+    return ()=>ctl.abort();
+  },[slug,unresolved,rosterKey]);
+  const activeDeck=useMemo(()=>unresolved&&resolved?.key===rosterKey?{...unresolved,roster:resolved.rows ?? unresolved.roster}:selectedDeck,[selectedDeck,unresolved,resolved,rosterKey]);
+  const availableTypes = useMemo(() => {
+    const types = new Set<BinderType>();
+    for (const card of cards) {
+      if (card.status === "owned" && cardMatchesCollectionGame(card, game)) {
+        for (const type of binderTypes(collectionTypeInfo(card))) types.add(type);
+      }
+    }
+    for (const row of activeDeck?.roster ?? []) {
+      for (const type of binderTypes(row)) types.add(type);
+    }
+    return types;
+  }, [activeDeck, cards, game]);
   const rosterNames = useMemo(() => {
     const names = new Set<string>();
     for (const row of activeDeck?.roster ?? []) {
@@ -258,14 +298,8 @@ export function CollectionBinderGallery({
   const ownedShown = useMemo(() => {
     let rows = visible;
     if (activeDeck) {
-      const inDeck = rows.filter((card) => rosterNames.has(normalizeCardName(card.displayName)));
-      const seen = new Set(inDeck.map((card) => card.id));
-      const ownedToo = cards.filter((card) => {
-        if (seen.has(card.id) || card.status !== "owned") return false;
-        if (!cardMatchesCollectionGame(card, game)) return false;
-        return rosterNames.has(normalizeCardName(card.displayName));
-      });
-      rows = [...inDeck, ...ownedToo];
+      const ids=new Set(activeDeck.roster?.flatMap(c=>c.oracleId?[c.oracleId]:[]));
+      rows=rows.filter(card=>(!!card.oracleId&&ids.has(card.oracleId))||rosterNames.has(normalizeCardName(card.displayName)));
     }
     if (inShop && stockFor === stockKey) {
       rows = rows.filter((card) => (stock[normalizeCardName(card.displayName)] ?? 0) > 0);
@@ -281,20 +315,21 @@ export function CollectionBinderGallery({
       });
     }
     return rows;
-  }, [activeDeck, browse.listPriceMax, browse.listPriceMin, cards, game, inShop, prices, rosterNames, stock, stockFor, stockKey, visible]);
-  const ownedIndex = useMemo(() => buildOwnedCardIndex(cards), [cards]);
+  }, [activeDeck, browse.listPriceMax, browse.listPriceMin, inShop, prices, rosterNames, stock, stockFor, stockKey, visible]);
+  const ownedIndex = useMemo(() => buildOwnedCardIndex(cards.filter(c=>cardMatchesCollectionGame(c,game))), [cards,game]);
+  const progress=useMemo(()=>rosterOwnership(activeDeck?.roster,ownedIndex),[activeDeck,ownedIndex]);
   const gaps = useMemo(() => {
-    if (!activeDeck || browseHidesDeckGaps(browse) || (filter !== "all" && filter !== "missing")) return [];
+    if (professorResults || !activeDeck || browseHidesDeckGaps(browse) || (filter !== "all" && filter !== "missing")) return [];
     return missingDeckCards({
       roster: activeDeck.roster ?? [],
       owned: ownedIndex,
+      typesAny: browse.typesAny,
+      sortByType: sort === "type",
       query,
     }).filter((row) => !inShop || (stockFor === stockKey && (stock[normalizeCardName(row.name)] ?? 0) > 0));
-  }, [activeDeck, browse, filter, inShop, ownedIndex, query, stock, stockFor, stockKey]);
+  }, [activeDeck, browse, filter, inShop, ownedIndex, query, sort, stock, stockFor, stockKey, professorResults]);
 
-  useEffect(() => {
-    if (!activeDeck && filter === "missing") setFilter("all");
-  }, [activeDeck, filter]);
+
 
   useEffect(() => {
     if (!stockKey) return;
@@ -322,26 +357,6 @@ export function CollectionBinderGallery({
       cancelled = true;
     };
   }, [slug, stockKey]);
-
-  useEffect(() => {
-    setClaimedNames((current) => {
-      if (!current.size) return current;
-      const owned = new Set(
-        cards
-          .filter((card) => card.status === "owned")
-          .map((card) => normalizeCardName(card.displayName)),
-      );
-      let changed = false;
-      const next = new Set(current);
-      for (const key of current) {
-        if (owned.has(key)) {
-          next.delete(key);
-          changed = true;
-        }
-      }
-      return changed ? next : current;
-    });
-  }, [cards]);
 
   async function editDeck(targetId: string, ops: object[]) {
     setActionError(null);
@@ -420,7 +435,7 @@ export function CollectionBinderGallery({
       }
       return next;
     });
-    void Promise.resolve(onAddMissing?.(names)).catch(() => {
+    void Promise.resolve(onAddMissing?.(names)).catch(()=>setActionError("Could not add those copies.")).finally(() => {
       setClaimedNames((current) => {
         const next = new Set(current);
         for (const key of keys) next.delete(key);
@@ -441,9 +456,9 @@ export function CollectionBinderGallery({
     visibleIds.length + gapIds.length > 0 &&
     visibleIds.every((id) => selected.has(id)) &&
     gapIds.every((id) => gapSelected.has(id));
-  const selectedVisible = ownedShown.filter((card) => selected.has(card.id));
-  const selectedHasCommander = selectedVisible.some(isCollectionCommander);
+  const selectedHasCommander = cards.some(card => selected.has(card.id) && isCollectionCommander(card));
   const openCard = visible.find((card) => card.id === openId) ?? null;
+  const assigning = assignIds?.length === 1 ? cards.find((card) => card.id === assignIds[0]) : null;
 
   return (
     <div className="binder-stage mt-4 lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-3">
@@ -474,34 +489,46 @@ export function CollectionBinderGallery({
         </div>
       </aside>
       <div className="binder-stage__sheet min-w-0 rounded-xl px-3 pb-8 pt-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <div className="binder-find-row">
         <label className="min-w-0 flex-1">
           <span className="sr-only">Search collection</span>
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search your binder"
+            placeholder="Search binder"
             className={`${authInput} mt-0`}
           />
         </label>
+      {game === "magic" && (
+        <BinderTypeFilters
+          available={availableTypes}
+          selected={browse.typesAny}
+          onChange={(typesAny) => setBrowse((current) => ({ ...current, typesAny }))}
+        />
+      )}
       </div>
-
+      {activeDeck&&<section className="binder-deck-head">
+       <div><h3>{activeDeck.deckName}</h3>
+       {progress&&<><p><b>{progress.owned}/{progress.total} {progress.total === 1 ? "card" : "cards"}</b> · {progress.percent}% in binder · {progress.total-progress.owned} missing</p><div aria-hidden className="binder-rail"><i style={{width:progress.percent+"%"}}/></div></>}</div>
+       <div>{progress&&progress.owned<progress.total&&<button type="button" onClick={()=>{setQuery("");setBrowse({});setInShop(false);setFilter(filter==="missing"?"all":"missing")}}>{filter==="missing"?"Show all":"Show missing"}</button>}
+       <Link href={activeDeck.href} prefetch={false} onClick={()=>{try{sessionStorage.setItem("deck-question:"+slug+":"+activeDeck.deckId,"Which cards could I swap without weakening this deck?")}catch{}}}>Ask about this deck ↗</Link></div>
+      </section>}
       {actionError ? <p className="mt-4 text-sm text-red-300">{actionError}</p> : null}
       {activeDeck && !(activeDeck.roster?.length) ? (
         <p className={`mt-4 ${authSubtext}`}>
-          Open {activeDeck.deckName} once, then this binder can show the cards that list is missing.
+          {resolved?.key!==rosterKey?"Loading deck list…":"The list is unavailable. Open the deck to review it."}
         </p>
       ) : null}
       {activeDeck && browseHidesDeckGaps(browse) ? (
         <p className={`mt-4 ${authSubtext}`}>
-          Cards you still need stay hidden while a color, type, or set filter is on.
+          Some filters require printing details. Clear them to see missing cards.
         </p>
       ) : null}
 
       {ownedShown.length === 0 && gaps.length === 0 ? (
         <p className={`mt-8 ${authSubtext}`}>
-          {filter === "missing" && activeDeck
+          {filter === "missing" && progress && progress.owned===progress.total
             ? "Every card in this deck is in your binder."
             : "Nothing matches that filter in this game."}
         </p>
@@ -520,7 +547,7 @@ export function CollectionBinderGallery({
             allSelected={allSelected}
             visibleIds={visibleIds}
             gapIds={gapIds}
-            ownedShownCount={filter === "missing" ? openGaps.length : ownedShown.length}
+            ownedShownCount={openGaps.length + ownedShown.length}
             selectedHasCommander={selectedHasCommander}
             onToggleAll={onToggleAll}
             onGapSelected={setGapSelected}
@@ -531,6 +558,7 @@ export function CollectionBinderGallery({
             onAddToDeck={onAddToDeck}
             assignBusy={assignBusy}
             sort={sort}
+            hasProfessorResults={!!professorResults}
             onSort={setSort}
             onAssign={(rect) => {
               const first = cards.find((card) => selected.has(card.id));
@@ -574,17 +602,16 @@ export function CollectionBinderGallery({
                     className="flex w-[min(48rem,calc(100%-1.5rem))] flex-col gap-4 overflow-y-auto rounded-xl border border-neutral-700 bg-[#10141c] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.7)] sm:flex-row sm:items-start"
                     style={assignDialogStyle(assignAnchor, frame)}
                   >
-                    {assignIds.length === 1 ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={(() => {
-                          const card = cards.find((row) => row.id === assignIds[0]);
-                          if (!card) return "";
-                          return hasCardFace(card) ? card.frontImageUrl : scryfallNamedImageUrl(card.displayName);
-                        })()}
-                        alt=""
-                        className="mx-auto aspect-[63/88] w-64 shrink-0 object-contain sm:w-72"
-                      />
+                    {assigning ? (
+                      <div className="oracle-plate mx-auto w-64 max-w-full shrink-0 sm:w-72">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={hasCardFace(assigning) ? assigning.frontImageUrl : scryfallNamedImageUrl(assigning.displayName)}
+                          alt=""
+                          className="aspect-[63/88] w-full object-contain"
+                        />
+                        {game === "magic" && <OracleExplain slug={slug} name={assigning.displayName} oracleId={assigning.oracleId} image />}
+                      </div>
                     ) : null}
                     <div className="min-w-0 flex-1">
                       <p className="text-base font-semibold text-white">
@@ -634,7 +661,7 @@ export function CollectionBinderGallery({
                         ))}
                       </div>
                       {assignIds.length === 1 && assignCondition && assignFinish ? (
-                        <AssignPriceGraph slug={slug} cardId={assignIds[0]} />
+                        <AssignPriceGraph key={slug+assignIds[0]} slug={slug} cardId={assignIds[0]} />
                       ) : null}
                       {assignIds.length === 1 ? (
                         <button
@@ -695,10 +722,10 @@ export function CollectionBinderGallery({
             {openGaps.length > 0 ? (
               <li className="col-span-full" style={{ order: -2 }}>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-200">
-                  Missing from this deck · {openGaps.length}
+                  Missing from your binder · {openGaps.reduce((sum,row)=>sum+(row.copies??1),0)} cards
                 </h3>
               </li>
-            ) : activeDeck && (activeDeck.roster?.length ?? 0) > 0 && filter === "all" && !query.trim() && !browseHidesDeckGaps(browse) ? (
+            ) : progress && progress.owned===progress.total && filter === "all" && !query.trim() && !browseHidesDeckGaps(browse) ? (
               <li className="col-span-full">
                 <p className="text-sm text-neutral-300">Every card in this deck is in your binder.</p>
               </li>
@@ -721,7 +748,7 @@ export function CollectionBinderGallery({
                       : "border-neutral-800"
                   }`}
                 >
-                  <div className="flex w-full items-start gap-2">
+                  <div className="binder-card-tools">
                     <input
                       type="checkbox"
                       checked={selected.has(card.id)}
@@ -729,11 +756,7 @@ export function CollectionBinderGallery({
                       className="mt-1 h-4 w-4 shrink-0"
                       aria-label={`Select ${card.displayName}`}
                     />
-                    {commander ? (
-                      <span className="rounded-sm bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-900)]">
-                        Commander
-                      </span>
-                    ) : null}
+                    <BinderCardLabel info={collectionTypeInfo(card)} />
                     <CardMenu
                       open={menuFor === card.id}
                       onToggle={() => setMenuFor((current) => (current === card.id ? null : card.id))}
@@ -758,7 +781,7 @@ export function CollectionBinderGallery({
                         </MenuItem>
                       ) : null}
                       {activeDeck &&
-                      normalizeCardName(card.displayName) !== normalizeCardName(activeDeck.commanderName) ? (
+                      !activeDeck.commanderName.split(" & ").some(name=>normalizeCardName(name)===normalizeCardName(card.displayName)) ? (
                         <MenuItem
                           onClick={() => {
                             const key = (activeDeck.roster ?? []).find(
@@ -798,6 +821,7 @@ export function CollectionBinderGallery({
                       ) : null}
                     </CardMenu>
                   </div>
+                  <div className="oracle-plate">
                   <button
                     type="button"
                     className="mt-2 block w-full min-w-0 text-left"
@@ -815,10 +839,10 @@ export function CollectionBinderGallery({
                     <img
                       src={hasCardFace(card) ? card.frontImageUrl : scryfallNamedImageUrl(card.displayName)}
                       alt={card.displayName}
-                      className="aspect-[63/88] w-full object-contain"
+                      loading="lazy" className="aspect-[63/88] w-full object-contain"
                     />
                     <p className="mt-2 text-sm leading-snug text-white">
-                      {card.displayName}
+                      {professorResults?.has(card.id)&&<span className="mr-1.5 font-semibold tabular-nums text-orange-400">#{professorResults.get(card.id)!+1}</span>}{card.displayName}
                     </p>
                     {cardSubtitle(card) ? (
                       <p className="mt-1 text-xs leading-snug text-neutral-500">
@@ -827,6 +851,10 @@ export function CollectionBinderGallery({
                     ) : null}
                     <CardFacts card={card} price={prices ? prices[card.id] : undefined} pricesReady={prices != null} />
                   </button>
+                  {game === "magic" && <div className="oracle-frame">
+                    <OracleExplain slug={slug} name={card.displayName} oracleId={card.oracleId} image />
+                  </div>}
+                  </div>
                 </li>
               );
             })}
@@ -839,11 +867,11 @@ export function CollectionBinderGallery({
                 <li
                   key={`gap-${row.cardKey}`}
                   style={{ order: -2 }}
-                  className={`binder-card min-w-0 overflow-hidden rounded-lg border p-2.5 ${
+                  className={`binder-card binder-gap min-w-0 overflow-hidden rounded-lg border p-2.5 ${
                     held ? "border-neutral-700 bg-[var(--ink-900)]" : "border-[#3a3328] bg-[#1c1915]"
                   }`}
                 >
-                  <div className="flex w-full items-start gap-2">
+                  <div className="binder-card-tools">
                     <input
                       type="checkbox"
                       checked={gapSelected.has(row.cardKey)}
@@ -858,6 +886,7 @@ export function CollectionBinderGallery({
                       className="mt-1 h-4 w-4 shrink-0"
                       aria-label={`Select ${row.name}`}
                     />
+                    <BinderCardLabel info={row} />
                     <CardMenu
                       onDark
                       open={menuFor === `gap-${row.cardKey}`}
@@ -872,7 +901,7 @@ export function CollectionBinderGallery({
                           setMenuFor(null);
                         }}
                       >
-                        Add to collection
+                        Add 1 copy to binder
                       </MenuItem>
                       {!shopKnown ? (
                         <MenuItem disabled>Checking the shop…</MenuItem>
@@ -904,6 +933,7 @@ export function CollectionBinderGallery({
                       )}
                     </CardMenu>
                   </div>
+                  <div className="oracle-plate">
                   <button
                     type="button"
                     className="relative mt-2 block w-full min-w-0 text-left"
@@ -922,14 +952,18 @@ export function CollectionBinderGallery({
                     <img
                       src={scryfallNamedImageUrl(row.name)}
                       alt=""
-                      className={`aspect-[63/88] w-full object-contain ${held ? "" : "brightness-75"}`}
+                      loading="lazy" className={`aspect-[63/88] w-full object-contain ${held ? "" : "brightness-75"}`}
                     />
-                    {held ? null : <div className="pointer-events-none absolute inset-0 bg-black/25" />}
-                    <p className="relative mt-2 text-sm leading-snug text-[#f4efe6]">{row.name}</p>
+
+                    <p className="relative mt-2 text-sm leading-snug text-[#f4efe6]">{row.name} <b>×{row.copies??1}</b></p>
                     <p className="relative mt-1 text-[11px] text-[#d9d0c2]">
-                      {held ? "In your binder" : inStock ? "In the shop · tap to buy" : "Not in your binder · tap to add"}
+                      {held ? "Adding…" : inStock ? "In the shop · tap to buy" : "Add 1 copy to binder"}
                     </p>
                   </button>
+                  {game === "magic" && <div className="oracle-frame">
+                    <OracleExplain slug={slug} name={row.name} oracleId={row.oracleId} image />
+                  </div>}
+                  </div>
                 </li>
               );
             })}
@@ -1003,7 +1037,8 @@ function BuildDeckDialog({
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<Array<{ name: string; slug: string }>>([]);
-  const [loading, setLoading] = useState(!commanderCard);
+  const [loaded, setLoaded] = useState<string|null>(null);
+  const loading=!commanderCard && loaded!==query;
   const [chosen, setChosen] = useState(commanderCard ? card.displayName : "");
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -1015,7 +1050,7 @@ function BuildDeckDialog({
   useEffect(() => {
     if (commanderCard) return;
     let cancelled = false;
-    setLoading(true);
+
     const params = new URLSearchParams();
     if (query) params.set("q", query);
     if (colorKey) params.set("colors", colorKey);
@@ -1039,7 +1074,7 @@ function BuildDeckDialog({
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoaded(query);
       });
     return () => {
       cancelled = true;
@@ -1177,8 +1212,12 @@ function ManaPip({
         active ? "border-[var(--accent)] bg-neutral-800" : "border-neutral-700 opacity-60"
       }`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`https://svgs.scryfall.io/card-symbols/${pip}.svg`} alt="" className="h-5 w-5" />
+
+      <span className="binder-pip" data-pip={pip} aria-hidden>
+        {pip}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`https://svgs.scryfall.io/card-symbols/${pip}.svg`} alt="" onError={e=>{e.currentTarget.hidden=true}} />
+      </span>
     </button>
   );
 }
@@ -1316,6 +1355,7 @@ function BinderActionRow({
   onAssign,
   assignBusy,
   sort,
+  hasProfessorResults,
   onSort,
   onEditDeck,
   onActionError,
@@ -1328,7 +1368,7 @@ function BinderActionRow({
   cards: CollectionCard[];
   selected: Set<string>;
   gapSelected: Set<string>;
-  gaps: { cardKey: string; name: string }[];
+  gaps: {cardKey:string;name:string;copies?:number}[];
   allSelected: boolean;
   visibleIds: string[];
   gapIds: string[];
@@ -1344,43 +1384,47 @@ function BinderActionRow({
   onAssign: (rect: { top: number; height: number }) => void;
   assignBusy: boolean;
   sort: CollectionBinderSort;
+  hasProfessorResults: boolean;
   onSort: (next: CollectionBinderSort) => void;
   onEditDeck: (targetId: string, ops: object[]) => void;
   onActionError: (message: string) => void;
 }) {
+  const hidden = selected.size - visibleIds.filter(id=>selected.has(id)).length;
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-neutral-800 bg-[var(--ink-900)]/80 px-2 py-2 backdrop-blur-md">
+    <div className="binder-bulk mt-4 flex flex-wrap items-center gap-2 rounded-md border border-neutral-800 bg-[var(--ink-900)]/80 px-2 py-2 backdrop-blur-md">
       <label className="flex items-center gap-2 text-xs text-neutral-300">
         <input
           type="checkbox"
           checked={allSelected}
           onChange={() => {
-            onToggleAll(allSelected ? [] : visibleIds);
-            onGapSelected(allSelected ? new Set() : new Set(gapIds));
+            onToggleAll(allSelected ? [...selected].filter(id=>!visibleIds.includes(id)) : [...new Set([...selected,...visibleIds])]);
+            onGapSelected(allSelected ? new Set([...gapSelected].filter(id=>!gapIds.includes(id))) : new Set([...gapSelected,...gapIds]));
           }}
           className="h-3.5 w-3.5"
         />
         Select all shown
       </label>
-      {gapSelected.size > 0 ? (
+      {gaps.some(row=>gapSelected.has(row.cardKey)) ? (
         <button
           type="button"
           className={binderActionButton}
           disabled={busy}
           onClick={() => {
-            const names = gaps.filter((row) => gapSelected.has(row.cardKey)).map((row) => row.name);
+            const names = gaps.filter(row=>gapSelected.has(row.cardKey)).flatMap(row=>Array.from({length:row.copies??1},()=>row.name));
             onAddMissing?.(names);
             onGapSelected(new Set());
           }}
         >
-          Add to collection
+          Add {gaps.reduce((n,row)=>n+(gapSelected.has(row.cardKey)?row.copies??1:0),0)} missing to binder
         </button>
       ) : null}
+      {selected.size+gapSelected.size>0&&<button type="button" onClick={()=>{onGapSelected(new Set());onToggleAll([])}} className={binderActionButton}>Clear selection</button>}
+      {selected.size>0 && <>
       {sellMode ? null : (
         <button
           type="button"
           className={binderActionButton}
-          disabled={busy || selected.size === 0 || !selectedHasCommander}
+          disabled={busy || !selectedHasCommander}
           onClick={onBuildSelected}
         >
           Build a deck
@@ -1438,9 +1482,9 @@ function BinderActionRow({
             }
             const ops = cards
               .filter((card) => selected.has(card.id))
-              .filter((card) => normalizeCardName(card.displayName) !== normalizeCardName(activeDeck.commanderName))
+              .filter((card) => !activeDeck.commanderName.split(" & ").some(name=>normalizeCardName(name)===normalizeCardName(card.displayName)))
               .map((card) => byName.get(normalizeCardName(card.displayName)))
-              .filter((key): key is string => Boolean(key))
+              .filter((key,i,keys): key is string => Boolean(key)&&keys.indexOf(key)===i)
               .map((cardKey) => ({ op: "removeCard", cardKey }));
             if (!ops.length) {
               onActionError("None of the selected cards are in that deck, apart from the commander.");
@@ -1452,6 +1496,7 @@ function BinderActionRow({
           Remove from deck
         </button>
       )}
+      </>}
       <label className="ml-auto flex items-center gap-1.5 text-[11px] text-neutral-400">
         Sort
         <select
@@ -1459,8 +1504,10 @@ function BinderActionRow({
           onChange={(event) => onSort(event.target.value as CollectionBinderSort)}
           className="h-7 rounded-md border border-neutral-700 bg-[var(--ink-900)] px-2 text-[11px] text-[var(--text)]"
         >
+          {hasProfessorResults&&<option value="professor">Professor results</option>}
           <option value="newest">Newest</option>
           <option value="name">Name</option>
+          {game === "magic" && <option value="type">Card type</option>}
           <option value="set">Set</option>
           <option value="quantity">Quantity</option>
           {game === "magic" ? <option value="color">Color</option> : null}
@@ -1469,8 +1516,8 @@ function BinderActionRow({
         </select>
       </label>
       <span className="text-[11px] text-neutral-500">
-        {ownedShownCount} shown · {selected.size + gapSelected.size} selected
-        {gaps.length ? ` · ${gaps.length} still needed` : ""}
+        {ownedShownCount} shown · {selected.size + gaps.filter(row=>gapSelected.has(row.cardKey)).length} selected{hidden>0&&<b className="text-amber-200"> ({hidden} outside this view)</b>}
+        {gaps.length ? ` · ${gaps.reduce((sum,row)=>sum+(row.copies??1),0)} cards needed` : ""}
       </span>
       {sellMode ? null : selected.size > 0 && !selectedHasCommander && game === "magic" ? (
         <span className="basis-full text-[11px] text-neutral-500">
@@ -1507,7 +1554,6 @@ function Chip({
 
 function advancedFilterCount(browse: CollectionBrowseFilters): number {
   let n = 0;
-  n += browse.typesAny?.length ?? 0;
   n += browse.rolesAny?.length ?? 0;
   n += browse.abilitiesAny?.length ?? 0;
   n += browse.zonesAny?.length ?? 0;
@@ -1738,22 +1784,11 @@ function CollectionFilters({
             />
           </label>
           <div>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">Card type</p>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">Deck building</p>
             <div className="flex flex-wrap gap-1.5">
               <Chip active={Boolean(browse.commanderOnly)} onClick={() => onBrowse({ commanderOnly: !browse.commanderOnly })}>
                 Can be your commander
               </Chip>
-              {["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle"].map(
-                (type) => (
-                  <Chip
-                    key={type}
-                    active={(browse.typesAny ?? []).includes(type)}
-                    onClick={() => onBrowse({ typesAny: togglePip(browse.typesAny, type) })}
-                  >
-                    {type}
-                  </Chip>
-                ),
-              )}
             </div>
           </div>
           <div>

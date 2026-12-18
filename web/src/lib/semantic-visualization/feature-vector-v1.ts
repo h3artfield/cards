@@ -126,7 +126,9 @@ function applySemanticStructureFeatures(
     if (action.optionalEffect || action.optionalCost) inc(vec, "semantic_optional");
     if (action.arguments.condition) inc(vec, "semantic_conditional");
     if (action.executionContext === "immediate") inc(vec, "semantic_immediate_execution");
-    if (action.executionContext === "persistent_permission") inc(vec, "semantic_persistent_permission");
+    // Keep the reserved v1 dimension for older serialized records. RC3 no longer emits it.
+    const context: string | undefined = action.executionContext;
+    if (context === "persistent_permission") inc(vec, "semantic_persistent_permission");
 
     const parent = abilityById.get(action.parentAbilityId);
     if (parent?.abilityType === "replacement") inc(vec, "semantic_replacement_consequence");
@@ -145,7 +147,7 @@ function applyMetadataFeatures(vec: number[], card: GoldenCatalogOracleCard): vo
   if ((card.colorIdentity ?? []).length > 1) inc(vec, "meta_multicolor");
 
   inc(vec, "meta_mana_value_norm", Math.min(card.manaValue ?? card.cmc ?? 0, 16) / 16);
-  if (card.commanderEligibility?.canBeSoleCommander) inc(vec, "meta_commander_eligible");
+  if (card.commanderEligibility?.eligible) inc(vec, "meta_commander_eligible");
 
   const power = card.cardFaces?.[0]?.power ?? undefined;
   const toughness = card.cardFaces?.[0]?.toughness ?? undefined;

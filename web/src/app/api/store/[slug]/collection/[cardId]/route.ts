@@ -64,9 +64,12 @@ export async function PATCH(
     const body = (await req.json().catch(() => ({}))) as {
       scryfallId?: string;
       quantity?: number;
+      expectedQuantity?:number;
+      expectedUpdatedAt?:string;
       finish?: string;
       condition?: string;
     };
+    if ((body.expectedUpdatedAt!=null&&card.updatedAt!==body.expectedUpdatedAt)||(body.expectedQuantity!=null&&(card.quantity??1)!==body.expectedQuantity)) return jsonError("Collection changed. Refresh before removing copies.",409);
     const conditions = new Set(["NM", "LP", "MP", "HP", "DMG"]);
     const finishes = new Set(["nonfoil", "foil", "etched"]);
     if (body.quantity != null || body.condition != null || (body.finish != null && !body.scryfallId?.trim())) {

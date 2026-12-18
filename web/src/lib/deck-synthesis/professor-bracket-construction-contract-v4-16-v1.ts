@@ -83,7 +83,7 @@ function leverRulesFor(bracket: CommanderBracket, powerPlan: BracketPowerPlanV41
       lever: "ACCELERATION",
       priority: mapPri(pri("acceleration")),
       floor: bracket >= 4 ? "Premium acceleration where colors permit" : bracket === 3 ? "Solid ramp curve" : "Accessible mana",
-      ceiling: bracket <= 2 ? "No fast mana pile" : bracket === 3 ? "Limited fast mana" : "Strongest legal acceleration that fits charter",
+      ceiling: bracket <= 2 ? "No fast mana pile" : bracket === 3 ? "No Permanent Fast Mana Game Changers" : bracket ===4 ? "Up to three Permanent Fast Mana Game Changers" : "Strongest legal acceleration that fits charter",
     },
     {
       lever: "INTERACTION",
@@ -101,7 +101,7 @@ function leverRulesFor(bracket: CommanderBracket, powerPlan: BracketPowerPlanV41
       lever: "WIN_COMPACTNESS",
       priority: mapPri(pri("compactFinishers")),
       floor: bracket >= 4 ? "Compact win architecture by card ~35" : bracket === 3 ? "Strong big-turn wins" : "Incremental wins",
-      ceiling: bracket <= 3 ? "Avoid two-card deterministic combos unless allowed" : "Thematic compact lines preferred over unrelated combos",
+      ceiling: bracket <= 3 ? "No intentional two-card loops, locks or wins" : "Thematic compact lines preferred over unrelated combos",
     },
     {
       lever: "GAME_CHANGERS",
@@ -163,7 +163,7 @@ export function buildBracketConstructionContractV416(args: {
         ]
       : bracket === 3
         ? [
-            "Upper useful edge of Upgraded — recognizably B3",
+            "Upper useful edge of Clash — recognizably B3",
             "Strong synergy and card quality without B4 speed/compactness",
             "Intentional Game Changers within policy",
           ]

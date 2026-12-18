@@ -6,6 +6,7 @@ import type { CommanderBracket } from "@/lib/bracket-policy/commander-bracket-sn
 import { bracketLabel } from "@/lib/deck-synthesis/professor-brew-bracket-v4-v1";
 import { ProfessorDeckBracketPanel } from "./ProfessorDeckBracketPanel";
 import { ProfessorDeckSwapPanel } from "./ProfessorDeckSwapPanel";
+import { professorCartOffer } from "@/lib/professor-deck-editor/cart-stock";
 import { useCart } from "@/hooks/useCart";
 import {
   CardImageUrlsProviderV1,
@@ -155,7 +156,16 @@ function DeckCardRow({
       <span className="professor-mtg-muted w-4 shrink-0 text-right text-[11px] tabular-nums sm:w-5">{card.copies}</span>
       <CardNameHoverPreview name={card.name} imageUrl={imageUrl} />
       {shopPrice != null ? (
-        <span className="professor-mtg-card-price shrink-0">${shopPrice.toFixed(2)}</span>
+        <span className="professor-mtg-card-price shrink-0 text-right">
+          ${shopPrice.toFixed(2)}
+          {inventory?.onlineQty != null && (
+            <small className="block text-[10px]">
+              {inventory.quantity} available · {inventory.cartEligible
+                ? inventory.onlineQty > 0 ? inventory.onlineQty + " online" : "Pickup only"
+                : "Ask staff"}
+            </small>
+          )}
+        </span>
       ) : tcgPrice != null && tcgPrice > 0 ? (
         <span className="professor-mtg-card-price professor-mtg-card-price--tcg shrink-0" title="TCGPlayer market">
           TCG ${tcgPrice.toFixed(2)}
@@ -296,6 +306,7 @@ function ScorePlaystyleModal({
     });
   }, [headProfessor, userInputs.bracket, userInputs.playstyle, thesis, winPaths.primary, validation, telemetry, validationPass]);
 
+  const report=headProfessor?.evidence;
   const gradeParts = headProfessor ? parseHeadProfessorGradeText(headProfessor.grade) : null;
   const requiredChanges = headProfessor?.requiredChanges ?? [];
   const showRequiredChanges =
@@ -370,6 +381,31 @@ function ScorePlaystyleModal({
               <p className="professor-mtg-body mt-2 text-sm leading-relaxed"><CardMentionTextV1 text={thesis} cardNames={cardNames} /></p>
             </div>
           ) : null}
+          {report && report.library > 0 && (
+            <section className="rounded-xl border border-[var(--mtg-stone-border)] bg-black/15 p-4 shadow-inner">
+              <h3 className="professor-mtg-body text-base font-semibold">Can the plan get started?</h3>
+              <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                {[
+                  { odds:report.setup, label:"2+ lands and early ramp in 9", detail:report.lands+" lands · "+report.early+" cheap mana effects" },
+                  { odds:report.interaction, label:"An early answer in 10", detail:report.fast+" answers costing 2 or less" },
+                  ...(report.trigger?[{odds:report.trigger.seenIn13,label:report.trigger.types.join(" or ")+" in 13",detail:report.trigger.printed+" matching creature cards"}]:[])
+                ].map(({odds,label,detail})=><div key={label}>
+                  <p className="professor-mtg-stat-value text-xl font-semibold tabular-nums">{odds==null?"—":odds+"%"}</p>
+                  <p className="professor-mtg-body text-sm">{label}</p>
+                  <div aria-hidden className="my-2 h-1 overflow-hidden rounded bg-stone-500/20"><div className="h-full rounded bg-[var(--accent-hi)]" style={{width:(odds??0)+"%"}} /></div>
+                  <p className="professor-mtg-muted text-xs">{detail}</p>
+                </div>)}
+              </div>
+              {report.trigger?.joint!=null && <p className="professor-mtg-body mt-4 text-sm"><strong className="text-[var(--accent-hi)]">{report.trigger.joint}% together</strong> · Two lands and early ramp in nine, plus a separate {report.trigger.types.join(" or ")} by card thirteen. This counts {report.trigger.followUps} matching creatures outside the early ramp package.</p>}
+              <p className="professor-mtg-muted mt-3 text-xs leading-relaxed">Chance to see these cards in your first draws before mulligans. Counts use printed rules and cost. Colors, timing and other conditions can prevent the play.</p>
+              {report.sequences.map((line,i)=><details key={i} className="mt-3 border-t border-[var(--mtg-stone-border)] pt-3 text-sm">
+                <summary className="professor-mtg-body cursor-pointer font-semibold">{line.title} <span className="professor-mtg-muted text-xs font-normal"> · {line.requiresCommander?"Uses commander":"No commander required"}</span></summary>
+                <p className="my-2 text-[var(--accent-hi)]">{line.names.join(" + ")}</p>
+                {line.steps.map((step,k)=><p key={k} className="professor-mtg-body my-2 leading-relaxed">{step}</p>)}
+                <p className="professor-mtg-muted text-xs leading-relaxed">{line.breakPoint}</p>
+              </details>)}
+            </section>
+          )}
           {headProfessor?.reasoningSummary ? (
             <div>
               <p className="professor-mtg-label">Professor review</p>
@@ -553,7 +589,7 @@ export function ProfessorSolDirectedDeckListPanel({
         : {
             buyHereCount: offer.buyHereCount,
             needed: offer.needed,
-            addAll: () => addAllRef.current(),
+            addAll: () => {setWorkspaceTab("deck");addAllRef.current()},
           },
     );
   }, []);
@@ -591,13 +627,12 @@ export function ProfessorSolDirectedDeckListPanel({
       window.clearTimeout(timer);
     };
   }, [cosPayload, scoreOpen]);
-  const [imageUrls, setImageUrls] = useState<Record<string, string>>(deckEnrichment?.imageUrls ?? {});
-  const [inventoryByName, setInventoryByName] = useState<Record<string, ProfessorDeckInventoryEntryV43>>(
-    deckEnrichment?.inventoryByName ?? {},
-  );
-  const [tcgPricesByName, setTcgPricesByName] = useState<Record<string, number>>(
-    deckEnrichment?.tcgPricesByName ?? {},
-  );
+  const [fetchedImages, setImageUrls] = useState<Record<string,string>>({});
+  const [fetchedInventory, setInventoryByName] = useState<Record<string,ProfessorDeckInventoryEntryV43>>({});
+  const [fetchedPrices, setTcgPricesByName] = useState<Record<string,number>>({});
+  const imageUrls=deckEnrichment?.imageUrls??fetchedImages;
+  const inventoryByName=deckEnrichment?.inventoryByName??fetchedInventory;
+  const tcgPricesByName=useMemo(()=>({...fetchedPrices,...deckEnrichment?.tcgPricesByName}),[fetchedPrices,deckEnrichment?.tcgPricesByName]);
   const tcgRequestedNames = useRef(new Set<string>());
   const tcgRequestedDeckKey = useRef("");
 
@@ -652,7 +687,7 @@ export function ProfessorSolDirectedDeckListPanel({
       midGame: resolved.midGame,
       lateGame: resolved.lateGame,
     };
-  }, [architectPlan?.gamePlan, commander.colorIdentity, deck, professorRepairApplied, userInputs.deckPreferences]);
+  }, [architectPlan?.gamePlan, commander.colorIdentity, commander.oracleId, deck, professorRepairApplied, userInputs.deckPreferences]);
 
   const thesis = useMemo(() => {
     if (!architectPlan) return "";
@@ -684,6 +719,12 @@ export function ProfessorSolDirectedDeckListPanel({
     return Object.values(grouped).flatMap((cards) => cards.map((card) => card.name));
   }, [grouped]);
 
+  const finalNames = new Set(allCardNames);
+  function swapOutcome(swap:{cut:string;add:string}){
+    if(!finalNames.has(swap.add))return "The final review replaced this addition.";
+    if(finalNames.has(swap.cut))return "Both cards appear in the final list.";
+    return "";
+  }
   const mentionNames = useMemo(
     () => [
       ...allCardNames,
@@ -707,11 +748,7 @@ export function ProfessorSolDirectedDeckListPanel({
     [instantImageUrls, imageUrls],
   );
 
-  useEffect(() => {
-    if (deckEnrichment?.imageUrls) setImageUrls(deckEnrichment.imageUrls);
-    if (deckEnrichment?.inventoryByName) setInventoryByName(deckEnrichment.inventoryByName);
-    if (deckEnrichment?.tcgPricesByName) setTcgPricesByName(deckEnrichment.tcgPricesByName);
-  }, [deckEnrichment]);
+
 
   const editable = Boolean(buildId || deckId);
 
@@ -821,34 +858,35 @@ export function ProfessorSolDirectedDeckListPanel({
 
   if (!deck || !grouped) return null;
 
-  const inStockCount = Object.values(inventoryByName).filter(
-    (entry) => entry.quantity > 0 && entry.inventoryItemId && entry.listPrice != null && entry.listPrice > 0,
+  const inStockCount = [...new Set(allCardNames)].filter(
+    (name) => inventoryByName[name]?.quantity > 0,
   ).length;
 
+  // Older saved matches lack channel information. Keep their shelf prices
+  // visible, but offer bulk cart additions only for verified listings.
+  const copiesByItem = new Map<
+    string,
+    { name: string; copies: number; setName?: string; listPrice: number; maxQuantity: number; onlineQty: number }
+  >();
+  const addName = (name: string, copies: number) => {
+    const entry = professorCartOffer(inventoryByName[name]);
+    if (!entry) return;
+    const existing = copiesByItem.get(entry.inventoryItemId);
+    if (existing) existing.copies += copies;
+    else {
+      copiesByItem.set(entry.inventoryItemId, {
+        name,
+        copies,
+        setName: entry.setName,
+        listPrice: entry.unitPrice,
+        maxQuantity: entry.maxQuantity,
+        onlineQty: entry.onlineQty,
+      });
+    }
+  };
+  for (const card of deck.nonlands ?? []) addName(card.name, 1);
+  for (const land of deck.lands ?? []) addName(land.name, land.copies ?? 1);
   const addInStockToCart = () => {
-    const copiesByItem = new Map<
-      string,
-      { name: string; copies: number; setName?: string; listPrice: number; maxQuantity: number }
-    >();
-    const addName = (name: string, copies: number) => {
-      const entry = inventoryByName[name];
-      if (!entry?.inventoryItemId || entry.quantity <= 0 || entry.listPrice == null || entry.listPrice <= 0) {
-        return;
-      }
-      const existing = copiesByItem.get(entry.inventoryItemId);
-      if (existing) existing.copies += copies;
-      else {
-        copiesByItem.set(entry.inventoryItemId, {
-          name,
-          copies,
-          setName: entry.setName,
-          listPrice: entry.listPrice,
-          maxQuantity: Math.max(1, entry.quantity),
-        });
-      }
-    };
-    for (const card of deck?.nonlands ?? []) addName(card.name, 1);
-    for (const land of deck?.lands ?? []) addName(land.name, land.copies ?? 1);
     for (const [inventoryItemId, line] of copiesByItem) {
       cart.add({
         inventoryItemId,
@@ -857,6 +895,7 @@ export function ProfessorSolDirectedDeckListPanel({
         imageUrl: mergedImageUrls[line.name],
         unitPrice: line.listPrice,
         maxQuantity: line.maxQuantity,
+        onlineQty: line.onlineQty,
         quantity: Math.min(Math.max(1, line.copies), line.maxQuantity),
       });
     }
@@ -878,12 +917,13 @@ export function ProfessorSolDirectedDeckListPanel({
           commanderName={commander.name}
           commanderImageUrl={mergedImageUrls[commander.name] ?? scryfallNamedImageUrl(commander.name)}
           playstyle={userInputs.playstyle}
-          bracket={userInputs.bracket}
+          bracket={null}
           grade={null}
           libraryCount={totalCards}
           libraryLegal={validationPass}
           inStockCount={inStockCount}
-          onAddInStockToCart={inStockCount > 0 ? addInStockToCart : undefined}
+          buyHereCount={editable?(shopping?.buyHereCount??0):copiesByItem.size}
+          onAddInStockToCart={editable?shopping?.addAll:copiesByItem.size > 0 ? addInStockToCart : undefined}
           assessment={headProfessor?.reasoningSummary ?? thesis}
           weakness={headProfessor?.winConditionAssessment}
           requiredChange={
@@ -1015,7 +1055,7 @@ export function ProfessorSolDirectedDeckListPanel({
               changesLabel={review ? "Professor swaps" : undefined}
             />
 
-            {workspaceTab === "deck" ? (
+            <div hidden={workspaceTab !== "deck"}>
               <ProfessorDeckEditorPanel
                 slug={slug}
                 {...(deckId ? { deckId } : { buildId: buildId! })}
@@ -1026,7 +1066,7 @@ export function ProfessorSolDirectedDeckListPanel({
                 externalFocus={workspaceFocus}
                 onFocusGroupChange={setWorkspaceFocus}
               />
-            ) : null}
+            </div>
 
             {workspaceTab === "analysis" ? (
               <div className="space-y-5 px-4 py-5 sm:px-6">
@@ -1147,7 +1187,7 @@ export function ProfessorSolDirectedDeckListPanel({
                         </span>
                         {" → "}
                         <span className="text-[var(--accent-hi)]">
-                          <CardMentionV1 name={swap.add} />
+                          <CardMentionV1 name={swap.add} /> {swapOutcome(swap)&&<strong>{swapOutcome(swap)}</strong>}
                         </span>
                         {swap.reason ? (
                           <span className="professor-mtg-muted"> — {swap.reason}</span>
@@ -1215,7 +1255,7 @@ export function ProfessorSolDirectedDeckListPanel({
         {critic?.appliedSwaps?.length ? (
           <div className="border-t border-[var(--mtg-stone-border)] px-5 py-4 sm:px-6">
             <p className="professor-mtg-label">
-              Professor changed {critic.appliedSwaps.length} card
+              Build history · {critic.appliedSwaps.length} swap
               {critic.appliedSwaps.length === 1 ? "" : "s"}
             </p>
             {critic.summary ? (
@@ -1229,7 +1269,7 @@ export function ProfessorSolDirectedDeckListPanel({
                   </span>
                   {" → "}
                   <span className="text-[var(--mtg-gold-bright)]">
-                    <CardMentionV1 name={swap.add} />
+                    <CardMentionV1 name={swap.add} /> {swapOutcome(swap)&&<strong>{swapOutcome(swap)}</strong>}
                   </span>
                   {swap.reason ? (
                     <span className="professor-mtg-muted"> — {swap.reason}</span>

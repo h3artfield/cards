@@ -1,3 +1,4 @@
+import {playerBrief} from "./professor-decision";
 /**
  * Optimize an already-built Commander list: hydrate → retrieve upgrades → Critic → Head Professor.
  * Does not run Architect or Constructor as list authors. Does not optimize against COS.
@@ -31,10 +32,9 @@ import {
   type SolDirectedBuildStatusV111,
   type SolDirectedBuildUserInputsV111,
 } from "./professor-sol-directed-build-types-v1-1-1";
-import { runSolDirectedCriticV111, type SolDirectedCriticVerdictV111 } from "./professor-sol-directed-critic-v1-1-1";
+import { applySolDirectedCriticSwapsV111, runSolDirectedCriticV111, type SolDirectedCriticVerdictV111 } from "./professor-sol-directed-critic-v1-1-1";
 import { enrichSolDirectedDeckForDisplayV111 } from "./professor-sol-directed-deck-enrichment-v1-1-1";
 import {
-  headProfessorDisplayLetter,
   isSolDirectedHeadProfessorBestEffortShippableV111,
   prepareHeadProfessorVerdictForCustomerV111,
 } from "./professor-sol-directed-deck-grade-v1-1-1";
@@ -47,7 +47,6 @@ import {
 import { validateSolDirectedDeckV111 } from "./professor-sol-directed-pre-head-professor-gate-v1-1-1";
 import { runSolDirectedRetrievalV11 } from "./professor-sol-directed-retrieval-v1-1";
 import { auditSemanticRoleAssignmentsV111 } from "./professor-semantic-role-audit-v1-1-1";
-import { userSemanticPreferencesForPromptV111 } from "./professor-user-semantic-preferences-v1-1-1";
 import type { IdentityResolutionLedgerEntryV111 } from "./professor-sol-directed-candidate-hydration-v1-1-1";
 import type { SolDirectedModelCallRecordV1 } from "./professor-sol-directed-types-v1";
 import type { CanonicalCardFactsV11, LandPoolV11, RetrievalResultV11 } from "./professor-sol-directed-types-v1-1";
@@ -336,6 +335,7 @@ export async function runSolDirectedImportedDeckOptimize(
     }
 
     const { architectRawPlan, retrievalContract } = buildImportedOptimizePlanV111({
+      facts:hydrated.deck.nonlands.flatMap(c=>canonicalFactsFromOracleIdV111(c.oracleId,args.catalog)??[]),
       deck: hydrated.deck,
       playstyle: args.playstyle,
       deckTheme: args.deckTheme,
@@ -357,6 +357,15 @@ export async function runSolDirectedImportedDeckOptimize(
       catalog: args.catalog,
     });
 
+    const brief=playerBrief(userInputs.deckPreferences);
+    // A legal named card can fall outside every role-based shortlist.
+    const requested=brief.named?resolveCanonicalCardTruthV4164({name:brief.named.add,catalog:args.catalog}):null;
+    const addition=requested?.oracleId&&!retrieval.prohibitedOracleIds.includes(requested.oracleId)?canonicalFactsFromOracleIdV111(requested.oracleId,args.catalog):null;
+    if(addition&&!addition.isLand&&addition.commanderLegal&&addition.oracleId!==hydrated.commander.oracleId&&addition.colorIdentity.every(c=>hydrated.commander.colorIdentity.includes(c))&&!retrieval.candidateDictionary[addition.oracleId]){
+      retrieval.candidateDictionary[addition.oracleId]=addition;
+      retrieval.uniqueNonlandOracleIds.push(addition.oracleId);
+      retrieval.uniqueNonlandCount++;
+    }
     await appendSolDirectedBuildActivityV111({
       buildId: job.buildId,
       status: "RETRIEVING_CANDIDATES",
@@ -390,7 +399,15 @@ export async function runSolDirectedImportedDeckOptimize(
       deck: hydrated.deck,
       candidateDictionary: retrieval.candidateDictionary,
     });
-    const critic = await runSolDirectedCriticV111({
+    const directedReview=()=>{
+      const named=brief.named;
+      const cut=named?hydrated.deck.nonlands.find(c=>c.name.toLowerCase().replaceAll("’","'").split(" //")[0]===named.cut):null;
+      const swaps=cut&&addition?[{cut:cut.name,add:addition.name,reason:"Requested by the player."}]:[];
+      const result=applySolDirectedCriticSwapsV111({deck:hydrated.deck,candidateDictionary:retrieval.candidateDictionary,swaps,decision:{review:true,text:userInputs.deckPreferences,bracket:args.bracket}});
+      const summary=brief.redesign?"Preview this redesign with the Professor before changing the list.":brief.informational?"Graded the saved deck without proposing changes.":result.appliedSwaps.length?"Only the exchange you asked for.":result.rejectedSwaps.some(r=>r.reason==="PROTECTED_BY_PLAYER")?"The requested cut is pinned. Unpin it first if you want to replace it.":"I couldn’t verify that exact exchange. Check the names, legality and bracket. No other cards were substituted.";
+      return {record:null,refinedDeck:result.deck,verdict:{summary,proposedSwaps:swaps,appliedSwaps:result.appliedSwaps,rejectedSwaps:result.rejectedSwaps}};
+    };
+    const critic = reviewOnly&&(brief.informational||brief.named||brief.redesign)?directedReview():await runSolDirectedCriticV111({
       deck: hydrated.deck,
       architectRawPlan,
       retrievalContract,
@@ -409,7 +426,7 @@ export async function runSolDirectedImportedDeckOptimize(
       optimizeExistingList: true,
       onFeed: createSolDirectedAgentFeed({ buildId: job.buildId, status: "CRITIC_REFINING" }),
     });
-    modelCalls.push(critic.record);
+    if(critic.record)modelCalls.push(critic.record);
 
     let deckForReview = critic.refinedDeck;
     let criticVerdict: SolDirectedCriticVerdictV111 = critic.verdict;
@@ -465,14 +482,15 @@ export async function runSolDirectedImportedDeckOptimize(
       message: reviewOnly
         ? suggestedSwaps.length > 0
           ? `Found ${suggestedSwaps.length} swap${suggestedSwaps.length === 1 ? "" : "s"} worth considering.`
-          : "No swaps to suggest — your list is already tight for this brief."
+          : "No edit selected. Grading the unchanged list."
         : criticVerdict.appliedSwaps.length > 0
           ? `Applied ${criticVerdict.appliedSwaps.length} upgrade${criticVerdict.appliedSwaps.length === 1 ? "" : "s"} to your list.`
-          : "No swaps applied — your list was already tight for this brief.",
+          : "No verified upgrade was selected.",
     });
 
     await setStatus("HEAD_PROFESSOR_REVIEW");
     let headProfessor = await runSolDirectedHeadProfessorWholeDeckV111({
+      reviewingOriginal:reviewOnly,
       deck: deckForReview,
       architectRawPlan,
       retrievalContract,

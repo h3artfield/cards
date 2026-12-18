@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { ColorIdentityBand } from "./deck-editor/ColorBand";
+import { BracketStamp } from "./BracketStamp";
+import { TopDeckButton } from "./TopDeckEntry";
+import type { useShelfCart } from "./useShelfCart";
+import { OwnedPrintings } from "./OwnedPrintings";
+import type { DeckOwnership } from "@/lib/collection/owned-index";
+import { useState, useRef, useEffect } from "react";
 import { scryfallNamedArtCropUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-list-v1";
-
-/** Every deck in this product is Commander today; the ribbon leaves room for more formats. */
-const DECK_FORMAT_LABEL = "Commander";
 
 function formatDeckDate(iso: string): string {
   const date = new Date(iso);
@@ -25,148 +28,374 @@ function eventAssignmentBannerLabel(
   return `${assignments.length} events · next ${eventDate}`;
 }
 
-const MISSING_PREVIEW = 6;
-
-export function DeckMagicCardTile({
+const queue = new Set<() => void>();
+let active = 0;
+function advance() {
+  while (active < 3 && queue.size) {
+    const start = queue.values().next().value!;
+    queue.delete(start);
+    active++;
+    start();
+  }
+}
+export type ShelfDetails = Pick<CustomerDeckListEntryV1, "roster" | "colorIdentity" | "structureScore">;
+type Notify = (deck: CustomerDeckListEntryV1, details: ShelfDetails) => void;
+export function Structure({
+  background = false,
   deck,
+  slug,
+  onDetails,
+  eager,
+}: {
+  background?: boolean;
+  deck: CustomerDeckListEntryV1;
+  slug?: string;
+  onDetails?: Notify;
+  eager?: boolean;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const result = deck.structureScore;
+  const [error, failed] = useState(false);
+  const [revision, retry] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (deck.structureScore !== undefined || (!element && !background) || !slug) return;
+    const cancel = new AbortController();
+    let started = false;
+    const run = () => {
+      started = true;
+      const params = new URLSearchParams({ source: deck.origin, deckId: deck.deckId });
+      fetch("/api/store/" + encodeURIComponent(slug) + "/decks/structure?" + params, {
+        cache: "no-store",
+        signal: cancel.signal,
+      })
+        .then(async (r) => {
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          if (!cancel.signal.aborted) {
+            onDetails?.(deck, {
+              structureScore:
+                typeof data.score === "number" && Number.isFinite(data.score) ? data.score : null,
+              roster: Array.isArray(data.roster) ? data.roster : undefined,
+              colorIdentity: Array.isArray(data.colorIdentity) ? data.colorIdentity : undefined,
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancel.signal.aborted) failed(true);
+        })
+        .finally(() => {
+          active--;
+          advance();
+        });
+    };
+    const observe =
+      eager || typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(([row]) => {
+            if (started) return;
+            if (!row.isIntersecting) {
+              queue.delete(run);
+              return;
+            }
+            queue.add(run);
+            advance();
+          });
+    if (observe && element) observe.observe(element);
+    else {
+      queue.add(run);
+      advance();
+    }
+    return () => {
+      observe?.disconnect();
+      queue.delete(run);
+      cancel.abort();
+    };
+  }, [deck, slug, revision, onDetails, eager, background]);
+  if (background && !error) return <span hidden className="shelf-color-loading" />;
+  return (
+    <span
+      className="shelf-score"
+      ref={ref}
+      title="Deck structure measures early plays, mana access, role coverage and card connections."
+    >
+      <span>{background ? deck.deckName + " · Color unavailable" : "Structure"}</span>
+      {error ? (
+        <button
+          type="button"
+          onClick={() => {
+            failed(false);
+            retry((n) => n + 1);
+          }}
+        >
+          Retry
+        </button>
+      ) : (
+        <strong>{result === undefined && slug ? "…" : result == null ? "—" : result + " / 100"}</strong>
+      )}
+    </span>
+  );
+}
+const ink: Record<string, string> = {
+  "Miirym, Sentinel Wyrm": "miirym",
+  "Tawnos, the Toymaker": "tawnos",
+  "Thranduil, Sindarin Liege": "thranduil",
+};
+export function DeckMagicCardTile({
+  basket,
+  deck,
+  slug,
   onPick,
-  onShowInBinder,
   suppressNavigation,
   isDragging = false,
-  ownedPercent = null,
-  missingNames = null,
+  ownership,
+  onDetails,
+  eager,
 }: {
+  basket: ReturnType<typeof useShelfCart>;
   deck: CustomerDeckListEntryV1;
-  /** Choosing a deck for the binder, instead of opening the editor. */
+  slug?: string;
   onPick?: (deck: CustomerDeckListEntryV1) => void;
-  /** Opens the binder on this deck so the missing cards can be added or bought. */
-  onShowInBinder?: (deck: CustomerDeckListEntryV1) => void;
   suppressNavigation?: () => boolean;
   isDragging?: boolean;
-  /** Share of this deck's card names already in the binder. Null until the list is known. */
-  ownedPercent?: number | null;
-  /** Card names in this deck that are not in the binder. Null until the list is known. */
-  missingNames?: readonly string[] | null;
+  ownership?: DeckOwnership | null;
+  onDetails?: Notify;
+  eager?: boolean;
 }) {
-  const [showAllMissing, setShowAllMissing] = useState(false);
-  const artUrl = scryfallNamedArtCropUrl(deck.commanderName, true);
-  const bracket = deck.registrationBracket ?? deck.measuredBracket;
-  const createdLabel = formatDeckDate(deck.createdAt);
-  const eventAssignments = deck.eventAssignments ?? [];
+  const front = deck.commanderName.split(" //")[0].split(" & ")[0].trim();
+  const monogram = (front || deck.deckName)
+    .split(",")[0]
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+  const illustration = Object.hasOwn(ink, front) ? ink[front] : null;
+  const [earned, setEarned] = useState<{ key: string; value: number }>();
+  const stampKey = JSON.stringify([slug, deck.deckId, deck.updatedAt]);
+  useEffect(() => {
+    function receive(e: Event) {
+      const { slug: store, id, value } = (e as CustomEvent).detail;
+      if (slug === store && deck.deckId === id) setEarned({ key: stampKey, value });
+    }
+    window.addEventListener("professor-stamp", receive);
+    return () => window.removeEventListener("professor-stamp", receive);
+  }, [slug, deck.deckId, stampKey]);
+  const outdated = deck.registrationBracketStale || deck.measuredBracketStale;
+  const checked = earned?.key === stampKey ? earned.value : outdated ? null : deck.checkedBracket;
+  const bracket = checked ?? deck.registrationBracket ?? deck.measuredBracket;
+  const stale = !checked && outdated;
+  const verifiedLabel =
+    checked != null ? (
+      <>
+        <span>Bracket {checked}</span>
+        <strong className="shelf-verified">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none">
+            <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.4" />
+            <path
+              d="m4.5 8 2.4 2.4 4.6-5"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Verified
+        </strong>
+      </>
+    ) : null;
+  const events = deck.eventAssignments ?? [];
+  const when = formatDeckDate(deck.updatedAt || deck.createdAt);
+  const canBuy = !!deck.roster?.length && !onPick && basket.available(deck.key);
+  const details = ownership && ownership.total - ownership.owned;
+  const count = deck.roster?.reduce((n, r) => n + (r.copies ?? 1), 0);
+  const deckLink = {
+    href: deck.href,
+    prefetch: false,
+    draggable: false,
+    onClick(event: React.MouseEvent<HTMLAnchorElement>) {
+      if (suppressNavigation?.()) {
+        event.preventDefault();
+        return;
+      }
+      if (onPick) {
+        event.preventDefault();
+        onPick(deck);
+      }
+    },
+  };
 
   return (
-    <div
-      className={[
-        "deck-magic-card deck-magic-card--tile group relative",
-        isDragging ? "deck-magic-card--dragging" : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      {eventAssignments.length ? (
-        <div
-          className="deck-magic-card__event-banner"
-          title={
-            eventAssignments.length === 1
-              ? `Registered for ${eventAssignments[0].eventTitle}`
-              : eventAssignments.map((a) => a.eventTitle).join(", ")
-          }
-        >
-          Registered · {eventAssignmentBannerLabel(eventAssignments)}
-        </div>
-      ) : null}
-      <Link
-        href={deck.href}
-        scroll
-        className="block no-underline"
-        draggable={false}
-        onClick={(event) => {
-          if (suppressNavigation?.()) {
-            event.preventDefault();
-            return;
-          }
-          if (onPick) {
-            event.preventDefault();
-            onPick(deck);
-            return;
-          }
-          window.scrollTo(0, 0);
-        }}
-      >
-        <div className="deck-magic-card__frame deck-magic-card__frame--tile">
-          <img src={artUrl} alt="" className="deck-magic-card__art" loading="lazy" />
-          <div className="deck-magic-card__inner-border" />
-          <span className="deck-magic-card__format-ribbon">{DECK_FORMAT_LABEL}</span>
-        </div>
-        <div className="deck-magic-card__title-block deck-magic-card__title-block--tile">
-          <p className="deck-magic-card__deck-name">{deck.deckName}</p>
-          <p className="deck-magic-card__commander-name">{deck.commanderName}</p>
-          <div className="deck-magic-card__metrics">
-            <div
-              className="deck-own-ring"
-              style={{ ["--own" as string]: ownedPercent ?? 0 }}
-              title={
-                ownedPercent == null
-                  ? "Open this deck once to measure how much of it is in your binder."
-                  : `${ownedPercent}% of these cards are in your binder.`
-              }
-            >
-              <span>{ownedPercent == null ? "—" : `${ownedPercent}%`}</span>
-            </div>
-            {bracket != null ? (
-              <p
-                className="deck-magic-card__bracket"
-                title={
-                  deck.registrationBracketStale
-                    ? "Edited since bracket was set"
-                    : "Commander bracket"
-                }
-              >
-                Bracket {bracket}
-                {deck.registrationBracketStale ? "?" : ""}
-              </p>
-            ) : null}
+    <article className="shelf-cover" data-drag={isDragging}>
+      <Link {...deckLink} className="shelf-open">
+        <div className="shelf-print">
+          <ColorIdentityBand identity={deck.colorIdentity} compact />
+          <div className="shelf-etching" aria-hidden>
+            <svg viewBox="-220 -95 440 190" fill="none" stroke="currentColor" strokeWidth=".7">
+              {[-1, 1].map((dir) => (
+                <g key={dir} transform={`scale(${dir},1)`}>
+                  <path d="M0 -79 82 0 0 79 M0 -69 72 0 0 69 M30 -79 72 -36 135 -36 156 -15 225 -15 M30 79 72 36 135 36 156 15 225 15 M55 -79 110 -25 122 -25 147 0 122 25 110 25 55 79 M92 0H225 M0 -45V-96 M0 45V96" />
+                  {[94, 145, 180].map((x) => (
+                    <path
+                      key={x}
+                      transform={`translate(${x},0)`}
+                      d="M0 -11 2 -2 9 0 2 2 0 11 -2 2 -9 0 -2 -2 Z"
+                      fill="currentColor"
+                    />
+                  ))}
+                </g>
+              ))}
+            </svg>
+            <span>{monogram || "✦"}</span>
           </div>
-
-          <div className="deck-magic-card__footer">
-            <p className="deck-magic-card__meta">
-              {deck.origin === "hand" ? "Built by you" : "Professor build"}
-              {deck.libraryCount != null ? ` · ${deck.libraryCount}/99` : ""}
-            </p>
-            {createdLabel ? (
-              <time className="deck-magic-card__date" dateTime={deck.createdAt}>
-                {createdLabel}
-              </time>
-            ) : null}
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={front}
+            src={
+              illustration ? "/professor/ink/" + illustration + ".webp" : scryfallNamedArtCropUrl(front, true)
+            }
+            alt=""
+            loading="lazy"
+            draggable={false}
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.hidden = true;
+            }}
+          />
+          {checked && <BracketStamp value={checked} reveal={earned?.key === stampKey} />}
+          <span className="shelf-origin">{deck.origin === "hand" ? "Built by you" : "Professor build"}</span>
+          {events.length > 0 && (
+            <span className="shelf-event">Registered · {eventAssignmentBannerLabel(events)}</span>
+          )}
+        </div>
+        <div className="shelf-caption">
+          <h3>{deck.deckName}</h3>
+          <p>{deck.commanderName}</p>
         </div>
       </Link>
-      {missingNames == null ? null : missingNames.length === 0 ? (
-        ownedPercent === 100 ? (
-          <p className="deck-magic-card__missing-done">All of these cards are in your binder.</p>
-        ) : null
-      ) : (
-        <div className="deck-magic-card__missing">
-          <p className="deck-magic-card__missing-label">
-            Missing from your binder · {missingNames.length}
-          </p>
-          <ul>
-            {(showAllMissing ? missingNames : missingNames.slice(0, MISSING_PREVIEW)).map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ul>
-          {missingNames.length > MISSING_PREVIEW ? (
-            <button type="button" onClick={() => setShowAllMissing((open) => !open)}>
-              {showAllMissing ? "Show fewer" : `Show all ${missingNames.length}`}
-            </button>
-          ) : null}
-          {onShowInBinder ? (
-            <button type="button" onClick={() => onShowInBinder(deck)}>
-              See in binder
-            </button>
-          ) : null}
+      <div className="shelf-facts">
+        {slug && deck.roster && !onPick ? (
+          <Link
+            prefetch={false}
+            title={
+              checked ? "View verified bracket" : stale ? "Edited since last bracket check" : "Check bracket"
+            }
+            href={
+              "/s/" +
+              encodeURIComponent(slug) +
+              "/decks/check-bracket?deckId=" +
+              encodeURIComponent(deck.deckId)
+            }
+          >
+            {verifiedLabel ?? (
+              <>
+                <span>Bracket ↗</span>
+                <strong>{stale ? "Recheck" : (bracket ?? "Check")}</strong>
+              </>
+            )}
+          </Link>
+        ) : (
+          <div>
+            {verifiedLabel ?? (
+              <>
+                <span>Bracket</span>
+                <strong>{stale ? "Recheck" : (bracket ?? "—")}</strong>
+              </>
+            )}
+          </div>
+        )}
+        <Structure
+          onDetails={onDetails}
+          eager={eager}
+          key={[slug, deck.key, deck.updatedAt, deck.structureScore].join("|")}
+          deck={deck}
+          slug={slug}
+        />
+      </div>
+      <OwnedPrintings
+        slug={slug}
+        className="shelf-inventory"
+        prints={ownership?.printings ?? []}
+        summary={
+          ownership
+            ? ownership.owned + "/" + ownership.total + " cards owned · " + ownership.percent + "%"
+            : "Binder data unavailable"
+        }
+      >
+        <span>
+          <span>In binder ⌄</span>
+          <b>
+            {ownership
+              ? ownership.owned + "/" + ownership.total + (ownership.total === 1 ? " card" : " cards")
+              : count
+                ? count + (count === 1 ? " card in deck" : " cards in deck")
+                : "List unavailable"}
+          </b>
+          <strong>{ownership ? ownership.percent + "%" : "—"}</strong>
+        </span>
+        <span className="shelf-meter" aria-hidden>
+          <i style={{ width: (ownership?.percent ?? 0) + "%" }} />
+        </span>
+      </OwnedPrintings>
+      <footer data-buy={canBuy} data-tournament={!!slug && !onPick}>
+        <div className="shelf-coverage">
+          {ownership && details ? (
+            <details>
+              <summary>{details} missing</summary>
+              <ul>
+                {ownership.missing.map(({ name, copies }, i) => (
+                  <li key={i}>
+                    {copies} × {name}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : (
+            <span>{ownership ? "All cards owned" : when}</span>
+          )}
         </div>
+        {slug && !onPick && <TopDeckButton slug={slug} deck={deck} />}
+        {canBuy && (
+          <button
+            type="button"
+            className="shelf-buy"
+            aria-label={"Buy missing cards for " + deck.deckName}
+            title="Add missing cards in stock to your cart, lowest price first"
+            aria-busy={basket.busy === deck.key}
+            disabled={!!basket.busy}
+            onClick={() => void basket.buy(deck)}
+          >
+            <svg
+              aria-hidden="true"
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M2 4h3l3 12h11l2-8H6M13 2v8m-3-3 3 3 3-3" />
+              <circle cx="10" cy="20" r="1" />
+              <circle cx="18" cy="20" r="1" />
+            </svg>
+            {basket.busy === deck.key ? "…" : "Buy"}
+          </button>
+        )}
+        <Link {...deckLink}>
+          {onPick ? "Choose deck" : "Open deck"}
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path d="M2 10 10 2M3 2h7v7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </Link>
+      </footer>
+      {basket.notice?.key === deck.key && !basket.notice.cart && (
+        <p className="shelf-buy-note" role="status">
+          {basket.notice.message}
+        </p>
       )}
-    </div>
+    </article>
   );
 }

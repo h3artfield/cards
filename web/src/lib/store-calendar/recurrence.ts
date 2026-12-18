@@ -68,7 +68,7 @@ export function expandWeeklyOccurrences(input: {
   timeZone?: string;
 }): WeeklyOccurrence[] {
   if (input.timeZone && input.startTime && input.endTime) {
-    return expandWeeklyInZone(input.timeZone, input);
+    return expandWeeklyInZone(input.timeZone, { ...input, startTime: input.startTime, endTime: input.endTime });
   }
   const startClock = input.startTime
     ? parseHm(input.startTime)
@@ -92,7 +92,7 @@ export function expandWeeklyOccurrences(input: {
     if (skip.has(dayKey)) continue;
 
     const start = applyClockToDate(cursor, startClock.hours, startClock.minutes);
-    let end = applyClockToDate(cursor, endClock.hours, endClock.minutes);
+    const end = applyClockToDate(cursor, endClock.hours, endClock.minutes);
     if (end.getTime() <= start.getTime()) {
       end.setDate(end.getDate() + 1);
     }

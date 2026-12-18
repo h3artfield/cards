@@ -5,7 +5,7 @@ import { resolveStoreEventCategories } from "@/lib/store-calendar/categories";
 import { normalizeStoreEventInput } from "@/lib/store-calendar/normalize";
 import { saveEventFlyers } from "@/lib/store-calendar/save-flyer";
 import { createRecurringStoreEvents } from "@/lib/store-calendar/seed-calendar";
-import { DEFAULT_CALENDAR_SETTINGS, type StoreEvent } from "@/lib/store-calendar/types";
+import { calendarInviteFor, DEFAULT_CALENDAR_SETTINGS, type StoreEvent } from "@/lib/store-calendar/types";
 import { dataStore } from "@/lib/storage/data-store";
 
 /**
@@ -83,7 +83,7 @@ export const createCalendarEvent: EventCreator = async ({ storeId, draft, startA
       return { outcome: "failed", code: "save_failed" };
     }
   }
-  const discord = settings.calendarSettings?.discordInviteUrl?.trim() || DEFAULT_CALENDAR_SETTINGS.discordInviteUrl;
+  const discord = calendarInviteFor(storeId, settings.calendarSettings);
   const signupUrl = discord ? (discord.startsWith("http") ? discord : `https://${discord}`) : undefined;
   const body = {
     title: draft.title,

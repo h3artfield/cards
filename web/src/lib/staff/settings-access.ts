@@ -1,23 +1,12 @@
-/**
- * Who may open the store settings page (Shopify tokens, staff, store details).
- * Roles stay on the session for everything else. Names are matched on the first
- * word so "Cody" and "Heartfield" both count.
- */
-const SETTINGS_KEEPERS = ["heartfield", "cody"] as const;
+import type { AdminSession } from "../types";
 
-function firstWord(raw: string): string {
-  return raw.split(/[\s@._-]+/)[0] ?? "";
-}
-
-export function canOpenStoreSettings(input: {
-  staffName?: string | null;
-  email?: string | null;
-}): boolean {
-  const candidates = [input.staffName, input.email];
-  return candidates.some((raw) => {
-    const value = (raw ?? "").trim().toLowerCase();
-    if (!value) return false;
-    const first = firstWord(value);
-    return SETTINGS_KEEPERS.some((name) => value === name || first === name || value.startsWith(`${name}@`));
-  });
+/** Require a current owner profile in the selected store, or the platform administrator. */
+export function canOpenStoreSettings(
+  session: Pick<AdminSession, "role" | "storeId"> | null,
+  storeId: string | undefined,
+  staffRole?: "owner" | "clerk",
+): boolean {
+  if (!session || !storeId) return false;
+  if (session.role === "platform") return true;
+  return session.role === "store" && session.storeId === storeId && staffRole === "owner";
 }

@@ -59,14 +59,14 @@ function missingWhen(iso: string): string {
 
 function shopifyAdminUrl(
   shopDomain: string | undefined,
-  reservation: { shopifyOrderId?: string; draftOrderId: string },
+  reservation: { shopifyOrderId?: string; draftOrderId?: string },
 ) {
   const orderNumeric = reservation.shopifyOrderId?.match(/Order\/(\d+)/)?.[1]
     ?? reservation.shopifyOrderId?.match(/(\d+)$/)?.[1];
   if (shopDomain && reservation.shopifyOrderId && orderNumeric) {
     return `https://${shopDomain}/admin/orders/${orderNumeric}`;
   }
-  const draftNumeric = reservation.draftOrderId.match(/(\d+)$/)?.[1];
+  const draftNumeric = reservation.draftOrderId?.match(/(\d+)$/)?.[1];
   if (!shopDomain || !draftNumeric) return null;
   return `https://${shopDomain}/admin/draft_orders/${draftNumeric}`;
 }
@@ -90,6 +90,10 @@ function reservationMatchesQuery(r: PickupReservation, q: string): boolean {
 
 export default function AdminPickupsPage() {
   const { activeStore } = useAdmin();
+  return <StorePickups key={activeStore?.id} storeSlug={activeStore?.storeSlug} />;
+}
+
+function StorePickups({ storeSlug }: { storeSlug?: string }) {
   const [reservations, setReservations] = useState<PickupReservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -99,6 +103,7 @@ export default function AdminPickupsPage() {
   const [query, setQuery] = useState("");
   const [openListId, setOpenListId] = useState<string | null>(null);
   const [pullUrls, setPullUrls] = useState<Record<string, string>>({});
+  const [counterPickup, setCounterPickup] = useState(false);
   const [shopDomain, setShopDomain] = useState<string | undefined>();
   /** Where each reserved card is on the shelf, by inventory row. */
   const [locations, setLocations] = useState<Record<string, string>>({});
@@ -112,47 +117,50 @@ export default function AdminPickupsPage() {
   } | null>(null);
   /** The large card shown in the left margin for the row under the pointer (or the one tapped). */
   const listRef = useRef<HTMLDivElement>(null);
-  const storeSlug = activeStore?.storeSlug;
   const cards = useCardPreview(storeSlug);
 
   const load = useCallback(async (sync: boolean) => {
-    setError(null);
     const res = await adminFetch(`/api/admin/pickups${sync ? "?sync=1" : ""}`);
     const data = (await res.json()) as {
       reservations?: PickupReservation[];
       shopDomain?: string | null;
+      counterPickup?: boolean;
       locations?: Record<string, string>;
       soldElsewhere?: Record<string, SoldElsewhere>;
       missingNotes?: PickupMissingNote[];
       error?: string;
     };
     if (!res.ok) throw new Error(data.error ?? "Could not load pickups");
+    const link = await adminFetch("/api/admin/pickups/pull-link").catch(() => null);
+    const body = link?.ok ? (await link.json()) as { urls?: Record<string, string> } : {};
+    return { data, urls: body.urls ?? {} };
+  }, []);
+
+  const displayPickups = useCallback(({ data, urls }: Awaited<ReturnType<typeof load>>) => {
+    setError(null);
     setReservations(data.reservations ?? []);
     setShopDomain(data.shopDomain ?? undefined);
+    setCounterPickup(data.counterPickup === true);
     setLocations(data.locations ?? {});
     setSoldElsewhere(data.soldElsewhere ?? {});
     setMissingNotes(data.missingNotes ?? []);
-    const link = await adminFetch("/api/admin/pickups/pull-link");
-    if (link.ok) {
-      const body = (await link.json()) as { urls?: Record<string, string> };
-      setPullUrls(body.urls ?? {});
-    }
+    setPullUrls(urls);
   }, []);
 
   useEffect(() => {
-    if (!activeStore) return;
-    setLoading(true);
+    if (!storeSlug) return;
     load(false)
+      .then(displayPickups)
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : "Could not load pickups"),
       )
       .finally(() => setLoading(false));
-  }, [activeStore, load]);
+  }, [storeSlug, load, displayPickups]);
 
   async function refresh() {
     setSyncing(true);
     try {
-      await load(true);
+      displayPickups(await load(true));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not refresh");
     } finally {
@@ -226,12 +234,16 @@ export default function AdminPickupsPage() {
   }
 
   async function markPickedUp(reservation: PickupReservation) {
+    const counter = reservation.fulfillment === "counter";
+    if (counter && !window.confirm(
+      `Have you collected payment for ${reservation.draftOrderName} and handed over the cards? This reduces local stock. It does not charge or update your register.`,
+    )) return;
     setBusyId(reservation.id);
     setError(null);
     try {
       const res = await adminFetch(
         `/api/admin/pickups/${encodeURIComponent(reservation.id)}/picked-up`,
-        { method: "POST" },
+        { method: "POST", ...(counter ? { headers: { "content-type": "application/json" }, body: JSON.stringify({ paymentCollected: true }) } : {}) },
       );
       const data = (await res.json()) as { reservation?: PickupReservation; error?: string };
       if (!res.ok || !data.reservation) throw new Error(data.error ?? "Could not update");
@@ -260,16 +272,13 @@ export default function AdminPickupsPage() {
           <div>
             <h1 className="text-xl font-semibold text-gray-900">Pickups</h1>
             <p className="mt-1 text-sm text-gray-700">
-              Look up a hold here by name, phone, email, or order number when a
-              customer arrives — Card Scanner pickups do not show under Shopify
-              POS&apos;s default &quot;Point of Sale&quot; channel filter. Open the
-              order in Shopify to add more cards and take payment. Holds release
-              after 7 days. &quot;Paid online&quot; means hand the cards over and
-              mark picked up.
+              {loading ? "Loading pickup options…" : counterPickup
+                ? "Find the pickup by name, phone, email or number. Collect payment on your register, then confirm handoff here. This updates local stock only. Holds expire after 7 days."
+                : "Look up a hold by name, phone, email or number. Open the Shopify order to take payment. For paid online orders, hand over the cards and mark picked up."}
             </p>
           </div>
           <Button variant="secondary" onClick={() => void refresh()} disabled={syncing}>
-            {syncing ? "Checking Shopify…" : "Check Shopify now"}
+            {syncing ? "Refreshing…" : loading || counterPickup ? "Refresh pickups" : "Check Shopify now"}
           </Button>
         </div>
 
@@ -429,7 +438,7 @@ export default function AdminPickupsPage() {
                         <span className={`shrink-0 tabular-nums ${sold ? "text-gray-600 line-through" : "text-gray-700"}`}>
                           ${(line.unitPrice * line.quantity).toFixed(2)}
                         </span>
-                        {r.status === "active" || readyForPickup(r) ? (
+                        {r.fulfillment !== "counter" && (r.status === "active" || readyForPickup(r)) ? (
                           <button
                             type="button"
                             disabled={busyId != null}
@@ -467,9 +476,9 @@ export default function AdminPickupsPage() {
                         Open in Shopify
                       </a>
                     ) : null}
-                    {readyForPickup(r) ? (
+                    {readyForPickup(r) || (r.fulfillment === "counter" && r.status === "active") ? (
                       <Button disabled={busyId === r.id} onClick={() => void markPickedUp(r)}>
-                        {busyId === r.id ? "Saving…" : "Mark picked up"}
+                        {busyId === r.id ? "Saving…" : r.fulfillment === "counter" ? "Confirm paid and picked up" : "Mark picked up"}
                       </Button>
                     ) : null}
                     {r.status === "active" ? (

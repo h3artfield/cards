@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CustomerAuthShell } from "@/components/CustomerAuthShell";
 import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 import { StoreBrandMark } from "@/components/StoreBrandMark";
+import { LodgeDaySky } from "@/components/storefront/LodgeDaySky";
 import { LodgeNightSky } from "@/components/storefront/LodgeNightSky";
 import { useCustomer } from "@/context/CustomerContext";
 import {
@@ -114,8 +115,13 @@ export function StoreHomePage({
   const shellBusy = loading || customerLoading;
 
   return (
-    <CustomerAuthShell wide backdrop={storeHomeTheme(slug) === "lodge-night" ? <LodgeNightSky /> : undefined}>
+    <CustomerAuthShell wide backdrop={storeHomeTheme(slug) === "lodge-night" ? <><LodgeDaySky /><LodgeNightSky /></> : undefined}>
       <CustomerStoreNavV1 slug={slug} active="dashboard" loggedIn={loggedIn} hideDesktop />
+      {slug === "the-game-lodge" && (
+        <a href="https://thegamelodge.store/" target="_top" className="mx-auto max-lg:-mt-11 max-lg:relative lg:mb-4 flex min-h-10 w-fit items-center gap-2 rounded-full border border-current px-3 text-xs sm:text-sm font-semibold text-[var(--text-hi)] hover:underline">
+          ← Back to thegamelodge.store
+        </a>
+      )}
       <StoreBrandMark
         storeName={storeName || "Your store"}
         logoUrl={logoUrl}
@@ -134,7 +140,7 @@ export function StoreHomePage({
           <p className="text-sm text-[var(--text-hi)]">
             {customer.firstName} {customer.lastName}
           </p>
-          <p className="mt-1 text-xs text-neutral-500">{customer.email}</p>
+          <p className="mt-1 break-all text-xs text-[var(--text-lo)]">{customer.email}</p>
         </div>
       ) : null}
 
@@ -146,45 +152,45 @@ export function StoreHomePage({
             <>
               <Link
                 href={`/s/${slug}/inventory`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 Shop
               </Link>
               <Link
                 href={`/s/${slug}/calendar`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 Events
               </Link>
               <Link
                 href={`/s/${slug}/news`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 News
               </Link>
               <Link
                 href={`/s/${slug}/collection`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 My collection
               </Link>
               <Link
                 href={`/s/${slug}/tokens/create`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 Token Creator
               </Link>
               {canViewOrderHistory ? (
                 <Link
                   href="/orders"
-                  className={`block ${storeAccentButton} no-underline`}
+                  className={`block store-home-action ${storeAccentButton} no-underline`}
                 >
                   Orders
                 </Link>
               ) : null}
               <button
                 type="button"
-                className="w-full px-4 py-3 text-center text-xs uppercase tracking-wide text-[var(--text-lo)] transition hover:text-[var(--text)]"
+                className="store-home-signout w-full px-4 py-3 text-center text-xs uppercase tracking-wide text-[var(--text-lo)] transition hover:text-[var(--text)]"
                 onClick={() => void logout()}
               >
                 Sign out
@@ -194,19 +200,19 @@ export function StoreHomePage({
             <>
               <Link
                 href={`/s/${slug}/inventory`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 Shop
               </Link>
               <Link
                 href={`/s/${slug}/calendar`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 Events
               </Link>
               <Link
                 href={`/s/${slug}/news`}
-                className={`block ${storeAccentButton} no-underline`}
+                className={`block store-home-action ${storeAccentButton} no-underline`}
               >
                 News
               </Link>

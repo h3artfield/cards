@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/Button";
 import { adminFetch } from "@/lib/api-client";
 import type { InventoryPriceAlertV1, PriceRunReportV1 } from "@/lib/pricing/nightly-price-refresh";
@@ -79,6 +80,7 @@ export function PriceAlertsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
             JustTCG market prices refresh overnight and new shelf prices go straight to Shopify. Cards that moved more
             than 20% either way are listed here.
           </p>
+          <Link href="/admin/pricing/news-review" className="mt-2 inline-block text-sm text-indigo-300 underline">Review Wizards announcements against your inventory →</Link>
           {lastRun ? (
             <p className="mt-1 text-xs text-slate-500">
               Last run {lastRun.runDate}: {lastRun.priced.toLocaleString()} priced, {lastRun.changed.toLocaleString()}{" "}

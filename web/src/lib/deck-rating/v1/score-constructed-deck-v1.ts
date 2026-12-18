@@ -19,10 +19,19 @@ type Catalog = {
   byNormalizedName: Map<string, GoldenCatalogOracleCard[]>;
 };
 
-function powerOf(card: GoldenCatalogOracleCard): number {
-  const raw = card.cardFaces?.[0]?.power ?? "";
-  const n = Number(raw);
-  return Number.isFinite(n) && raw !== "" ? n : 0;
+// Bulk single-face rows store power on the card. Normalized catalog rows
+// store it on face zero. Never borrow an attacking body from the reverse face.
+export function printedPlanPower(card: {
+  power?: string | number | null;
+  cardFaces?: ReadonlyArray<{power?: string | number | null}>;
+}): number | null {
+  const value = [card.cardFaces?.[0]?.power, card.power]
+    .find(raw => raw != null && String(raw).trim() !== "");
+  if (value == null) return null;
+  // The checker cannot calculate a variable stat such as * or 1+*.
+  // Re-fetching a printed expression won't supply that game state.
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
 }
 
 function toPlanCard(card: GoldenCatalogOracleCard, quantity: number): PlanCardV1 {
@@ -30,9 +39,9 @@ function toPlanCard(card: GoldenCatalogOracleCard, quantity: number): PlanCardV1
     oracleId: card.oracleId,
     name: card.canonicalName,
     cmc: card.manaValue ?? card.cmc ?? 0,
-    power: powerOf(card),
+    power: printedPlanPower(card) ?? 0,
     typeLine: card.typeLine ?? "",
-    text: card.oracleText ?? card.cardFaces?.map((face) => face.oracleText ?? "").join("\n") ?? "",
+    text: card.oracleText || card.cardFaces?.[0]?.oracleText || "",
     quantity,
   };
 }
@@ -57,14 +66,14 @@ function writePowerCache(cache: Map<string, number>) {
   writeFileSync(POWER_CACHE_PATH, JSON.stringify(Object.fromEntries(cache)));
 }
 
-function powerFromScryfall(row: { power?: string | null; card_faces?: Array<{ power?: string | null }> }): string | null {
-  if (row.power) return row.power;
-  return row.card_faces?.find((face) => face.power)?.power ?? null;
-}
-
-async function fillMissingPower(cards: PlanCardV1[]): Promise<void> {
+async function fillMissingPower(cards: PlanCardV1[], catalog: Catalog): Promise<void> {
+  const missing = cards.filter((card) => {
+    if (!/\bcreature\b/i.test(card.typeLine.split("//")[0])) return false;
+    const row = catalog.byOracleId.get(card.oracleId);
+    return !row || printedPlanPower(row) == null;
+  });
+  if (!missing.length) return;
   const cache = readPowerCache();
-  const missing = cards.filter((card) => /\bcreature\b/i.test(card.typeLine) && card.power <= 0);
   for (const card of missing) {
     const saved = cache.get(card.oracleId);
     if (saved != null && saved > 0) card.power = saved;
@@ -88,7 +97,7 @@ async function fillMissingPower(cards: PlanCardV1[]): Promise<void> {
       const body = (await response.json()) as {
         data?: Array<{ oracle_id?: string; power?: string | null; card_faces?: Array<{ power?: string | null }> }>;
       };
-      const byId = new Map((body.data ?? []).map((row) => [row.oracle_id, powerFromScryfall(row)]));
+      const byId = new Map((body.data ?? []).map((row) => [row.oracle_id, printedPlanPower({ power: row.power, cardFaces: row.card_faces })]));
       for (const card of batch) {
         const raw = byId.get(card.oracleId);
         const n = Number(raw);
@@ -139,7 +148,7 @@ export async function measureConstructedDeck(args: {
     const row = args.catalog.byOracleId.get(card.oracleId);
     if (row) cards.push(toPlanCard(row, 1));
   }
-  await fillMissingPower([commander, ...cards]);
+  await fillMissingPower([commander, ...cards], args.catalog);
   const bracket = await measurePlanBracket([commander], cards);
   const requested = await requestProfessorStrategy({ commander, cards });
   const verified = verifyProfessorStrategy({ strategy: requested.strategy, commander, cards });

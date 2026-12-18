@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 import { StorefrontThemeSwitch } from "@/components/StorefrontThemeToggle";
 
 export type CustomerStoreNavTab =
+  | "main-site"
   | "dashboard"
   | "shop"
   | "events"
@@ -34,6 +36,8 @@ export function CustomerStoreNavV1({
   hideDesktop = false,
   /** Keep the tab row on screen at every width, including phones. */
   tabsAlways = false,
+  logoUrl,
+  storeName,
 }: {
   slug: string;
   active: CustomerStoreNavTab;
@@ -42,8 +46,12 @@ export function CustomerStoreNavV1({
   mobileOnly?: boolean;
   hideDesktop?: boolean;
   tabsAlways?: boolean;
+  logoUrl?: string | null;
+  storeName?: string;
 }) {
   const store = encodeURIComponent(slug);
+  const mark = logoUrl || (slug === "the-game-lodge" ? "/brand/tgl-logo-wreath.png" : null);
+  const title = storeName || (slug === "the-game-lodge" ? "The Game Lodge" : slug.replaceAll("-", " "));
   const collectionHref = loggedIn
     ? `/s/${store}/collection`
     : `/sign-in?store=${store}&return=${encodeURIComponent(`/s/${store}/collection`)}`;
@@ -70,6 +78,10 @@ export function CustomerStoreNavV1({
     },
   ];
 
+  if (slug === "the-game-lodge" && !hideDesktop) {
+    tabs.unshift({ id: "main-site", label: "← Main site", href: "https://thegamelodge.store/" });
+  }
+
   const activeClass =
     variant === "light"
       ? "border-[#6B3410] text-[#6B3410]"
@@ -92,20 +104,20 @@ export function CustomerStoreNavV1({
   return (
     <>
       <nav
-        className={`${mobileOnly || hideDesktop ? "hidden" : tabsAlways ? "flex" : "hidden sm:flex"} relative flex-nowrap justify-center gap-x-2 border-b pb-1 ${
+        className={`${mobileOnly || hideDesktop ? "hidden" : tabsAlways ? "flex overflow-x-auto" : "hidden lg:flex"} relative flex-nowrap items-center justify-start lg:justify-center gap-x-1 xl:gap-x-2 border-b py-1 lg:px-14 ${
           variant === "light" ? "border-gray-200" : "border-[var(--line-subtle)]"
         }`}
         aria-label="Store"
       >
-        <Link href={`/s/${store}`} className="absolute left-0 top-1/2 -translate-y-1/2" aria-label="The Game Lodge">
-          <img src="/brand/tgl-logo-wreath.png" alt="" className="h-12 w-12" />
+        <Link href={`/s/${store}`} className="hidden lg:flex absolute left-0 top-1/2 -translate-y-1/2 rounded-full" aria-label={title}>
+          {mark ? <Image src={mark} alt="" width={40} height={40} unoptimized className="h-10 w-10 object-contain" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full border border-current text-sm font-bold uppercase">{title.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("")}</span>}
         </Link>
         {tabs.map((tab) => (
           <Link
             key={tab.id}
-            href={tab.href}
+            href={tab.href} target={tab.id === "main-site" ? "_top" : undefined}
             aria-current={tab.id === active ? "page" : undefined}
-            className={`-mb-px flex min-h-11 items-center border-b-2 px-3 py-3 text-xs font-semibold uppercase tracking-wide whitespace-nowrap transition sm:px-4 sm:text-sm ${
+            className={`-mb-px flex min-h-11 items-center border-b-2 px-3 py-3 text-xs font-semibold uppercase tracking-wide whitespace-nowrap transition lg:px-2 xl:text-sm xl:px-3 ${
               tab.id === active ? activeClass : inactiveClass
             }`}
           >
@@ -163,7 +175,8 @@ function StoreNavMenu({
   }, [open]);
 
   return (
-    <div ref={rootRef} className={`relative flex justify-end border-b sm:hidden ${borderClass}`}>
+    <div ref={rootRef} className={`relative flex justify-end border-b lg:hidden ${borderClass}`}>
+      {active === "collection" && <span className="mr-auto self-center text-lg font-semibold">My collection</span>}
       <button
         type="button"
         className="flex min-h-11 min-w-11 items-center justify-center"
@@ -187,7 +200,7 @@ function StoreNavMenu({
           {tabs.map((tab) => (
             <Link
               key={tab.id}
-              href={tab.href}
+              href={tab.href} target={tab.id === "main-site" ? "_top" : undefined}
               role="menuitem"
               aria-current={tab.id === active ? "page" : undefined}
               className={`block px-4 py-3 text-sm font-semibold ${

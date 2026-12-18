@@ -1,3 +1,8 @@
+import {drawComparison,functionsOf,candidateEvidence,decisionEvidence,playerBrief,screenChange} from "./professor-decision";
+import {assignImportedCardRequirementV111} from "./professor-imported-optimize-plan-v1-1-1";
+import {associations} from "../semantic-visualization/associations-server";
+import {packageAudit} from "../semantic-visualization/access";
+import {professorBrief} from "../professor-deck-editor/bulletins-server";
 /**
  * Sol-directed deck Critic — post-construction refinement via candidate-pool swaps.
  */
@@ -74,6 +79,9 @@ You receive a legally valid 99-card deck from Constructor plus the Architect's s
 
 Think like a senior Commander brewer doing a pre-ship audit. The next step is grading; your swaps are the last chance to make the deck great.
 
+For each scarce effect at risk, compare the deck after the proposed cut with at least one alternative cut. Check mapAccess.roleTradeoffs. If replacing an irreplaceable multiplier, explain why its lost output is worth the slot. A redundant effect with a cleaner role label can still weaken the list.
+Before selecting cards, check the player's constraints against the commander’s actual trigger. If the request removes its normal enablers, explain the lost payoff and the commander-change option. Never silently solve a creature-type conflict by changing types. If the player explicitly keeps the commander despite a mismatch, respect the requested theme and use a win condition that works independently.
+Separate casting a spell, copying a spell, and a permanent entering. A copied spell usually was never cast. Do not count an artifact spell copy toward an artifact-cast trigger. Count how many naturally eligible follow-ups remain after ramping, then check if one can be paid for on the next turn while holding interaction. Count mana from the actual colors and timing. Do not replace low-cost interaction or land drops with late ramp to improve a role total.
 MANDATORY AUDIT — fix via swaps when gaps exist:
 1. Requirement-slot honesty: Each card's primaryArchitectRequirement must match what the card ACTUALLY does (Oracle-level function). Cut misallocated engines/payoffs labeled as protection, ramp, donation, interaction, etc. Add in-pool cards that genuinely fill that slot.
 2. Package density: Architect cardRequirements must be met with REAL fulfillers, not cards that only tangentially relate or were mis-tagged by Constructor.
@@ -97,13 +105,15 @@ ${PROFESSOR_PREDICTIVE_LAYER_PROMPT_CLAUSE}`;
 
 const OPTIMIZE_EXISTING_CRITIC_SYSTEM_V111 = `You are GPT-5.6 Luna Deck Critic for Commander — optimizing a customer's ALREADY BUILT list.
 
+Before selecting cards, check the player's constraints against the commander’s actual trigger. If the request removes its normal enablers, explain the lost payoff and the commander-change option. Never silently solve a creature-type conflict by changing types. If the player explicitly keeps the commander despite a mismatch, respect the requested theme and use a win condition that works independently.
+Separate casting a spell, copying a spell, and a permanent entering. A copied spell usually was never cast. Do not count an artifact spell copy toward an artifact-cast trigger. Count how many naturally eligible follow-ups remain after ramping, then check if one can be paid for on the next turn while holding interaction. Count mana from the actual colors and timing. Do not replace low-cost interaction or land drops with late ramp to improve a role total.
 This is not a Constructor draft. The customer imported a finished deck they want improved, not replaced. Keep the deck recognizable.
 
 Your job:
 1. Honor Bracket, playstyle, deckTheme, winPreference, commanderStyle, and deckPreferences.
 2. Cut obvious misses: off-strategy cards, underpowered stand-ins, or holes in ramp / draw / interaction / protection.
 3. Add only exact names from allowedCandidates.
-4. Use at most 12 swaps. Prefer 6–10 high-confidence upgrades over a rewrite.
+4. Make the smallest effective change. Respect requestScope.limit. Never fill a quota. A request for a specific exchange means that one exchange alone.
 5. Do not pivot the archetype or invent a new win condition unless the current one is illegal for the Bracket.
 6. Lands are out of scope in this pass unless a repair context explicitly requires a land fix.
 
@@ -245,14 +255,15 @@ function applySingleSwap(args: {
   if (alreadyPresent) return { ok: false, reason: `ADD_ALREADY_IN_DECK:${args.swap.add}` };
 
   const cutCard = args.deck.nonlands[cutIndex]!;
+  const assigned=assignImportedCardRequirementV111(addFacts);
   const replacement: SolDirectedSelectedNonlandV11 = {
     oracleId: addFacts.oracleId,
     name: addFacts.name,
     typeLine: addFacts.typeLine,
     primaryArchitectRequirement: cutCard.primaryArchitectRequirement,
-    primaryRole: cutCard.primaryRole || addFacts.typeLine,
-    secondaryRoles: cutCard.secondaryRoles,
-    packageMembership: cutCard.packageMembership,
+    primaryRole: assigned.primaryRole,
+    secondaryRoles: addFacts.semanticFunctions,
+    packageMembership: [],
     whyInThisDeck: args.swap.reason,
     structuralNecessity: cutCard.structuralNecessity,
   };
@@ -269,6 +280,7 @@ export function applySolDirectedCriticSwapsV111(args: {
   landPool?: LandPoolV11;
   allowLandSwaps?: boolean;
   maxSwaps?: number;
+  decision?:{text?:string;bracket:number;review:boolean;repair?:boolean};
   /** Names an earlier repair pass cut — adding them back is refused. */
   blockedAddNames?: readonly string[];
   /** Names an earlier repair pass added — cutting them is refused. */
@@ -285,9 +297,13 @@ export function applySolDirectedCriticSwapsV111(args: {
   const blockedAddKeys = new Set((args.blockedAddNames ?? []).map(normalizeCardNameForMatch));
   const protectedCutKeys = new Set((args.protectedCutNames ?? []).map(normalizeCardNameForMatch));
 
-  for (const swap of args.swaps.slice(0, args.maxSwaps ?? MAX_PRIMARY_CRITIC_SWAPS)) {
-    const result = applySingleSwap({
-      deck,
+  const policy=args.decision;
+  const brief=playerBrief(policy?.text);
+  const scoped=policy?.review&&!policy.repair;
+  const cap=scoped?Math.min(brief.limit??Infinity,args.maxSwaps??MAX_PRIMARY_CRITIC_SWAPS):args.maxSwaps??MAX_PRIMARY_CRITIC_SWAPS;
+  const evaluate=(before:SolDirectedConstructedDeckV11,swap:SolDirectedCriticSwapV111):{deck?:SolDirectedConstructedDeckV11;reason?:string;reject?:string;rank:number}=>{
+    const result=applySingleSwap({
+      deck:before,
       swap,
       candidateDictionary: args.candidateDictionary,
       landPool: args.landPool,
@@ -295,14 +311,27 @@ export function applySolDirectedCriticSwapsV111(args: {
       blockedAddKeys,
       protectedCutKeys,
     });
-    if (result.ok) {
-      deck = result.deck;
-      appliedSwaps.push(swap);
-    } else {
-      rejectedSwaps.push({ swap, reason: result.reason });
+    if(!result.ok)return {reject:result.reason,rank:0};
+    if(!policy)return {deck:result.deck,reason:swap.reason,rank:0};
+    const audit=screenChange({...policy,original:args.deck,before,after:result.deck,swap,dict:args.candidateDictionary});
+    return {deck:result.deck,...audit};
+  };
+  const choices=args.swaps.slice(0,args.maxSwaps??MAX_PRIMARY_CRITIC_SWAPS).map(swap=>({swap,rank:scoped?evaluate(args.deck,swap).rank:0}));
+  if(scoped)choices.sort((a,b)=>b.rank-a.rank);
+  for(const {swap} of choices){
+    const result=evaluate(deck,swap);
+    if(result.reject||!result.deck||appliedSwaps.length>=cap){
+      rejectedSwaps.push({swap,reason:result.reject??"PLAYER_SCOPE_LIMIT"});continue;
     }
+    deck=result.deck;
+    const reason=result.reason??swap.reason;
+    const incoming=deck.nonlands.find(c=>c.name===swap.add);
+    if(incoming&&policy){
+      incoming.whyInThisDeck=reason;
+      if(scoped)incoming.primaryArchitectRequirement=assignImportedCardRequirementV111(args.candidateDictionary[incoming.oracleId]).requirementId;
+    }
+    appliedSwaps.push({...swap,reason});
   }
-
   return { deck, appliedSwaps, rejectedSwaps };
 }
 
@@ -330,8 +359,13 @@ export async function runSolDirectedCriticV111(args: {
   refinedDeck: SolDirectedConstructedDeckV11;
   record: SolDirectedModelCallRecordV1;
 }> {
+  const brief=playerBrief(args.deckPreferences);
+  const role=args.optimizeExistingList&&!args.repairContext&&!brief.named?brief.role:undefined;
+  const used=new Set(args.deck.nonlands.map(c=>c.oracleId));
+  // For focused reviews, send exactly the cards the role gate can accept. Keep
+  // the original dictionary available for background evidence and cut checks.
   const allowedCandidates = Object.values(args.candidateDictionary)
-    .filter((facts) => !facts.isLand)
+    .filter(c=>!c.isLand&&c.commanderLegal&&!used.has(c.oracleId)&&c.oracleId!==args.commander.oracleId&&(!role||functionsOf(c)[role]))
     .map((facts) => facts.name)
     .sort((a, b) => a.localeCompare(b));
 
@@ -348,8 +382,17 @@ export async function runSolDirectedCriticV111(args: {
     .map((entry) => entry.name)
     .sort((a, b) => a.localeCompare(b));
 
+  const partners=associations(args.deck.nonlands.map(c=>c.name),new Set(allowedCandidates));
+  const options=candidateEvidence(args.deck,args.candidateDictionary,args.deckPreferences,partners.map(p=>p.b));
   const userPrompt = JSON.stringify(
     {
+      evidence:decisionEvidence(args.deck,args.candidateDictionary),
+      requestScope:args.optimizeExistingList&&!isRepair?brief:undefined,
+      examplesWithRules:options,
+      decisionRule:"First test the player's request against the actual ability. Respect locks, the named exchange and swap count. For each edit compare doing nothing and a different cut. Name both a gain and a cost. Do not cut cheap mana for late mana or a counter for creature removal without testing the window lost. Keep a fallback line for commander removal. Use only allowed names. If the player asks a question with no edit, return no swaps.",
+      archiveLeads:{rule:"Pairs observed more often than expected within commander colors in two disjoint samples. Shared themes can explain this. Verify a real mechanism in the current 99 and reject generic associations. Use only permitted candidate cards.",alreadyHere:associations(args.deck.nonlands.map(c=>c.name)).slice(0,3),possiblePartners:partners.slice(0,5)},
+      mapAccess:packageAudit(args.commander,args.deck.nonlands.map(c=>args.candidateDictionary[c.oracleId]??c),Object.values(args.candidateDictionary).filter(c=>!c.isLand),args.deck.landCount),
+      wizardsUpdates: await professorBrief([args.commander.name, ...args.deck.nonlands.map(c=>c.name), ...args.deck.lands.map(c=>c.name)]),
       purpose: isRepair
         ? "SOL_DIRECTED_DECK_REPAIR_CRITIC_V1_1_1"
         : args.optimizeExistingList
@@ -375,6 +418,9 @@ export async function runSolDirectedCriticV111(args: {
       secondaryWinPaths: args.deck.secondaryWinPaths,
       currentNonlands: args.deck.nonlands.map((card) => ({
         name: card.name,
+        manaValue:args.candidateDictionary[card.oracleId]?.manaValue,
+        oracleText:args.candidateDictionary[card.oracleId]?.oracleText,
+        typeLine:args.candidateDictionary[card.oracleId]?.typeLine,
         primaryArchitectRequirement: card.primaryArchitectRequirement,
         primaryRole: card.primaryRole,
         packageMembership: card.packageMembership,
@@ -390,8 +436,6 @@ export async function runSolDirectedCriticV111(args: {
           ? `This list is customer-imported. Preserve its identity. Propose up to ${maxSwaps} high-confidence cut/add upgrades for the requested bracket and playstyle. Do not rewrite the archetype. ADD names must match allowedCandidates exactly.`
           : `Pre-ship optimization pass. Audit every nonland against architectCardRequirements and Oracle-level function. Fix misallocated slots, package gaps, and bracket-legal upgrades. Propose up to ${maxSwaps} cut/add swaps — use the full budget when multiple fixes are needed. ADD names must match allowedCandidates exactly. Goal: customer-ready deck before Head Professor grading.`,
     },
-    null,
-    2,
   );
 
   const { collector } = createModelTelemetryCollector({ plannedCalls: 1 });
@@ -420,10 +464,18 @@ export async function runSolDirectedCriticV111(args: {
 
   await args.onFeed?.in(formatCriticResponseInForFeed(parsed));
 
-  const proposedSwaps = parsed.swaps.slice(0, maxSwaps);
-  const applied = applySolDirectedCriticSwapsV111({
+  const proposedSwaps = parsed.swaps.slice(0,maxSwaps);
+  if(args.optimizeExistingList&&!isRepair&&brief.named){
+    const cut=args.deck.nonlands.find(c=>normalizeCardNameForMatch(c.name)===normalizeCardNameForMatch(brief.named!.cut));
+    const add=findCandidateByName(brief.named.add,args.candidateDictionary);
+    if(cut&&add&&!proposedSwaps.some(s=>s.cut===cut.name&&s.add===add.name)){
+      proposedSwaps.unshift({cut:cut.name,add:add.name,reason:"Requested by the player."});
+    }
+  }
+  const evaluateProposals = () => applySolDirectedCriticSwapsV111({
     deck: args.deck,
     swaps: proposedSwaps,
+    decision:{text:args.deckPreferences,bracket:args.bracket,review:!!args.optimizeExistingList,repair:isRepair},
     candidateDictionary: args.candidateDictionary,
     landPool: args.landPool,
     allowLandSwaps: isRepair,
@@ -432,9 +484,17 @@ export async function runSolDirectedCriticV111(args: {
     protectedCutNames: args.repairContext?.previouslyAddedNames,
   });
 
+  let applied=evaluateProposals();
+  if(role==="draw"&&proposedSwaps.length<maxSwaps){
+    const alternative=drawComparison(args.deck,args.candidateDictionary,proposedSwaps,applied.appliedSwaps,args.deckPreferences);
+    if(alternative){
+      proposedSwaps.push(alternative);
+      applied=evaluateProposals();
+    }
+  }
   return {
     verdict: {
-      summary: parsed.summary,
+      summary: applied.rejectedSwaps.length||args.optimizeExistingList?applied.appliedSwaps.length?"Each exchange lists the benefit and the ability it costs.":brief.redesign?"Preview the theme change in the workshop to choose a commander.":brief.informational?"Assessed the submitted list without proposing edits.":"No verified change matched the request and constraints.":parsed.summary,
       proposedSwaps: proposedSwaps,
       appliedSwaps: applied.appliedSwaps,
       rejectedSwaps: applied.rejectedSwaps,
@@ -448,8 +508,8 @@ export async function runSolDirectedCriticV111(args: {
       model,
       callId,
       latencyMs: Date.now() - startedAt,
-      inputTokens: usage?.inputTokens ?? usage?.promptTokens ?? null,
-      outputTokens: usage?.outputTokens ?? usage?.completionTokens ?? null,
+      inputTokens: usage?.inputTokens ?? null,
+      outputTokens: usage?.outputTokens ?? null,
       reasoningTokens: usage?.reasoningTokens ?? null,
       totalTokens: usage?.totalTokens ?? null,
     },

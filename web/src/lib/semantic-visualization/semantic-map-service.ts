@@ -1,6 +1,8 @@
+import {localProjection,sharedSignals,vectorDistance} from "./atlas-server";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import type { GoldenCatalogOracleCard } from "@/lib/deck-builder/golden-catalog/schemas";
 import {
+  roleSource,
   getSemanticMapPoint,
   loadSemanticMapClusters,
   loadSemanticMapManifest,
@@ -36,10 +38,9 @@ import { createReadStream, existsSync } from "node:fs";
 import readline from "node:readline";
 import { semanticMapArtifactPath } from "./artifact-paths";
 import { getCachedStoreInventory } from "@/lib/deck-builder/store-inventory-cache";
-import { inventoryEffectiveQuantity } from "@/lib/inventory/status";
+import { inventoryOverlayForStore } from "./inventory-overlay";
 
 let shadowCache: Map<string, ShadowSemanticInput> | null = null;
-let featureBundleCache: Map<string, ReturnType<typeof buildCardFeatureBundle>> | null = null;
 
 export function isSemanticMapReady(): boolean {
   return semanticMapArtifactsAvailable();
@@ -69,35 +70,7 @@ async function buildInventoryOverlay(
   storeSlug: string,
 ): Promise<Record<string, SemanticMapInventoryOverlay>> {
   const inventory = await getCachedStoreInventory(storeId);
-  const byOracle = new Map<string, SemanticMapInventoryOverlay>();
-
-  for (const item of inventory) {
-    if (!item.catalogOracleId || item.game !== "Magic") continue;
-    const qty = inventoryEffectiveQuantity(item);
-    if (qty <= 0) continue;
-
-    const existing = byOracle.get(item.catalogOracleId) ?? {
-      oracleId: item.catalogOracleId,
-      inStock: true,
-      totalQty: 0,
-      items: [],
-    };
-
-    existing.totalQty += qty;
-    existing.items.push({
-      inventoryItemId: item.id,
-      name: item.name,
-      qty,
-      listPrice: item.listPrice,
-      tcgLowPrice: item.tcgLowPrice,
-      imageUrl: item.frontImageUrl,
-      imageProxyUrl: `/api/store/${storeSlug}/inventory/image?itemId=${encodeURIComponent(item.id)}`,
-      setName: item.setName,
-    });
-    byOracle.set(item.catalogOracleId, existing);
-  }
-
-  return Object.fromEntries(byOracle);
+  return inventoryOverlayForStore(inventory, storeId, storeSlug);
 }
 
 export async function getInventoryOverlayMap(
@@ -114,13 +87,7 @@ export function applySemanticMapFilters(
   inventoryByOracleId?: Map<string, SemanticMapInventoryOverlay>,
   commanderColors?: string[],
 ): SemanticMapPoint[] {
-  let result = filterSemanticMapPoints(points, filters, inventoryByOracleId, commanderColors);
-
-  if (filters.centerCommanderOracleId && filters.neighborLimit) {
-    // neighbor filtering applied separately once neighbors are loaded
-  }
-
-  return result;
+  return filterSemanticMapPoints(points, filters, inventoryByOracleId, commanderColors);
 }
 
 export async function applyCommanderNeighborFilter(
@@ -292,10 +259,13 @@ export async function getSemanticMapCardDetail(
     abilities: shadow?.semantic.abilities.map((a) => ({ abilityType: a.abilityType, abilityId: a.abilityId })) ?? [],
     zones: point.zones,
     semanticOwners: point.semanticOwners,
-    derivedRoles: point.derivedRoles.map((role) => ({ role, version: DERIVED_FEATURE_VERSION })),
+    derivedRoles: point.derivedRoles.map((role) => ({ role, version: roleSource(oracleId, role) ?? DERIVED_FEATURE_VERSION })),
     coordinates: { x: point.x, y: point.y, z: point.z },
     clusterId: point.clusterId,
     neighbors,
+    explainedNeighbor:neighborOracleId,
+    localProjection:localProjection(oracleId,neighbors),
+    contributors:neighborOracleId?sharedSignals(oracleId,neighborOracleId):undefined,
     neighborExplanation,
   };
 }
@@ -318,7 +288,7 @@ export async function compareSemanticMapCards(
     return {
       cardA: { oracleId: oracleIdA, name: pointA.name, coordinates: { x: pointA.x, y: pointA.y, z: pointA.z } },
       cardB: { oracleId: oracleIdB, name: pointB.name, coordinates: { x: pointB.x, y: pointB.y, z: pointB.z } },
-      semanticDistance: Math.hypot(pointA.x - pointB.x, pointA.y - pointB.y, pointA.z - pointB.z),
+      contributors:sharedSignals(oracleIdA,oracleIdB), semanticDistance: vectorDistance(oracleIdA,oracleIdB),
       sharedActions: pointA.topActions.filter((a) => pointB.topActions.includes(a)),
       differentActionsA: pointA.topActions.filter((a) => !pointB.topActions.includes(a)),
       differentActionsB: pointB.topActions.filter((a) => !pointA.topActions.includes(a)),
@@ -340,7 +310,7 @@ export async function compareSemanticMapCards(
   return {
     cardA: { oracleId: oracleIdA, name: pointA.name, coordinates: { x: pointA.x, y: pointA.y, z: pointA.z } },
     cardB: { oracleId: oracleIdB, name: pointB.name, coordinates: { x: pointB.x, y: pointB.y, z: pointB.z } },
-    semanticDistance: cosineDistance(bundleA.combinedVector, bundleB.combinedVector),
+    contributors:sharedSignals(oracleIdA,oracleIdB), semanticDistance: vectorDistance(oracleIdA,oracleIdB) ?? cosineDistance(bundleA.combinedVector, bundleB.combinedVector),
     sharedActions: bundleA.topActions.filter((a) => bundleB.topActions.includes(a)),
     differentActionsA: bundleA.topActions.filter((a) => !bundleB.topActions.includes(a)),
     differentActionsB: bundleB.topActions.filter((a) => !bundleA.topActions.includes(a)),

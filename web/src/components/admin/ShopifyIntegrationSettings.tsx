@@ -186,7 +186,7 @@ export function ShopifyIntegrationSettings() {
     setShopify(data.shopify);
     setClientSecret("");
     setLegacyAccessToken("");
-    setMessage("Shopify settings saved.");
+    setMessage("Shopify settings saved. Return to Shop setup to recheck.");
     void load();
   }
 
@@ -226,6 +226,7 @@ export function ShopifyIntegrationSettings() {
       return;
     }
     setLocations(data.locations ?? []);
+    setShowAdvanced(true);
     setShopify(data.shopify ?? shopify);
     if (data.soldDetectionWebhookUrl ?? data.ordersPaidWebhookUrl) {
       setSoldDetectionWebhookUrl(
@@ -337,7 +338,7 @@ export function ShopifyIntegrationSettings() {
             className={`mt-1 w-full rounded border px-3 py-2 font-mono text-sm ${
               domainError ? "border-red-400" : "border-gray-300"
             }`}
-            placeholder="the-game-lodge.myshopify.com"
+            placeholder="your-shop.myshopify.com"
             defaultValue={s?.shopDomain ?? ""}
             autoComplete="off"
             onBlur={(e) => setDomainError(validateDomainClient(e.target.value))}
@@ -411,7 +412,7 @@ export function ShopifyIntegrationSettings() {
           <Button
             type="button"
             variant="secondary"
-            disabled={testing}
+            disabled={testing||saving}
             onClick={() => void testConnection()}
           >
             {testing ? "Testing…" : "Test connection"}
@@ -465,26 +466,23 @@ export function ShopifyIntegrationSettings() {
             </p>
           ) : null}
           {s?.canReadInventory === false &&
-            !s?.inventoryLevelsWebhookRegisteredAt &&
             s?.lastTestResult === "success" && (
             <p className="mt-2 text-xs text-amber-800">
               Missing <code className="rounded bg-amber-100 px-1">read_inventory</code>{" "}
               scope — add it in Shopify Dev Dashboard, then test connection again.
             </p>
           )}
-          {(s?.canReadInventory !== false || s?.inventoryLevelsWebhookRegisteredAt) &&
+          {s?.canReadInventory === true &&
             s?.lastTestResult === "success" && (
             <p className="mt-2 text-xs text-slate-600">
               Inventory access OK
               {s?.inventoryLevelsWebhookRegisteredAt
                 ? " — sold detection webhook active"
-                : s?.canReadInventory !== false
-                  ? " (read_inventory or write_inventory)"
-                  : ""}
+                : " (read_inventory or write_inventory)"}
               .
             </p>
           )}
-          {webhookStatus && webhookStatus.includes("registered") ? (
+          {webhookStatus && webhookStatus.startsWith("inventory_levels/update webhook") ? (
             <p className="mt-2 text-xs text-emerald-700">{webhookStatus}</p>
           ) : s?.inventoryLevelsWebhookRegisteredAt ? (
             <p className="mt-2 text-xs text-emerald-700">
@@ -492,11 +490,11 @@ export function ShopifyIntegrationSettings() {
               {new Date(s.inventoryLevelsWebhookRegisteredAt).toLocaleString()}
             </p>
           ) : null}
-          {(webhookStatus && !webhookStatus.includes("registered")) ||
+          {(webhookStatus && !webhookStatus.startsWith("inventory_levels/update webhook")) ||
           s?.soldDetectionWebhookLastError ? (
             <p className="mt-2 text-xs text-red-700">
               Webhook registration:{" "}
-              {webhookStatus && !webhookStatus.includes("registered")
+              {webhookStatus && !webhookStatus.startsWith("inventory_levels/update webhook")
                 ? webhookStatus
                 : s?.soldDetectionWebhookLastError}
             </p>
@@ -543,7 +541,7 @@ export function ShopifyIntegrationSettings() {
             >
               <option value="">— Select after test connection —</option>
               {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
+                <option key={loc.id} value={loc.id} disabled={!loc.isActive}>
                   {loc.name}
                   {!loc.isActive ? " (inactive)" : ""}
                 </option>
@@ -651,10 +649,10 @@ export function ShopifyIntegrationSettings() {
         {message && <p className="text-sm text-emerald-700">{message}</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}
 
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving||testing}>
           {saving ? "Saving…" : "Save Shopify settings"}
         </Button>
-      </form>
+      <a href="#setup" className="ml-3 text-sm underline">Back to shop setup</a></form>
     </section>
   );
 }

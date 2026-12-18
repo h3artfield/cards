@@ -1,3 +1,5 @@
+import { binderTypes, matchesBinderType } from "./binder-card-type";
+import { browseHidesDeckGaps, missingDeckCards } from "./collection-deck-gaps";
 import assert from "node:assert/strict";
 import {
   cardMatchesCollectionGame,
@@ -167,4 +169,34 @@ const roles = filterBinderCards(
 );
 assert.equal(roles.length, 1);
 
-console.log("PASS  collection binder game filter + commander deck seed");
+const token = card({ id: "5", displayName: "Thopter", typeLine: "Token Artifact Creature — Thopter" });
+const walker = card({ id: "6", displayName: "Teferi", typeLine: "Legendary Planeswalker — Teferi", canBeCommander: false });
+const sentinel = card({ id: "7", displayName: "Esper Sentinel", typeLine: "Artifact Creature — Human Soldier" });
+const cardsByType = [review, token, walker, sentinel, bolt, atra];
+assert.deepEqual(binderTypes(atra), ["Commander", "Creature"]);
+assert.deepEqual(binderTypes(token), ["Token", "Creature", "Artifact"]);
+assert.deepEqual(binderTypes(walker), ["Planeswalker"]);
+assert.deepEqual(binderTypes(review), ["Unknown"]);
+assert.deepEqual(binderTypes({ typeLine: "Legendary Land — Island" }), ["Land"]);
+assert.deepEqual(binderTypes({ typeLine: "Battle — Siege // Creature — Dragon" }), ["Battle", "Creature"]);
+assert.deepEqual(binderTypes({ typeLine: "Kindred Instant — Shapeshifter" }), ["Instant", "Kindred"]);
+assert.equal(matchesBinderType({ typeLine: "Creature — Land Wurm" }, ["Land"]), false);
+assert.equal(matchesBinderType({ typeLine: "Instant // Land" }, ["Land"]), true);
+const byType = (typesAny: string[]) => filterBinderCards(cardsByType, {
+  game: "magic", sort: "type", browse: { typesAny },
+}).map((c) => c.id);
+assert.deepEqual(byType([]), ["1", "7", "2", "6", "5", "4"]);
+assert.deepEqual(byType(["Commander"]), ["1"]);
+assert.deepEqual(byType(["Planeswalker", "Token"]), ["6", "5"]);
+assert.deepEqual(byType(["Creature", "Artifact"]), ["1", "7", "5"]);
+assert.deepEqual(byType(["Unknown"]), ["4"]);
+assert.equal(browseHidesDeckGaps({ typesAny: ["Creature"] }), false);
+const missingByType = missingDeckCards({
+  roster: cardsByType.map((c) => ({
+    name: c.displayName, cardKey: c.id, oracleId: null, typeLine: c.typeLine,
+    canBeCommander: c.canBeCommander,
+  })),
+  owned: buildOwnedCardIndex([sentinel]), query: "", typesAny: ["Creature", "Planeswalker"], sortByType: true,
+});
+assert.deepEqual(missingByType.map((r) => r.cardKey), ["1", "6", "5"]);
+console.log("PASS  collection binder types, deck gaps, game filters and commander selection");

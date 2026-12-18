@@ -62,6 +62,7 @@ export type IngestedArchitectPlanV11 = {
 export type { SemanticOracleFactsV111 } from "./professor-semantic-oracle-facts-v1-1-1";
 
 export type CanonicalCardFactsV11 = {
+  printedPower?: number;
   oracleId: string;
   name: string;
   manaValue: number | null;

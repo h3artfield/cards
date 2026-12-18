@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SHIFT_QUESTIONS, shiftQuestion } from "@/lib/shop-assistant/shift-questions";
 import { ShopAnswerPanel } from "@/components/admin/ShopAnswerPanel";
 import { ShopProposalCard } from "@/components/admin/ShopProposalCard";
 import type { ShopChat } from "@/components/admin/useShopChat";
@@ -15,7 +16,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { storeReport } from "@/lib/shop-assistant/report-storage";
 import { ASSISTANT_MAX_PICKED, onAssistantOpenRequest, resolveAskedPick } from "@/lib/shop-assistant/open-request";
 
-const STARTERS = ["How are we doing today?", "What needs to move?", "Which shelves are slowest?"];
+const STARTERS = [SHIFT_QUESTIONS.shift_brief.question, SHIFT_QUESTIONS.shift_restock.question, "How are we doing today?", "What needs to move?", "Which shelves are slowest?"];
 const PANEL_FRAME = "mt-2 rounded-lg border border-slate-200 px-3 py-3";
 const MAX_PICKED = ASSISTANT_MAX_PICKED;
 
@@ -214,7 +215,7 @@ export function ShopAgentDrawer({
                   key={starter}
                   type="button"
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-left text-sm text-slate-800 hover:bg-slate-200/60"
-                  onClick={() => submit(starter)}
+                  onClick={() => shiftQuestion(starter) ? chat.send(starter) : submit(starter)}
                 >
                   {starter}
                 </button>
@@ -302,7 +303,19 @@ export function ShopAgentDrawer({
                 </div>
               ) : null}
               {item.panels.map((panel, index) => (
-                <ShopAnswerPanel key={index} answer={panel.customer === undefined ? panel.answer : { ...panel.answer, title: confirmLabel(panel.tool, customerName(panel.customer)) }} onNavigate={onClose} className={PANEL_FRAME} />
+                <div key={index}>
+                <ShopAnswerPanel answer={panel.customer === undefined ? panel.answer : { ...panel.answer, title: confirmLabel(panel.tool, customerName(panel.customer)) }} onNavigate={onClose} className={PANEL_FRAME} />
+                {panel.tool.startsWith("shift_") && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {Object.entries(SHIFT_QUESTIONS).filter(([key]) => panel.tool !== key).map(([key, value]) => (
+                      <button key={key} type="button" disabled={chat.busy} onClick={() => chat.send(value.question)}
+                        className="rounded-lg border border-indigo-200 px-2 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">
+                        {value.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                </div>
               ))}
               {item.confirms.map((confirm) =>
                 confirm.state === "shown" && confirm.answer ? (

@@ -1,0 +1,114 @@
+.pw .cp {
+  margin: 10px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid #435966;
+  background: linear-gradient(128deg, #142c36, #091823 60%, #1d2232);
+  color: #e3ecec;
+  font: 14px/1.46 system-ui;
+  container-type: inline-size;
+}
+.pw .cp-bar,
+.cp article div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pw .cp-bar b {
+  margin-right: auto;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pw .cp small,
+.pw .cp-stages {
+  font-size: 12px;
+  color: #a9dccf;
+  letter-spacing: 0.02em;
+}
+.pw .cp .cp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pw .cp article {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #0c1822;
+  border: 1px solid #294450;
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pw .cp article strong {
+  font:
+    19px/1.2 Georgia,
+    serif;
+  color: #ffe0a4;
+}
+.pw .cp article span,
+.pw .cp p {
+  font-size: 13px;
+  color: #ccdbdf;
+}
+.pw .cp article b {
+  font-size: 13px;
+  color: #a9dccf;
+  margin-bottom: 6px;
+}
+.pw .cp article div {
+  margin-top: auto;
+}
+.pw .cp-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pw .cp-actions button:first-child {
+  background: #264744;
+  border-color: #6aa697;
+}
+.pw .deck-question.vd-ask .deck-answer.dr-answer {
+  max-height: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.pw .deck-question.vd-ask .deck-answer.dr-answer p {
+  white-space: pre-line;
+}
+.pw .cp article > small:not(:first-child) {
+  letter-spacing: 0;
+  text-transform: none;
+  color: #bdd0d6;
+}
+.pw .cp button:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+@media (max-width: 600px) {
+  .pw .cp button {
+    min-height: 42px;
+  }
+  .pw .cp-actions button {
+    flex: 1 0 130px;
+  }
+}
+.pw .cp button {
+  padding: 7px 10px;
+  color: #f4ddb8;
+  background: #143243;
+  border: 1px solid #4a6274;
+  border-radius: 8px;
+  font: 600 12px/1.45 system-ui;
+  cursor: pointer;
+}
+.pw .cp button:hover {
+  border-color: #91d8cd;
+}
+@container (max-width:720px) {
+  .pw .cp .cp-grid {
+    grid-template-columns: 1fr;
+  }
+}

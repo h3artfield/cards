@@ -1,3 +1,4 @@
+import { readTopDeck, withTopDeckEvents } from "@/lib/store-calendar/topdeck-discovery";
 import { NextRequest } from "next/server";
 import { dataStore } from "@/lib/storage/data-store";
 import { jsonError, jsonOk, handleRouteError } from "@/lib/api-utils";
@@ -31,22 +32,25 @@ export async function GET(
         embedDisabled: true,
       });
     }
-    const range = month ? monthRangeIso(month) : null;
+    const range = month ? monthRangeIso(month, calendar.timezone) : null;
+    if (month && !range) return jsonError("Invalid month", 400);
     const events = await dataStore.listStoreEvents(store.id, {
       from: range?.from,
       to: range?.to,
       publishedOnly: true,
     });
 
-    const publicEvents = await Promise.all(
-      events.map(async (event) => {
+    const [publicEvents, feed] = await Promise.all([
+      Promise.all(events.map(async (event) => {
         const signupCount = await dataStore.countEventSignups(event.id);
         return toPublicStoreEvent(event, signupCount);
-      }),
-    );
+      })),
+      slug==="the-game-lodge" ? readTopDeck(store.id, process.env.TOPDECK_API_KEY) : undefined,
+    ]);
 
     return jsonOk({
-      events: publicEvents,
+      events: withTopDeckEvents(publicEvents, feed, calendar.timezone || "America/Chicago", range),
+      topDeckStatus: feed?.status,
       categories: resolveStoreEventCategories(calendar?.customCategories),
       calendarSettings: calendar,
       published: true,

@@ -1,3 +1,4 @@
+import {registerProvider} from "@/lib/register-provider";
 import { NextRequest } from "next/server";
 import { dataStore } from "@/lib/storage/data-store";
 import {
@@ -9,14 +10,14 @@ import { normalizeStoreSlug } from "@/lib/store-slug";
 import { persistStoreLogo } from "@/lib/storage/store-logo";
 import { syncStoreOwnerEmail } from "@/lib/auth/sync-store-owner";
 import { validateStoreOwnerEmail } from "@/lib/auth/ensure-store-owner";
-import { getStaffContext, requireStoreSettings, settingsPatchNeedsOwner } from "@/lib/staff/owner-access";
-import { canOpenStoreSettings } from "@/lib/staff/settings-access";
+import { requireStoreSettings, settingsPatchNeedsOwner } from "@/lib/staff/owner-access";
 import type { StoreSettings } from "@/lib/types";
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
 
 /** Calendar and the rest of the counter can read store settings. Tokens stay off this response. */
 function settingsWithoutSecrets(settings: StoreSettings): StoreSettings {
   const next: StoreSettings = { ...settings, shopifyIntegration: undefined };
+  if(settings.shopifyIntegration?.enabled||settings.id==="the-game-lodge")next.posProvider="shopify";
   if (settings.subscription) {
     next.subscription = {
       provider: settings.subscription.provider,
@@ -37,9 +38,7 @@ export async function GET(req: NextRequest) {
     if (scope instanceof Response) return scope;
 
     const settings = await dataStore.getSettings(scope.storeId);
-    const ctx = await getStaffContext(req, scope.storeId);
-    const seesSecrets = canOpenStoreSettings({ staffName: ctx.staff?.name, email: auth.email });
-    return jsonOk({ settings: seesSecrets ? settings : settingsWithoutSecrets(settings) });
+    return jsonOk({ settings: settingsWithoutSecrets(settings) });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -54,13 +53,18 @@ export async function PATCH(req: NextRequest) {
     if (scope instanceof Response) return scope;
 
     const body = await req.json();
+    if(body?.storeId!==undefined && body.storeId!==scope.storeId)return jsonError('The selected shop changed. Refresh settings.',409);
     if (settingsPatchNeedsOwner(body)) {
       const forbidden = await requireStoreSettings(req, auth, scope.storeId);
       if (forbidden) return forbidden;
     }
     const current = await dataStore.getSettings(scope.storeId);
+    const provider=registerProvider(body.posProvider);
+    if(body.posProvider!==undefined&&!provider)return jsonError("Choose a register option.",400);
+    if(provider&&provider!=="shopify"&&(current.id==="the-game-lodge"||current.shopifyIntegration?.enabled))return jsonError("This store uses Shopify. Disable its integration before selecting another register.",409);
     const storeName =
-      body.storeName != null ? String(body.storeName) : current.storeName;
+      body.storeName != null ? String(body.storeName).trim() : current.storeName;
+    if(!storeName)return jsonError('Enter a store name.',400);
 
     let storeLogoUrl = current.storeLogoUrl;
     if ("storeLogoUrl" in body) {
@@ -92,6 +96,7 @@ export async function PATCH(req: NextRequest) {
     const settings: StoreSettings = {
       ...current,
       id: current.id,
+      posProvider:provider??current.posProvider,
       storeName,
       storeSlug: normalizeStoreSlug(
         body.storeSlug != null ? String(body.storeSlug) : current.storeSlug,
@@ -151,7 +156,7 @@ export async function PATCH(req: NextRequest) {
             }
           : current.calendarSettings,
     };
-    await dataStore.saveSettings(settings);
+    if (!await dataStore.saveStoreProfile(settings))return jsonError('This store URL is already taken. Choose another slug.',409);
     if (
       body.ownerEmail != null &&
       ownerEmail !== current.ownerEmail.toLowerCase()
@@ -165,9 +170,9 @@ export async function PATCH(req: NextRequest) {
         throw err;
       }
     }
-    await dataStore.logAdminAction({ action: "update_settings" });
+    await dataStore.logAdminAction({ action: "update_settings", storeId:scope.storeId });
     const saved = await dataStore.getSettings(scope.storeId);
-    return jsonOk({ settings: saved });
+    return jsonOk({ settings: settingsWithoutSecrets(saved) });
   } catch (err) {
     return handleRouteError(err);
   }

@@ -1,7 +1,11 @@
 "use client";
+import {ShopPrinting,printLabel,type PrintingStock} from "@/components/store-inventory/ShopPrinting";
+
+import { PickupContact } from "@/components/PickupContact";
+import { pickupContactProblem } from "@/lib/pickup/contact";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCustomer } from "@/context/CustomerContext";
 import { useCart } from "@/hooks/useCart";
 import { cartCanBuildMagicDeck, cartNeedsPickup } from "@/lib/store-inventory/cart";
@@ -16,30 +20,53 @@ import {
   deckBuildSignInHref,
   professorPathFromPile,
 } from "@/lib/store-inventory/deck-build-auth";
-import type { RejectedCheckoutLine } from "@/lib/store-inventory/validate-cart";
+import { MAX_CHECKOUT_LINES, type RejectedCheckoutLine } from "@/lib/store-inventory/validate-cart";
 import type { TradeCreditBalance } from "@/lib/types";
 
 export function CartPanel({
+  inventory,
   slug,
   game = "magic",
   /** Keep Check out pinned; scroll the line list inside the sticky shop column. */
   fillViewport = false,
 }: {
   slug: string;
+  inventory?: PrintingStock;
   /** Browse game currently on screen. Deck building is Magic only. */
   game?: string;
   fillViewport?: boolean;
 }) {
-  const { lines, count, subtotal, setQuantity, remove, prune, clear, add } =
+  const { lines, count, subtotal, setQuantity, remove, prune, clear, add, getLines } =
     useCart(slug);
   const { customer, loading: customerLoading } = useCustomer();
   const router = useRouter();
   const hasTokens = lines.some((l) => l.inventoryItemId.startsWith("token:"));
+  const overLimit = lines.length > MAX_CHECKOUT_LINES;
 
-  const [credit, setCredit] = useState<TradeCreditBalance | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<{ slug: string; counter: boolean } | null>(null);
+  const counter = mode?.slug === slug && mode.counter;
+  useEffect(() => {
+    if (!count || mode?.slug === slug) return;
+    const controller = new AbortController();
+    void fetch(`/api/store/${encodeURIComponent(slug)}`, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error("Store unavailable");
+        const result = await response.json();
+        if (!controller.signal.aborted) setMode({ slug, counter: result.store?.counterPickup === true });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Reload the shop to check payment options.");
+      });
+    return () => controller.abort();
+  }, [count, mode?.slug, slug]);
+
+  const [creditSnapshot, setCredit] = useState<{ customerId: string; slug: string; balance: TradeCreditBalance | null } | null>(null);
+  const credit = creditSnapshot?.customerId === customer?.id && creditSnapshot?.slug === slug
+    ? creditSnapshot.balance : null;
+  const submitting = useRef(false);
   const [undoLines, setUndoLines] = useState<typeof lines | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [rejected, setRejected] = useState<RejectedCheckoutLine[]>([]);
   const [reserving, setReserving] = useState(false);
   const [guestReserveOpen, setGuestReserveOpen] = useState(false);
@@ -56,16 +83,23 @@ export function CartPanel({
   } | null>(null);
 
   useEffect(() => {
+    const resume = () => setCheckingOut(false);
+    window.addEventListener("pageshow", resume);
+    return () => window.removeEventListener("pageshow", resume);
+  }, []);
+
+  useEffect(() => {
     if (!customer) return;
 
     let active = true;
     fetch(`/api/store/${encodeURIComponent(slug)}/trade-credit`, {
+      cache: "no-store",
       credentials: "include",
     })
       .then(async (res) => {
         if (!res.ok) return;
         const data = await res.json();
-        if (active) setCredit(data.balance ?? null);
+        if (active) setCredit({customerId:customer.id, slug, balance:data.balance ?? null});
       })
       .catch(() => {});
 
@@ -79,6 +113,8 @@ export function CartPanel({
     email: string;
     phone: string;
   }) {
+    if (submitting.current || checkingOut || reserving || overLimit) return;
+    submitting.current = true;
     setReserving(true);
     setError(null);
     setRejected([]);
@@ -94,6 +130,7 @@ export function CartPanel({
             items: lines.map((l) => ({
               inventoryItemId: l.inventoryItemId,
               quantity: l.quantity,
+              expectedPriceCents: Math.round(l.unitPrice * 100),
             })),
             ...(guest ? { guest } : {}),
           }),
@@ -103,10 +140,11 @@ export function CartPanel({
         error?: string;
         rejected?: RejectedCheckoutLine[];
         reservation?: {
+          fulfillment?: "counter";
           draftOrderName: string;
           reserveUntil: string;
           subtotal: number;
-          lines: Array<{ inventoryItemId: string }>;
+          lines: Array<{ inventoryItemId: string; quantity: number }>;
         } | null;
       };
       if (!res.ok) throw new Error(data.error ?? "Could not reserve");
@@ -119,12 +157,19 @@ export function CartPanel({
         setError(data.error ?? "None of these cards can be reserved right now.");
         return;
       }
-      for (const line of data.reservation.lines) remove(line.inventoryItemId);
+      for (const line of data.reservation.lines) {
+        const current = getLines().find(c => c.inventoryItemId === line.inventoryItemId);
+        if (current) setQuantity(line.inventoryItemId, current.quantity - line.quantity);
+      }
       setReserved(data.reservation);
+      if (data.reservation.fulfillment === "counter") {
+        window.dispatchEvent(new CustomEvent("counter-hold-created", { detail: slug }));
+      }
       setGuestReserveOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not reserve");
     } finally {
+      submitting.current = false;
       setReserving(false);
     }
   }
@@ -203,7 +248,7 @@ export function CartPanel({
   return (
     <div
       className={
-        fillViewport ? "flex min-h-0 flex-1 flex-col overflow-hidden" : ""
+        fillViewport ? "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" : ""
       }
     >
       <div className="flex shrink-0 items-start justify-between gap-2">
@@ -270,7 +315,7 @@ export function CartPanel({
       {reserved ? (
         <div className="mt-3 shrink-0 rounded-lg border border-emerald-800/60 bg-emerald-950/30 p-3 text-[12px] text-emerald-100">
           <p className="font-semibold">
-            Reserved for pickup — order {reserved.draftOrderName}. Check your email for confirmation.
+            Reserved for pickup — order {reserved.draftOrderName}. Keep this number for the counter.
           </p>
           <p className="mt-1 text-emerald-200/90">
             ${reserved.subtotal.toFixed(2)}, held until{" "}
@@ -279,8 +324,7 @@ export function CartPanel({
               month: "short",
               day: "numeric",
             })}
-            . Give staff your name or order number at the counter and pay there —
-            you can add anything else from the shop to the same order.
+            . Give staff your name or order number at the counter and pay there.
           </p>
         </div>
       ) : null}
@@ -290,7 +334,7 @@ export function CartPanel({
           <ul
             className={`mt-3 space-y-2 ${
               fillViewport
-                ? "min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5"
+                ? "min-h-24 flex-1 overflow-y-auto pr-0.5"
                 : "max-h-[min(50vh,28rem)] overflow-y-auto overscroll-contain"
             }`}
           >
@@ -300,7 +344,7 @@ export function CartPanel({
                 className="rounded-lg border border-neutral-800 bg-neutral-950/60 p-2"
               >
                 <div className="flex gap-2">
-                  {line.imageUrl ? (
+                  {!line.inventoryItemId.startsWith("token:") && (!line.gameKey || line.gameKey==="magic") ? <ShopPrinting slug={slug} line={line} stock={inventory?.[line.name]} /> : line.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={line.imageUrl}
@@ -312,8 +356,8 @@ export function CartPanel({
                     <p className="text-[13px] font-medium leading-snug text-white">
                       {line.name}
                     </p>
-                    {line.setName ? (
-                      <p className="mt-0.5 text-[13px] text-neutral-500">{line.setName}</p>
+                    {printLabel(line) ? (
+                      <p className="mt-0.5 text-[13px] text-neutral-400">{printLabel(line)}</p>
                     ) : null}
                   </div>
                   <button
@@ -366,8 +410,9 @@ export function CartPanel({
               {cartNeedsPickup(lines) ? " · Free pickup" : ""}
             </p>
             <p className="text-[11px] text-neutral-500">
-              Price locked while items stay in this cart on this device. Pickup holds are kept for 7 days.
-              Trade credit and event pickup can be applied at the counter.
+              {counter
+                ? "Reserve for 7 days. Staff collect payment at pickup using the store’s register."
+                : "Pickup holds are kept for 7 days. Staff can apply trade credit at the counter."}
             </p>
             {cartCanBuildMagicDeck(game, lines) && commanderChoices ? (
               <div className="space-y-2 rounded-lg border border-indigo-800/50 bg-indigo-950/30 p-3">
@@ -401,12 +446,18 @@ export function CartPanel({
                 type="button"
                 disabled={customerLoading || buildingDeck}
                 onClick={handleBuildDeck}
-                className="text-[12px] text-indigo-300 underline decoration-neutral-600 underline-offset-2 hover:text-white disabled:opacity-50"
+                className="cart-build-link text-[12px] text-indigo-300 underline decoration-neutral-600 underline-offset-2 hover:text-white disabled:opacity-50"
               >
                 {buildingDeck ? "Building the deck…" : "Build a deck from this cart"}
               </button>
             ) : null}
-            {cartNeedsPickup(lines) && !customer ? (
+            {overLimit && (
+              <p role="alert" className="text-[12px] text-amber-200">
+                Checkout and pickup support up to {MAX_CHECKOUT_LINES} different listings at once.
+                Remove {lines.length - MAX_CHECKOUT_LINES} to continue.
+              </p>
+            )}
+            {mode?.slug !== slug || counter ? null : cartNeedsPickup(lines) && !customer ? (
                 <a
                 href={`/sign-in?store=${encodeURIComponent(slug)}&return=1&redirect=${encodeURIComponent(`/s/${slug}/inventory`)}`}
                 target="_top"
@@ -419,8 +470,17 @@ export function CartPanel({
                 method="POST"
                 action={`/api/store/${encodeURIComponent(slug)}/cart/checkout`}
                 target="_top"
-                onSubmit={() => setCheckingOut(true)}
+                onSubmit={event => {
+                  if (submitting.current || checkingOut || reserving || overLimit) {
+                    event.preventDefault();
+                    return;
+                  }
+                  const field = event.currentTarget.elements.namedItem("attempt") as HTMLInputElement;
+                  if (!field.value) field.value = crypto.randomUUID();
+                  setCheckingOut(true);
+                }}
               >
+                <input type="hidden" name="attempt" />
                 <input
                   type="hidden"
                   name="items"
@@ -428,12 +488,13 @@ export function CartPanel({
                     lines.map((line) => ({
                       inventoryItemId: line.inventoryItemId,
                       quantity: line.quantity,
+                      expectedPriceCents: Math.round(line.unitPrice * 100),
                     })),
                   )}
                 />
                 <button
                   type="submit"
-                  disabled={checkingOut || reserving}
+                  disabled={checkingOut || reserving || overLimit}
                   className="w-full rounded-lg bg-[var(--accent)] px-3 py-2.5 text-[13px] font-semibold text-[var(--ink-900)] transition hover:bg-[var(--accent-hi)] disabled:opacity-50"
                 >
                   {checkingOut ? "Opening checkout…" : "Pay now"}
@@ -443,22 +504,25 @@ export function CartPanel({
 
             {hasTokens ? (
               <p className="text-[11px] leading-relaxed text-neutral-400">
-                Custom tokens are printed once your payment goes through, so they
-                are paid online{customer ? "" : " and need you to sign in"}.
+                {counter
+                  ? "Remove custom tokens to reserve the other cards. Tokens require online payment."
+                  : "Custom tokens require online payment and a signed-in account."}
               </p>
             ) : customer ? (
+              <PickupContact key={customer.id} cart>
               <button
                 type="button"
-                disabled={checkingOut || reserving}
+                disabled={checkingOut || reserving || overLimit || !!pickupContactProblem(customer)}
                 onClick={() => void reserveForPickup()}
                 className="w-full rounded-lg border border-neutral-500 px-3 py-2.5 text-[13px] font-semibold text-white transition hover:border-[var(--accent)] hover:text-[var(--accent-hi)] disabled:opacity-50"
               >
                 {reserving ? "Reserving…" : "Reserve — pay in store"}
               </button>
+              </PickupContact>
             ) : (
               <button
                 type="button"
-                disabled={checkingOut || reserving}
+                disabled={checkingOut || reserving || overLimit}
                 onClick={() => setGuestReserveOpen((open) => !open)}
                 className="w-full rounded-lg border border-neutral-500 px-3 py-2.5 text-[13px] font-semibold text-white transition hover:border-[var(--accent)] hover:text-[var(--accent-hi)] disabled:opacity-50"
               >
@@ -469,7 +533,7 @@ export function CartPanel({
             {guestReserveOpen && !customer && !hasTokens ? (
               <div className="space-y-2 rounded-lg border border-neutral-700 bg-neutral-950/80 p-3">
                 <p className="text-[12px] text-neutral-300">
-                  Hold for 7 days at The Game Lodge. Name, email, and phone so staff know who it&apos;s for.
+                  The shop will hold your cards for 7 days. Enter your name, email, and phone for pickup.
                 </p>
                 <label className="block text-[11px] text-neutral-400">
                   Name
@@ -502,7 +566,7 @@ export function CartPanel({
                 </label>
                 <button
                   type="button"
-                  disabled={reserving || !guestName.trim() || !guestEmail.trim() || !guestPhone.trim()}
+                  disabled={checkingOut || reserving || overLimit || !guestName.trim() || !guestEmail.trim() || !guestPhone.trim()}
                   onClick={() =>
                     void reserveForPickup({
                       name: guestName.trim(),
@@ -521,7 +585,7 @@ export function CartPanel({
                     target="_top"
                     className="underline hover:text-neutral-300"
                   >
-                    Sign in — The Game Lodge
+                    Sign in to your store account
                   </a>
                 </p>
               </div>
@@ -537,7 +601,7 @@ export function CartPanel({
                   target="_top"
                   className="block w-full rounded-lg bg-indigo-500 px-3 py-2 text-center text-[13px] font-semibold text-[var(--ink-900)]"
                 >
-                  Sign in — The Game Lodge
+                  Sign in to your store account
                 </a>
                 <button
                   type="button"
@@ -551,13 +615,11 @@ export function CartPanel({
 
             {credit && credit.balance > 0 ? (
               <p className="text-[10px] leading-relaxed text-neutral-400">
-                You have ${credit.balance.toFixed(2)} in trade credit here. Online
-                checkout takes card only — reserve for pickup and staff can apply
-                your credit at the counter.
+                You have ${credit.balance.toFixed(2)} in trade credit here. Ask staff about using it at pickup.
               </p>
             ) : !customer && !hasTokens ? (
               <p className="text-[10px] leading-relaxed text-neutral-500">
-                No account needed to buy online or reserve with name/email/phone.
+                No account needed to reserve with your name, email, and phone.
               </p>
             ) : null}
           </div>

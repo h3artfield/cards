@@ -72,10 +72,7 @@ export function useCart(slug: string) {
 
   const setQuantity = useCallback(
     (inventoryItemId: string, quantity: number) => {
-      commit(
-        slug,
-        setCartLineQuantity(snapshot(slug), inventoryItemId, quantity),
-      );
+      commit(slug, setCartLineQuantity(snapshot(slug), inventoryItemId, quantity));
     },
     [slug],
   );
@@ -100,9 +97,15 @@ export function useCart(slug: string) {
 
   return {
     lines,
+    getLines: () => snapshot(slug),
     count: cartItemCount(lines),
     subtotal: cartSubtotal(lines),
     add,
+    addMany: (items: CartLine[]) =>
+      commit(
+        slug,
+        items.reduce<CartLine[]>((lines, item) => addCartLine(lines, item), snapshot(slug)),
+      ),
     setQuantity,
     remove,
     prune,

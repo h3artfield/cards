@@ -138,7 +138,7 @@ function addToCart(row){
 }
 function setCartQty(id,q){let lines=readCartLines();const l=lines.find(x=>x.inventoryItemId===id);if(!l)return;if(q<=0)lines=lines.filter(x=>x!==l);else l.quantity=Math.min(q,Math.max(1,l.maxQuantity||1));writeCartLines(lines);drawCart();}
 function flash(t){setPrompt(t,2400);}
-let cartError="";
+let cartError="",checkoutAttempt;
 function drawCart(){
   const lines=readCartLines(),n=lines.reduce((a,l)=>a+l.quantity,0),tot=Math.round(lines.reduce((a,l)=>a+l.quantity*(l.unitPrice||0),0)*100)/100;
   $("cartChip").textContent="Cart "+n+(n?" · $"+tot.toFixed(2):"");
@@ -159,7 +159,8 @@ function drawCart(){
 function toggleCart(on){const P=$("cartPanel");P.hidden=on==null?!P.hidden:!on;$("cartChip").setAttribute("aria-expanded",String(!P.hidden));cartError="";drawCart();}
 async function checkout(btn){
   const lines=readCartLines();if(!lines.length)return;btn.disabled=true;btn.textContent="Opening checkout…";cartError="";
-  try{const r=await fetch("/api/store/"+encodeURIComponent(SHOP_SLUG)+"/cart/checkout",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:lines.map(l=>({inventoryItemId:l.inventoryItemId,quantity:l.quantity}))})});
+  checkoutAttempt ??= globalThis.crypto?.randomUUID?.();
+  try{const r=await fetch("/api/store/"+encodeURIComponent(SHOP_SLUG)+"/cart/checkout",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({attempt:checkoutAttempt,items:lines.map(l=>({inventoryItemId:l.inventoryItemId,quantity:l.quantity,expectedPriceCents:Math.round(l.unitPrice*100)}))})});
     const j=await r.json().catch(()=>({}));
     if(j&&j.checkoutUrl){location.assign(j.checkoutUrl);return;}
     cartError=(j&&(j.error||(j.rejected&&j.rejected.length?j.rejected.map(x=>x.message).filter(Boolean).join(" "):"")))||"Checkout could not start. Open the full cart to finish there.";

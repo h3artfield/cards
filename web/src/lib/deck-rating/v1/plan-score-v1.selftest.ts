@@ -30,6 +30,7 @@ const trials = [
 ];
 assert.equal(namedLineWins({ trials, requiredNames: ["Fynn, the Fangbearer", "Moss Viper"], commanderName: "Fynn, the Fangbearer" }), 1);
 
+assert.equal(namedLineWins({trials:[trial(3,["T1 tutor Moss Viper","T2 cast Fynn, the Fangbearer"],5),trial(4,["T1 cast Moss Viperling","T2 cast Fynn, the Fangbearer"],5)],requiredNames:["Moss Viper","Fynn, the Fangbearer"],commanderName:"Fynn, the Fangbearer"}),0);
 const scored = deckScoreFromPlan({
   bracket: 4,
   accepted: true,

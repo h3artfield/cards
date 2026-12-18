@@ -10,7 +10,7 @@
 import { professorPlaystyleShortLabelV1 } from "./deck-list-display-v1";
 import { eventRegistrationBracketV1 } from "./event-registration-bracket-v1";
 import { editableDeckIdV1 } from "./from-build-v1";
-import { deckCardKeyV1, deckCommanderLabelV1, deckCommandersV1, mainboardLibraryCountV1 } from "./types-v1";
+import { deckCardKeyV1, deckColorIdentityV1, deckCommanderLabelV1, deckCommandersV1, mainboardLibraryCountV1 } from "./types-v1";
 import type { DeckListCosSnapshotV1 } from "./deck-list-cos-v1";
 import type { EditableDeckV1 } from "./types-v1";
 import type { CustomerSavedDeck } from "../customer-saved-decks/customer-saved-deck-store";
@@ -26,10 +26,14 @@ export type CustomerDeckListEntryV1 = {
   href: string;
   deckName: string;
   commanderName: string;
+  /** An empty array is colorless. Missing identity means the build has not loaded yet. */
+  colorIdentity?: string[];
   origin: CustomerDeckOriginV1;
   requestedBracket: number | null;
   /** Bracket this deck can register for an event with today. */
   registrationBracket: number | null;
+  /** Only a completed server check of this exact saved revision earns a stamp. */
+  checkedBracket?: number | null;
   registrationBracketStale: boolean;
   /** @deprecated Prefer registrationBracket — kept for older UI paths. */
   measuredBracket: number | null;
@@ -40,6 +44,8 @@ export type CustomerDeckListEntryV1 = {
   /** Short playstyle label, e.g. "Balanced / Flexible". */
   playstyleLabel: string | null;
   libraryCount: number | null;
+  /** Workshop Structure, populated on demand. Null if incomplete or unresolved. */
+  structureScore?: number | null;
   /** Competitive Strength + ten-axis profile when the full list is scoreable. */
   cosSnapshot: DeckListCosSnapshotV1 | null;
   /** Upcoming events this deck is registered for at this store. */
@@ -54,13 +60,17 @@ export type CustomerDeckListEntryV1 = {
 };
 
 export type DeckRosterCardV1 = {
+  typeLine?: string;
+  canBeCommander?: boolean;
+  copies?: number;
   name: string;
   cardKey: string;
   oracleId: string | null;
 };
 
-function rosterFromEditableDeck(deck: EditableDeckV1): DeckRosterCardV1[] {
+export function rosterFromEditableDeck(deck: EditableDeckV1): DeckRosterCardV1[] {
   const commanders = deckCommandersV1(deck).map((commander) => ({
+    copies: 1,
     name: commander.name,
     cardKey: deckCardKeyV1({ oracleId: commander.oracleId, name: commander.name }),
     oracleId: commander.oracleId,
@@ -68,6 +78,7 @@ function rosterFromEditableDeck(deck: EditableDeckV1): DeckRosterCardV1[] {
   const library = deck.cards
     .filter((card) => card.board === "mainboard")
     .map((card) => ({
+      copies: card.copies,
       name: card.name,
       cardKey: card.cardKey,
       oracleId: card.oracleId,
@@ -91,9 +102,13 @@ function listEntryFromEditableV1(
     href,
     deckName: deck.deckName,
     commanderName: deckCommanderLabelV1(deck),
+    colorIdentity: deckCommandersV1(deck).every((c) => Array.isArray(c.colorIdentity))
+      ? deckColorIdentityV1(deck)
+      : undefined,
     origin,
     requestedBracket: deck.bracket,
     registrationBracket: registration.bracket,
+    checkedBracket: deck.measuredBracket?.verified && deck.measuredBracket.atRevision === deck.revision ? deck.measuredBracket.bracket : null,
     registrationBracketStale: registration.stale,
     measuredBracket: registration.bracket,
     measuredBracketStale: registration.stale,
@@ -142,6 +157,7 @@ export function deckListEntryFromProfessorV1(
     href,
     deckName: saved.deckName,
     commanderName: saved.commanderName,
+    colorIdentity: saved.colorIdentity,
     origin: "professor",
     requestedBracket: saved.bracket,
     registrationBracket: saved.bracket,

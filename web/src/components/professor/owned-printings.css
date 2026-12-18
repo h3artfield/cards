@@ -1,0 +1,180 @@
+.op-trigger {
+  cursor: pointer;
+  text-align: left;
+}
+.op-trigger:is(:focus-visible, :hover, [aria-expanded="true"]) {
+  outline: 1px solid #93ddcf;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.op-panel {
+  position: fixed;
+  z-index: 2147482000;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 14px;
+  gap: 11px;
+  box-shadow:
+    inset 0 1px #e0ffe82a,
+    0 8px 14px #02060b9c,
+    0 21px 52px #02060bd1;
+  background: radial-gradient(circle at top right, #193643, #0c1824 62%);
+  color: #e4edf4;
+  border: 1px solid #436074;
+  border-radius: 15px;
+  font: 14px/1.4 system-ui;
+  outline: none;
+  color-scheme: dark;
+  container-type: inline-size;
+}
+.op-panel :is(button, a, input):focus-visible {
+  outline: 2px solid #f7d597;
+  outline-offset: -2px;
+}
+.op-panel button {
+  cursor: pointer;
+}
+.op-panel header,
+.op-panel footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.op-panel header b {
+  font: 22px Georgia;
+  color: #ffe1aa;
+}
+.op-panel small {
+  display: block;
+  font: 13px/1.4 system-ui;
+  color: #b6d0d8;
+}
+.op-panel header button {
+  padding: 3px 10px;
+  font: 24px/1.2 system-ui;
+  border: 1px solid #405865;
+  border-radius: 9px;
+}
+.op-panel footer a {
+  font-weight: 650;
+  color: #a9f1dd;
+  white-space: nowrap;
+}
+.op-body {
+  display: grid;
+  grid-template-columns: 53% 1fr;
+  gap: 10px;
+  min-height: 0;
+}
+.op-list {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.op-list input {
+  background: #06101b;
+  box-shadow:
+    inset 0 2px 9px #0006,
+    0 1px #9acddd40;
+  color: #e2eef5;
+  padding: 8px 11px;
+  border-radius: 8px;
+  max-width: 100%;
+  font-size: 16px;
+}
+.op-list > div {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #517282 transparent;
+}
+.op-list button {
+  padding: 9px 8px;
+  width: 100%;
+  display: flex;
+  text-align: left;
+  gap: 8px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+.op-list button strong {
+  color: #9fe3d2;
+  white-space: nowrap;
+}
+.op-list button[aria-pressed="true"] {
+  background: #28434a;
+  box-shadow: inset 2px 0 #8fe3d5;
+  color: #fff0d8;
+}
+.op-list button[aria-pressed="true"] small {
+  color: #f0f5f6;
+}
+.op-body aside {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  text-align: center;
+}
+.op-body aside > button {
+  display: none;
+}
+.op-face {
+  position:relative;
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+.op-face img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.op-face p {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  color: #ffe9be;
+  padding: 16px;
+  gap: 12px;
+  border: 1px solid #bb976a66;
+  border-radius: 10px;
+  background: #182934;
+  font: 20px/1.15 Georgia;
+}
+@container (max-width:420px) {
+  .op-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .op-body[data-zoom="true"] .op-list,
+  .op-body[data-zoom="false"] aside {
+    display: none;
+  }
+  .op-body aside > button {
+    display: block;
+    align-self: start;
+    color: #92e4cf;
+    padding: 4px 0;
+  }
+  .op-body aside {
+    height: 100%;
+  }
+  .op-panel footer {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .op-panel small {
+    font-size: 12px;
+  }
+}
+
+.op-body aside .op-face .oracle-hotspot{display:flex;background:none;align-self:stretch;padding:0;box-shadow:none;border:none}

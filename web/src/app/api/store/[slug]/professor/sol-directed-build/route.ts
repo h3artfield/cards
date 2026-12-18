@@ -1,12 +1,9 @@
+import {themeCatalog} from "@/lib/professor-deck-editor/theme-catalog-server";
+import {readTheme,checkCommanderRequest} from "@/lib/professor-deck-editor/retheme";
+import { normalizeUserSemanticPreferencesV111 } from "@/lib/deck-synthesis/professor-user-semantic-preferences-v1-1-1";
 import { NextRequest } from "next/server";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
-import { getCustomerSession, loadCustomer } from "@/lib/auth/customer-auth";
-import {
-  boundStoreName,
-  customerCanActAtStore,
-  storeMismatchResponse,
-} from "@/lib/auth/customer-store-binding";
-import { resolveStoreBySlug } from "@/lib/deck-builder/deck-builder-service";
+import { authorizeDeckEditorV1 } from "../deck-editor/authorize";
 import { resolveCommanderBlueprintFromCatalogV417 } from "@/lib/deck-synthesis/professor-commander-catalog-v4-17-v1";
 import { getDeckResolutionCatalogRuntime } from "@/lib/deck-synthesis/professor-brew-catalog-runtime-v1";
 import { parseProfessorBrewBracket } from "@/lib/deck-synthesis/professor-brew-bracket-v4-v1";
@@ -39,12 +36,14 @@ export async function GET(
       return jsonError("Sol-directed Professor builds are not enabled", 404);
     }
     const { slug } = await params;
+    const auth = await authorizeDeckEditorV1(req, slug);
+    if (auth.error) return auth.error;
     const buildId = req.nextUrl.searchParams.get("buildId");
     if (!buildId) return jsonError("buildId required", 400);
 
     const view = await getSolDirectedBuildJobV111(buildId);
     if (!view) return jsonError("Build not found", 404);
-    if (view.job.storeSlug !== slug) return jsonError("Build not found", 404);
+    if (view.job.storeSlug !== slug || view.job.storeId !== auth.storeId || view.job.userId !== auth.customerId) return jsonError("Build not found", 404);
 
     if (isStaleInProgressJobV111(view.job)) {
       const catalog = await getDeckResolutionCatalogRuntime();
@@ -74,8 +73,8 @@ export async function POST(
     }
 
     const { slug } = await params;
-    const store = await resolveStoreBySlug(slug);
-    if (!store) return jsonError("Store not found", 404);
+    const auth = await authorizeDeckEditorV1(req, slug);
+    if (auth.error) return auth.error;
 
     const body = (await req.json()) as {
       start?: {
@@ -98,13 +97,12 @@ export async function POST(
       awaitCompletion?: boolean;
     };
 
-    const catalog = await getDeckResolutionCatalogRuntime();
-
     if (body.resume?.buildId) {
       const view = await getSolDirectedBuildJobV111(body.resume.buildId);
       if (!view) return jsonError("Build not found", 404);
-      if (view.job.storeSlug !== slug) return jsonError("Build not found", 404);
+      if (view.job.storeSlug !== slug || view.job.storeId !== auth.storeId || view.job.userId !== auth.customerId) return jsonError("Build not found", 404);
       if (isInProgressBuildStatusV111(view.job.status)) {
+        const catalog = await getDeckResolutionCatalogRuntime();
         await appendSolDirectedBuildActivityV111({
           buildId: view.job.buildId,
           status: view.job.status,
@@ -118,16 +116,7 @@ export async function POST(
 
     if (!body.start) return jsonError("start or resume payload required", 400);
 
-    const session = getCustomerSession(req);
-    if (!session) {
-      return jsonError("Sign in to build a deck", 401);
-    }
-
-    const customer = await loadCustomer(session.customerId);
-    if (customer && !customerCanActAtStore(customer, store.id)) {
-      return storeMismatchResponse(await boundStoreName(customer));
-    }
-
+    const catalog = await getDeckResolutionCatalogRuntime();
     const bracket = parseProfessorBrewBracket(body.start.bracket);
 
     const commanderBlueprint = resolveCommanderBlueprintFromCatalogV417({
@@ -135,6 +124,11 @@ export async function POST(
       commanderName: body.start.commanderName,
     });
 
+    const change=[body.start.deckPreferences,body.start.deckTheme].flatMap(v=>typeof v==="string"?[readTheme(v)]:[]).find(v=>v!=null);
+    if(change){
+      const warning=checkCommanderRequest(commanderBlueprint.name,await themeCatalog(),change);
+      if(warning)return jsonError(warning,422);
+    }
     const userInputs = normalizeSolDirectedBuildUserInputsV111({
       commanderOracleId: commanderBlueprint.oracleId,
       bracket,
@@ -143,7 +137,7 @@ export async function POST(
       winPreference: body.start.winPreference ?? "",
       commanderStyle: body.start.commanderStyle ?? "lean into what makes this commander unique",
       deckPreferences: body.start.deckPreferences,
-      userSemanticPreferences: body.start.userSemanticPreferences,
+      userSemanticPreferences: normalizeUserSemanticPreferencesV111(body.start.userSemanticPreferences),
       budgetConstraints: body.start.budgetConstraints,
       inventoryConstraints: body.start.inventoryConstraints,
       // Reviews are started from a deck through the deck-review route, never here.
@@ -152,9 +146,9 @@ export async function POST(
     });
 
     const job = createSolDirectedBuildJobV111({
-      storeId: store.id,
+      storeId: auth.storeId,
       storeSlug: slug,
-      userId: session.customerId,
+      userId: auth.customerId,
       commanderOracleId: commanderBlueprint.oracleId,
       commanderName: body.start.commanderName,
       userInputs,

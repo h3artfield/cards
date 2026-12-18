@@ -122,7 +122,18 @@ export interface StoreEventSignup {
   createdAt: string;
 }
 
+export type TopDeckFeedStatus = "current" | "unavailable" | "unconfigured";
+
 export interface StoreEventPublic extends StoreEvent {
+  /** Read-only public tournament metadata. A local signup remains independent. */
+  topDeck?: {
+    url: string;
+    format: string;
+    game: string;
+    externalOnly: boolean;
+    commander: boolean;
+    startOnly: boolean;
+  };
   signupCount: number;
   spotsRemaining: number | null;
 }
@@ -151,6 +162,11 @@ export const DEFAULT_CALENDAR_SETTINGS: CalendarSettings = {
   embedEnabled: true,
   headline: "Click on an Event to Sign Up!",
   customCategories: [],
-  discordInviteUrl: "https://discord.gg/mxWCCqkrxH",
-  caleeCalendarId: "1",
+  discordInviteUrl: "",
+  caleeCalendarId: "",
 };
+
+/** Historical event signup link belongs to this shop only. */
+export function calendarInviteFor(storeId: string, calendar?: CalendarSettings): string {
+  return calendar?.discordInviteUrl?.trim() || (storeId === "the-game-lodge" ? "https://discord.gg/mxWCCqkrxH" : "");
+}

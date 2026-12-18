@@ -1,3 +1,4 @@
+import { counterExpired } from "./counter";
 import type { PickupReservation } from "../types";
 import { pickupLineKey } from "./shelf-locations";
 
@@ -12,6 +13,7 @@ export type PickupPullCard = {
 
 /** Orders staff still have to walk the shelf for. */
 export function pickupStillToPull(reservation: PickupReservation): boolean {
+  if (counterExpired(reservation)) return false;
   if (reservation.status === "active" && !reservation.payOnline) return true;
   return reservation.payOnline === true && reservation.status === "completed" && !reservation.pickedUpAt;
 }

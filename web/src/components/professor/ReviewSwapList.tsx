@@ -34,8 +34,8 @@ export function ReviewSwapList({
             {requiredChanges
               .filter((change) => !isInternalDeckNoteV1(change))
               .map((change) => (
-              <li key={change}>{change}</li>
-            ))}
+                <li key={change}>{change}</li>
+              ))}
           </ul>
         </div>
       ) : null}
@@ -45,13 +45,15 @@ export function ReviewSwapList({
         {summary ? <p className="professor-mtg-muted mt-1 text-xs leading-relaxed">{summary}</p> : null}
         {swaps.length === 0 ? (
           <p className="professor-mtg-muted mt-2 text-sm">
-            No swaps to suggest. The Professor thinks this list is tight for its plan.
+            No changes selected. Try a specific goal such as earlier ramp or cheaper removal.
           </p>
         ) : (
           <ul className="mt-2 space-y-2">
             {swaps.map((swap) => {
               const key = swapKey(swap);
               const applied = isApplied(swap);
+              const [effect, rules] = swap.reason.split("Gain · ");
+              const [gain, cost] = (rules ?? "").split(" Give up · ");
               return (
                 <li
                   key={key}
@@ -68,7 +70,21 @@ export function ReviewSwapList({
                       </span>
                     </p>
                     {swap.reason ? (
-                      <p className="professor-mtg-muted mt-0.5 text-xs leading-relaxed">{swap.reason}</p>
+                      <div className="professor-mtg-muted mt-2 space-y-1 text-xs leading-relaxed">
+                        {effect && <p>{effect}</p>}
+                        {gain && (
+                          <p>
+                            <strong className="text-[var(--accent-hi)]">Gain </strong>
+                            {gain}
+                          </p>
+                        )}
+                        {cost && (
+                          <p>
+                            <strong className="professor-mtg-body">Give up </strong>
+                            {cost}
+                          </p>
+                        )}
+                      </div>
                     ) : null}
                     {error?.key === key ? <p className="mt-1 text-xs text-red-300">{error.message}</p> : null}
                   </div>
@@ -84,7 +100,10 @@ export function ReviewSwapList({
                         setError(null);
                         onApply(swap)
                           .catch((err: unknown) =>
-                            setError({ key, message: err instanceof Error ? err.message : "Could not apply" }),
+                            setError({
+                              key,
+                              message: err instanceof Error ? err.message : "Could not apply",
+                            }),
                           )
                           .finally(() => setBusy(null));
                       }}

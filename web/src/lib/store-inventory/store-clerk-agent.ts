@@ -159,6 +159,7 @@ async function runSpecialists(input: {
       intent: mtgRoute.intent,
       corpora: [],
       aliasMatches: 0,
+      lexicalMatches: 0,
       vectorMatches: 0,
     };
 

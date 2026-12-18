@@ -51,6 +51,7 @@ export function createEditableDeckFromScratchV1(args: {
   const label = args.partner ? `${args.commander.name} & ${args.partner.name}` : args.commander.name;
   return {
     version: PROFESSOR_DECK_EDITOR_TYPES_V1_VERSION,
+    reportVersion: 2,
     deckId: args.deckId,
     buildId: null,
     customerId: args.customerId,

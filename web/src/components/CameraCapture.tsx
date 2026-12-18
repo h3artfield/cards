@@ -144,6 +144,7 @@ export function CameraCapture({
       video.srcObject = null;
     }
     setStreamReady(false);
+    analysisRef.current=null;
     greenSinceRef.current = null;
     prevGrayRef.current = null;
     autoCapturedRef.current = false;
@@ -311,6 +312,8 @@ export function CameraCapture({
         stopStream();
         onCapture(dataUrl);
       } catch (err) {
+        autoCapturedRef.current=false;
+        stopStream();
         logCameraError(err, "performCapture");
         setCameraError(parseCameraError(err));
       } finally {
@@ -406,7 +409,7 @@ export function CameraCapture({
       const now = Date.now();
       const warmedUp = now - streamStartRef.current >= STABILITY.warmupMs;
       const motionOk =
-        !warmedUp || motion < motionThreshold;
+        warmedUp && motion < motionThreshold;
 
       const readyColor =
         result.color === "green" ||
@@ -499,6 +502,7 @@ export function CameraCapture({
           stopStream();
           onCapture(dataUrl);
         } catch (err) {
+          stopStream();
           const info = logCameraError(err, "compressUpload");
           setCameraError(info);
         } finally {
@@ -510,6 +514,7 @@ export function CameraCapture({
     reader.onerror = () => {
       captureInProgressRef.current = false;
       setProcessing(false);
+      stopStream();
       const info = logCameraError(reader.error, "FileReader");
       setCameraError(info);
     };

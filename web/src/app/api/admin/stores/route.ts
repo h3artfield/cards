@@ -27,14 +27,14 @@ export async function GET(req: NextRequest) {
 
     if (auth.role === "store" && auth.storeId) {
       const store = await dataStore.getStore(auth.storeId);
-      return jsonOk({ stores: store ? [store] : [] });
+      return jsonOk({ stores: store ? [{ ...store, shopifyIntegration: undefined }] : [] });
     }
 
     const forbidden = requirePlatformAdmin(auth);
     if (forbidden) return forbidden;
 
     const stores = await dataStore.listStores();
-    return jsonOk({ stores });
+    return jsonOk({ stores: stores.map(store => ({ ...store, shopifyIntegration: undefined })) });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     }
 
     const storeSlug = normalizeStoreSlug(slugInput, storeName);
-    const existing = await dataStore.getStoreBySlug(storeSlug);
+    const existing = await dataStore.getStoreBySlug(storeSlug, { includeDrafts: true });
     if (existing) return jsonError("A store with this URL slug already exists", 409);
 
     const storeId = uuidv4();

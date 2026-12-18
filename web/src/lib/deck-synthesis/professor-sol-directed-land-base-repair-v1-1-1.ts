@@ -276,6 +276,7 @@ function replaceLandWithEntry(args: {
   addEntry: LandPoolEntryV11;
 }): string | null {
   const cutKey = normalizeCardNameForMatch(args.cutName);
+  if (cutKey === normalizeCardNameForMatch(args.addEntry.name)) return null;
   const row = args.deck.lands.find((land) => normalizeCardNameForMatch(land.name) === cutKey);
   if (!row || row.copies <= 0) return null;
   if (!canAddLandEntry(args.deck, args.addEntry)) return null;
@@ -294,26 +295,18 @@ function countDeckLandCategory(deck: SolDirectedConstructedDeckV11, landPool: La
   return total;
 }
 
-function pickBasicLandToCut(deck: SolDirectedConstructedDeckV11, colorIdentity: string[]): string | null {
+function pickBasicLandToCut(deck: SolDirectedConstructedDeckV11): string | null {
   const basicCounts = new Map<string, number>();
   for (const land of deck.lands) {
-    if (!isBasicLandName(land.name)) continue;
+    if (!isBasicLandName(land.name) || land.copies <= 0) continue;
     const key = normalizeCardNameForMatch(land.name);
     basicCounts.set(key, (basicCounts.get(key) ?? 0) + land.copies);
-  }
-  if (basicCounts.size === 0) {
-    const nonBasic = deck.lands.find((land) => !isBasicLandName(land.name) && land.copies > 0);
-    return nonBasic?.name ?? null;
   }
 
   let bestName: string | null = null;
   let bestScore = -1;
   for (const [key, copies] of basicCounts) {
     const display = deck.lands.find((land) => normalizeCardNameForMatch(land.name) === key)?.name ?? key;
-    let score = copies;
-    if (colorIdentity.length > 1 && normalizeCardNameForMatch(display) === normalizeCardNameForMatch("Forest")) {
-      score += 20;
-    }
     if (copies > bestScore) {
       bestScore = copies;
       bestName = display;
@@ -365,14 +358,21 @@ function repairPremiumLandPackage(args: {
   for (const category of ["fetch", "dual"] as const) {
     const target = category === "fetch" ? fetchTarget : dualTarget;
     if (target <= 0) continue;
-    while (countDeckLandCategory(args.deck, args.landPool, category) < target) {
+    const current = countDeckLandCategory(args.deck, args.landPool, category);
+    // Each swap must increase this category without undoing the other target.
+    // Bound the work even when the requested architecture cannot fit the deck.
+    const missing = Math.min(target - current, landCopies(args.deck), 99);
+    for (let i = 0; i < missing; i++) {
       const addEntry = pickUpgradeLandEntry({
         deck: args.deck,
         landPool: args.landPool,
         targets: upgradeTargets,
         preferCategories: [category],
       });
-      const cutName = pickBasicLandToCut(args.deck, args.colorIdentity);
+      const cutName = pickBasicLandToCut(args.deck) ?? args.deck.lands.find((land) => {
+        const kind = findLandPoolEntry(args.landPool, land.name)?.category;
+        return land.copies > 0 && kind !== "fetch" && kind !== "dual";
+      })?.name;
       if (!addEntry || !cutName) break;
       const swap = replaceLandWithEntry({ deck: args.deck, cutName, addEntry });
       if (!swap) break;
@@ -400,10 +400,10 @@ function rebalanceMulticolorBasics(args: {
 
   for (const entry of basicEntries) {
     if (normalizeCardNameForMatch(entry.name) === normalizeCardNameForMatch("Forest")) continue;
-    while (landCopiesForEntry(args.deck, entry) < perColorTarget) {
-      const cutName = pickBasicLandToCut(args.deck, args.colorIdentity);
-      if (!cutName || !canAddLandEntry(args.deck, entry)) break;
-      const swap = replaceLandWithEntry({ deck: args.deck, cutName, addEntry: entry });
+    const deficit = perColorTarget - landCopiesForEntry(args.deck, entry);
+    const surplus = countBasicCopies(args.deck, "forest") - perColorTarget;
+    for (let i = 0; i < Math.min(deficit, surplus, 99); i++) {
+      const swap = replaceLandWithEntry({ deck: args.deck, cutName: "Forest", addEntry: entry });
       if (!swap) break;
       repairs.push(`color balance: ${swap}`);
     }
@@ -534,10 +534,7 @@ function repairMonoColorBasicPackage(args: {
       cutName: cut.name,
       addEntry: basicEntry,
     });
-    if (!swap) {
-      cut.copies = 0;
-      continue;
-    }
+    if (!swap) break;
     repairs.push(`mana base: ${swap}`);
     basicCount += 1;
     if (cut.copies <= 0) {
@@ -591,7 +588,8 @@ export function repairSolDirectedLandBaseV111(args: {
       deck.lands.find((land) => normalizeCardNameForMatch(land.name) === cutName)?.name ??
       HIGH_RISK_LAND_NAMES.find((risk) => normalizeCardNameForMatch(risk) === cutName) ??
       cutName;
-    while (isLandInDeck(deck, displayName)) {
+    const copies = deck.lands.find((land) => normalizeCardNameForMatch(land.name) === cutName)?.copies ?? 0;
+    for (let i = 0; i < Math.min(copies, 99); i++) {
       const upgradeEntry =
         pickUpgradeLandEntry({
           deck,
@@ -666,10 +664,7 @@ export function repairSolDirectedLandBaseV111(args: {
         cutName: worst.name,
         addEntry: primaryBasic,
       });
-      if (!swap) {
-        worst.copies = 0;
-        continue;
-      }
+      if (!swap) break;
       repairs.push(`basic density: ${swap}`);
       currentBasics += 1;
       if (worst.copies <= 0) {

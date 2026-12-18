@@ -34,11 +34,27 @@ export function projectPca2d(matrix: number[][], seed = UMAP_RANDOM_SEED): Array
   const centered = matrix.map((row) => row.map((v, j) => v - mean[j]));
 
   const rng = mulberry32(seed);
-  const v1 = randomUnitVector(d, rng);
-  const projected1 = centered.map((row) => dot(row, v1));
-  const v2 = randomUnitVector(d, rng);
-  const projected2 = centered.map((row) => dot(row, v2));
-
+  function component(against?:number[]) {
+    let v=randomUnitVector(d,rng);
+    for(let pass=0;pass<60;pass++){
+      const next=new Array<number>(d).fill(0);
+      for(const row of centered){
+        const scale=dot(v,row);
+        for(let j=0;j<d;j++)next[j]+=scale*row[j];
+      }
+      const overlap=against?dot(next,against):0;
+      if(against)for(let j=0;j<d;j++)next[j]-=overlap*against[j];
+      const norm=Math.sqrt(dot(next,next));
+      if(norm<1e-10)return new Array<number>(d).fill(0);
+      const unit=next.map(x=>x/norm);
+      if(Math.abs(dot(v,unit))>1-1e-10)return unit;
+      v=unit;
+    }
+    return v;
+  }
+  const v1=component(),v2=component(v1);
+  const projected1=centered.map(row=>dot(row,v1));
+  const projected2=centered.map(row=>dot(row,v2));
   return projected1.map((x, i) => [x, projected2[i] ?? 0]);
 }
 

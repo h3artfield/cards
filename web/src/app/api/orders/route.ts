@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
 import { v4 as uuidv4 } from "uuid";
+import { requireStoreScope } from "@/lib/admin-auth";
+import { DEFAULT_STORE_ID } from "@/lib/firebase/collections";
 import { readAdminSessionFromRequest } from "@/lib/auth/admin-session";
 import {
   buildOrderCustomerSnapshot,
   customerCanSubmit,
   customerCanViewOrderHistory,
-  customerOwnsOrder,
   getCustomerSession,
   loadCustomer,
   requireCustomerSession,
@@ -155,7 +156,11 @@ export async function GET(req: NextRequest) {
 
     if (adminSession) {
       if (customerIdParam) {
-        const orders = await dataStore.getOrdersByCustomer(customerIdParam);
+        const scope = requireStoreScope(adminSession, req);
+        if (scope instanceof Response) return scope;
+        const orders = (await dataStore.getOrdersByCustomer(customerIdParam)).filter(
+          (order) => (order.storeId?.trim() || DEFAULT_STORE_ID) === scope.storeId,
+        );
         return jsonOk({ orders });
       }
       return jsonError("customerId is required for admin order lookup", 400);
@@ -173,17 +178,21 @@ export async function GET(req: NextRequest) {
     if (!customer) return jsonError("Unauthorized", 401);
 
     const storeSlug = req.nextUrl.searchParams.get("store")?.trim();
-    if (storeSlug) {
-      const store = await resolveStoreForSlug(storeSlug);
-      if (store) {
-        const settings = resolveStoreCustomerSettings(store);
-        if (!customerCanViewOrderHistory(customer, settings.emailVerificationMode)) {
-          return jsonError("Verify your email to view order history", 403);
-        }
+    const store = storeSlug
+      ? await resolveStoreForSlug(storeSlug)
+      : customer.storeId ? await dataStore.getStore(customer.storeId) : null;
+    if ((storeSlug || customer.storeId) && !store) return jsonError("Store not found", 404);
+    if (store) {
+      if (!customerCanActAtStore(customer, store.id)) return storeMismatchResponse();
+      const settings = resolveStoreCustomerSettings(store);
+      if (!customerCanViewOrderHistory(customer, settings.emailVerificationMode)) {
+        return jsonError("Verify your email to view order history", 403);
       }
     }
 
-    const orders = await dataStore.getOrdersByCustomer(customerSession.customerId);
+    const orders = (await dataStore.getOrdersByCustomer(customerSession.customerId)).filter(
+      (order) => !store || (order.storeId?.trim() || DEFAULT_STORE_ID) === store.id,
+    );
     const purchases = storeSlug
       ? await customerPurchases(storeSlug, customerSession.customerId)
       : [];

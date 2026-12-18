@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { isStorePublic, subscriptionStatusLabel } from "@/lib/subscription-access";
 import { AdminLayout } from "@/components/AdminLayout";
 import { ConfirmDeleteForm } from "@/components/admin/ConfirmDeleteForm";
 import { Button } from "@/components/Button";
@@ -91,25 +92,28 @@ export default function AdminStoresPage() {
   const [showForm, setShowForm] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  async function loadStores() {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await adminJson<{ stores: StoreSettings[] }>(
-        "/api/admin/stores",
-      );
-      setStores(data.stores ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Load failed");
-    } finally {
-      setLoading(false);
-    }
+  function loadStores(signal?: AbortSignal) {
+    return adminJson<{ stores: StoreSettings[] }>("/api/admin/stores", {signal})
+      .then(data => {
+        if (signal?.aborted) return;
+        setStores(data.stores ?? []);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (!signal?.aborted) setError(err instanceof Error ? err.message : "Load failed");
+      })
+      .finally(() => {
+        if (!signal?.aborted) setLoading(false);
+      });
   }
 
   useEffect(() => {
-    if (authLoading || !session) return;
-    void loadStores();
+    if (authLoading || session?.role !== "platform") return;
+    const controller = new AbortController();
+    void loadStores(controller.signal);
+    return () => controller.abort();
   }, [authLoading, session]);
+
 
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -160,6 +164,14 @@ export default function AdminStoresPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {session?.role === "platform" && (
+            <Link
+              href="/sales-desk"
+              className="rounded-lg bg-teal-800 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700"
+            >
+              Sales desk
+            </Link>
+          )}
           <Link
             href="/admin/feedback"
             className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -271,10 +283,15 @@ export default function AdminStoresPage() {
                 </div>
               </button>
               <div className="border-t border-slate-100 px-5 py-3">
-                <StoreCustomerEntryLink
+                <p className="mb-2 text-xs font-semibold text-slate-600">
+                  {store.subscription ? subscriptionStatusLabel(store.subscription.status) : "Legacy access"}
+                </p>
+                {!isStorePublic(store) ? (
+                  <p className="text-sm text-amber-800">Private signup · Waiting for activation</p>
+                ) : <StoreCustomerEntryLink
                   storeSlug={store.storeSlug}
                   storeName={store.storeName}
-                />
+                />}
               </div>
               {session?.role === "platform" && (
                 <StoreDangerZone

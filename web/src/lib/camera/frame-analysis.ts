@@ -33,7 +33,9 @@ export function overlayRectInFrame(
   mode: CaptureMode,
 ): OverlayRect {
   const aspect = OVERLAY_ASPECT[mode];
-  const height = frameH * OVERLAY_HEIGHT_PCT[mode];
+  // The live preview is a 3:4 object-cover crop, even on a wide webcam.
+  const previewHeight = Math.min(frameH, frameW / 0.75);
+  const height = previewHeight * OVERLAY_HEIGHT_PCT[mode];
   const width = height * aspect;
   return {
     x: (frameW - width) / 2,
@@ -94,7 +96,8 @@ function laplacianVariance(gray: Float32Array, w: number, h: number): number {
   return sumSq / n - mean * mean;
 }
 
-function sobelEdges(gray: Float32Array, w: number, h: number): Float32Array {
+function sobelEdges(gray: Float32Array, w: number, h: number) {
+  let cos4=0, sin4=0;
   const mag = new Float32Array(w * h);
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
@@ -113,10 +116,18 @@ function sobelEdges(gray: Float32Array, w: number, h: number): Float32Array {
         gray[i + w - 1]! +
         2 * gray[i + w]! +
         gray[i + w + 1]!;
-      mag[i] = Math.sqrt(gx * gx + gy * gy);
+      const energy=gx*gx+gy*gy;
+      mag[i]=Math.sqrt(energy);
+      if(energy>1600){
+        // Fold horizontal and vertical edges together. Text and the portrait border
+        // should agree on tilt regardless of which contributes more pixels.
+        const u=(gx*gx-gy*gy)/energy, v=2*gx*gy/energy;
+        cos4+=mag[i]*(u*u-v*v);
+        sin4+=mag[i]*2*u*v;
+      }
     }
   }
-  return mag;
+  return {mag,tiltDegrees:Math.abs(Math.atan2(sin4,cos4))*45/Math.PI};
 }
 
 function meanGray(gray: Float32Array): number {
@@ -163,6 +174,7 @@ function handCoverageRatio(data: Uint8ClampedArray, w: number, h: number): numbe
 
 function estimateFillAndTilt(
   edges: Float32Array,
+  tiltDegrees:number,
   w: number,
   h: number,
 ): { fillRatio: number; edgeScore: number; tiltDegrees: number } {
@@ -172,8 +184,6 @@ function estimateFillAndTilt(
   let minY = h;
   let maxY = 0;
   let edgeCount = 0;
-  const points: { x: number; y: number }[] = [];
-
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const v = edges[y * w + x]!;
@@ -183,9 +193,7 @@ function estimateFillAndTilt(
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
-        if (x > w * 0.1 && x < w * 0.9 && y > h * 0.1 && y < h * 0.9) {
-          points.push({ x, y });
-        }
+
       }
     }
   }
@@ -198,29 +206,6 @@ function estimateFillAndTilt(
   const bw = maxX - minX;
   const bh = maxY - minY;
   const fillRatio = (bw * bh) / (w * h);
-
-  let tiltDegrees = 0;
-  if (points.length > 20) {
-    let meanX = 0;
-    let meanY = 0;
-    for (const p of points) {
-      meanX += p.x;
-      meanY += p.y;
-    }
-    meanX /= points.length;
-    meanY /= points.length;
-    let sxx = 0;
-    let sxy = 0;
-    let syy = 0;
-    for (const p of points) {
-      const dx = p.x - meanX;
-      const dy = p.y - meanY;
-      sxx += dx * dx;
-      sxy += dx * dy;
-      syy += dy * dy;
-    }
-    tiltDegrees = Math.abs((Math.atan2(2 * sxy, sxx - syy) * 180) / Math.PI / 2);
-  }
 
   return { fillRatio, edgeScore, tiltDegrees };
 }
@@ -238,7 +223,7 @@ export function analyzeFrameRegion(
   const glare = glareRatio(data);
   const hand = handCoverageRatio(data, w, h);
   const edges = sobelEdges(gray, w, h);
-  const { fillRatio, edgeScore, tiltDegrees } = estimateFillAndTilt(edges, w, h);
+  const { fillRatio, edgeScore, tiltDegrees } = estimateFillAndTilt(edges.mag, edges.tiltDegrees, w, h);
 
   const scores: AnalysisScores = {
     sharpness,

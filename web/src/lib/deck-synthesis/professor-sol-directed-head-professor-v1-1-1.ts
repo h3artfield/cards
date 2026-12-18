@@ -1,3 +1,9 @@
+import {auditList} from "./professor-decision";
+import {packageAudit} from "../semantic-visualization/access";
+import { professorBrief } from "../professor-deck-editor/bulletins-server";
+import { assessCommanderBracket } from "../bracket-policy/december-2026";
+import { loadCommanderBracketPolicyV49 } from "./professor-bracket-policy-v4-9-v1";
+import { parseProfessorBrewBracket } from "./professor-brew-bracket-v4-v1";
 /**
  * P6 — Head Professor whole-deck adjudication for Sol-directed v1.1.1.
  */
@@ -34,6 +40,7 @@ export const PROFESSOR_SOL_DIRECTED_HEAD_PROFESSOR_V1_1_1_VERSION =
   "professor-sol-directed-head-professor-v1-1-1";
 
 export type SolDirectedHeadProfessorWholeDeckVerdictV111 = {
+  evidence?:ReturnType<typeof auditList>;
   classification: "CONSTRUCTION_SUCCESS" | "OPTIONAL_REFINEMENT" | "CONSTRUCTION_DEFECT";
   bracketFit: string;
   strategyCoherence: string;
@@ -147,6 +154,10 @@ function buildCanonicalDeckEvidence(args: {
   });
 }
 
+export function evidenceForList(args:Parameters<typeof buildCanonicalDeckEvidence>[0]){
+ return auditList(args.deck.commander,buildCanonicalDeckEvidence(args).map(c=>({...c,manaValue:c.manaValue??null,typeLine:c.typeLine??"",oracleText:c.oracleText??""})),args.deck.landCount,args.deck.lands.map(c=>c.name));
+}
+
 export function interpretTwoCallConstructionProofV111(
   verdict: SolDirectedHeadProfessorWholeDeckVerdictV111,
 ): "PASS" | "FAIL" {
@@ -181,7 +192,10 @@ export function normalizeHeadProfessorVerdictV111(
   )
     ? (rec.classification as SolDirectedHeadProfessorWholeDeckVerdictV111["classification"])
     : "OPTIONAL_REFINEMENT";
+  const e=rec.evidence as ReturnType<typeof auditList>|undefined;
+  const verified=e&&Array.isArray(e.sequences)&&e.sequences.every(line=>line&&typeof line.title==="string"&&Array.isArray(line.steps)&&line.steps.every(s=>typeof s==="string")&&Array.isArray(line.names)&&typeof line.breakPoint==="string")&&(!e.trigger||Array.isArray(e.trigger.types))&&[e.library,e.lands,e.early,e.fast].every(Number.isFinite);
   return {
+    ...(verified?{evidence:e}:{}),
     classification,
     bracketFit: asString(rec.bracketFit),
     strategyCoherence: asString(rec.strategyCoherence),
@@ -247,6 +261,7 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
   winPreference?: string;
   commanderStyle?: string;
   deckPreferences?: string;
+  reviewingOriginal?:boolean;
   catalog: DeckResolutionCatalog;
   onFeed?: SolDirectedAgentFeedV111;
 }): Promise<{
@@ -255,16 +270,27 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
   grounding: VerdictCardGroundingV1;
   record: SolDirectedModelCallRecordV1;
 }> {
+  const evidence=evidenceForList(args);
   const userPrompt = JSON.stringify(
     {
-      purpose: "HEAD_PROFESSOR_WHOLE_DECK_ADJUDICATION",
+      purpose: args.reviewingOriginal?"GRADE_UNCHANGED_LIST":"HEAD_PROFESSOR_WHOLE_DECK_ADJUDICATION",
+      measuredEvidence:evidence,
+      gradingProtocol:"Grade A through F, allowing + or -. A requires a coherent finish, early development, interaction and recovery with a credible plan after commander removal. B has a coherent line but a material weakness. C has a repeated bottleneck. D or F requires a fundamental failure. Write the letter only in grade. Distinguish access from executing or winning. Cite one actual sequence, timing and answer window, and describe your alternative if interrupted. Use a real curve and support count. Explain the weakest dimension with evidence. An unmatched line is not proof a deck cannot win.",
+      mapAccess:packageAudit(args.deck.commander,buildCanonicalDeckEvidence({deck:args.deck,catalog:args.catalog}),[],args.deck.landCount),
+      wizardsUpdates: await professorBrief([args.deck.commander.name,...args.deck.nonlands.map(c=>c.name),...args.deck.lands.map(c=>c.name)]),
+      bracketPolicy: loadCommanderBracketPolicyV49(parseProfessorBrewBracket(args.bracket)),
+      bracketEvidence: assessCommanderBracket(
+        [args.deck.commander.name, ...args.deck.nonlands.map(c=>c.name), ...args.deck.lands.map(c=>c.name)],
+        parseProfessorBrewBracket(args.bracket),
+      ),
+      bracketReview: "Use the December 2026 policy supplied here. Explain likely conflicts in bracketFit. Verify intent from the deck plan, including recursion, two-card loops, locks or wins. This evidence is a name-based screen, separate from Commander format legality.",
       commander: args.commander,
       bracket: args.bracket,
       playstyle: args.playstyle,
       deckTheme: args.deckTheme?.trim() || null,
       winPreference: args.winPreference?.trim() || null,
       commanderStyle: args.commanderStyle?.trim() || null,
-      deckPreferences: args.deckPreferences?.trim() || null,
+      deckPreferences:args.reviewingOriginal?null:args.deckPreferences?.trim()||null,
       architectRawPlan: args.architectRawPlan,
       retrievalContract: {
         strategicThesis: args.retrievalContract.strategicThesis,
@@ -286,7 +312,7 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
       },
       architectRequirementRealization: args.validation.architectRequirementRealization,
       legacyHeuristicAudit: args.validation.legacyHeuristicAudit,
-      question:
+      question:args.reviewingOriginal?"Grade the saved cards as played, independently of the player’s next question or a requested future theme. Treat examples as hypotheses. A future upgrade is not a defect in the existing deck.":
         "If you had been given this Commander, Bracket, and player intent and were building the deck yourself, is this substantially the deck you would have wanted constructed?",
     },
     null,
@@ -320,6 +346,9 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
   const isRealCardName = (name: string): boolean =>
     args.catalog.byNormalizedName.has(normalizeOracleName(name));
 
+  // A missing grade is a failed review. Never promote a partial answer to OPTIONAL_REFINEMENT.
+  const usable=(v:SolDirectedHeadProfessorWholeDeckVerdictV111)=>typeof v?.grade==="string"&&!!v.grade.trim()&&HEAD_PROFESSOR_CLASSIFICATIONS.has(v.classification)&&typeof v.reasoningSummary==="string"&&!!v.reasoningSummary.trim();
+  if(!usable(parsed))throw Error("The Professor returned an incomplete grade. No verdict was recorded.");
   let verdict = parsed;
   let grounding = checkVerdictCardGroundingV1({
     verdict: verdict as unknown as Record<string, unknown>,
@@ -355,7 +384,7 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
 
       // Keep the retry only when it is actually better, so a correction pass
       // cannot make the review worse than the one it replaced.
-      if (retryGrounding.descriptiveViolations.length < grounding.descriptiveViolations.length) {
+      if (usable(retry.parsed)&&retryGrounding.descriptiveViolations.length < grounding.descriptiveViolations.length) {
         verdict = retry.parsed;
         grounding = retryGrounding;
         groundingRetryRecord = { model: retry.model, callId: retry.callId ?? null };
@@ -377,7 +406,7 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
   }
 
   return {
-    verdict: normalizeHeadProfessorVerdictV111(verdict) ?? verdict,
+    verdict: {...(normalizeHeadProfessorVerdictV111(verdict) ?? verdict),evidence},
     grounding,
     record: {
       purpose: "HEAD_PROFESSOR",
@@ -387,8 +416,8 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
       model: groundingRetryRecord?.model ?? model,
       callId: groundingRetryRecord?.callId ?? callId,
       latencyMs: Date.now() - startedAt,
-      inputTokens: usage?.inputTokens ?? usage?.promptTokens ?? null,
-      outputTokens: usage?.outputTokens ?? usage?.completionTokens ?? null,
+      inputTokens: usage?.inputTokens ?? null,
+      outputTokens: usage?.outputTokens ?? null,
       reasoningTokens: usage?.reasoningTokens ?? null,
       totalTokens: usage?.totalTokens ?? null,
     },

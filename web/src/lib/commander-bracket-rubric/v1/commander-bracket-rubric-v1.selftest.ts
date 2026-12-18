@@ -35,7 +35,7 @@ const COMMANDER = card({
   isCommander: true,
 });
 
-/** A plain Core deck: no Game Changers, no combos, no extra turns, no denial. */
+/** A plain Battlecruiser deck: no Game Changers, no combos, no extra turns, no denial. */
 const VANILLA: BracketRubricCard[] = [
   COMMANDER,
   card({ name: "Llanowar Elves", typeLine: "Creature — Elf Druid", oracleText: "{T}: Add {G}." }),
@@ -55,10 +55,10 @@ function classify(
 
 console.log("commander-bracket-rubric-v1 selftest");
 
-check("clean deck lands in Core with no determining signals", () => {
+check("clean deck lands in Battlecruiser with no determining signals", () => {
   const result = classify(VANILLA);
   assert.equal(result.assignedBracket, 2);
-  assert.equal(result.assignedBracketName, "Core");
+  assert.equal(result.assignedBracketName, "Battlecruiser");
   assert.deepEqual(result.determiningSignals, []);
 });
 
@@ -68,13 +68,13 @@ check("every deck receives a bracket, including an empty list", () => {
   assert.equal(result.signals.length, 6, "all six signals are always reported");
 });
 
-check("one Game Changer raises the deck to Upgraded", () => {
+check("one Game Changer raises the deck to Clash", () => {
   const result = classify([
     ...VANILLA,
     card({ oracleId: "oracle:demonic-tutor", name: "Demonic Tutor", oracleText: "Search your library for a card and put it into your hand." }),
   ]);
   assert.equal(result.assignedBracket, 3);
-  assert.equal(result.assignedBracketName, "Upgraded");
+  assert.equal(result.assignedBracketName, "Clash");
   assert.equal(result.determiningSignals.length, 1);
   assert.equal(result.determiningSignals[0]!.id, "game_changers");
   assert.deepEqual(
@@ -84,7 +84,7 @@ check("one Game Changer raises the deck to Upgraded", () => {
   );
 });
 
-check("three Game Changers stay at Upgraded, a fourth pushes to Optimized", () => {
+check("three Game Changers stay at Clash, a fourth pushes to High-Power", () => {
   const three = classify([
     ...VANILLA,
     card({ oracleId: "oracle:demonic-tutor", name: "Demonic Tutor" }),
@@ -101,18 +101,18 @@ check("three Game Changers stay at Upgraded, a fourth pushes to Optimized", () =
     card({ oracleId: "oracle:fierce-guardianship", name: "Fierce Guardianship" }),
   ]);
   assert.equal(four.assignedBracket, 4);
-  assert.equal(four.assignedBracketName, "Optimized");
+  assert.equal(four.assignedBracketName, "High-Power");
 });
 
-check("mass land denial forces Optimized even in an otherwise clean deck", () => {
+check("mass land denial forces Unlimited even in an otherwise clean deck", () => {
   const byName = classify([...VANILLA, card({ name: "Armageddon", oracleText: "Destroy all lands." })]);
-  assert.equal(byName.assignedBracket, 4);
+  assert.equal(byName.assignedBracket, 5);
 
   const byText = classify([
     ...VANILLA,
     card({ name: "Homemade Wrath", oracleText: "Destroy all lands. They can't be regenerated." }),
   ]);
-  assert.equal(byText.assignedBracket, 4, "text patterns catch cards outside the curated list");
+  assert.equal(byText.assignedBracket, 5, "text patterns catch cards outside the curated list");
 });
 
 check("land lockout is caught by text, using Winter Orb's real wording", () => {
@@ -131,7 +131,7 @@ check("land lockout is caught by text, using Winter Orb's real wording", () => {
   assert.equal(legacyWording.length, 1);
 });
 
-check("a few un-chained extra turns stay in Core (WotC Oct 2025)", () => {
+check("one extra turn stays in Battlecruiser", () => {
   const result = classify([
     ...VANILLA,
     card({
@@ -152,7 +152,7 @@ check("a few un-chained extra turns stay in Core (WotC Oct 2025)", () => {
   );
 });
 
-check("three loopable extra turns read as a turns chain and force Optimized", () => {
+check("three loopable extra turns read as a turns chain and force High-Power", () => {
   const turns = ["Time Warp", "Temporal Manipulation", "Capture of Jingzhou"].map((name) =>
     card({ name, oracleText: "Take an extra turn after this one." }),
   );
@@ -161,7 +161,7 @@ check("three loopable extra turns read as a turns chain and force Optimized", ()
   assert.equal(result.determiningSignals.some((s) => s.id === "extra_turns"), true);
 });
 
-check("a Ruthless two-card combo forces Optimized", () => {
+check("a Ruthless two-card combo forces High-Power", () => {
   const result = classify(VANILLA, {
     twoCardCombos: 1,
     totalCombos: 1,
@@ -184,7 +184,7 @@ check("a Ruthless two-card combo forces Optimized", () => {
   assert.equal(result.determiningSignals.some((s) => s.id === "two_card_infinite"), true);
 });
 
-check("a Spicy two-card combo only reaches Upgraded", () => {
+check("a Spicy two-card combo reaches High-Power", () => {
   const result = classify(VANILLA, {
     twoCardCombos: 1,
     totalCombos: 1,
@@ -203,7 +203,7 @@ check("a Spicy two-card combo only reaches Upgraded", () => {
       },
     ],
   });
-  assert.equal(result.assignedBracket, 3);
+  assert.equal(result.assignedBracket, 4);
 });
 
 check("a template-only combo does not raise the floor", () => {
@@ -270,7 +270,7 @@ check("combo signals name their pieces when combo sets are supplied", () => {
   assert.equal(anyCombo.evidence.length, 5, "all combo pieces are cited, deduplicated");
 });
 
-check("a three-card Spicy combo only reaches Upgraded", () => {
+check("a three-card Spicy combo only reaches Clash", () => {
   const result = classify(VANILLA, {
     twoCardCombos: 0,
     totalCombos: 1,
@@ -344,8 +344,8 @@ check("Exhibition and cEDH are never inferred from cards", () => {
       },
     ],
   });
-  assert.equal(result.assignedBracket, 4, "the rubric caps at Optimized");
-  assert.deepEqual(result.declaredOnlyBrackets.map((d) => d.bracket), [1, 5]);
+  assert.equal(result.assignedBracket, 4, "a two-card combo reaches High-Power");
+  assert.deepEqual(result.declaredOnlyBrackets.map((d) => d.bracket), [1]);
 });
 
 check("Exhibition is assigned only when declared and the list is clean", () => {
@@ -359,9 +359,9 @@ check("Exhibition is assigned only when declared and the list is clean", () => {
   assert.equal(dirty.assignedBracket, 3);
 });
 
-check("cEDH is assigned only when declared and the list already measures Optimized", () => {
+check("Unlimited can be measured, a declaration alone cannot force it", () => {
   const core = classify(VANILLA, null, 5);
-  assert.equal(core.assignedBracket, 2, "a Core list cannot become cEDH by declaration");
+  assert.equal(core.assignedBracket, 2, "a Battlecruiser list cannot become cEDH by declaration");
   const optimized = classify(
     [...VANILLA, card({ name: "Armageddon", oracleText: "Destroy all lands." })],
     null,
@@ -397,11 +397,11 @@ check("the same deck always produces the same result", () => {
 });
 
 check("next-bracket triggers are stated for every non-capped bracket", () => {
-  assert.ok(classify(VANILLA).nextBracketTriggers.length > 0, "Core explains what reaches Upgraded");
+  assert.ok(classify(VANILLA).nextBracketTriggers.length > 0, "Battlecruiser explains what reaches Clash");
   const upgraded = classify([...VANILLA, card({ oracleId: "oracle:mana-crypt", name: "Mana Crypt" })]);
-  assert.ok(upgraded.nextBracketTriggers.length > 0, "Upgraded explains what reaches Optimized");
+  assert.ok(upgraded.nextBracketTriggers.length > 0, "Clash explains what reaches High-Power");
   const optimized = classify([...VANILLA, card({ name: "Armageddon", oracleText: "Destroy all lands." })]);
-  assert.deepEqual(optimized.nextBracketTriggers, [], "Optimized is the ceiling the rubric will infer");
+  assert.equal(optimized.nextBracketTriggers.length, optimized.assignedBracket===5 ? 0 : 1);
 });
 
 check("architecture fingerprints adapt into a combo summary", () => {

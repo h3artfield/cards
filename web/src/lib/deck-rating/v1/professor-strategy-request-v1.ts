@@ -3,6 +3,7 @@
  * This is not a Fynn rule and it does not rebuild the 99.
  */
 import { callHeadProfessorJsonV48 } from "../../deck-synthesis/professor-head-professor-caller-v4-8-v1";
+import { resolveSolDirectedModelIdentifier } from "../../deck-synthesis/professor-sol-directed-model-config-v1-1-1";
 import type { PlanCardV1 } from "./plan-schema-v1";
 import { PROFESSOR_STRATEGY_JSON_SCHEMA, type ProfessorStrategyV1 } from "./professor-strategy-v1";
 
@@ -61,6 +62,8 @@ export async function requestProfessorStrategy(args: {
     jsonSchema: PROFESSOR_STRATEGY_JSON_SCHEMA as unknown as Record<string, unknown>,
     schemaName: "professor_strategy_v1",
     useJsonSchema: true,
+    // The final score must respect the same model selection as the review.
+    modelIdentifierOverride: resolveSolDirectedModelIdentifier("HEAD_PROFESSOR"),
     liveFast: true,
     reasoningEffortOverride: "low",
     onProgress: args.onProgress,

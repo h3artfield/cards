@@ -1,3 +1,4 @@
+import { refreshWizardsSignals } from "./signals-server";
 import { COLLECTIONS } from "../firebase/collections";
 import { getAdminFirestore } from "../firebase/admin";
 import { kindForStory, rumorsStillOpen, writeMagicNewsBriefing, writeMagicNewsRumors } from "./briefing";
@@ -105,7 +106,14 @@ export async function fetchMagicNewsDigest(
     errors.push("The rumor mill could not be written.");
   }
 
+  // Only a scheduled refresh can ingest official announcements. Reading the customer page stays read-only.
   if (options?.posters) {
+    try {
+      digest.wizardsSignals = await refreshWizardsSignals(now);
+    } catch {
+      errors.push("Official Wizards changes could not be refreshed.");
+    }
+
     try {
       const specs = selectNewsPosters({
         releases: digest.releases,
@@ -194,13 +202,19 @@ async function withTopCutCommanders(digest: MagicNewsDigest): Promise<MagicNewsD
   }
 }
 
+function publicDigest(digest: MagicNewsDigest): MagicNewsDigest {
+  const copy = { ...digest };
+  delete copy.wizardsSignals;
+  return copy;
+}
+
 function presentDigest(digest: MagicNewsDigest): MagicNewsDigest {
   const stories = (digest.briefing?.stories ?? []).map((story) => ({
     ...story,
     kind: story.kind ?? kindForStory(story),
   }));
   return {
-    ...digest,
+    ...publicDigest(digest),
     briefing: digest.briefing ? { ...digest.briefing, stories } : digest.briefing,
     rumors: rumorsStillOpen(stories, digest.rumors ?? []),
     releases: collapseReleaseSets(digest.releases ?? []),
@@ -226,6 +240,7 @@ export async function loadMagicNewsDigest(): Promise<MagicNewsDigest> {
 export async function storeMagicNewsDigest(digest: MagicNewsDigest): Promise<void> {
   const db = getAdminFirestore();
   if (!db) throw new Error("Firestore is not configured");
-  await db.collection(COLLECTIONS.magicNews).doc("latest").set(digest);
-  memory = { at: Date.now(), digest };
+  const safe = publicDigest(digest);
+  await db.collection(COLLECTIONS.magicNews).doc("latest").set(safe);
+  memory = { at: Date.now(), digest:safe };
 }

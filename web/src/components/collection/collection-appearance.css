@@ -1,0 +1,299 @@
+body:has(.collection-toolbar) .storefront-floating-theme {
+  display: none;
+}
+[data-binder-root] {
+  --collection-ink: #f6f7fb;
+  --collection-label: #c2ccdb;
+  --collection-panel: #141b25;
+  --collection-inset: #090e16;
+  --collection-border: #445064;
+  --collection-accent: #ffad65;
+}
+[data-storefront="light"] [data-binder-root] {
+  --collection-ink: #182433;
+  --collection-label: #405366;
+  --collection-panel: #fffefa;
+  --collection-inset: #f1eee7;
+  --collection-border: #bcb7ae;
+  --collection-accent: #984411;
+}
+.collection-toolbar {
+  display: grid;
+  grid-template-columns: 1fr minmax(280px, 390px) 1fr;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0 0;
+  color: var(--collection-ink);
+}
+.collection-toolbar [role="switch"] {
+  justify-self: end;
+}
+.collection-summary {
+  font-size: 14px;
+  color: var(--collection-label);
+  font-variant-numeric: tabular-nums;
+}
+.collection-summary strong {
+  color: var(--collection-accent);
+}
+.collection-summary select {
+  color: var(--collection-ink);
+  font-size: 16px;
+  font-weight: 700;
+  max-width: 100%;
+  cursor: pointer;
+  line-height: 1.6;
+}
+.collection-summary option {
+  background: var(--collection-panel);
+}
+.collection-slider {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 16px;
+  border: 1px solid var(--collection-border);
+  background: var(--collection-inset);
+  box-shadow: inset 0 2px 6px #0002;
+}
+.collection-slider::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  background: linear-gradient(#ffb268, #f2913d);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px #ffdaaa,
+    0 2px 6px #0003;
+  z-index: -1;
+}
+.collection-slider[data-view="decks"]::before {
+  transform: translateX(100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .collection-slider::before {
+    transition: transform 0.23s cubic-bezier(0.22, 0.78, 0.25, 1);
+  }
+}
+.collection-slider button {
+  border-radius: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--collection-label);
+  font-size: 16px;
+  font-weight: 700;
+  min-height: 44px;
+}
+.collection-slider button:hover {
+  color: var(--collection-ink);
+}
+.collection-slider button[aria-pressed="true"] {
+  color: #211309;
+}
+.collection-slider svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.collection-toolbar :focus-visible {
+  outline: solid 2px var(--collection-ink);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .collection-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 6px;
+    margin-top: 12px;
+  }
+  .collection-slider {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .collection-summary select {
+    font-size: 14px;
+  }
+  .collection-toolbar [role="switch"] {
+    gap: 6px;
+  }
+}
+
+[data-binder-root]:has(.collection-toolbar) {
+  --text-lo: var(--collection-label);
+  color: var(--collection-ink);
+}
+[data-binder-root] .collection-import-row > input {
+  min-width: 0;
+  max-width: none;
+}
+[data-binder-root] .collection-import-row > button:disabled {
+  background: var(--collection-inset);
+  color: var(--collection-label);
+  border: 1px solid var(--collection-border);
+  opacity: 1;
+}
+[data-binder-root] :is(.collection-import, .binder-stage, .binder-prof) input::placeholder {
+  color: var(--collection-label);
+  opacity: 1;
+}
+[data-binder-root] .collection-import-row > .contents > .relative {
+  flex: 1 1 220px;
+  width: auto;
+}
+[data-binder-root] .collection-import-row > input {
+  flex: 1 1 210px;
+}
+[data-binder-root] .binder-prof {
+  margin: 14px 0 0;
+  color: var(--collection-ink);
+  font-size: 16px;
+}
+[data-binder-root] .binder-prof :is(summary span, small) {
+  font-size: 14px;
+  color: var(--collection-label);
+  opacity: 1;
+}
+[data-binder-root]
+  .binder-stage
+  :is(.binder-card, .binder-bulk, aside)
+  :is(p, span, label, select):is(
+    .text-xs,
+    [class*="text-[11px]"],
+    .text-neutral-500,
+    .text-neutral-400,
+    .text-neutral-300
+  ),
+[data-binder-root] .binder-stage .binder-bulk :is(span, select, label),
+[data-binder-root] .binder-stage .binder-card button p:last-child {
+  color: var(--collection-label);
+  font-size: 14px;
+  line-height: 1.45;
+}
+[data-binder-root] .binder-card .oracle-plate button p:first-of-type {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--collection-ink);
+}
+[data-binder-root] .binder-stage aside button {
+  font-size: 13px;
+  min-height: 34px;
+}
+[data-binder-root] .binder-stage :is(button, select, input):focus-visible {
+  outline: 2px solid var(--collection-accent);
+  outline-offset: 2px;
+}
+[data-storefront="light"] [data-binder-root] .binder-stage .binder-stage__sheet {
+  background: linear-gradient(145deg, #f5f1e9, #ece6dc);
+  color: var(--collection-ink);
+  box-shadow:
+    inset 0 0 0 1px #d6cfc1,
+    0 4px 14px #3e342512;
+}
+[data-storefront="light"]
+  [data-binder-root]
+  .binder-stage
+  :is(.binder-card, .binder-bulk, input[type="search"]) {
+  color: var(--collection-ink);
+  background: var(--collection-panel);
+  box-shadow:
+    0 2px 5px #49342115,
+    inset 0 0 0 1px #d4cbbb;
+}
+[data-storefront="light"] [data-binder-root] .binder-stage .binder-card.binder-gap {
+  background: #fff0dc;
+}
+[data-storefront="light"] [data-binder-root] .binder-stage .binder-gap button p {
+  color: var(--collection-ink);
+}
+[data-storefront="light"] [data-binder-root] .binder-stage .binder-card .oracle-plate p {
+  color: var(--collection-label);
+}
+[data-storefront="light"] [data-binder-root] .binder-stage input[type="checkbox"] {
+  accent-color: #116856;
+}
+[data-storefront="light"] [data-binder-root] .binder-stage .binder-card:has(input:checked) {
+  box-shadow:
+    inset 0 0 0 2px #117463,
+    0 2px 5px #49342126;
+  background: #e8f8ef;
+}
+[data-storefront="light"] [data-binder-root] .binder-bulk button {
+  background: #ebe6de;
+  color: #2b2925;
+  box-shadow: inset 0 0 0 1px #beb7ac;
+}
+[data-storefront="light"] [data-binder-root] .binder-bulk button:enabled:hover {
+  background: #ffdfba;
+}
+
+[data-binder-root] .binder-stage aside .text-neutral-400 {
+  color: var(--collection-label);
+  font-size: 14px;
+}
+[data-binder-root] .binder-stage aside button.w-full {
+  font-size: 16px;
+}
+[data-binder-root] .binder-stage .binder-card .oracle-plate button p:first-of-type {
+  color: var(--collection-ink);
+}
+[data-storefront="light"] [data-binder-root] .shelf-find input {
+  background: var(--collection-panel);
+  color: var(--collection-ink);
+  box-shadow: inset 0 0 0 1px var(--collection-border);
+}
+[data-storefront="light"] [data-binder-root] .shelf-find input::placeholder {
+  color: var(--collection-label);
+}
+[data-binder-root] .collection-import-row :is(button, a) {
+  font-size: 14px;
+}
+[data-binder-root] .collection-import-row input {
+  font-size: 16px;
+}
+@media (max-width: 850px) {
+  [data-binder-root] .collection-import-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+  [data-binder-root] .collection-import-row > .contents > .relative {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  [data-binder-root] .collection-import-row > .contents > .basis-full {
+    grid-column: 1/-1;
+  }
+  [data-binder-root] .collection-import-row > input {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  [data-binder-root] .collection-import-row > button:last-of-type {
+    grid-area: 2 / 3;
+  }
+  [data-binder-root] .collection-import-row > button:first-of-type {
+    grid-area: 1 / 2;
+  }
+  [data-binder-root] .collection-import-row > a {
+    grid-area: 1 / 3;
+  }
+  [data-binder-root] .collection-import-row > :is(button, a) {
+    padding-inline: 10px;
+    justify-content: center;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  [data-binder-root] .collection-import-row input {
+    padding-inline: 10px;
+  }
+  [data-binder-root] .collection-import-row + p {
+    line-height: 1.4;
+  }
+}

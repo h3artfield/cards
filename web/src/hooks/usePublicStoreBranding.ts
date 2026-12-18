@@ -14,37 +14,40 @@ const GENERIC: PublicStoreBranding = {
   storeSlug: "",
 };
 
-export function usePublicStoreBranding() {
+export function usePublicStoreBranding(preferredSlug?: string | null) {
   const [branding, setBranding] = useState<PublicStoreBranding>(GENERIC);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let slug: string | null = null;
+    let slug = preferredSlug ?? null;
+    let active = true;
     try {
-      slug = sessionStorage.getItem(STORE_SLUG_SESSION_KEY);
+      slug ||= sessionStorage.getItem(STORE_SLUG_SESSION_KEY);
     } catch {
       /* ignore */
     }
 
-    if (!slug) {
-      setBranding(GENERIC);
-      setLoading(false);
-      return;
-    }
-
-    fetch(`/api/store/${encodeURIComponent(slug)}`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error("Store not found");
-        const d = await r.json();
-        setBranding({
-          storeName: d.store.name,
-          storeSlug: d.store.slug,
-          storeLogoUrl: d.store.logoUrl ?? undefined,
-        });
+    const request: Promise<PublicStoreBranding> = slug
+      ? fetch(`/api/store/${encodeURIComponent(slug)}`).then(async (r) => {
+          if (!r.ok) throw new Error("Store not found");
+          const { store } = await r.json();
+          return { storeName: store.name, storeSlug: store.slug, storeLogoUrl: store.logoUrl ?? undefined };
+        })
+      : Promise.resolve(GENERIC);
+    request
+      .then((value) => {
+        if (active) setBranding(value);
       })
-      .catch(() => setBranding(GENERIC))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (active) setBranding(GENERIC);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [preferredSlug]);
 
   return { branding, loading };
 }

@@ -1,3 +1,4 @@
+import { sanitizeCustomer } from "@/lib/auth/sanitize-customer";
 import { NextRequest } from "next/server";
 import {
   requireAdminSession,
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
         );
         return {
           order: repaired,
-          customer,
+          customer: customer && (!customer.storeId || customer.storeId===scope.storeId) ? sanitizeCustomer(customer) : null,
           cardCount: cards.length,
           cardsProcessedCount: countOrderCardsProcessed(cards),
           reportSummary: summarizeOrderReports(cards),

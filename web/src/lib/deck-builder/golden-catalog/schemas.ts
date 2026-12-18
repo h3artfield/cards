@@ -66,6 +66,9 @@ export interface GoldenCatalogOracleCard {
   normalizedName: string;
   layout?: string;
   cardFaces?: CardFace[];
+  /** Single-faced records keep these at the top level, including values such as "*". */
+  power?: string;
+  toughness?: string;
   manaCost?: string;
   manaValue: number;
   /** Legacy alias for clerk paths expecting CatalogOracleCard.cmc */

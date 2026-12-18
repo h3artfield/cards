@@ -1,0 +1,15 @@
+.prof-events{display:grid;gap:10px;text-align:left;min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.45;padding:14px 0}
+.prof-events article{display:grid;gap:5px;border:1px solid var(--line,#80808066);border-radius:12px;padding:14px;box-shadow:0 4px 12px #0001}
+.prof-events time,.prof-events article span{font-size:14px}
+.prof-events :is(button,a,summary){cursor:pointer;font-weight:600;color:inherit}
+.prof-events a{text-decoration:underline;text-underline-offset:4px;text-decoration-color:#ef8a35}
+.prof-events details{padding:5px 0}
+
+.prof-event-filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.prof-event-filters :is(select,button){border:1px solid var(--line,#8888);border-radius:7px;min-height:36px;padding:6px 9px;font-size:14px;background:var(--ink-800,transparent);color:inherit}
+.prof-event-filters button:hover{border-color:#ed8a39}
+
+.prof-events .prof-event-review{display:grid;gap:5px;font-weight:600;min-width:0}
+.prof-event-review select{font-size:16px;padding:8px;min-width:0;max-width:100%;background:var(--ink-800,transparent);color:inherit;border:1px solid var(--line,#8888);border-radius:8px}
+.prof-events article{grid-template-columns:minmax(0,1fr)}
+.prof-events article .td-panel{margin:0;min-width:0}

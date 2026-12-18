@@ -181,6 +181,7 @@ export async function containRequestedBracketV1(args: {
   const measuredBefore = classifyCommanderBracketV1({
     cards: args.cards,
     gameChangerOracleIds,
+    declared: args.requestedBracket,
     combos: combosBefore,
   });
 
@@ -307,6 +308,7 @@ export async function containRequestedBracketV1(args: {
   const measuredAfter = classifyCommanderBracketV1({
     cards,
     gameChangerOracleIds,
+    declared: args.requestedBracket,
     combos: combosAfter,
   });
 

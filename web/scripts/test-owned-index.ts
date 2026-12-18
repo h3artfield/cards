@@ -3,6 +3,7 @@ import {
   buildOwnedCardIndex,
   cardOwnershipTag,
   deckOwnershipPercent,
+  rosterOwnership,
   isCardOwned,
   missingRosterCards,
   normalizeCardName,
@@ -27,11 +28,7 @@ function card(overrides: Partial<CollectionCard> = {}): CollectionCard {
 function main() {
   assert.equal(normalizeCardName("Lightning Bolt"), "lightning bolt");
   assert.equal(normalizeCardName("Jace, the Mind Sculptor"), "jace the mind sculptor");
-  assert.equal(
-    normalizeCardName("Fire // Ice"),
-    "fire",
-    "double-faced cards match on the front face",
-  );
+  assert.equal(normalizeCardName("Fire // Ice"), "fire", "double-faced cards match on the front face");
   assert.equal(normalizeCardName("Æther Vial"), "aether vial");
   assert.equal(normalizeCardName(undefined), "");
 
@@ -68,14 +65,8 @@ function main() {
     "owned",
     "owning it beats buying it",
   );
-  assert.equal(
-    cardOwnershipTag({ name: "Counterspell", inStock: true }, index),
-    "shop",
-  );
-  assert.equal(
-    cardOwnershipTag({ name: "Counterspell", inStock: false }, index),
-    "unavailable",
-  );
+  assert.equal(cardOwnershipTag({ name: "Counterspell", inStock: true }, index), "shop");
+  assert.equal(cardOwnershipTag({ name: "Counterspell", inStock: false }, index), "unavailable");
 
   const roster = [
     { name: "Captain Sisay", oracleId: "sisay" },
@@ -94,6 +85,31 @@ function main() {
   assert.equal(deckOwnershipPercent(roster, sold), 33);
   assert.equal(deckOwnershipPercent([], sold), null);
 
+  const basic = buildOwnedCardIndex([
+    card({ id: "first", displayName: "Island", oracleId: "i", quantity: 3 }),
+    card({ id: "second", displayName: "Island", oracleId: "i", quantity: 4 }),
+    card({ id: "legacy", displayName: "Island", oracleId: undefined, quantity: 1 }),
+    card({ id: "sold", displayName: "Island", oracleId: "i", quantity: 7, status: "sent_to_buyback" }),
+    card({ id: "leader", displayName: "Captain Sisay", oracleId: "captain", quantity: 2 }),
+  ]);
+  const roster2 = [
+    { name: "Captain Sisay", oracleId: "captain", copies: 1 },
+    { name: "Island", oracleId: "i", copies: 6 },
+    { name: "Island", copies: 4 },
+  ];
+  const result = rosterOwnership(roster2, basic);
+  assert.equal(result?.total, 11);
+  assert.equal(result?.owned, 9);
+  assert.deepEqual(
+    result?.printings.map((p) => [p.displayName, p.quantity]),
+    [["Captain Sisay", 2], ["Island", 3], ["Island", 4], ["Island", 1]],
+    "Each held printing appears once, including surplus copies. Sold printings are excluded.",
+  );
+  assert.equal(result?.percent, 82);
+  assert.equal(result?.missing.length, 1);
+  assert.equal(result?.missing[0].copies, 2);
+  assert.equal(roster2[1].copies, 6);
+  assert.equal(rosterOwnership([{ name: "Island", copies: 8 }], basic)?.percent, 100);
   console.log("owned index: all assertions passed");
 }
 

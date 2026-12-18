@@ -57,14 +57,9 @@ export function DeckEditorCardSearch({
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < MIN_QUERY) {
-      setResult(null);
-      setBusy(false);
-      return;
-    }
+    if (trimmed.length < MIN_QUERY) return;
 
     const controller = new AbortController();
-    setBusy(true);
     const timer = setTimeout(() => {
       const url =
         `/api/store/${slug}/professor/deck-editor/search` +
@@ -78,7 +73,7 @@ export function DeckEditorCardSearch({
           setOpen(true);
         })
         .catch(() => {
-          /* aborted or offline: the previous results stay on screen */
+          /* Keep the results closed if lookup fails. */
         })
         .finally(() => {
           if (!controller.signal.aborted) setBusy(false);
@@ -148,10 +143,18 @@ export function DeckEditorCardSearch({
           aria-autocomplete="list"
           aria-activedescendant={open && hits[active] ? `${listId}-${active}` : undefined}
           className="professor-mtg-input deck-toolbar-control min-w-0 flex-1 px-3 text-sm"
-          placeholder="Add a card, or search one to make commander…"
+          aria-label="Add a card or change commander"
+          placeholder="Add a card…"
+          title="Add a card or change commander"
           value={query}
           disabled={disabled}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            const value = event.target.value;
+            setQuery(value);
+            setResult(null);
+            setOpen(false);
+            setBusy(value.trim().length >= MIN_QUERY);
+          }}
           onFocus={() => {
             if (hits.length > 0) setOpen(true);
           }}

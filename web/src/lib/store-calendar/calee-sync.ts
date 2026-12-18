@@ -8,7 +8,7 @@ import {
 } from "./calee-client";
 import { normalizeStoreEventInput } from "./normalize";
 import { localWallTimeToIso } from "./date-utils";
-import { DEFAULT_CALENDAR_SETTINGS, type StoreEvent } from "./types";
+import { calendarInviteFor, DEFAULT_CALENDAR_SETTINGS, type StoreEvent } from "./types";
 
 export { localWallTimeToIso };
 
@@ -206,9 +206,7 @@ export async function createStoreAndCaleeEvent(input: CreateStoreAndCaleeEventIn
   const settings = await dataStore.getSettings(input.storeId);
   const discord =
     input.discordUrl?.trim() ||
-    settings.calendarSettings?.discordInviteUrl?.trim() ||
-    DEFAULT_CALENDAR_SETTINGS.discordInviteUrl ||
-    "";
+    calendarInviteFor(input.storeId, settings.calendarSettings);
   const category = input.category?.trim() || "other";
   return dataStore.saveStoreEvent(
     normalizeStoreEventInput(

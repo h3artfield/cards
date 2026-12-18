@@ -58,14 +58,14 @@ export async function POST(req: NextRequest) {
       storeName = store?.storeName;
     }
 
-    await sendCustomerVerificationEmail(
+    const delivered = await sendCustomerVerificationEmail(
       customer.email,
       customer.firstName,
       token,
       storeName,
     );
 
-    return jsonOk({ sent: true });
+    return delivered ? jsonOk({ sent: true }) : jsonError("The message could not be sent. Try again later.",503);
   } catch (err) {
     return handleRouteError(err);
   }

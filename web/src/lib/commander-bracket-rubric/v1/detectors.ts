@@ -1,3 +1,4 @@
+import {cardKey,isExtraTurn,isGameChanger,isMassLandDenial} from "@/lib/bracket-policy/december-2026";
 /**
  * Card-level detectors for the Commander Bracket Rubric.
  *
@@ -21,42 +22,12 @@ const MASS_LAND_DENIAL_PATTERNS: RegExp[] = [
   /destroy all lands/i,
   /destroy all nonbasic lands/i,
   /sacrifices? all lands/i,
-  /each player sacrifices (?:a|one|two|three|X|\d+) lands?/i,
+  /each player sacrifices (?:three|four|five|X|[3-9]) lands?/i,
   /return all lands to (?:their owners'|its owner's) hands?/i,
   /lands? don't untap during (?:their|its) controllers?' untap steps?/i,
   /can't untap more than (?:one|two|three|\d+) lands?/i,
   /players can't play lands/i,
 ];
-
-/**
- * Well-known mass land denial that the patterns above miss, usually because the
- * card denies use of lands rather than destroying them.
- */
-const MASS_LAND_DENIAL_NAMES = new Set(
-  [
-    "Armageddon",
-    "Ravages of War",
-    "Catastrophe",
-    "Jokulhaups",
-    "Obliterate",
-    "Devastation",
-    "Decree of Annihilation",
-    "Wildfire",
-    "Burning of Xinye",
-    "Impending Disaster",
-    "Global Ruin",
-    "Death Cloud",
-    "Epicenter",
-    "Winter Orb",
-    "Static Orb",
-    "Rising Waters",
-    "Stasis",
-    "Hokori, Dust Drinker",
-    "Back to Basics",
-    "Blood Moon",
-    "Magus of the Moon",
-  ].map(normalizeName),
-);
 
 /** Tutors that can fetch any card, which is what bracket guidance cares about. */
 const RX_UNRESTRICTED_TUTOR =
@@ -82,17 +53,20 @@ export function detectGameChangers(
   cards: BracketRubricCard[],
   gameChangerOracleIds: ReadonlySet<string>,
 ): BracketRubricCard[] {
-  return allCards(cards).filter((card) => gameChangerOracleIds.has(card.oracleId));
+  return allCards(cards).filter((card) => gameChangerOracleIds.has(card.oracleId)||isGameChanger(card.name));
 }
 
 export function detectExtraTurnCards(cards: BracketRubricCard[]): BracketRubricCard[] {
-  return allCards(cards).filter((card) => RX_EXTRA_TURN.test(card.oracleText));
+  return allCards(cards).filter((card) => {
+    // The opponent takes the compensating turn after the controlled turn ends.
+    if (cardKey(card.name) === "emrakul, the promised end") return false;
+    return isExtraTurn(card.name) || RX_EXTRA_TURN.test(
+      card.oracleText.replace(/(?:target |each |that |an )?opponent takes an extra turn/gi, ""),
+    );
+  });
 }
 
-/**
- * Extra turns only push a deck up when they can plausibly chain. A single
- * self-exiling Time Warp is a value card; three loopable ones are a game plan.
- */
+/** Recursion is advisory evidence. Self-exile does not exempt a second planned turn. */
 export function detectLoopableExtraTurnCards(cards: BracketRubricCard[]): BracketRubricCard[] {
   return detectExtraTurnCards(cards).filter((card) => !RX_SELF_EXILING.test(card.oracleText));
 }
@@ -103,7 +77,7 @@ export function countLoopableExtraTurns(cards: BracketRubricCard[]): number {
 
 export function detectMassLandDenial(cards: BracketRubricCard[]): BracketRubricCard[] {
   return allCards(cards).filter((card) => {
-    if (MASS_LAND_DENIAL_NAMES.has(normalizeName(card.name))) return true;
+    if (isMassLandDenial(card.name)) return true;
     return MASS_LAND_DENIAL_PATTERNS.some((pattern) => pattern.test(card.oracleText));
   });
 }

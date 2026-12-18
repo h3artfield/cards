@@ -1,3 +1,5 @@
+import {dominates} from "./professor-decision";
+import {evidenceForList} from "./professor-sol-directed-head-professor-v1-1-1";
 /**
  * Application service — generic Sol-directed Commander build (v1.1.1 GUI path).
  * Architect → Retrieval → Constructor → Validation → Critic swaps → Head Professor grade.
@@ -1039,6 +1041,8 @@ export async function runSolDirectedCommanderBuild(
       deck: SolDirectedConstructedDeckV11;
       validation: typeof validation;
       headProfessor: typeof headProfessor;
+      critic:typeof criticVerdict;
+      repaired:boolean;
       rank: number;
     } | null = null;
 
@@ -1046,9 +1050,16 @@ export async function runSolDirectedCommanderBuild(
       if (!validation.pass) return;
       const rank = headProfessorGradeRank(headProfessor.verdict.grade);
       if (rank == null) return;
-      if (bestGraded && rank <= bestGraded.rank) return;
+      if(bestGraded){
+        const currentOK=isSolDirectedHeadProfessorShippableV111(headProfessor.verdict);
+        const bestOK=isSolDirectedHeadProfessorShippableV111(bestGraded.headProfessor.verdict);
+        if(bestOK&&!currentOK)return;
+        if(bestOK===currentOK&&(rank<bestGraded.rank||(rank===bestGraded.rank&&!dominates(headProfessor.verdict.evidence,bestGraded.headProfessor.verdict.evidence))))return;
+      }
       bestGraded = {
         deck: structuredClone(deckForReview),
+        critic:structuredClone(criticVerdict),
+        repaired:professorRepairApplied,
         validation,
         headProfessor,
         rank,
@@ -1058,24 +1069,25 @@ export async function runSolDirectedCommanderBuild(
     const restoreBestGradedIfBetter = async (): Promise<void> => {
       const best = bestGraded;
       if (!best) return;
-      if (
-        !shouldKeepEarlierGradedDeckV111({
-          currentGrade: headProfessor.verdict.grade,
-          earlierGrade: best.headProfessor.verdict.grade,
-        })
-      ) {
-        return;
-      }
-
+      const current=headProfessor.verdict;
+      const previous=best.headProfessor.verdict;
+      const canShip=isSolDirectedHeadProfessorShippableV111(current);
+      const couldShip=isSolDirectedHeadProfessorShippableV111(previous);
+      const betterAccess=best.rank===headProfessorGradeRank(current.grade)&&dominates(previous.evidence,current.evidence);
+      const betterGrade=shouldKeepEarlierGradedDeckV111({currentGrade:current.grade,earlierGrade:previous.grade});
+      if(validation.pass&&((canShip&&!couldShip)||(canShip===couldShip&&!betterGrade&&!betterAccess)))return;
+      const reason=!validation.pass?"The last repair failed validation.":canShip!==couldShip?"The earlier list cleared the construction checks.":betterAccess?"The earlier list preserved more support at the same grade.":"The earlier list received a higher grade.";
       const shipped = headProfessorDisplayLetter(headProfessor.verdict.grade) ?? headProfessor.verdict.grade;
       const kept = headProfessorDisplayLetter(best.headProfessor.verdict.grade) ?? best.headProfessor.verdict.grade;
       deckForReview = best.deck;
       validation = best.validation;
       headProfessor = best.headProfessor;
+      criticVerdict=best.critic;
+      professorRepairApplied=best.repaired;
       await appendSolDirectedBuildActivityV111({
         buildId: job.buildId,
         status: "HEAD_PROFESSOR_REVIEW",
-        message: `Repair graded ${shipped}, lower than an earlier pass at ${kept} — keeping the better deck.`,
+        message: `${reason} Keeping ${kept} after reviewing the ${shipped} revision.`,
       });
     };
 
@@ -1084,6 +1096,7 @@ export async function runSolDirectedCommanderBuild(
     while (
       shouldRunProfessorRepairCriticV111(headProfessor.verdict) &&
       modelCalls.length < MAX_MODEL_CALLS &&
+      modelCalls.length + 2 <= MAX_MODEL_CALLS &&
       professorRepairPass < MAX_PROFESSOR_REPAIR_PASSES
     ) {
       professorRepairPass += 1;
@@ -1461,6 +1474,15 @@ export async function runSolDirectedCommanderBuild(
         candidateDictionary: retrieval.candidateDictionary,
         requestedBracket,
       });
+      if (!ceiling.outcome?.contained || ceiling.skipped.length > 0) {
+        const evidence = ceiling.outcome?.measuredAfter ?? ceiling.outcome?.measuredBefore;
+        const reason = evidence?.determiningSignals.flatMap(signal=>signal.evidence.map(c=>c.name)).slice(0,5).join(", ");
+        await appendSolDirectedBuildActivityV111({
+          buildId: job.buildId,
+          status: "CRITIC_REFINING",
+          message: `Review this draft before playing. Requested bracket ${requestedBracket} could not be confirmed.${reason ? " Check "+reason+"." : ""}`,
+        });
+      }
       if (ceiling.changes.length > 0) {
         finalBracketSwaps.push(...ceiling.changes);
         // No dictionary registration: every replacement came from the dictionary.
@@ -1468,7 +1490,7 @@ export async function runSolDirectedCommanderBuild(
         await appendSolDirectedBuildActivityV111({
           buildId: job.buildId,
           status: "CRITIC_REFINING",
-          message: `Trimmed to bracket ${requestedBracket}: ${ceiling.changes.slice(0, 3).join("; ")}${ceiling.changes.length > 3 ? "…" : ""}`,
+          message: `Adjusted for bracket ${requestedBracket}: ${ceiling.changes.slice(0, 3).join("; ")}${ceiling.changes.length > 3 ? "…" : ""}`,
         });
         // Swapping and still being over is the failure mode that shipped a
         // bracket-4 Florian against a request of 3: the old code only warned on
@@ -1531,6 +1553,7 @@ export async function runSolDirectedCommanderBuild(
     }
 
     const shippable = deckValidator.validate(deckForReview);
+    headProfessor.verdict = {...headProfessor.verdict, evidence:evidenceForList({deck:shippable.deck,catalog:args.catalog})};
     validation = shippable.validation;
     if (!validation.pass) {
       const nonlandCount = shippable.deck.nonlands.length;
@@ -1583,16 +1606,8 @@ export async function runSolDirectedCommanderBuild(
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.warn(`[deck-score] ${message}`);
-        deckScore = {
-          schema: "plan-score-1.0",
-          bracket: asCommanderBracketV111(args.bracket) ?? 2,
-          w: null,
-          display: String(asCommanderBracketV111(args.bracket) ?? 2),
-          planRate: null,
-          namedLineWins: null,
-          trials: null,
-          reason: message,
-        };
+        // A requested ceiling is not a measurement. Never publish it to the leaderboard on failure.
+        deckScore = null;
       }
       if (deckScore) {
         recordCalculatedDeck(

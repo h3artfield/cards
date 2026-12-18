@@ -165,7 +165,7 @@ export const DEFAULT_SEMANTIC_MAP_FILTERS: SemanticMapFilters = {
   commanderEligible: "all",
   cardTypes: [],
   manaValueMin: 0,
-  manaValueMax: 999,
+  manaValueMax: 1000000,
   semanticActions: [],
   semanticActionMode: "any",
   abilityTypes: [],

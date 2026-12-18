@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls, Line } from "@react-three/drei";
+import { OrbitControls, Line, Html } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import type { SemanticMapCompareResult, SemanticMapInventoryOverlay, SemanticMapPoint } from "@/lib/semantic-visualization/types";
@@ -54,7 +54,6 @@ function SemanticPoints({
   selectedOracleId,
   hoverOracleId,
   highlightOracleIds,
-  inventoryMap,
   meshRef,
 }: {
   points: SemanticMapPoint[];
@@ -66,7 +65,7 @@ function SemanticPoints({
 }) {
   const tempObj = useMemo(() => new THREE.Object3D(), []);
   const material = useMemo(() => createManaPointMaterial(), []);
-  const geometry = useMemo(() => new THREE.SphereGeometry(0.045, 16, 16), []);
+  const geometry = useMemo(() => new THREE.SphereGeometry(0.045, 8, 6), []);
 
   useEffect(() => {
     const mesh = meshRef.current;
@@ -74,16 +73,17 @@ function SemanticPoints({
 
     const { colorMask, dim } = ensureManaInstanceAttributes(geometry, points.length);
 
+    const highlighted = new Set(highlightOracleIds);
     points.forEach((p, i) => {
       const isSelected = p.oracleId === selectedOracleId;
-      const isHighlighted = highlightOracleIds.includes(p.oracleId);
+      const isHighlighted = highlighted.has(p.oracleId);
       const scale = isSelected ? 0.01 : isHighlighted ? 1.8 : hoverOracleId === p.oracleId ? 1.5 : 1;
       tempObj.position.set(p.x, p.y, p.z);
       tempObj.scale.setScalar(scale);
       tempObj.updateMatrix();
       mesh.setMatrixAt(i, tempObj.matrix);
       colorMask.setX(i, colorIdentityMask(p.colorIdentity));
-      dim.setX(i, instanceDim(p, selectedOracleId));
+      dim.setX(i, isHighlighted ? 1 : instanceDim(p, selectedOracleId) * (highlighted.size ? 0.38 : 1));
     });
     mesh.count = points.length;
     mesh.instanceMatrix.needsUpdate = true;
@@ -105,14 +105,12 @@ function SemanticPoints({
 
 function PointCloudInteraction({
   points,
-  allPoints,
   meshRef,
   span,
   onHover,
   onSelect,
 }: {
   points: SemanticMapPoint[];
-  allPoints: SemanticMapPoint[];
   meshRef: React.RefObject<THREE.InstancedMesh | null>;
   span: number;
   onHover: (id: string | null) => void;
@@ -139,10 +137,10 @@ function PointCloudInteraction({
       }
 
       if (!allowNearestFallback) return null;
-      const nearest = nearestPointToRay(allPoints, raycaster.ray, pickDistanceThreshold(camera, span));
+      const nearest = nearestPointToRay(points, raycaster.ray, pickDistanceThreshold(camera, span));
       return nearest?.oracleId ?? null;
     },
-    [allPoints, camera, gl.domElement, idByIndex, meshRef, raycaster, span],
+    [points, camera, gl.domElement, idByIndex, meshRef, raycaster, span],
   );
 
   useEffect(() => {
@@ -156,7 +154,7 @@ function PointCloudInteraction({
       }
       const id = resolvePick(e.clientX, e.clientY, false);
       onHover(id);
-      el.style.cursor = id ? "pointer" : "grab";
+      (e.currentTarget as HTMLElement).style.cursor = id ? "pointer" : "grab";
     };
     const onPointerUp = (e: PointerEvent) => {
       const moved = Math.hypot(e.clientX - dragRef.current.x, e.clientY - dragRef.current.y);
@@ -166,25 +164,23 @@ function PointCloudInteraction({
       }
       dragRef.current.dragging = false;
     };
-    const onPointerLeave = () => {
+    const onPointerLeave = (e: PointerEvent) => {
       onHover(null);
-      el.style.cursor = "grab";
+      (e.currentTarget as HTMLElement).style.cursor = "grab";
     };
 
     el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("pointermove", onPointerMove);
     el.addEventListener("pointerup", onPointerUp);
     el.addEventListener("pointerleave", onPointerLeave);
-    el.style.cursor = "grab";
-    el.style.touchAction = "none";
+
 
     return () => {
       el.removeEventListener("pointerdown", onPointerDown);
       el.removeEventListener("pointermove", onPointerMove);
       el.removeEventListener("pointerup", onPointerUp);
       el.removeEventListener("pointerleave", onPointerLeave);
-      el.style.cursor = "";
-      el.style.touchAction = "";
+
     };
   }, [gl.domElement, onHover, onSelect, resolvePick]);
 
@@ -268,12 +264,12 @@ function CameraFly({
   const animRef = useRef<{ pos: THREE.Vector3; look: THREE.Vector3 } | null>(null);
 
   useEffect(() => {
-    if (!flyTarget) return;
+    if (!flyTarget){animRef.current=null;return;}
     const p = allPoints.find((x) => x.oracleId === flyTarget);
     if (!p) return;
 
     const look = new THREE.Vector3(p.x, p.y, p.z);
-    const offset = new THREE.Vector3(0.35, 0.35, 0.55).normalize().multiplyScalar(1.2);
+    const offset = new THREE.Vector3(0.35, 0.35, 0.55).normalize().multiplyScalar(3.6);
     animRef.current = {
       pos: look.clone().add(offset),
       look,
@@ -298,14 +294,112 @@ function CameraFly({
   return null;
 }
 
+function StoryArc({from,to}:{from:SemanticMapPoint;to:SemanticMapPoint}){
+ const spark=useRef<THREE.Mesh>(null);
+ const path=useMemo(()=>{
+ const start=new THREE.Vector3(from.x,from.y,from.z),end=new THREE.Vector3(to.x,to.y,to.z);
+ const mid=start.clone().lerp(end,.5);
+ const dist=end.distanceTo(start);
+ mid.y+=dist*.17;mid.z+=dist*.21;
+ const curve=new THREE.QuadraticBezierCurve3(start,mid,end);
+ return {curve,points:curve.getPoints(40)};
+ },[from,to]);
+ const still=useMemo(()=>typeof window!=="undefined"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches,[]);
+ useFrame(({clock})=>{if(spark.current)spark.current.position.copy(path.curve.getPoint(still?.55:(clock.elapsedTime/3)%1))});
+ return <><Line points={path.points} color="#fabb66" lineWidth={7} transparent opacity={.13} depthWrite={false}/>
+ <Line points={path.points} color="#ffd696" lineWidth={1.8} transparent opacity={.95}/>
+ <mesh ref={spark}><sphereGeometry args={[.075,12,12]}/><meshBasicMaterial color="#ffefc3" toneMapped={false}/></mesh></>
+}
+function FitPlay({span,center}:{span:number;center:[number,number,number]}){
+ const {camera,size}=useThree();
+ useEffect(()=>{const dist=span*(.55+1.45*Math.max(1,size.height/Math.max(size.width,1)));camera.position.set(center[0],center[1],center[2]+dist);camera.lookAt(...center);camera.updateProjectionMatrix()},[size.width,size.height,camera,span,center]);
+ return null
+}
+// A compact, robust envelope ignores outliers. Screen-space collision
+// checks prevent label piles while the user rotates or zooms the atlas.
+function LocalNames({center,neighbors}:{center:SemanticMapPoint;neighbors:SemanticMapPoint[]}){
+ const tags=useRef(new Map<string,HTMLDivElement>());
+ const v=useMemo(()=>new THREE.Vector3(),[]);
+ const list=[center,...neighbors.slice(0,8)];
+ useFrame(({camera,size})=>{
+   const placed:{x:number;y:number;width:number}[]=[];
+   for(const p of list){
+     const el=tags.current.get(p.oracleId);
+     if(!el)continue;
+     v.set(p.x,p.y,p.z).project(camera);
+     const x=(v.x+1)*size.width*.5,y=(1-v.y)*size.height*.5;
+     const width=el.offsetWidth;
+     const offset=[-25,25,-46,46].find(dy=>x>width/2+3&&x<size.width-width/2-3&&y+dy>14&&y+dy<size.height-14&&!placed.some(other=>Math.abs(other.x-x)<(other.width+width)/2+5&&Math.abs(other.y-y-dy)<29));
+     if(offset===undefined||Math.abs(v.z)>1){el.style.visibility="hidden";continue}
+     placed.push({x,y:y+offset,width});el.style.visibility="visible";el.style.transform="translateY("+offset+"px)";
+   }
+ });
+ return <>{list.map((p,i)=><Html key={p.oracleId} center position={[p.x,p.y,p.z]} zIndexRange={[4,1]} style={{pointerEvents:"none"}}>
+   <div ref={e=>{if(e)tags.current.set(p.oracleId,e);else tags.current.delete(p.oracleId)}} style={{maxWidth:153,fontSize:i?11:13,background:i?"#061b23f2":"#392617fa",color:i?"#c1fffa":"#ffe0a4",border:"1px solid "+(i?"#417e78":"#ce9558"),borderRadius:7,padding:"4px 7px",whiteSpace:"nowrap",textOverflow:"ellipsis",overflow:"hidden"}}>{i?i+" · ":""}{p.name}</div>
+ </Html>)}</>;
+}
+
+function AtlasClouds({points}:{points:SemanticMapPoint[]}) {
+ const clouds=useMemo(()=>{
+  const groups=new Map<number,SemanticMapPoint[]>();
+  for(const p of points){const members=groups.get(p.clusterId)??[];members.push(p);groups.set(p.clusterId,members)}
+  return [...groups].filter(([,members])=>members.length>=3).sort((a,b)=>b[1].length-a[1].length).map(([id,members])=>{
+    const freq=new Map<string,number>();
+    for(const p of members){
+      const labels=p.derivedRoles.length?p.derivedRoles:(p.topActions.length?p.topActions:p.types);
+      for(const role of labels)freq.set(role,(freq.get(role)??0)+1);
+    }
+    const label=[...freq].sort((a,b)=>b[1]-a[1])[0]?.[0].replaceAll("_"," ")??"Mixed";
+    const center=new THREE.Vector3(), scale=new THREE.Vector3();
+    for(const axis of ["x","y","z"] as const){
+      const values=members.map(p=>p[axis]).sort((a,b)=>a-b);
+      const lo=values[Math.floor(values.length*.1)],hi=values[Math.floor(values.length*.9)];
+      center[axis]=(lo+hi)/2;scale[axis]=Math.max(.12,(hi-lo)*.68);
+    }
+    return {id,center,scale,label:label[0].toUpperCase()+label.slice(1)+" · "+members.length};
+  });
+ },[points]);
+ const tags=useRef(new Map<number,HTMLDivElement>());
+ const tmp=useMemo(()=>new THREE.Vector3(),[]);
+ useFrame(({camera,size})=>{
+    const seen:{x:number;y:number}[]=[];
+    for(const c of clouds){
+      const el=tags.current.get(c.id);
+      if(!el)continue;
+      tmp.copy(c.center).project(camera);
+      const x=(tmp.x+1)*size.width*.5,y=(1-tmp.y)*size.height*.5;
+      const show=Math.abs(tmp.z)<1&&x>85&&x<size.width-85&&y>26&&y<size.height-26&&
+       !seen.some(p=>Math.abs(p.x-x)<165&&Math.abs(p.y-y)<40);
+      if(show)seen.push({x,y});
+      el.style.visibility=show?"visible":"hidden";
+    }
+ });
+ return <>{clouds.map(c=><group key={c.id} position={c.center}>
+   <mesh scale={c.scale} raycast={()=>{}}>
+     <sphereGeometry args={[1,18,12]}/>
+     <meshBasicMaterial color={["#90e5d4","#bb90f9","#f2b771","#80b5fa"][c.id%4]} transparent opacity={.085} depthWrite={false}/>
+   </mesh>
+   <Html center zIndexRange={[3,1]} style={{pointerEvents:"none"}}>
+     <div ref={el=>{if(el)tags.current.set(c.id,el);else tags.current.delete(c.id)}} style={{padding:"3px 8px",visibility:"hidden",maxWidth:160,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",border:"1px solid #87d5c859",borderRadius:14,background:"#09121fdf",color:"#d9fff6",fontSize:11}}>{c.label}</div>
+   </Html>
+ </group>)}</>;
+}
+
+type Edges = { semanticNeighbors:boolean; sharedActions:boolean; zoneFlow:boolean; grantedAbility:boolean };
 function SceneInner(props: {
+  local?:boolean;
+  showEdges:Edges;
+  neighborMap:Map<string,Array<{oracleId:string;distance:number}>>;
   points: SemanticMapPoint[];
   allPoints: SemanticMapPoint[];
+  center:[number,number,number];
   span: number;
   selectedOracleId: string | null;
   hoverOracleId: string | null;
   highlightOracleIds: string[];
   compare: SemanticMapCompareResult | null;
+  play?:SemanticMapPoint[];
+  deckEdge: { from: SemanticMapPoint; to: SemanticMapPoint } | null;
   inventoryMap: Map<string, SemanticMapInventoryOverlay>;
   flyTarget: string | null;
   onFlyComplete: () => void;
@@ -314,22 +408,38 @@ function SceneInner(props: {
 }) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
-  const gridRef = useRef<THREE.GridHelper | null>(null);
-  const selectedPoint = props.allPoints.find((p) => p.oracleId === props.selectedOracleId) ?? null;
+
+  const selectedPoint = props.points.find((p) => p.oracleId === props.selectedOracleId) ?? null;
   const hoverPoint =
     props.hoverOracleId && props.hoverOracleId !== props.selectedOracleId
-      ? props.allPoints.find((p) => p.oracleId === props.hoverOracleId) ?? null
+      ? props.points.find((p) => p.oracleId === props.hoverOracleId) ?? null
       : null;
 
-  useEffect(() => {
-    if (gridRef.current) disableRaycast(gridRef.current);
-  }, []);
+  const neighbors=useMemo(()=>{
+    if(!selectedPoint)return [];
+    const ids=new Map((props.neighborMap.get(selectedPoint.oracleId)??[]).map(n=>[n.oracleId,n.distance]));
+    const enabled=props.showEdges;
+    const sharing=(a:string[],b:string[])=>a.filter(k=>b.includes(k)).length;
+    return props.points.flatMap(p=>{
+      if(p===selectedPoint)return [];
+      const near=ids.get(p.oracleId);
+      if(enabled.semanticNeighbors&&near!=null)return [{p,color:"#81ede2",rank:20-near}];
+      if(!enabled.sharedActions&&!enabled.zoneFlow&&!enabled.grantedAbility)return [];
+      const action=enabled.sharedActions?sharing(p.topActions,selectedPoint.topActions):0;
+      const zone=enabled.zoneFlow?sharing(p.zones,selectedPoint.zones):0;
+      const granted=enabled.grantedAbility?sharing(p.semanticOwners.filter(o=>/grant/i.test(o)),selectedPoint.semanticOwners):0;
+      if(!action&&!zone&&!granted)return [];
+      return [{p,color:granted?"#eaa6ff":action?"#ffce89":"#92b9ff",rank:action+zone+granted}];
+    }).sort((a,b)=>b.rank-a.rank).slice(0,12);
+  },[props.points,props.neighborMap,props.showEdges,selectedPoint]);
+
 
   return (
     <>
-      <color attach="background" args={["#0a0a0a"]} />
+      {!props.play&&<color attach="background" args={[props.local?"#08111d":"#080e18"]} />}
       <ambientLight intensity={0.8} />
       <pointLight position={[10, 10, 10]} intensity={1.4} />
+      {!props.local&&!props.play?.length && <AtlasClouds points={props.points}/>}
       <SemanticPoints
         points={props.points}
         selectedOracleId={props.selectedOracleId}
@@ -340,7 +450,6 @@ function SceneInner(props: {
       />
       <PointCloudInteraction
         points={props.points}
-        allPoints={props.allPoints}
         meshRef={meshRef}
         span={props.span}
         onHover={props.onHover}
@@ -352,15 +461,36 @@ function SceneInner(props: {
       {hoverPoint && (
         <PointMarker point={hoverPoint} color={HOVER_COLOR} innerRadius={0.08} outerRadius={0.14} />
       )}
-      <CompareLine compare={props.compare} points={props.allPoints} />
+      {selectedPoint&&neighbors.map(({p,color})=><Line key={p.oracleId} points={[[selectedPoint.x,selectedPoint.y,selectedPoint.z],[p.x,p.y,p.z]]} color={color} lineWidth={1.4} transparent opacity={.72}/>)}
+      {props.local&&selectedPoint&&<>
+        <LocalNames center={selectedPoint} neighbors={neighbors.map(n=>n.p)}/>
+        <mesh raycast={()=>{}}><sphereGeometry args={[4,32,24]}/><meshBasicMaterial color="#62c8c6" transparent opacity={.05} depthWrite={false}/></mesh>
+        <polarGridHelper args={[4,0,4,96,"#365357","#274451"]} rotation={[Math.PI/2,0,0]}/>
+      </>}
+      <CompareLine compare={props.compare} points={props.points} />
+      {!!props.play?.length&&<>
+        <FitPlay span={props.span} center={props.center}/>
+        {props.play.slice(1).map((p,i)=><StoryArc key={p.oracleId} from={props.play![i]} to={p}/>)}
+        {props.play.map((p,i)=><group key={p.oracleId}><PointMarker point={p} color="#ffcf74" innerRadius={0.12} outerRadius={0.21}/><Html position={[p.x,p.y,p.z]} center zIndexRange={[5,1]} style={{pointerEvents:"none",whiteSpace:"nowrap",transform:"translate(-50%,-145%)",background:"#0c1929ee",color:"#ffdb9d",border:"1px solid #927047",borderRadius:6,fontSize:11,padding:"3px 7px"}}>{i+1} · {p.name.split(",")[0]}</Html></group>)}
+      </>}
+      {props.deckEdge && (
+        <Line
+          points={[
+            [props.deckEdge.from.x, props.deckEdge.from.y, props.deckEdge.from.z],
+            [props.deckEdge.to.x, props.deckEdge.to.y, props.deckEdge.to.z],
+          ]}
+          color="#fbbf24"
+          lineWidth={2}
+        />
+      )}
       <CameraFly
         allPoints={props.allPoints}
         flyTarget={props.flyTarget}
         controlsRef={controlsRef}
         onComplete={props.onFlyComplete}
       />
-      <OrbitControls ref={controlsRef} makeDefault enableDamping dampingFactor={0.08} />
-      <gridHelper ref={gridRef} args={[20, 20, "#333", "#222"]} />
+      <OrbitControls ref={controlsRef} target={props.center} makeDefault enableDamping dampingFactor={0.08} />
+
     </>
   );
 }
@@ -394,17 +524,20 @@ function computeBounds(allPoints: SemanticMapPoint[]) {
   return {
     center: [cx, cy, cz] as [number, number, number],
     span,
-    position: [cx, cy, cz + span * 1.4] as [number, number, number],
+    position: [cx, cy, cz + span * 1.21] as [number, number, number],
   };
 }
 
 export function SemanticMapCanvas3D(props: {
+  local?:boolean;
   points: SemanticMapPoint[];
   allPoints: SemanticMapPoint[];
   selectedOracleId: string | null;
   hoverOracleId: string | null;
   highlightOracleIds: string[];
   compare: SemanticMapCompareResult | null;
+  play?:SemanticMapPoint[];
+  deckEdge: { from: SemanticMapPoint; to: SemanticMapPoint } | null;
   showEdges: {
     semanticNeighbors: boolean;
     sharedActions: boolean;
@@ -418,18 +551,23 @@ export function SemanticMapCanvas3D(props: {
   onHover: (id: string | null) => void;
   onSelect: (id: string) => void;
 }) {
-  const bounds = useMemo(() => computeBounds(props.allPoints), [props.allPoints]);
+  const bounds = useMemo(() => props.local?{center:[0,0,0] as [number,number,number],span:8,position:[0,0,12] as [number,number,number]}:computeBounds(props.play?.length?props.play:props.allPoints), [props.play,props.allPoints,props.local]);
 
   return (
-    <Canvas camera={{ position: bounds.position, fov: 50 }} className="h-full w-full">
-      <SceneInner
+    <Canvas style={{background:props.play?"radial-gradient(ellipse at 28% 25%,#153748,transparent 62%),radial-gradient(ellipse at 76% 78%,#251d3b,transparent 65%),#07101b":undefined}} key={props.play?.map(p=>p.oracleId).join(",")||"all"} camera={{ position: bounds.position, fov: 50 }} className="h-full w-full cursor-grab touch-none">
+      <SceneInner local={props.local}
+        showEdges={props.showEdges}
+        neighborMap={props.neighborMap}
         points={props.points}
         allPoints={props.allPoints}
+        center={bounds.center}
         span={bounds.span}
         selectedOracleId={props.selectedOracleId}
         hoverOracleId={props.hoverOracleId}
         highlightOracleIds={props.highlightOracleIds}
         compare={props.compare}
+        play={props.play}
+        deckEdge={props.deckEdge}
         inventoryMap={props.inventoryMap}
         flyTarget={props.flyTarget}
         onFlyComplete={props.onFlyComplete}

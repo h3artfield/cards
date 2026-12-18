@@ -8,7 +8,7 @@
  */
 import type { CommanderBracket } from "@/lib/bracket-policy/commander-bracket-snapshot-v1";
 
-export const COMMANDER_BRACKET_RUBRIC_V1_VERSION = "commander-bracket-rubric-v1.1";
+export const COMMANDER_BRACKET_RUBRIC_V1_VERSION = "commander-bracket-rubric-v1.2-2026-12-14";
 
 export type { CommanderBracket };
 
@@ -97,8 +97,7 @@ export type CommanderBracketRubricResult = {
   /** What a player would have to add to be pushed into the next bracket up. */
   nextBracketTriggers: string[];
   /**
-   * Brackets a decklist cannot prove on its own. Exhibition and cEDH are
-   * statements of intent, so the rubric refuses to infer them from cards.
+   * Exhibition is declared. Unlimited can also be inferred from card signals.
    */
   declaredOnlyBrackets: Array<{ bracket: CommanderBracket; reason: string }>;
   notes: string[];

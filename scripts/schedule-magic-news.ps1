@@ -2,6 +2,9 @@
 # Run this only after the news route is deployed. It creates a Cloud Scheduler job.
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\schedule-magic-news.ps1
 
+# Add -SpikeAlerts to configure only the independent five-minute Wizards check.
+param([switch]$SpikeAlerts)
+
 $ErrorActionPreference = "Stop"
 if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
   $PSNativeCommandUseErrorActionPreference = $false
@@ -14,6 +17,51 @@ $SCHEDULE = "0 12,18 * * *"
 $TIME_ZONE = "America/Chicago"
 $URI = "https://buyback-web-staging-rrogeqxyea-uc.a.run.app/api/cron/magic-news"
 $ENV_FILE = Join-Path $PSScriptRoot "..\web\.env.local"
+
+
+if ($SpikeAlerts) {
+  # Keep the existing full digest schedule. This independent job polls only the
+  # official article index and never calls the briefing or poster generators.
+  $parent = "projects/$PROJECT_ID/locations/$REGION"
+  $jobId = "magic-news-spikes"
+  $job = "$parent/jobs/$jobId"
+  $api = "https://cloudscheduler.googleapis.com/v1"
+  $secret = gcloud secrets versions access latest --secret=CRON_SECRET --project=$PROJECT_ID 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $secret) { throw "Could not read the server cron secret." }
+  $access = gcloud auth print-access-token --project=$PROJECT_ID 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $access) { throw "Could not authenticate to Scheduler." }
+  $auth = @{Authorization = "Bearer $($access.Trim())"}
+  $body = @{
+    name = $job
+    schedule = "*/5 * * * *"
+    timeZone = $TIME_ZONE
+    attemptDeadline = "180s"
+    httpTarget = @{
+      uri = "$($URI)?spikes=1"
+      httpMethod = "POST"
+      headers = @{"Content-Type" = "application/json"; "x-cron-secret" = $secret.Trim()}
+    }
+  } | ConvertTo-Json -Depth 5 -Compress
+  # Use the REST API to keep the cron secret out of command arguments and output.
+  $exists = $true
+  try {
+    $null = Invoke-RestMethod -Method Get -Uri "$api/$job" -Headers $auth -ErrorAction Stop
+  } catch {
+    if ([int]$_.Exception.Response.StatusCode -ne 404) { throw "Cannot inspect Scheduler job." }
+    $exists = $false
+  }
+  try {
+    if ($exists) {
+      $null = Invoke-RestMethod -Method Patch -Uri "$api/$($job)?updateMask=schedule,timeZone,attemptDeadline,httpTarget" -Headers $auth -ContentType "application/json" -Body $body -ErrorAction Stop
+    } else {
+      $null = Invoke-RestMethod -Method Post -Uri "$api/$parent/jobs" -Headers $auth -ContentType "application/json" -Body $body -ErrorAction Stop
+    }
+  } catch {
+    throw "Wizards spike scheduler update failed. Verify Cloud Scheduler access and the cron secret."
+  }
+  Write-Host "Configured $jobId every five minutes. Check its enabled state in Cloud Scheduler."
+  return
+}
 
 function Get-EnvValue([string]$Name) {
   if (-not (Test-Path $ENV_FILE)) { return $null }

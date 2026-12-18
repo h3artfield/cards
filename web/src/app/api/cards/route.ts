@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
+import { DEFAULT_STORE_ID } from "@/lib/firebase/collections";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import {
   customerOwnsOrder,
@@ -139,11 +140,11 @@ export async function PATCH(req: NextRequest) {
     const scope = requireStoreScope(auth, req);
     if (scope instanceof Response) return scope;
 
-    if ((order.storeId?.trim() || scope.storeId) !== scope.storeId) {
+    if ((order.storeId?.trim() || DEFAULT_STORE_ID) !== scope.storeId) {
       return jsonError("Card belongs to another store", 403);
     }
 
-    const updated = { ...card, ...updates, id: card.id };
+    const updated = { ...card, ...updates, id: card.id, orderId: card.orderId };
     await dataStore.saveCard(updated);
     return jsonOk({ card: updated });
   } catch (err) {

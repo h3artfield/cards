@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { binderPriceGap, COLLECTION_FINISH_LABELS } from "@/lib/collection/collection-finish";
 import type { CollectionCardPricePayload } from "@/lib/collection/collection-price";
-import { isCollectionCommander } from "@/lib/collection/collection-binder";
+import { isCollectionCommander, cardMatchesCollectionGame } from "@/lib/collection/collection-binder";
+import { OracleExplain } from "@/components/professor/OracleExplain";
 import {
   MARKET_TONE_LABELS,
   monthlySalesFromPoints,
@@ -265,12 +266,11 @@ export function CollectionCardPriceSheet({
         <div className="flex items-start gap-4">
           {card.frontImageUrl &&
           !card.frontImageUrl.includes("00000000-0000-0000-0000-000000000000") ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={card.frontImageUrl}
-              alt=""
-              className="h-40 w-[7.15rem] shrink-0 object-cover"
-            />
+            <div className="oracle-plate h-40 w-[7.15rem] shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={card.frontImageUrl} alt="" className="h-full w-full object-cover" />
+              {cardMatchesCollectionGame(card, "magic") && <OracleExplain slug={slug} name={card.displayName} oracleId={card.oracleId} image />}
+            </div>
           ) : null}
           <div className="min-w-0 flex-1">
             <h2

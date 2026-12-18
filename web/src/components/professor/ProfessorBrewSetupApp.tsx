@@ -1,4 +1,5 @@
 "use client";
+import {BuildAround} from "./BuildAround";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -293,7 +294,7 @@ export function ProfessorBrewSetupApp({
           | null;
         if (!createRes.ok || !created?.deck) throw new Error(created?.error ?? "Could not save this list");
         const deckId = created.deck.deckId;
-        await fetch(`/api/store/${slug}/professor/deck-review`, {
+        const review = await fetch(`/api/store/${slug}/professor/deck-review`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -306,8 +307,9 @@ export function ProfessorBrewSetupApp({
             commanderStyle: composedCommanderStyle,
             deckPreferences: deckPreferencesText.trim() || undefined,
           }),
-        }).catch(() => undefined);
-        router.push(`/s/${slug}/decks/${encodeURIComponent(deckId)}`);
+        }).catch(() => null);
+        const reviewFlag = review?.ok ? "" : "?review=unconfirmed";
+        router.push(`/s/${slug}/decks/${encodeURIComponent(deckId)}${reviewFlag}`);
         return;
       }
 
@@ -443,6 +445,7 @@ export function ProfessorBrewSetupApp({
           ) : null}
         </div>
 
+        <BuildAround slug={slug}/>
         <div className="professor-mtg-chamber mt-10">
           <div
             className={`professor-mtg-chamber__inner relative ${

@@ -34,10 +34,11 @@ export async function enrichSolDirectedDeckForDisplayV111(args: {
     return { imageUrls: {}, inventoryByName: {}, tcgPricesByName: {} };
   }
 
+  const signal=AbortSignal.timeout(8000);
   const [imageUrls, inventoryMatch, tcgPricesByName] = await Promise.all([
-    resolveProfessorBrewCardImageMap(cardNames),
+    resolveProfessorBrewCardImageMap(cardNames,signal),
     matchProfessorDeckCardsInStoreInventory({ storeSlug: args.storeSlug, cardNames }),
-    resolveProfessorBrewCardTcgPriceMap(cardNames),
+    resolveProfessorBrewCardTcgPriceMap(cardNames,signal),
   ]);
 
   return {

@@ -272,4 +272,50 @@ check("a mono-color deck other than white gets its basics topped up", () => {
   assert.equal(repaired.deck.landCount, 17);
 });
 
+check("an impossible dual target cannot cycle between interchangeable duals", () => {
+  const duals = ["Steam Vents", "Breeding Pool", "Stomping Ground"].map(
+    (name): LandPoolEntryV11 => ({ ...basicEntry(name, 1), isBasic: false, category: "dual" }),
+  );
+  const result = repairSolDirectedLandBaseV111({
+    deck: deckWithLands({
+      commanderName: "Miirym",
+      colorIdentity: ["G", "R", "U"],
+      lands: [{ name: "Steam Vents", copies: 1 }, { name: "Forest", copies: 1 }],
+    }),
+    landPool: { ...monoBlackLandPool, entries: [basicEntry("Forest", 8), ...duals] },
+    contract: { ...monoBlackContract, landPlan: { architecture: [{ role: "dual", count: 12 }] } } as unknown as RetrievalContractV11,
+    catalog,
+  });
+  assert.equal(result.deck.landCount, 2);
+  assert.equal(result.repairs.length, 1);
+  assert.ok(result.deck.lands.some(land => land.name === "Steam Vents"));
+});
+
+check("a request to remove the only eligible basic cannot replace it with itself", () => {
+  const result = repairSolDirectedLandBaseV111({
+    deck: deckWithLands({
+      commanderName: "Nashi",
+      colorIdentity: ["B"],
+      lands: [{ name: "Swamp", copies: 3 }],
+    }),
+    landPool: monoBlackLandPool,
+    contract: monoBlackContract,
+    professorVerdict: { ...monoBlackVerdict, requiredChanges: [], offPlanCards: ["Swamp"] },
+    catalog,
+  });
+  assert.equal(result.deck.landCount, 3);
+  assert.deepEqual(result.repairs, []);
+});
+
+check("a capped basic cannot silently delete lands on a failed swap", () => {
+  const result = repairSolDirectedLandBaseV111({
+    deck: monoBlackDeck,
+    landPool: { ...monoBlackLandPool, entries: [basicEntry("Swamp", 10)] },
+    contract: monoBlackContract,
+    catalog,
+  });
+  assert.equal(result.deck.landCount, monoBlackDeck.landCount);
+  assert.deepEqual(result.deck.lands, monoBlackDeck.lands);
+});
+
 console.log(`\nprofessor-sol-directed-land-base-repair-v1-1-1 selftest passed (${n} checks)`);

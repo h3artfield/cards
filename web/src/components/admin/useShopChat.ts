@@ -18,6 +18,8 @@ import {
   type ChatCustomerRef,
   type ChatItem,
 } from "@/lib/shop-assistant/chat-client";
+import { isSetupQuestion } from "@/lib/staff-assistant/setup-guide";
+import { shiftQuestion } from "@/lib/shop-assistant/shift-questions";
 import { readShopReply } from "@/lib/shop-assistant/detect";
 import { forgetStoredReport } from "@/lib/shop-assistant/report-storage";
 
@@ -92,31 +94,23 @@ function newTurnId(): string {
 
 export function useShopChat(staffId: string): ShopChat {
   const [enabled, setEnabled] = useState(false);
-  const [items, setItems] = useState<ChatItem[]>([]);
+  // StaffAssistantFor remounts whenever shop, user or staff identity changes.
+  const [saved] = useState(() => readChatStore(staffId));
+  const [items, setItems] = useState<ChatItem[]>(saved?.items ?? []);
   const [busy, setBusy] = useState(false);
-  const [refs, setRefs] = useState<ChatCustomerRef[]>([]);
-  const refsRef = useRef<ChatCustomerRef[]>([]);
-  const itemsRef = useRef<ChatItem[]>([]);
-  const nextId = useRef(1);
+  const [refs, setRefs] = useState<ChatCustomerRef[]>(saved?.refs ?? []);
+  const refsRef = useRef<ChatCustomerRef[]>(refs);
+  const itemsRef = useRef<ChatItem[]>(items);
+  const nextId = useRef(saved?.next ?? 1);
   const request = useRef<AbortController | null>(null);
-  const skipSave = useRef(true);
+
 
   useEffect(() => {
-    if (skipSave.current) return;
+
     writeChatStore(staffId, items, refs, nextId.current);
   }, [items, refs, staffId]);
 
-  useEffect(() => {
-    const saved = readChatStore(staffId);
-    if (saved) {
-      itemsRef.current = saved.items;
-      setItems(saved.items);
-      refsRef.current = saved.refs;
-      setRefs(saved.refs);
-      nextId.current = saved.next;
-    }
-    skipSave.current = false;
-  }, [staffId]);
+
 
   const update = useCallback((change: (current: ChatItem[]) => ChatItem[]) => {
     itemsRef.current = change(itemsRef.current);
@@ -184,9 +178,11 @@ export function useShopChat(staffId: string): ShopChat {
       const controller = new AbortController();
       request.current = controller;
       setBusy(true);
-      adminFetch("/api/admin/shop-assistant/chat", {
+      const shift = customers.length === 0 && shiftQuestion(text);
+      const setup = customers.length === 0 && isSetupQuestion(text);
+      adminFetch(setup ? "/api/admin/assistant" : shift ? "/api/admin/shop-assistant" : "/api/admin/shop-assistant/chat", {
         method: "POST",
-        body: JSON.stringify({
+        body: JSON.stringify(shift || setup ? { query: text } : {
           message: text,
           history,
           refs: refsRef.current,
@@ -203,6 +199,23 @@ export function useShopChat(staffId: string): ShopChat {
             ? await readStream(res.body!, controller.signal)
             : await res.json().catch(() => null);
           if (controller.signal.aborted) return;
+          if (setup) {
+            const id = nextId.current++;
+            const item: ChatItem = res.ok && data && typeof data === "object" && "answer" in data && typeof data.answer === "string"
+              ? {id,kind:"assistant",text:data.answer,panels:[],confirms:[]}
+              : {id,kind:"error",text:"Check your staff sign-in and try again."};
+            update(current => [...current, item]);
+            return;
+          }
+          if (shift) {
+            const result = readShopReply(res.ok, res.status, data);
+            const id = nextId.current++;
+            const item: ChatItem = result.kind === "answer"
+              ? { id, kind: "assistant", text: "Here’s what I checked for this shift.", panels: [{ tool: shift, answer: result.answer }], confirms: [] }
+              : { id, kind: "error", text: result.kind === "error" ? result.message : "Couldn’t load the shift check." };
+            update((current) => [...current, item]);
+            return;
+          }
           // A stream that ended in an error event is an error reply.
           const failed = streamed && data !== null && typeof data === "object" && "streamError" in data;
           const reply = readAgentReply(res.ok && !failed, failed ? { error: (data as { streamError: unknown }).streamError } : data);

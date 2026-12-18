@@ -5,10 +5,10 @@ export const DECK_COMPETITIVE_ASSESSMENT_DESIGN_VERSION = "deck-competitive-asse
 
 export const COMMANDER_BRACKET_NAMES: Record<1 | 2 | 3 | 4 | 5, string> = {
   1: "Exhibition",
-  2: "Core",
-  3: "Upgraded",
-  4: "Optimized",
-  5: "cEDH",
+  2: "Battlecruiser",
+  3: "Clash",
+  4: "High-Power",
+  5: "Unlimited",
 };
 
 export function createUnimplementedCompetitiveAssessment(): DeckCompetitiveAssessment {

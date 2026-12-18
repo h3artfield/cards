@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import {
-  SOL_DIRECTED_DECK_DISPLAY_ORDER_V1,
-  SOL_DIRECTED_DECK_DISPLAY_SECTION_LABELS,
-} from "@/lib/deck-synthesis/professor-sol-directed-deck-display-v1-1-1";
-import { scryfallNamedImageUrl, scryfallPrintingImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { collectionPrintingImage } from "@/lib/collection/collection-printing-image";
+import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import { tcgPriceForCardName } from "@/lib/deck-synthesis/professor-brew-scryfall-prices-v1";
-import { eventRegistrationBracketV1 } from "@/lib/professor-deck-editor/event-registration-bracket-v1";
+import { deckCardKeyV1 } from "@/lib/professor-deck-editor/types-v1";
 import { COMMANDER_LIBRARY_SIZE_V1 } from "@/lib/professor-deck-editor/legality-v1";
+import { ProfessorWorkshop } from "./ProfessorWorkshop";
 import { DeckWorkspaceSummary } from "../DeckWorkspaceSummary";
 import { DeckActionsV1 } from "./DeckActionsV1";
 import { DeckShopActionsV1, type DeckShoppingOfferV1 } from "./DeckShopActionsV1";
-import { normalizeCardName } from "@/lib/collection/owned-index";
+import { professorShoppingSplit } from "@/lib/professor-deck-editor/cart-stock";
+import type {HeaderPreview} from "./DeckBridge";
 import { addPrintingsToCollection } from "./add-to-collection-v1";
 import {
   DeckSpotlightProvider,
@@ -75,54 +74,6 @@ import { useDeckEditor } from "./useDeckEditor";
 import { useDeckSynergy } from "./useDeckSynergy";
 import type { CosV1Score } from "@/lib/commander-optimization-score/v1/types";
 
-/** Physical cards, not rows: basic lands collapse into one row carrying a count. */
-async function binderNamesInCollection(slug: string): Promise<Set<string>> {
-  try {
-    const res = await fetch(`/api/store/${encodeURIComponent(slug)}/collection`, {
-      credentials: "include",
-    });
-    if (!res.ok) return new Set();
-    const data = (await res.json()) as { cards?: { status?: string; displayName?: string }[] };
-    return new Set(
-      (data.cards ?? [])
-        .filter((card) => card.status === "owned" && card.displayName)
-        .map((card) => normalizeCardName(card.displayName))
-        .filter((name) => name.length > 0),
-    );
-  } catch {
-    return new Set();
-  }
-}
-
-/** Writes card names through the list importer and reports any name that did not land. */
-async function importNamesIntoBinder(
-  slug: string,
-  lines: readonly { name: string; quantity: number }[],
-): Promise<{ saved: number; missed: string[] }> {
-  if (!lines.length) return { saved: 0, missed: [] };
-  try {
-    const res = await fetch(`/api/store/${encodeURIComponent(slug)}/collection/import`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({
-        text: lines.map((line) => `${line.quantity} ${line.name}`).join("\n"),
-      }),
-    });
-    if (!res.ok) return { saved: 0, missed: lines.map((line) => line.name) };
-    const data = (await res.json()) as { cards?: { displayName?: string }[] };
-    const savedNames = new Set(
-      (data.cards ?? []).map((card) => normalizeCardName(card.displayName)).filter((name) => name.length > 0),
-    );
-    const missed = lines
-      .filter((line) => !savedNames.has(normalizeCardName(line.name)))
-      .map((line) => line.name);
-    return { saved: lines.length - missed.length, missed };
-  } catch {
-    return { saved: 0, missed: lines.map((line) => line.name) };
-  }
-}
-
 function copiesOfV1(cards: readonly DeckEditorCard[]): number {
   return cards.reduce((sum, card) => sum + card.copies, 0);
 }
@@ -176,7 +127,7 @@ function ProfessorDeckEditorBody({
   const spotlightApi = useDeckSpotlightApi();
 
   const [viewMode, setViewMode] = useState<DeckEditorViewModeV1>("text");
-  const [groupMode, setGroupMode] = useState<DeckEditorGroupModeV1>("type");
+  const [selectedMode, setGroupMode] = useState<DeckEditorGroupModeV1>("type");
   const [sortMode, setSortMode] = useState<DeckEditorSortModeV1>("name");
   const [activeFacets, setActiveFacets] = useState<string[]>([]);
   const [synergyKey, setSynergyKey] = useState<string | null>(null);
@@ -200,6 +151,9 @@ function ProfessorDeckEditorBody({
   const [changeLogOpen, setChangeLogOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const drawerRef=useRef<HTMLDetailsElement>(null);
+  const [requestedReport, requestReport] = useState(false);
+  const deferredPreview = useRef<Parameters<HeaderPreview["open"]> | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   const deck = payload?.deck ?? null;
@@ -214,7 +168,7 @@ function ProfessorDeckEditorBody({
     // The list view needs them too: hover previews and the grab ghost show the card.
     images: true,
     inventory: true,
-    prices: groupMode === "price" || sortMode === "price",
+    prices: selectedMode === "price" || sortMode === "price",
   });
   const displayImageUrls = useMemo(() => {
     const urls = { ...enrichment.imageUrls };
@@ -225,11 +179,11 @@ function ProfessorDeckEditorBody({
       }
       const stock = enrichment.inventoryByName[name];
       if ((stock?.quantity ?? 0) > 0 && stock?.scryfallId) {
-        urls[name] = scryfallPrintingImageUrl(stock.scryfallId);
+        urls[name] = collectionPrintingImage({scryfallId:stock.scryfallId,frontImageUrl:urls[name]??scryfallNamedImageUrl(name)});
       }
     };
     if (deck) {
-      for (const commander of deckCommandersV1(deck)) apply(commander.name);
+      for (const commander of deckCommandersV1(deck)) apply(commander.name, commander.printing);
       for (const card of deck.cards) apply(card.name, card.printing);
     }
     return urls;
@@ -240,81 +194,37 @@ function ProfessorDeckEditorBody({
   const cart = useCart(slug);
   const [cartOpen, setCartOpen] = useState(false);
 
-  /**
-   * Whether a card can go in the cart.
-   *
-   * It needs a shelf item to buy and a price to charge for it. A priced,
-   * in-stock card is exactly what the green outline already promises, so the
-   * Cart bucket appears on the cards a player has been told are buyable and
-   * nowhere else — a bucket that rejects the card you dropped in it is worse
-   * than no bucket.
-   */
-  const buyHereCopies = (card: DeckEditorCard): number => {
-    if (card.copyOwnership) return card.copyOwnership.buyHere;
-    const entry = enrichment.inventoryByName[card.name];
-    const owned = card.derivedMarkers?.some((marker) => marker.kind === "owned");
-    if (owned) return 0;
-    return entry?.quantity && entry.quantity > 0 ? card.copies : 0;
-  };
+  const shopping = useCallback((card: DeckEditorCard) =>
+    professorShoppingSplit(card, enrichment.inventoryByName[card.name]),[enrichment.inventoryByName]);
+  const cartEligible = (card: DeckEditorCard) => shopping(card).buyHere > 0;
 
-  const cartEligible = (card: DeckEditorCard): boolean => {
-    const entry = enrichment.inventoryByName[card.name];
-    return Boolean(
-      buyHereCopies(card) > 0 &&
-        entry?.inventoryItemId &&
-        entry.quantity > 0 &&
-        entry.listPrice != null &&
-        entry.listPrice > 0,
-    );
-  };
-
-  const addToCart = (card: DeckEditorCard, quantity = buyHereCopies(card) || 1) => {
-    const entry = enrichment.inventoryByName[card.name];
-    const wanted = card.printing?.scryfallId;
-    const chosen = wanted
-      ? entry?.shelfCopies?.find((copy) => copy.scryfallId === wanted && copy.quantity > 0)
-      : undefined;
-    const inventoryItemId = chosen?.inventoryItemId ?? entry?.inventoryItemId;
-    const listPrice = chosen?.listPrice ?? entry?.listPrice ?? 0;
-    const available = chosen?.quantity ?? entry?.quantity ?? 0;
-    if (!inventoryItemId || available <= 0) return;
+  const addToCart = useCallback((card: DeckEditorCard, quantity?: number) => {
+    const { offer, buyHere } = shopping(card);
+    if (!offer || !buyHere) return;
     cart.add({
-      inventoryItemId,
+      ...offer,
       name: card.name,
-      setName: chosen?.setName ?? entry?.setName,
       imageUrl: displayImageUrls[card.name],
-      unitPrice: listPrice,
-      // Never offer more copies than are on the shelf.
-      maxQuantity: Math.max(1, available),
-      quantity: Math.min(Math.max(1, quantity), Math.max(1, available)),
+      quantity: Math.min(Math.max(1, quantity ?? buyHere), offer.maxQuantity),
     });
     setCartFlash(card.name);
-  };
+  },[cart,displayImageUrls,shopping]);
 
-  const addBuyHereToCart = () => {
-    if (!deck) return;
-    const copiesByItem = new Map<string, { card: DeckEditorCard; copies: number }>();
-    for (const card of deck.cards) {
-      if (card.board !== "mainboard" || !cartEligible(card)) continue;
-      const itemId = enrichment.inventoryByName[card.name]?.inventoryItemId;
-      if (!itemId) continue;
-      const copies = buyHereCopies(card);
-      if (copies <= 0) continue;
-      const existing = copiesByItem.get(itemId);
-      if (existing) existing.copies += copies;
-      else copiesByItem.set(itemId, { card, copies });
+  const headerPreview=useRef<HeaderPreview>(null);
+  const [availableCount,setAvailableCount]=useState(0);
+  const workshopOpen = deck?.reportVersion === 2 || requestedReport;
+  const openPreview = useCallback((...args: Parameters<HeaderPreview["open"]>) => {
+    if (headerPreview.current) return headerPreview.current.open(...args);
+    deferredPreview.current = args;
+    requestReport(true);
+  }, []);
+  useEffect(() => {
+    if (workshopOpen && headerPreview.current && deferredPreview.current) {
+      headerPreview.current.open(...deferredPreview.current);
+      deferredPreview.current = null;
     }
-    if (copiesByItem.size === 0) return;
-    for (const { card, copies } of copiesByItem.values()) {
-      addToCart(card, copies);
-    }
-    const added = copiesByItem.size;
-    setCartFlash(
-      added === 1
-        ? [...copiesByItem.values()][0]!.card.name
-        : `${added} buy-here cards`,
-    );
-  };
+  }, [workshopOpen]);
+  const addBuyHereToCart=useCallback(()=>openPreview("cart"),[openPreview]);
 
   useEffect(() => {
     if (!cartFlash) return;
@@ -337,6 +247,7 @@ function ProfessorDeckEditorBody({
   // uses the feature never pays for it.
   const selectForSynergy = (cardKey: string) => {
     synergy.enable();
+    if(drawerRef.current) drawerRef.current.open=true;
     setSynergyKey((current) => (current === cardKey ? null : cardKey));
   };
 
@@ -369,7 +280,8 @@ function ProfessorDeckEditorBody({
       const shortcut = (event.key === "k" && (event.metaKey || event.ctrlKey)) || (event.key === "/" && !typing);
       if (!shortcut) return;
       event.preventDefault();
-      searchRef.current?.focus();
+      if(searchRef.current?.getClientRects().length) searchRef.current.focus();
+      else {if(drawerRef.current) drawerRef.current.open=true;drawerRef.current?.querySelector<HTMLInputElement>(".deck-editor-toolbar__add input")?.focus()}
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -394,15 +306,10 @@ function ProfessorDeckEditorBody({
     if (!deck) return tally;
     for (const card of deck.cards) {
       if (card.board !== "mainboard") continue;
-      if (card.copyOwnership) {
-        tally.owned += card.copyOwnership.owned;
-        tally.buyHere += card.copyOwnership.buyHere;
-        tally.needElsewhere += card.copyOwnership.needElsewhere;
-        continue;
-      }
-      const entry = enrichment.inventoryByName[card.name];
-      if (entry?.quantity && entry.quantity > 0) tally.buyHere += card.copies;
-      else tally.needElsewhere += card.copies;
+      const split = professorShoppingSplit(card, enrichment.inventoryByName[card.name]);
+      tally.owned += split.owned;
+      tally.buyHere += split.buyHere;
+      tally.needElsewhere += split.needElsewhere;
     }
     return tally;
   }, [deck, enrichment.inventoryByName]);
@@ -431,18 +338,8 @@ function ProfessorDeckEditorBody({
     };
     for (const card of deck.cards) {
       if (card.board !== "mainboard") continue;
-      if (card.copyOwnership) {
-        if (card.copyOwnership.needElsewhere > 0) {
-          rows.push({
-            name: card.name,
-            copies: card.copyOwnership.needElsewhere,
-            ...printingOf(card),
-          });
-        }
-        continue;
-      }
-      const qty = enrichment.inventoryByName[card.name]?.quantity ?? 0;
-      if (qty <= 0) rows.push({ name: card.name, copies: card.copies, ...printingOf(card) });
+      const { needElsewhere } = professorShoppingSplit(card, enrichment.inventoryByName[card.name]);
+      if (needElsewhere > 0) rows.push({ name: card.name, copies: needElsewhere, ...printingOf(card) });
     }
     return rows;
   }, [deck, enrichment.faces, enrichment.inventoryByName]);
@@ -479,126 +376,12 @@ function ProfessorDeckEditorBody({
   };
 
   const addAllToCollection = async () => {
-    const note = await addCardsToCollection(
-      (deck?.cards ?? []).filter((card) => card.board === "mainboard"),
-    );
-    if (!deck) return note;
-    const binderNames = await binderNamesInCollection(slug);
-    const missing = deckCommandersV1(deck)
-      .map((commander) => commander?.name?.trim() ?? "")
-      .filter((name) => name && !binderNames.has(normalizeCardName(name)));
-    if (!missing.length) return note;
-    const imported = await importNamesIntoBinder(
-      slug,
-      missing.map((name) => ({ name, quantity: 1 })),
-    );
-    if (imported.missed.length) {
-      return `${note} Could not add ${imported.missed.join(", ")}.`;
-    }
-    return imported.saved === 1
-      ? `${note} Added the commander to your binder.`
-      : `${note} Added the commanders to your binder.`;
+    openPreview("binder");
+    return "Check the copies in the preview.";
   };
-
-  const addDeckToBinder = async () => {
-    if (!deck) return "Open the deck once, then add it to your binder.";
-    const binderNames = await binderNamesInCollection(slug);
-    const inBinder = (name: string) => binderNames.has(normalizeCardName(name));
-    // The commander and partner live outside the 99. A full-deck add has to
-    // write them by name; a printing id from the image loader can be missing
-    // or rejected, and that used to leave them out of the binder.
-    const commanders = new Map<string, number>();
-    for (const commander of deckCommandersV1(deck)) {
-      const name = commander?.name?.trim();
-      if (!name || inBinder(name)) continue;
-      commanders.set(name, 1);
-    }
-    const commanderKeys = new Set([...commanders.keys()].map((name) => normalizeCardName(name)));
-    const rows = deck.cards
-      .filter((card) => card.board === "mainboard")
-      .flatMap((card) => {
-        const owned =
-          card.copyOwnership?.owned ??
-          (card.derivedMarkers?.some((marker) => marker.kind === "owned") ? card.copies : 0);
-        const copies = Math.max(0, card.copies - owned);
-        return copies > 0 ? [{ ...card, copies }] : [];
-      });
-    for (const card of rows) {
-      const key = normalizeCardName(card.name);
-      for (const [name, qty] of commanders) {
-        if (normalizeCardName(name) === key) commanders.set(name, Math.max(qty, card.copies));
-      }
-    }
-    const stillOut = rows.filter((card) => {
-      const key = normalizeCardName(card.name);
-      return key && !commanderKeys.has(key) && !inBinder(card.name);
-    });
-    const matched = stillOut.filter((card) => printingIdFor(card));
-    const byName = new Map<string, number>();
-    const addByName = (name: string, quantity: number) => {
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      byName.set(trimmed, Math.max(byName.get(trimmed) ?? 0, Math.max(1, quantity)));
-    };
-    for (const card of stillOut) {
-      if (!printingIdFor(card)) addByName(card.name, card.copies);
-    }
-    for (const [name, quantity] of commanders) addByName(name, quantity);
-    if (!matched.length && byName.size === 0) {
-      return "Those cards are already in your binder.";
-    }
-    const idToNames = new Map<string, string[]>();
-    for (const card of matched) {
-      const id = printingIdFor(card);
-      if (!id) continue;
-      const names = idToNames.get(id) ?? [];
-      names.push(card.name.trim());
-      idToNames.set(id, names);
-    }
-    const printed = matched.length
-      ? await addPrintingsToCollection(
-          slug,
-          [...idToNames].map(([scryfallId, names]) => ({
-            scryfallId,
-            quantity: names.reduce((sum, name) => {
-              const card = matched.find((row) => row.name.trim() === name);
-              return sum + Math.max(1, card?.copies ?? 1);
-            }, 0),
-          })),
-        )
-      : { added: 0, failed: 0, failedIds: [] };
-    for (const id of printed.failedIds) {
-      for (const name of idToNames.get(id) ?? []) addByName(name, 1);
-    }
-    const imported = await importNamesIntoBinder(
-      slug,
-      [...byName].map(([name, quantity]) => ({ name, quantity })),
-    );
-    editor.reload();
-    const missedCommanders = imported.missed.filter((name) => commanderKeys.has(normalizeCardName(name)));
-    const commanderSaved = [...commanders.keys()].filter(
-      (name) => !imported.missed.some((missed) => normalizeCardName(missed) === normalizeCardName(name)),
-    ).length;
-    if (missedCommanders.length) {
-      const added = printed.added + imported.saved;
-      return added
-        ? `Added ${added} to your binder. Could not add ${missedCommanders.join(", ")}.`
-        : `Could not add ${missedCommanders.join(", ")}.`;
-    }
-    if (!printed.added && commanderSaved > 0 && imported.saved === commanderSaved) {
-      return commanderSaved === 1
-        ? "Added the commander to your binder."
-        : "Added the commanders to your binder.";
-    }
-    const added = printed.added + imported.saved;
-    if (printed.failed > 0 && imported.missed.length) {
-      return `Added ${added} to your binder. ${imported.missed.length} could not be matched.`;
-    }
-    return added === 1 ? "Added to your binder." : `Added ${added} to your binder.`;
-  };
-
+  const addDeckToBinder = () => openPreview("binder",true);
   const spotlightKeys = useMemo(() => {
-    const keys: DeckOutlineKeysV1 = {
+    const keys: Record<keyof DeckOutlineKeysV1, Set<string>> = {
       user: new Set(),
       professor: new Set(),
       game_changer: new Set(),
@@ -617,27 +400,9 @@ function ProfessorDeckEditorBody({
       if (card.derivedMarkers?.some((marker) => marker.kind === "structural")) {
         keys.core.add(card.cardKey);
       }
-      const entry = enrichment.inventoryByName[card.name];
-      const ownedCopies =
-        card.copyOwnership?.owned ??
-        (card.derivedMarkers?.some((marker) => marker.kind === "owned") ? card.copies : 0);
-      if (ownedCopies > 0) keys.owned.add(card.cardKey);
-      const buyCopies = card.copyOwnership
-        ? card.copyOwnership.buyHere
-        : ownedCopies > 0
-          ? 0
-          : entry?.quantity && entry.quantity > 0
-            ? card.copies
-            : 0;
-      if (
-        buyCopies > 0 &&
-        entry?.inventoryItemId &&
-        entry.quantity > 0 &&
-        entry.listPrice != null &&
-        entry.listPrice > 0
-      ) {
-        keys.buy_here.add(card.cardKey);
-      }
+      const split = professorShoppingSplit(card, enrichment.inventoryByName[card.name]);
+      if (split.owned > 0) keys.owned.add(card.cardKey);
+      if (split.buyHere > 0) keys.buy_here.add(card.cardKey);
     }
     return keys;
   }, [deck, enrichment.inventoryByName]);
@@ -672,11 +437,11 @@ function ProfessorDeckEditorBody({
 
   useEffect(() => {
     onShopping?.({
-      buyHereCount: ownershipTally.buyHere,
+      buyHereCount: availableCount,
       needed: cardsStillNeeded,
       addAll: addBuyHereToCart,
     });
-  }, [onShopping, ownershipTally.buyHere, cardsStillNeeded, addBuyHereToCart]);
+  }, [onShopping, availableCount, cardsStillNeeded, addBuyHereToCart]);
 
   /** The mainboard, which is the only board the bracket and the score read. */
   const mainboardCards = useMemo(
@@ -770,6 +535,20 @@ function ProfessorDeckEditorBody({
     return { markerLabels, priceByName };
   }, [enrichment.tcgPricesByName, markerLabels]);
 
+  const roleBoardGroups = useMemo(() => {
+    const buckets = new Map<string, DeckEditorCard[]>();
+    for (const card of deck?.cards ?? []) {
+      if (card.board !== "mainboard") continue;
+      for (const key of groupKeysForV1(card, "semanticRole", groupingContext)) {
+        const bucket = buckets.get(key);
+        if (bucket) bucket.push(card);
+        else buckets.set(key, [card]);
+      }
+    }
+    return sortGroupsV1("semanticRole", [...buckets.entries()]);
+  }, [deck?.cards, groupingContext]);
+  const groupMode=focusGroup&&roleBoardGroups.some(([label])=>label===focusGroup)?"semanticRole":selectedMode;
+
   const groups = useMemo(() => {
     const buckets = new Map<string, DeckEditorCard[]>();
     for (const card of partition.deckCards) {
@@ -814,18 +593,7 @@ function ProfessorDeckEditorBody({
     return sortGroupsV1(groupMode, [...buckets.entries()]);
   }, [deck?.cards, groupMode, groupingContext]);
 
-  const roleBoardGroups = useMemo(() => {
-    const buckets = new Map<string, DeckEditorCard[]>();
-    for (const card of deck?.cards ?? []) {
-      if (card.board !== "mainboard") continue;
-      for (const key of groupKeysForV1(card, "semanticRole", groupingContext)) {
-        const bucket = buckets.get(key);
-        if (bucket) bucket.push(card);
-        else buckets.set(key, [card]);
-      }
-    }
-    return sortGroupsV1("semanticRole", [...buckets.entries()]);
-  }, [deck?.cards, groupingContext]);
+
 
   const roleDistribution = useMemo(
     () => buildDeckDistributionV1("semanticRole", roleBoardGroups),
@@ -878,15 +646,7 @@ function ProfessorDeckEditorBody({
    * at all. Checked against the unfiltered board, so typing in the filter box
    * narrows the focused group instead of throwing the focus away.
    */
-  useEffect(() => {
-    if (!focusGroup) return;
-    if (
-      groupMode !== "semanticRole" &&
-      roleBoardGroups.some(([label]) => label === focusGroup)
-    ) {
-      setGroupMode("semanticRole");
-    }
-  }, [focusGroup, groupMode, roleBoardGroups]);
+
 
   const activeFocus =
     focusGroup &&
@@ -1176,6 +936,36 @@ function ProfessorDeckEditorBody({
   const sectionCount = (shown: readonly DeckEditorCard[], total: number) =>
     filtering ? `${copiesOfV1(shown)} of ${total}` : String(total);
 
+  const addSearch = (withShortcut:boolean) => (
+            <DeckEditorCardSearch
+              slug={slug}
+              buildId={buildId}
+              deckId={deckId}
+              inputRef={withShortcut?searchRef:undefined}
+              boardOf={boardOf}
+              onAdd={(hit, destination) => {
+                const cardKey = deckCardKeyV1(hit);
+                applyOps([{op:"addCard",oracleId:hit.oracleId,name:hit.name,board:destination,isLand:hit.isLand}],
+                  {undo:[{op:"removeCard",cardKey}],message:hit.name+" added."});
+              }}
+              onMove={(hit, destination) => {
+                const card = deck.cards.find(
+                  (candidate) =>
+                    (hit.oracleId && candidate.oracleId === hit.oracleId) ||
+                    candidate.name.toLowerCase() === hit.name.toLowerCase(),
+                );
+                if (card) move(card, destination);
+              }}
+              onMakeCommander={(hit) =>
+                makeCommander({
+                  oracleId: hit.oracleId,
+                  name: hit.name,
+                  colorIdentity: hit.colorIdentity,
+                })
+              }
+            />
+  );
+
   return (
     <CardImageUrlsProviderV1 imageUrls={displayImageUrls}>
     <CardGrabProviderV1
@@ -1200,7 +990,7 @@ function ProfessorDeckEditorBody({
               scryfallNamedImageUrl(deck.commander.name)
             }
             playstyle={playstyleFromDeckName(deck.commander.name, deck.deckName)}
-            bracket={eventRegistrationBracketV1(deck).bracket ?? deck.bracket}
+            bracket={null}
             grade={null}
             libraryCount={libraryCount}
             libraryLegal={payload.legality?.commanderLegal ?? false}
@@ -1220,7 +1010,7 @@ function ProfessorDeckEditorBody({
             reportLabel="Check bracket"
             onOpenReport={readyToGrade ? () => setRegradeOpen(true) : undefined}
             onAddBuyHereToCart={
-              ownershipTally.buyHere > 0 ? addBuyHereToCart : undefined
+              ownershipTally.buyHere > 0 ? ()=>openPreview("cart",true) : undefined
             }
             profileSpokes={profileSpokes}
             focusedProfile={activeFocus}
@@ -1238,7 +1028,7 @@ function ProfessorDeckEditorBody({
                 <DeckShopActionsV1
                   slug={slug}
                   commanderName={deckCommanderLabelV1(deck)}
-                  buyHereCount={ownershipTally.buyHere}
+                  buyHereCount={availableCount}
                   needed={cardsStillNeeded}
                   onAddAll={addBuyHereToCart}
                   onAddAllToBinder={addDeckToBinder}
@@ -1276,6 +1066,13 @@ function ProfessorDeckEditorBody({
           />
         )}
 
+        {!workshopOpen && (
+          <button type="button" className="professor-mtg-btn my-3 px-4 py-2"
+            onClick={() => requestReport(true)}>Open Professor workshop</button>
+        )}
+        {workshopOpen && <ProfessorWorkshop key={deck.deckId} slug={slug} editor={editor} tools={{store:{preview:headerPreview,onStock:setAvailableCount,faces:enrichment.faces,inventoryByName:enrichment.inventoryByName,openCart:()=>setCartOpen(true)},images:displayImageUrls,inspect:setRevealKey,addSearch:addSearch(true)}} shop={{...ownershipTally,cart:()=>openPreview("cart",true)}} />}
+        <details ref={drawerRef} open={activeFocus || !workshopOpen ? true : undefined}>
+          <summary className="cursor-pointer px-5 py-4 font-semibold">Advanced editor · tags, printings, filters &amp; cart</summary>
         {synergyKey ? (
           <DeckSynergyBar
             cardName={
@@ -1359,39 +1156,7 @@ function ProfessorDeckEditorBody({
               onChange={(event) => setFilter(event.target.value)}
             />
             <div className="deck-editor-toolbar__add min-w-0">
-            <DeckEditorCardSearch
-              slug={slug}
-              buildId={buildId}
-              deckId={deckId}
-              inputRef={searchRef}
-              boardOf={boardOf}
-              onAdd={(hit, destination) =>
-                applyOps([
-                  {
-                    op: "addCard",
-                    oracleId: hit.oracleId,
-                    name: hit.name,
-                    board: destination,
-                    isLand: hit.isLand,
-                  },
-                ])
-              }
-              onMove={(hit, destination) => {
-                const card = deck.cards.find(
-                  (candidate) =>
-                    (hit.oracleId && candidate.oracleId === hit.oracleId) ||
-                    candidate.name.toLowerCase() === hit.name.toLowerCase(),
-                );
-                if (card) move(card, destination);
-              }}
-              onMakeCommander={(hit) =>
-                makeCommander({
-                  oracleId: hit.oracleId,
-                  name: hit.name,
-                  colorIdentity: hit.colorIdentity,
-                })
-              }
-            />
+              {addSearch(false)}
             </div>
             <button
               type="button"
@@ -1595,6 +1360,7 @@ function ProfessorDeckEditorBody({
           </div>
         ) : null}
 
+        </details>
         <DeckInsightDrawer
           open={regradeOpen}
           title="This deck, measured"
@@ -1685,7 +1451,7 @@ function ProfessorDeckEditorBody({
 
         <DeckEditorToast editor={editor} />
       </div>
-    <DeckCartDrawerV1 slug={slug} open={cartOpen} onClose={() => setCartOpen(false)} />
+    <DeckCartDrawerV1 inventory={enrichment.inventoryByName} slug={slug} open={cartOpen} onClose={() => setCartOpen(false)} />
     </CardGrabProviderV1>
     </CardImageUrlsProviderV1>
   );

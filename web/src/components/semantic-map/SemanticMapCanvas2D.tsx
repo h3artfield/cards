@@ -10,6 +10,7 @@ export function SemanticMapCanvas2D({
   selectedOracleId,
   hoverOracleId,
   highlightOracleIds,
+  deckEdge,
   compare,
   inventoryMap,
   flyTarget,
@@ -23,6 +24,7 @@ export function SemanticMapCanvas2D({
   hoverOracleId: string | null;
   highlightOracleIds: string[];
   compare: SemanticMapCompareResult | null;
+  deckEdge: { from: SemanticMapPoint; to: SemanticMapPoint } | null;
   inventoryMap: Map<string, SemanticMapInventoryOverlay>;
   flyTarget: string | null;
   onFlyComplete: () => void;
@@ -33,6 +35,17 @@ export function SemanticMapCanvas2D({
   const [view, setView] = useState({ scale: 40, offsetX: 0, offsetY: 0 });
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
+  const highlighted = useMemo(() => new Set(highlightOracleIds), [highlightOracleIds]);
+  const ordered = useMemo(() => {
+    const background: SemanticMapPoint[] = [];
+    const focus: SemanticMapPoint[] = [];
+    for (const point of points) {
+      (highlighted.has(point.oracleId) ? focus : background).push(point);
+    }
+    return background.concat(focus);
+  }, [points, highlighted]);
+
+  const [resetKey,reset]=useState(0);
   const bounds = useMemo(() => {
     let minX = Infinity;
     let maxX = -Infinity;
@@ -44,15 +57,41 @@ export function SemanticMapCanvas2D({
       minY = Math.min(minY, p.y2);
       maxY = Math.max(maxY, p.y2);
     }
+    // A handful of isolated outliers can shrink the entire catalog to a dot.
+    // Keep all of a filtered deck in frame. Search can still center any outlier.
+    if(allPoints.length>1000){
+      const xs=allPoints.map(p=>p.x2).sort((a,b)=>a-b);
+      const ys=allPoints.map(p=>p.y2).sort((a,b)=>a-b);
+      const trim=Math.floor(xs.length*.005);
+      return {minX:xs[trim],maxX:xs[xs.length-1-trim],minY:ys[trim],maxY:ys[ys.length-1-trim]};
+    }
     return { minX, maxX, minY, maxY };
   }, [allPoints]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !Number.isFinite(bounds.minX)) return;
+    const observer = new ResizeObserver(() => {
+      const { minX, minY, maxX, maxY } = bounds;
+      const scale = Math.max(0.01, Math.min(
+        (canvas.clientWidth - 40) / Math.max(1, maxX - minX),
+        (canvas.clientHeight - 40) / Math.max(1, maxY - minY),
+      ));
+      setView({ scale, offsetX: -(minX + maxX) * scale / 2, offsetY: (minY + maxY) * scale / 2 });
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [bounds,resetKey]);
 
   useEffect(() => {
     if (!flyTarget) return;
     const p = allPoints.find((x) => x.oracleId === flyTarget);
     if (!p) return;
-    setView((v) => ({ ...v, offsetX: -p.x2 * v.scale, offsetY: p.y2 * v.scale }));
-    onFlyComplete();
+    const frame = requestAnimationFrame(() => {
+      setView((v) => ({ ...v, offsetX: -p.x2 * v.scale, offsetY: p.y2 * v.scale }));
+      onFlyComplete();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [flyTarget, allPoints, onFlyComplete]);
 
   useEffect(() => {
@@ -90,18 +129,20 @@ export function SemanticMapCanvas2D({
       }
     }
 
-    for (const p of points) {
+    for (const p of ordered) {
       const { sx, sy } = toScreen(p.x2, p.y2);
+      if(sx< -25 || sy< -25 || sx>w+25 || sy>h+25)continue;
       const inv = inventoryMap.get(p.oracleId);
       const isSelected = p.oracleId === selectedOracleId;
-      const isHighlight = highlightOracleIds.includes(p.oracleId);
+      const isHighlight = highlighted.has(p.oracleId);
       const isHover = p.oracleId === hoverOracleId;
-      const radius = isSelected ? 10 : isHighlight ? 7 : isHover ? 6 : 4;
+      const radius = isSelected ? 10 : isHover ? 7 : isHighlight ? 5 : ordered.length>1000?1.8:4;
       let dim = 1;
       if (p.qualityStatus === "quarantined") dim = 0.35;
       else if (p.qualityStatus === "needs_review") dim = 0.75;
       else if (selectedOracleId && !isSelected && !isHighlight) dim = 0.55;
 
+      ctx.globalAlpha = highlighted.size && !isHighlight && !isSelected && !isHover ? 0.22 : 1;
       drawManaNode2D(ctx, sx, sy, radius, p.colorIdentity, {
         dim,
         inventoryRing: Boolean(inv?.inStock),
@@ -109,6 +150,7 @@ export function SemanticMapCanvas2D({
         lineWidth: isSelected ? 2.5 : 1.5,
       });
 
+      ctx.globalAlpha = 1;
       if (isSelected) {
         ctx.beginPath();
         ctx.strokeStyle = "#ffffff";
@@ -120,28 +162,78 @@ export function SemanticMapCanvas2D({
         ctx.lineWidth = 2;
         ctx.arc(sx, sy, radius + 8, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (isHover) {
+      } else if (isHover || isHighlight) {
         ctx.beginPath();
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = isHover ? "#ffffff" : "#fbbf24";
         ctx.lineWidth = 2;
-        ctx.arc(sx, sy, radius + 2, 0, Math.PI * 2);
+        ctx.arc(sx, sy, radius + (inv?.inStock ? 4 : 2), 0, Math.PI * 2);
         ctx.stroke();
       }
     }
-  }, [points, compare, view, selectedOracleId, hoverOracleId, highlightOracleIds, inventoryMap]);
+    if (deckEdge) {
+      const a = toScreen(deckEdge.from.x2, deckEdge.from.y2);
+      const b = toScreen(deckEdge.to.x2, deckEdge.to.y2);
+      const dx = b.sx - a.sx;
+      const dy = b.sy - a.sy;
+      const length = Math.hypot(dx, dy);
+      if (length < 44) return;
+      ctx.save();
+      ctx.translate(a.sx, a.sy);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.strokeStyle = ctx.fillStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.lineTo(length - 20, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(length - 16, 0);
+      ctx.lineTo(length - 26, -5);
+      ctx.lineTo(length - 26, 5);
+      ctx.fill();
+      ctx.restore();
+    }
+  }, [ordered, points, highlighted, compare, deckEdge, view, selectedOracleId, hoverOracleId, inventoryMap]);
+
+  function pick(clientX: number, clientY: number) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    let best = Infinity;
+    let found: string | null = null;
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const p = ordered[i];
+      const dx = clientX - rect.left - rect.width / 2 - p.x2 * view.scale - view.offsetX;
+      const dy = clientY - rect.top - rect.height / 2 + p.y2 * view.scale - view.offsetY;
+      const distance = dx * dx + dy * dy;
+      const focus = highlighted.has(p.oracleId);
+      if (found && !focus && highlighted.has(found)) break;
+      if (distance < best && distance < (focus ? 81 : 36)) {
+        found = p.oracleId;
+        best = distance;
+      }
+    }
+    return found;
+  }
 
   return (
+    <>
     <canvas
       ref={canvasRef}
-      className="h-full w-full cursor-grab active:cursor-grabbing"
+      className="absolute inset-0 h-full w-full touch-none cursor-grab active:cursor-grabbing"
       onWheel={(e) => {
         e.preventDefault();
-        setView((v) => ({ ...v, scale: Math.max(10, Math.min(200, v.scale - e.deltaY * 0.05)) }));
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = e.clientX - rect.left - rect.width / 2;
+        const y = e.clientY - rect.top - rect.height / 2;
+        setView((v) => {
+          const scale = Math.max(0.01, Math.min(5000, v.scale * Math.exp(-e.deltaY / 500)));
+          return { scale, offsetX: x + (v.offsetX - x) * scale / v.scale, offsetY: y + (v.offsetY - y) * scale / v.scale };
+        });
       }}
-      onMouseDown={(e) => {
+      onPointerDown={(e) => {
         dragRef.current = { x: e.clientX, y: e.clientY, ox: view.offsetX, oy: view.offsetY };
       }}
-      onMouseMove={(e) => {
+      onPointerMove={(e) => {
         if (dragRef.current) {
           const d = dragRef.current;
           setView((v) => ({
@@ -151,44 +243,22 @@ export function SemanticMapCanvas2D({
           }));
           return;
         }
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const rect = canvas.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
-        let found: string | null = null;
-        for (const p of points) {
-          const sx = rect.width / 2 + p.x2 * view.scale + view.offsetX;
-          const sy = rect.height / 2 - p.y2 * view.scale + view.offsetY;
-          if ((mx - sx) ** 2 + (my - sy) ** 2 < 36) {
-            found = p.oracleId;
-            break;
-          }
-        }
-        onHover(found);
+        onHover(pick(e.clientX, e.clientY));
       }}
-      onMouseUp={() => {
+      onPointerUp={() => {
         dragRef.current = null;
       }}
-      onMouseLeave={() => {
+      onPointerLeave={() => {
         dragRef.current = null;
         onHover(null);
       }}
       onClick={(e) => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const rect = canvas.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
-        for (const p of points) {
-          const sx = rect.width / 2 + p.x2 * view.scale + view.offsetX;
-          const sy = rect.height / 2 - p.y2 * view.scale + view.offsetY;
-          if ((mx - sx) ** 2 + (my - sy) ** 2 < 36) {
-            onSelect(p.oracleId);
-            break;
-          }
-        }
+        const id = pick(e.clientX, e.clientY);
+        if (id) onSelect(id);
       }}
     />
+    <div className="absolute bottom-4 left-4 flex gap-1 rounded-lg border border-neutral-700 bg-neutral-900 p-1 text-sm text-white">
+      {[0.7,1,1.4].map(factor=><button type="button" className="min-h-9 min-w-9 rounded px-2 hover:bg-neutral-700" key={factor} aria-label={factor===1?"Fit map":factor>1?"Zoom in":"Zoom out"} onClick={()=>{if(factor===1)reset(k=>k+1);else setView(v=>{const scale=Math.min(5000,Math.max(.01,v.scale*factor));return {scale,offsetX:v.offsetX*scale/v.scale,offsetY:v.offsetY*scale/v.scale}})}}>{factor===1?"Fit":factor>1?"+":"−"}</button>)}
+    </div></>
   );
 }

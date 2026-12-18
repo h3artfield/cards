@@ -21,7 +21,9 @@ import {
 import { pushShopifyLevelsAfterImport } from "../shopify/sync-inventory-levels";
 import type { ValidatedCheckoutLine } from "../store-inventory/validate-cart";
 import type { PickupReservation, PickupReservationLine, StoreSettings } from "../types";
-import { sendPickupOrderConfirmationEmail } from "./confirmation-email";
+import { counterExpired } from "./counter";
+import { settleCounterPickup } from "./counter-local";
+import { confirmPickup } from "./confirmation-email";
 
 export const PICKUP_HOLD_DAYS = 7;
 const SYNC_INTERVAL_MS = 10 * 60_000;
@@ -29,7 +31,7 @@ const lastSyncByStore = new Map<string, number>();
 
 /** Units held by open pickup drafts/orders, per inventory row. */
 export function reservedQuantities(
-  reservations: PickupReservation[],
+  reservations: Pick<PickupReservation, "storeId" | "status" | "lines">[],
 ): Map<string, number> {
   const held = new Map<string, number>();
   for (const r of reservations) {
@@ -91,35 +93,16 @@ async function maybeSendConfirmation(
   reservation: PickupReservation,
   paid: boolean,
 ): Promise<PickupReservation> {
-  if (reservation.confirmationEmailSentAt) return reservation;
-  if (!reservation.customerEmail?.trim() && !paid && reservation.payOnline) {
-    // Pay-online without email: still notify the store inbox when paid/placed.
-  }
   try {
-    await sendPickupOrderConfirmationEmail({
-      orderName: reservation.draftOrderName,
-      storeName: store.storeName || "The Game Lodge",
-      customerName: reservation.customerName,
-      customerEmail: reservation.customerEmail,
-      customerPhone: reservation.customerPhone,
-      payOnline: reservation.payOnline === true,
-      paid,
-      subtotal: reservation.subtotal,
-      reserveUntil: reservation.reserveUntil,
-      lines: reservation.lines,
-    });
-    return {
-      ...reservation,
-      confirmationEmailSentAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  } catch (err) {
-    console.error("[pickup] confirmation email failed:", err);
+    return await confirmPickup(store, reservation, paid);
+  } catch {
+    console.error("[pickup] confirmation could not be prepared");
     return reservation;
   }
 }
 
 export async function createPickupReservation(input: {
+  handoffId?: string;
   store: StoreSettings;
   contact: PickupCustomerContact;
   customerId?: string;
@@ -182,7 +165,7 @@ export async function createPickupReservation(input: {
 
   const subtotal = input.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
   let reservation: PickupReservation = {
-    id: randomUUID(),
+    id: input.handoffId ?? randomUUID(),
     storeId: store.id,
     status: "active",
     customerId: input.customerId,
@@ -266,9 +249,14 @@ export async function syncPickupReservations(
   lastSyncByStore.set(storeId, Date.now());
   const counts = { checked: 0, completed: 0, expired: 0, cancelled: 0 };
 
-  const active = (await dataStore.getPickupReservations(storeId)).filter(
-    (r) => r.status === "active",
-  );
+  const waiting = (await dataStore.getPickupReservations(storeId)).filter(r => r.status === "active");
+  for (const row of waiting) {
+    if (counterExpired(row)) {
+      const closed = await settleCounterPickup(row, "expire");
+      if (closed.status === "expired") counts.expired++;
+    }
+  }
+  const active = waiting.filter(row => row.fulfillment !== "counter");
   if (!active.length) return counts;
 
   const store = await dataStore.getSettings(storeId);
@@ -331,11 +319,9 @@ export async function syncPickupReservations(
         }
 
         if (new Date(reservation.reserveUntil).getTime() <= Date.now()) {
-          try {
-            await cancelPickupShopifyOrder(conn, orderId);
-          } catch (err) {
-            console.warn("[pickup] could not cancel expired order:", err);
-          }
+          // A failed cancellation leaves an open Shopify order. Keep those
+          // copies held and let the sync retry through its normal error path.
+          await cancelPickupShopifyOrder(conn, orderId);
           await dataStore.savePickupReservation({
             ...reservation,
             status: "expired",
@@ -423,6 +409,7 @@ export async function cancelPickupReservation(
   reservation: PickupReservation,
 ): Promise<PickupReservation> {
   if (reservation.status !== "active") return reservation;
+  if (reservation.fulfillment === "counter") return settleCounterPickup(reservation, "cancel");
   const store = await dataStore.getSettings(reservation.storeId);
   const { accessToken, settings } = await resolveShopifyAccessTokenForStore(
     reservation.storeId,
@@ -472,6 +459,7 @@ export async function removePickupLine(
   reservation: PickupReservation,
   inventoryItemId: string,
 ): Promise<PickupReservation> {
+  if (reservation.fulfillment === "counter") throw new Error("Cancel the counter hold and reserve the corrected cart.");
   if (reservation.pickedUpAt) throw new Error("This order was already picked up.");
   const editable =
     reservation.status === "active" ||
@@ -489,11 +477,16 @@ export async function removePickupLine(
     reservation.storeId,
     store,
   );
+  const variantId = reservation.lines.find(line => line.inventoryItemId === inventoryItemId)?.variantId;
+  if (!variantId || !reservation.draftOrderId && !reservation.shopifyOrderId) throw new Error("Missing Shopify reference.");
   await removeOnePickupCopyOnShopify(shopifyConn(settings, accessToken), {
     shopifyOrderId: reservation.shopifyOrderId,
-    draftOrderId: reservation.draftOrderId,
-    variantId: reservation.lines.find((line) => line.inventoryItemId === inventoryItemId)!.variantId,
-    remaining: lines,
+    draftOrderId: reservation.draftOrderId ?? "",
+    variantId,
+    remaining: lines.map(line => {
+      if (!line.variantId) throw new Error("Missing Shopify variant.");
+      return { ...line, variantId: line.variantId };
+    }),
   });
 
   const now = new Date().toISOString();

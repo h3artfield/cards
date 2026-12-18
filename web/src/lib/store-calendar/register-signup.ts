@@ -1,15 +1,7 @@
 import { dataStore } from "@/lib/storage/data-store";
 import { normalizeStoreEventSignupInput } from "@/lib/store-calendar/normalize";
-import {
-  eventAcceptsSignups,
-  isStoreClosure,
-  spotsRemaining,
-} from "@/lib/store-calendar/signup-utils";
-import type {
-  StoreEvent,
-  StoreEventSignup,
-  StoreEventSignupDeck,
-} from "@/lib/store-calendar/types";
+import { isStoreClosure } from "@/lib/store-calendar/signup-utils";
+import type { StoreEvent, StoreEventSignup, StoreEventSignupDeck } from "@/lib/store-calendar/types";
 import { sendEventSignupConfirmationEmail } from "@/lib/store-calendar/event-email";
 
 export type RegisterEventSignupInput = {
@@ -51,16 +43,6 @@ export async function registerEventSignup(
     return { ok: false, error: "First name is required", status: 400 };
   }
 
-  const existing = await dataStore.getEventSignupByEmail(event.id, email);
-  if (existing) {
-    return { ok: false, error: "You are already signed up for this event", status: 409 };
-  }
-
-  const signupCount = await dataStore.countEventSignups(event.id);
-  if (!eventAcceptsSignups(event, signupCount)) {
-    return { ok: false, error: "This event is full", status: 409 };
-  }
-
   const signup = normalizeStoreEventSignupInput(
     {
       firstName: input.firstName.trim(),
@@ -73,20 +55,12 @@ export async function registerEventSignup(
     { storeId, eventId: event.id, customerId: input.customerId },
   );
 
-  await dataStore.saveEventSignup(signup);
+  const result = await dataStore.claimEventSeat(signup);
+  if (!result.ok) return result;
 
-  void sendEventSignupConfirmationEmail(
-    signup,
-    event,
-    storeName,
-    storeSlug,
-    timeZone,
-  ).catch((err) => console.error("[event-signup-email]", err));
+  void sendEventSignupConfirmationEmail(signup, event, storeName, storeSlug, timeZone).catch((err) =>
+    console.error("[event-signup-email]", err),
+  );
 
-  const nextCount = signupCount + 1;
-  return {
-    ok: true,
-    signup,
-    spotsRemaining: spotsRemaining(event, nextCount),
-  };
+  return result;
 }

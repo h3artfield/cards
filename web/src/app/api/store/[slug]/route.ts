@@ -1,3 +1,4 @@
+import {supportsCounterPickup} from "@/lib/pickup/counter";
 import { dataStore } from "@/lib/storage/data-store";
 import { jsonOk, jsonError } from "@/lib/api-utils";
 
@@ -20,6 +21,7 @@ export async function GET(
   return jsonOk({
     store: {
       id: store.id,
+      counterPickup:supportsCounterPickup(store),
       name: store.storeName,
       slug: store.storeSlug,
       logoUrl: store.storeLogoUrl ?? null,

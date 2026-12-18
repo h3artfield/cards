@@ -1,3 +1,4 @@
+import { counterExpired } from "../pickup/counter";
 import type { Firestore } from "firebase-admin/firestore";
 import { FieldValue } from "firebase-admin/firestore";
 import type {
@@ -23,6 +24,7 @@ import {
   normalizeStoreEvent,
   normalizeStoreEventSignup,
 } from "../store-calendar/normalize";
+import {eventAcceptsSignups,spotsRemaining} from "../store-calendar/signup-utils";
 import { DEFAULT_STORE_RULES } from "../default-store-rules";
 import { v4 as uuidv4 } from "uuid";
 import { COLLECTIONS, DEFAULT_STORE_ID, STORE_SETTINGS_DOC } from "../firebase/collections";
@@ -43,6 +45,7 @@ import {
   readDevMemoryState,
 } from "./dev-file-store";
 import { forFirestore } from "../firebase/for-firestore";
+import { isStorePublic } from "../subscription-access";
 import { preserveStaffVariantConfirmation } from "../processing/preserve-staff-variant";
 import {
   persistCardImages,
@@ -173,6 +176,8 @@ async function deleteFirestoreDocIds(
   return deleted;
 }
 
+export class ShopifyDomainConflict extends Error {}
+
 export const dataStore = {
   async listStores(): Promise<StoreSettings[]> {
     const byId = new Map<string, StoreSettings>();
@@ -232,12 +237,56 @@ export const dataStore = {
     return null;
   },
 
-  async getStoreBySlug(slug: string): Promise<StoreSettings | null> {
+  async getStoreBySlug(slug: string, options?: { includeDrafts: boolean }): Promise<StoreSettings | null> {
     const stores = await this.listStores();
     const normalized = slug.trim().toLowerCase();
     return (
-      stores.find((s) => s.storeSlug.toLowerCase() === normalized) ?? null
+      stores.find((s) => s.storeSlug.toLowerCase() === normalized && (options?.includeDrafts || isStorePublic(s))) ?? null
     );
+  },
+
+  /** A new signup must never overwrite an existing owner or leave a store without a login. */
+  async createSignupDraft(store: StoreSettings, owner: AdminUser): Promise<boolean> {
+    const db = dbOrMemory();
+    if (db) {
+      const shops = db.collection(COLLECTIONS.stores);
+      const users = db.collection(COLLECTIONS.adminUsers);
+      return db.runTransaction(async (tx) => {
+        const [slug, email] = await Promise.all([
+          tx.get(shops.where("storeSlug", "==", store.storeSlug).limit(1)),
+          tx.get(users.where("email", "==", owner.email).limit(1)),
+        ]);
+        if (!slug.empty || !email.empty) return false;
+        tx.create(shops.doc(store.id), forFirestore(store));
+        tx.create(users.doc(owner.id), owner);
+        return true;
+      });
+    }
+    let saved = false;
+    await mutateDevMemory((state) => {
+      if (Object.values(state.stores).some((s) => s.storeSlug === store.storeSlug) ||
+          state.adminUsers.some((u) => u.email.toLowerCase() === owner.email)) return;
+      state.stores[store.id] = store;
+      state.adminUsers.push(owner);
+      saved = true;
+    });
+    return saved;
+  },
+
+  /** Never overwrite billing status with a stale draft on a concurrent checkout retry. */
+  async saveSignupCustomer(storeId: string, customerId: string): Promise<void> {
+    const db = dbOrMemory();
+    if (db) {
+      await db.collection(COLLECTIONS.stores).doc(storeId).update({
+        "subscription.stripeCustomerId": customerId,
+      });
+      return;
+    }
+    await mutateDevMemory((state) => {
+      const sub = state.stores[storeId]?.subscription;
+      if (!sub) throw new Error("Missing signup draft");
+      sub.stripeCustomerId = customerId;
+    });
   },
 
   async saveStore(settings: StoreSettings): Promise<void> {
@@ -338,6 +387,58 @@ export const dataStore = {
     const store = await this.getStore(id);
     if (store) return store;
     return normalizeStoreSettings(undefined, id);
+  },
+
+  /** Keep billing and integration changes out of profile saves. Reserve the URL in the same transaction. */
+  async saveStoreProfile(settings:StoreSettings):Promise<boolean>{
+    const {id,...profile}=settings;
+    delete profile.shopifyIntegration;
+    delete profile.subscription;
+    delete profile.signupPending;
+    const db=dbOrMemory();
+    if(db){
+      const shops=db.collection(COLLECTIONS.stores);
+      return db.runTransaction(async tx=>{
+        const matches=await tx.get(shops.where("storeSlug","==",profile.storeSlug));
+        if(matches.docs.some(d=>d.id!==id)) return false;
+        const patch={...forFirestore(profile),storeLogoUrl:profile.storeLogoUrl??FieldValue.delete()};
+        tx.update(shops.doc(id),patch);
+        if(id===DEFAULT_STORE_ID)tx.set(db.collection(COLLECTIONS.storeSettings).doc(STORE_SETTINGS_DOC),{id,...patch},{merge:true});
+        return true;
+      });
+    }
+    let saved=false;
+    await mutateDevMemory(state=>{
+      if(!state.stores[id]||Object.values(state.stores).some(s=>s.id!==id && s.storeSlug===profile.storeSlug))return;
+      state.stores[id]={...state.stores[id],...profile};
+      if(id===DEFAULT_STORE_ID)state.settings=state.stores[id];
+      saved=true;
+    });
+    return saved;
+  },
+
+  /** Replace the full nested object so removed credentials and stale test results are erased. */
+  async saveShopifyConnection(id:string,integration:NonNullable<StoreSettings["shopifyIntegration"]>){
+    const db=dbOrMemory();
+    if(db){
+      const patch={shopifyIntegration:forFirestore(integration)};
+      const shops=db.collection(COLLECTIONS.stores);
+      await db.runTransaction(async tx=>{
+        if(integration.enabled && integration.shopDomain){
+          const matches=await tx.get(shops.where("shopifyIntegration.shopDomain","==",integration.shopDomain));
+          if(matches.docs.some(d=>d.id!==id&&d.get("shopifyIntegration.enabled")))throw new ShopifyDomainConflict();
+        }
+        tx.update(shops.doc(id),patch);
+        if(id===DEFAULT_STORE_ID)tx.set(db.collection(COLLECTIONS.storeSettings).doc(STORE_SETTINGS_DOC),patch,{mergeFields:["shopifyIntegration"]});
+      });
+      return;
+    }
+    await mutateDevMemory(state=>{
+      if(!state.stores[id])throw new Error("Shop unavailable");
+      if(integration.enabled && integration.shopDomain && Object.values(state.stores).some(s=>s.id!==id&&s.shopifyIntegration?.enabled&&s.shopifyIntegration.shopDomain===integration.shopDomain))throw new ShopifyDomainConflict();
+      state.stores[id].shopifyIntegration=integration;
+      if(id===DEFAULT_STORE_ID)state.settings=state.stores[id];
+    });
   },
 
   async saveSettings(settings: StoreSettings): Promise<void> {
@@ -478,6 +579,26 @@ export const dataStore = {
     for (const rule of rules) await this.saveRule(rule);
   },
 
+  async updateCustomerContact(id: string, email: string, contact: Pick<Customer, "firstName" | "lastName" | "phone">): Promise<Customer | null> {
+    const db = dbOrMemory();
+    const patch = { firstName: contact.firstName, lastName: contact.lastName, phone: contact.phone, updatedAt: new Date().toISOString() };
+    if (db) {
+      const ref = db.collection(COLLECTIONS.customers).doc(id);
+      return db.runTransaction(async tx => {
+        const current = (await tx.get(ref)).data() as Customer | undefined;
+        if (!current || current.email.trim().toLowerCase() !== email) return null;
+        tx.update(ref, patch);
+        return { ...current, ...patch };
+      });
+    }
+    let result: Customer | null = null;
+    await mutateDevMemory(state => {
+      const current = state.customers.find(c => c.id === id);
+      if (current && current.email.trim().toLowerCase() === email) result = Object.assign(current, patch);
+    });
+    return result;
+  },
+
   async upsertCustomer(customer: Customer): Promise<Customer> {
     const db = dbOrMemory();
     if (db) {
@@ -493,6 +614,34 @@ export const dataStore = {
       else state.customers.push(customer);
     });
     return customer;
+  },
+
+  /** Consume a verification link and record the login in a single write. */
+  async verifyCustomerEmail(digest:string):Promise<Customer|null>{
+    const db=dbOrMemory();
+    const now=new Date().toISOString();
+    const patch={emailVerified:true,emailVerifiedAt:now,updatedAt:now,lastLoginAt:now};
+    function verified(current:Customer){
+      const result={...current,...patch};
+      delete result.emailVerificationTokenHash;
+      delete result.emailVerificationSentAt;
+      return result;
+    }
+    if(db){
+      const matches=db.collection(COLLECTIONS.customers).where("emailVerificationTokenHash","==",digest).limit(1);
+      return db.runTransaction(async tx=>{
+        const [doc]=(await tx.get(matches)).docs;
+        if(!doc)return null;
+        tx.update(doc.ref,{...patch,emailVerificationTokenHash:FieldValue.delete(),emailVerificationSentAt:FieldValue.delete()});
+        return verified(doc.data() as Customer);
+      });
+    }
+    let result:Customer|null=null;
+    await mutateDevMemory(state=>{
+      const i=state.customers.findIndex(c=>c.emailVerificationTokenHash===digest);
+      if(i!==-1)state.customers[i]=result=verified(state.customers[i]);
+    });
+    return result;
   },
 
   async getCustomer(id: string): Promise<Customer | null> {
@@ -1287,6 +1436,71 @@ export const dataStore = {
       .sort(sortDesc);
   },
 
+  /** Serialize local holds and handoffs per store, including competing first holds. */
+  async transactCounterPickup(
+    storeId: string,
+    id: string,
+    itemIds: string[],
+    decide: (
+      store: StoreSettings,
+      current: PickupReservation | undefined,
+      items: InventoryItem[],
+      active: PickupReservation[],
+    ) => { reservation: PickupReservation; changes?: InventoryItem[] },
+  ): Promise<PickupReservation> {
+    if ([storeId, id, ...itemIds].some(key => !key || key.includes("/"))) throw new Error("Invalid pickup reference.");
+    const db = dbOrMemory();
+    if (db) {
+      const storeRef = db.collection(COLLECTIONS.stores).doc(storeId);
+      const sequence = storeRef.collection("counterPickupState").doc("revision");
+      const holds = db.collection(COLLECTIONS.pickupReservations);
+      const ref = holds.doc(id);
+      return db.runTransaction(async tx => {
+        const store = await tx.get(storeRef);
+        if (!store.exists) throw new Error("Store not found.");
+        const current = (await tx.get(ref)).data() as PickupReservation | undefined;
+        const items: InventoryItem[] = [];
+        let active: PickupReservation[] = [];
+        if (itemIds.length) {
+          await tx.get(sequence);
+          const docs = await tx.getAll(...itemIds.map(key => db.collection(COLLECTIONS.inventory).doc(key)));
+          for (const doc of docs) {
+            const row = doc.data() as InventoryItem | undefined;
+            if (row?.storeId === storeId) items.push({ ...row, id: doc.id });
+          }
+          const waiting = await tx.get(holds.where("storeId", "==", storeId).where("status", "==", "active"));
+          active = waiting.docs.map(doc => doc.data() as PickupReservation);
+        }
+        const result = decide(normalizeStoreSettings(store.data(), store.id), current, items, active);
+        if (itemIds.length) tx.set(sequence, { revision: FieldValue.increment(1) }, { merge: true });
+        for (const item of result.changes ?? []) {
+          tx.set(db.collection(COLLECTIONS.inventory).doc(item.id), forFirestore(item));
+        }
+        tx.set(ref, forFirestore(result.reservation));
+        return result.reservation;
+      });
+    }
+    let saved!: PickupReservation;
+    await mutateDevMemory(state => {
+      const store = state.stores[storeId];
+      if (!store) throw new Error("Store not found.");
+      const index = state.pickupReservations.findIndex(r => r.id === id);
+      const result = decide(
+        store, state.pickupReservations[index],
+        state.inventory.filter(item => item.storeId === storeId && itemIds.includes(item.id)),
+        state.pickupReservations.filter(r => r.storeId === storeId && r.status === "active"),
+      );
+      saved = result.reservation;
+      for (const item of result.changes ?? []) {
+        const row = state.inventory.findIndex(i => i.storeId === storeId && i.id === item.id);
+        state.inventory[row] = item;
+      }
+      if (index < 0) state.pickupReservations.push(saved);
+      else state.pickupReservations[index] = saved;
+    });
+    return saved;
+  },
+
   async savePickupReservation(
     reservation: PickupReservation,
   ): Promise<PickupReservation> {
@@ -1320,6 +1534,27 @@ export const dataStore = {
     }
     const state = await readDevMemoryState();
     return (state.pickupReservations ?? []).find((r) => r.id === id) ?? null;
+  },
+
+  /** Professor stock checks need active line quantities, never buyer details or order history. */
+  async getActivePickupLines(
+    storeId: string,
+  ): Promise<Pick<PickupReservation, "storeId" | "status" | "lines">[]> {
+    if (!storeId.trim()) throw new Error("A store is required for pickup availability.");
+    const db = dbOrMemory();
+    if (db) {
+      const snap = await db
+        .collection(COLLECTIONS.pickupReservations)
+        .where("storeId", "==", storeId)
+        .where("status", "==", "active")
+        .select("storeId", "status", "lines", "fulfillment", "reserveUntil")
+        .get();
+      return snap.docs.map(doc => doc.data() as PickupReservation).filter(row => !counterExpired(row));
+    }
+    const state = await readDevMemoryState();
+    return (state.pickupReservations ?? [])
+      .filter((r) => r.storeId === storeId && r.status === "active" && !counterExpired(r))
+      .map(({ storeId, status, lines }) => ({ storeId, status, lines }));
   },
 
   /** Newest first. */
@@ -1794,6 +2029,40 @@ export const dataStore = {
     const normalized = email.trim().toLowerCase();
     const signups = await this.listEventSignups(eventId);
     return signups.find((s) => s.email === normalized) ?? null;
+  },
+
+  /** Serialize new registrations on the event, including when no signup documents exist yet. */
+  async claimEventSeat(signup:StoreEventSignup){
+    const {storeId,eventId}=signup;
+    function decide(event:StoreEvent|undefined,emails:string[]){
+      if(!event||event.storeId!==storeId||event.published===false)return {ok:false,error:"Event not found",status:404} as const;
+      if(emails.some(e=>e.trim().toLowerCase()===signup.email))return {ok:false,error:"You are already signed up for this event",status:409} as const;
+      if(!eventAcceptsSignups(event,emails.length))return {ok:false,error:"This event is full",status:409} as const;
+      return {ok:true,signup,spotsRemaining:spotsRemaining(event,emails.length+1)} as const;
+    }
+    const db=dbOrMemory();
+    if(db){
+      const eventRef=db.collection(COLLECTIONS.storeEvents).doc(eventId);
+      const rows=db.collection(COLLECTIONS.storeEventSignups);
+      return db.runTransaction(async tx=>{
+        const snapshot=await tx.get(eventRef);
+        const raw=snapshot.data();
+        const event=raw?normalizeStoreEvent(eventId,raw,String(raw.storeId??raw.store_id??"")):undefined;
+        const existing=await tx.get(rows.where("eventId","==",eventId));
+        const result=decide(event,existing.docs.map(doc=>String(doc.get("email")??"")));
+        if(result.ok){
+          tx.update(eventRef,{registrationRevision:FieldValue.increment(1)});
+          tx.create(rows.doc(signup.id),forFirestore(signup));
+        }
+        return result;
+      });
+    }
+    let result!:ReturnType<typeof decide>;
+    await mutateDevMemory(state=>{
+      result=decide(state.storeEvents.find(e=>e.id===eventId),state.storeEventSignups.filter(r=>r.eventId===eventId).map(r=>r.email));
+      if(result.ok)state.storeEventSignups.push(signup);
+    });
+    return result;
   },
 
   async saveEventSignup(signup: StoreEventSignup): Promise<StoreEventSignup> {

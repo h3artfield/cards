@@ -6,6 +6,7 @@ import {
   syncPickupReservationsIfStale,
 } from "@/lib/pickup/reservations";
 import { pickupLinesSoldElsewhere, pickupShelfLocations } from "@/lib/pickup/shelf-locations";
+import { supportsCounterPickup } from "@/lib/pickup/counter";
 import { dataStore } from "@/lib/storage/data-store";
 
 /** Pickup orders for the store; `?sync=1` checks every open one against Shopify now. */
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest) {
       locations,
       soldElsewhere,
       sync,
+      counterPickup: supportsCounterPickup(settings),
       shopDomain: settings.shopifyIntegration?.shopDomain ?? null,
       missingNotes: missingNotes.slice(0, 40),
     });

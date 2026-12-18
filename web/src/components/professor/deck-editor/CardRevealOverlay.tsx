@@ -1,4 +1,5 @@
 "use client";
+import { OracleExplain } from "../OracleExplain";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -123,7 +124,10 @@ export function CardRevealOverlay({
       >
         <div className="professor-mtg-reveal-art">
           {imageUrl ? (
-            <img src={imageUrl} alt={card.name} className="block w-full rounded-[4.5%]" />
+            <div className="oracle-plate">
+              <img src={imageUrl} alt={card.name} className="block w-full rounded-[4.5%]" />
+              {slug && <OracleExplain slug={slug} name={card.name} oracleId={card.oracleId} image />}
+            </div>
           ) : (
             <span className="professor-mtg-reveal-art-fallback">{card.name}</span>
           )}

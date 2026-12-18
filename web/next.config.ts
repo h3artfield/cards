@@ -18,6 +18,14 @@ const nextConfig: NextConfig = {
     return config;
   },
   outputFileTracingIncludes: {
+    "/api/store/*/semantic-map/**": ["./data/milestones/catalog-shadow/professor-v2-*.gz", "./data/milestones/catalog-shadow/catalog-semantic-visualization-v1-*"],
+    "/api/store/*/professor/**": ["./data/milestones/catalog-shadow/professor-v2-*.gz", "./data/milestones/catalog-shadow/catalog-semantic-visualization-v1-*"],
+    "/api/store/*/professor/bracket": [
+      "./data/milestones/catalog-shadow/catalog-shadow-parse-rc8-firestore-v2.jsonl.gz",
+      "./data/milestones/mechanical-space/commander-optimization-score-v1/detector-complete-variants.jsonl",
+      "./data/milestones/mechanical-space/spellbook-win-architecture-space-v1/normalized-combo-dictionary.jsonl",
+      "./data/milestones/mechanical-space/spellbook-win-architecture-space-v1/combo-bracket-tags-v1.json",
+    ],
     "/api/scan-index": ["./data/scan-index/**"],
     "/api/scan-index/[game]": ["./data/scan-index/**"],
     "/api/scan-index/[game]/pack": ["./data/scan-index/**"],

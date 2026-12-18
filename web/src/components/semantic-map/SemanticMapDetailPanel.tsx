@@ -1,5 +1,6 @@
 "use client";
 
+import {useState} from "react";
 import type {
   SemanticMapCardDetail,
   SemanticMapClusterSummary,
@@ -7,6 +8,17 @@ import type {
   SemanticMapInventoryOverlay,
 } from "@/lib/semantic-visualization/types";
 
+function Contributions({rows}:{rows?:{feature:string;weight:number}[]}){
+ if(!rows?.length)return null;
+ return <div className="mt-3 space-y-2 text-xs">
+  <b className="text-teal-200">Strongest shared features</b>
+  {rows.map(({feature,weight})=><div key={feature}>
+    <div className="flex justify-between gap-2"><span>{feature.replace("="," · ").replaceAll("_"," ")}</span><span>{(weight*100).toFixed(1)}</span></div>
+    <div className="h-1 rounded bg-slate-800"><div className="h-1 rounded bg-teal-300" style={{width:Math.min(100,100*weight/rows[0].weight)+"%"}}/></div>
+  </div>)}
+  <p>Points toward cosine similarity out of 100. Bars are relative to the strongest feature. Similarity alone does not establish a combo.</p>
+ </div>
+}
 export function SemanticMapDetailPanel({
   slug,
   detail,
@@ -24,17 +36,19 @@ export function SemanticMapDetailPanel({
   onExplainNeighbor: (neighborOracleId: string) => void;
   compare: SemanticMapCompareResult | null;
 }) {
+  const [showWhy,explain]=useState("");
   const cluster = detail ? clusters.find((c) => c.clusterId === detail.clusterId) : null;
 
   if (!detail) {
     return (
-      <aside className="w-96 shrink-0 overflow-y-auto border-l border-neutral-800 bg-neutral-950 p-4 text-sm text-neutral-500">
-        <p>Select a card in the map to inspect RC8 semantics, neighbors, and inventory overlay.</p>
+      <aside className="w-full max-lg:max-h-80 lg:w-72 xl:w-80 2xl:w-96 shrink-0 overflow-y-auto border-l border-neutral-800 bg-neutral-950 p-4 text-sm text-neutral-500">
+        <p>Pick a card to see what it does, similar cards and local availability.</p>
         {compare && (
           <div className="mt-4 rounded border border-neutral-800 p-3 text-xs text-neutral-300">
             <p className="font-semibold text-white">Compare</p>
             <p>{compare.cardA.name} ↔ {compare.cardB.name}</p>
-            <p className="mt-1">Semantic distance: {compare.semanticDistance.toFixed(4)}</p>
+            <Contributions rows={compare.contributors}/>
+          <p className="mt-1">{compare.semanticDistance == null ? "No comparable vectors" : "Feature distance · "+compare.semanticDistance.toFixed(4)+" (lower means more similar)" }</p>
             <p className="mt-1">Shared actions: {compare.sharedActions.join(", ") || "—"}</p>
             <p>Shared zones: {compare.sharedZones.join(", ") || "—"}</p>
             <p>Shared derived roles: {compare.sharedDerivedRoles.join(", ") || "—"}</p>
@@ -52,7 +66,7 @@ export function SemanticMapDetailPanel({
         : "Quarantined";
 
   return (
-    <aside className="w-96 shrink-0 overflow-y-auto border-l border-neutral-800 bg-neutral-950 p-4 text-sm">
+    <aside className="w-full max-lg:max-h-80 lg:w-72 xl:w-80 2xl:w-96 shrink-0 overflow-y-auto border-l border-neutral-800 bg-neutral-950 p-4 text-sm">
       {detail.imageUrl && (
         <img
           src={detail.imageUrl}
@@ -75,7 +89,7 @@ export function SemanticMapDetailPanel({
               : "text-red-400"
         }`}
       >
-        {qualityLabel} · RC8 shadow semantics
+        {qualityLabel} · mechanic match
       </p>
 
       {inventory?.inStock && (
@@ -143,7 +157,7 @@ export function SemanticMapDetailPanel({
         </h3>
         <ul className="mt-2 space-y-2">
           {detail.neighbors.map((n) => (
-            <li key={n.oracleId} className="flex items-start gap-2 rounded border border-neutral-800 p-2">
+            <li key={n.oracleId} className="flex flex-wrap items-start gap-2 rounded border border-neutral-800 p-2">
               <button
                 type="button"
                 onClick={() => onSelectNeighbor(n.oracleId)}
@@ -154,11 +168,12 @@ export function SemanticMapDetailPanel({
               </button>
               <button
                 type="button"
-                onClick={() => onExplainNeighbor(n.oracleId)}
+                onClick={() => {explain(n.oracleId);onExplainNeighbor(n.oracleId)}}
                 className="text-[10px] text-neutral-500 hover:text-white"
               >
                 Why?
               </button>
+              {showWhy===n.oracleId&&detail.explainedNeighbor===n.oracleId&&<div className="w-full"><Contributions rows={detail.contributors}/></div>}
             </li>
           ))}
         </ul>

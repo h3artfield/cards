@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
     }
 
     const normalized = normalizeStoreEventInput(body, {
+      id: crypto.randomUUID(),
       storeId: scope.storeId,
     });
     let event = await dataStore.saveStoreEvent(normalized);

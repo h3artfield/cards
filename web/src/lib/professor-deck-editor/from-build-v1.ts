@@ -57,7 +57,7 @@ function landCards(
   deck: SolDirectedConstructedDeckV11,
   resolveLandOracleId?: LandOracleIdResolverV1,
 ): EditableDeckCardV1[] {
-  return (deck.lands ?? []).map((land) => {
+  const lands = (deck.lands ?? []).map((land) => {
     const oracleId = resolveLandOracleId?.(land.name) ?? null;
     return {
       cardKey: deckCardKeyV1({ oracleId, name: land.name }),
@@ -74,6 +74,14 @@ function landCards(
       markerIds: [],
       primaryMarkerId: null,
     };
+  });
+  const basics = new Map<string, EditableDeckCardV1>();
+  return lands.filter(land => {
+    if (!land.isBasicLand) return true;
+    const previous = basics.get(land.cardKey);
+    if (!previous) { basics.set(land.cardKey,land); return true; }
+    previous.copies += land.copies;
+    return false;
   });
 }
 
@@ -144,6 +152,7 @@ export function createEditableDeckFromBuildV1(args: {
     ok: true,
     deck: {
       version: PROFESSOR_DECK_EDITOR_TYPES_V1_VERSION,
+      ...(job.reportVersion === 2 ? { reportVersion: 2 as const } : {}),
       deckId: editableDeckIdV1({ customerId, buildId: job.buildId }),
       buildId: job.buildId,
       customerId,

@@ -1,7 +1,5 @@
 /** Request the highest resolution the device camera supports. */
-export async function maximizeVideoTrackResolution(
-  track: MediaStreamTrack,
-): Promise<void> {
+export async function maximizeVideoTrackResolution(track: MediaStreamTrack): Promise<void> {
   const caps = track.getCapabilities?.();
   if (!caps?.width?.max) return;
 
@@ -25,25 +23,28 @@ export async function maximizeVideoTrackResolution(
   }
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
-function canvasCapture(
-  video: HTMLVideoElement,
-  quality: number,
-): string {
+/** Match the centered object-cover preview. Do not save the off-screen sides of a webcam frame. */
+function canvasCapture(source: HTMLVideoElement | ImageBitmap, quality: number): string {
+  const width = "videoWidth" in source ? source.videoWidth : source.width;
+  const height = "videoHeight" in source ? source.videoHeight : source.height;
+  const visibleHeight = Math.min(height, width / 0.75);
+  const visibleWidth = visibleHeight * 0.75;
   const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  canvas.width = Math.round(visibleWidth);
+  canvas.height = Math.round(visibleHeight);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not create canvas context");
-  ctx.drawImage(video, 0, 0);
+  ctx.drawImage(
+    source,
+    (width - visibleWidth) / 2,
+    (height - visibleHeight) / 2,
+    visibleWidth,
+    visibleHeight,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
   return canvas.toDataURL("image/jpeg", quality);
 }
 
@@ -69,7 +70,12 @@ export async function captureHighResPhoto(
         photoSettings.imageHeight = caps.height.max;
       }
       const blob = await imageCapture.takePhoto(photoSettings);
-      return blobToDataUrl(blob);
+      const still = await createImageBitmap(blob);
+      try {
+        return canvasCapture(still, quality);
+      } finally {
+        still.close();
+      }
     } catch {
       // Fall back to canvas capture from the live video frame.
     }

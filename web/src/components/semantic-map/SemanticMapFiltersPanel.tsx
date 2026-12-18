@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import type { SemanticMapFilters, SemanticMapPoint } from "@/lib/semantic-visualization/types";
 import { PRIMITIVE_ACTION_TYPES } from "@/lib/deck-builder/golden-catalog/oracle-action-taxonomy";
 import { DERIVED_ROLE_NAMES } from "@/lib/semantic-visualization/derived-features-v1";
@@ -59,8 +59,47 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+function MapPicker({ points, label, value, onPick }: {
+  points: SemanticMapPoint[];
+  label: string;
+  value?: string;
+  onPick: (id?: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const selected = useMemo(() => value && points.find((p) => p.oracleId === value), [value, points]);
+  const results = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return [];
+    const matches = [];
+    for (const p of points) {
+      if (p.name.toLowerCase().includes(term)) matches.push(p);
+      if (matches.length === 12) break;
+    }
+    return matches;
+  }, [query, points]);
+  return (
+    <div className="my-2 text-xs">
+      {selected ? (
+        <button type="button" className="text-left text-amber-200" aria-label={"Clear " + label + ", " + selected.name} onClick={() => onPick(undefined)}>
+          {selected.name} ×
+        </button>
+      ) : (
+        <input aria-label={label} placeholder={label} value={query} onChange={(e) => setQuery(e.target.value)}
+          className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1" />
+      )}
+      {results.length > 0 && !selected && (
+        <div className="mt-1 max-h-32 overflow-auto rounded border border-neutral-800">
+          {results.map((p) => (
+            <button key={p.oracleId} type="button" onClick={() => { setQuery(""); onPick(p.oracleId); }}
+              className="block w-full px-2 py-1 text-left hover:bg-neutral-800">{p.name}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SemanticMapFiltersPanel({
-  slug,
   filters,
   onChange,
   points,
@@ -68,7 +107,6 @@ export function SemanticMapFiltersPanel({
   showEdges,
   onShowEdgesChange,
 }: {
-  slug: string;
   filters: SemanticMapFilters;
   onChange: (f: SemanticMapFilters) => void;
   points: SemanticMapPoint[];
@@ -81,43 +119,7 @@ export function SemanticMapFiltersPanel({
   };
   onShowEdgesChange: (v: typeof showEdges) => void;
 }) {
-  const [commanderQuery, setCommanderQuery] = useState("");
-  const [commanderResults, setCommanderResults] = useState<SemanticMapPoint[]>([]);
-  const [centerQuery, setCenterQuery] = useState("");
-  const [centerResults, setCenterResults] = useState<SemanticMapPoint[]>([]);
-
-  useEffect(() => {
-    if (commanderQuery.trim().length < 2) {
-      setCommanderResults([]);
-      return;
-    }
-    const t = setTimeout(async () => {
-      const res = await fetch(
-        `/api/store/${slug}/semantic-map/search?q=${encodeURIComponent(commanderQuery)}&limit=12`,
-      );
-      if (!res.ok) return;
-      const body = (await res.json()) as { results: SemanticMapPoint[] };
-      setCommanderResults((body.results ?? []).filter((p) => p.commanderEligible));
-    }, 200);
-    return () => clearTimeout(t);
-  }, [commanderQuery, slug]);
-
-  useEffect(() => {
-    if (centerQuery.trim().length < 2) {
-      setCenterResults([]);
-      return;
-    }
-    const t = setTimeout(async () => {
-      const res = await fetch(
-        `/api/store/${slug}/semantic-map/search?q=${encodeURIComponent(centerQuery)}&limit=12`,
-      );
-      if (!res.ok) return;
-      const body = (await res.json()) as { results: SemanticMapPoint[] };
-      setCenterResults((body.results ?? []).filter((p) => p.commanderEligible));
-    }, 200);
-    return () => clearTimeout(t);
-  }, [centerQuery, slug]);
-
+  const commanders = useMemo(() => points.filter((p) => p.commanderEligible), [points]);
   const patch = (partial: Partial<SemanticMapFilters>) => onChange({ ...filters, ...partial });
 
   const toggleArray = (key: keyof SemanticMapFilters, value: string) => {
@@ -128,7 +130,7 @@ export function SemanticMapFiltersPanel({
   };
 
   return (
-    <aside className="w-80 shrink-0 overflow-y-auto border-r border-neutral-800 bg-neutral-950 text-sm">
+    <aside className="w-full max-lg:max-h-80 lg:w-60 xl:w-72 2xl:w-80 shrink-0 overflow-y-auto border-r border-neutral-800 bg-neutral-950 text-sm">
       <Section title="Show">
         <div className="flex flex-wrap gap-2">
           <ToggleChip
@@ -179,50 +181,17 @@ export function SemanticMapFiltersPanel({
             />
           ))}
         </div>
-        <input
-          value={commanderQuery}
-          onChange={(e) => setCommanderQuery(e.target.value)}
-          placeholder="Choose commander (filters color identity)"
-          className="mt-2 w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs"
-        />
-        {commanderResults.length > 0 && (
-          <div className="mt-1 max-h-32 overflow-auto rounded border border-neutral-800">
-            {commanderResults.map((c) => (
-              <button
-                key={c.oracleId}
-                type="button"
-                onClick={() => {
-                  patch({ commanderOracleId: c.oracleId });
-                  setCommanderQuery(c.name);
-                  setCommanderResults([]);
-                }}
-                className="block w-full px-2 py-1 text-left text-xs hover:bg-neutral-800"
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
-        )}
-        {filters.commanderOracleId && (
-          <button
-            type="button"
-            className="mt-1 text-xs text-amber-400"
-            onClick={() => patch({ commanderOracleId: undefined })}
-          >
-            Clear commander filter
-          </button>
-        )}
+        <MapPicker points={commanders} label="Choose commander" value={filters.commanderOracleId}
+          onPick={(commanderOracleId) => patch({ commanderOracleId })} />
       </Section>
 
       <Section title="Center on commander">
-        <input
-          value={centerQuery}
-          onChange={(e) => setCenterQuery(e.target.value)}
-          placeholder="Commander for semantic neighborhood"
-          className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs"
-        />
+        <MapPicker points={commanders} label="Find commander" value={filters.centerCommanderOracleId}
+          onPick={(centerCommanderOracleId) => patch({
+            centerCommanderOracleId, commanderOracleId: centerCommanderOracleId, neighborLimit: filters.neighborLimit ?? 20,
+          })} />
         <div className="mt-2 flex flex-wrap gap-1">
-          {[25, 50, 100, 250].map((n) => (
+          {[3, 5, 10, 20].map((n) => (
             <ToggleChip
               key={n}
               active={filters.neighborLimit === n}
@@ -231,27 +200,6 @@ export function SemanticMapFiltersPanel({
             />
           ))}
         </div>
-        {centerResults.length > 0 && (
-          <div className="mt-1 max-h-32 overflow-auto rounded border border-neutral-800">
-            {centerResults.map((c) => (
-              <button
-                key={`center-${c.oracleId}`}
-                type="button"
-                onClick={() => {
-                  patch({
-                    centerCommanderOracleId: c.oracleId,
-                    commanderOracleId: c.oracleId,
-                    neighborLimit: filters.neighborLimit ?? 50,
-                  });
-                  setCenterQuery(c.name);
-                }}
-                className="block w-full px-2 py-1 text-left text-xs hover:bg-neutral-800"
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
-        )}
       </Section>
 
       <Section title="Card type">
@@ -396,32 +344,11 @@ export function SemanticMapFiltersPanel({
       </Section>
 
       <Section title="Compare two cards">
-        <select
-          value={filters.compareA ?? ""}
-          onChange={(e) => patch({ compareA: e.target.value || undefined })}
-          className="mb-1 w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs"
-        >
-          <option value="">Card A</option>
-          {points.slice(0, 200).map((p) => (
-            <option key={`a-${p.oracleId}`} value={p.oracleId}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={filters.compareB ?? ""}
-          onChange={(e) => patch({ compareB: e.target.value || undefined })}
-          className="mb-2 w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs"
-        >
-          <option value="">Card B</option>
-          {points.slice(0, 200).map((p) => (
-            <option key={`b-${p.oracleId}`} value={p.oracleId}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        <MapPicker points={points} label="Find card A" value={filters.compareA} onPick={(compareA) => patch({ compareA })} />
+        <MapPicker points={points} label="Find card B" value={filters.compareB} onPick={(compareB) => patch({ compareB })} />
         <button
           type="button"
+          disabled={!filters.compareA || !filters.compareB || filters.compareA === filters.compareB}
           onClick={onCompare}
           className="rounded bg-neutral-800 px-2 py-1 text-xs text-white hover:bg-neutral-700"
         >
@@ -429,14 +356,14 @@ export function SemanticMapFiltersPanel({
         </button>
       </Section>
 
-      <Section title="Relationship edges (selected card)">
+      <Section title="Connections · up to 12 per selection">
         <div className="space-y-1 text-xs">
           {(
             [
               ["semanticNeighbors", "Semantic neighbors"],
               ["sharedActions", "Shared actions"],
-              ["zoneFlow", "Zone-flow similarity"],
-              ["grantedAbility", "Granted-ability relationships"],
+              ["zoneFlow", "Shared zones"],
+              ["grantedAbility", "Shared grant owner"],
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="flex items-center gap-2">
@@ -452,7 +379,7 @@ export function SemanticMapFiltersPanel({
       </Section>
 
       <div className="px-3 py-4 text-[10px] text-neutral-600">
-        UMAP axes are Semantic dimension 1/2/3 — distance/neighborhood is the meaningful signal.
+        Nearby dots suggest similar cards. Compare checks the full features. Arrows show possible interactions.
       </div>
     </aside>
   );

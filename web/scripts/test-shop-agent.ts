@@ -129,7 +129,7 @@ async function main() {
     const turn = await runAgentTurn({ message: "how are we doing today?", history: [], storeId: STORE, session }, { model: m.model, loader, now: NOW });
     same([turn.text, turn.tools, turn.modelCalls, turn.caution, turn.confirms], ["You've sold 3 cards for $6.25 so far today, mostly in store.", ["sales_summary"], 2, undefined, []], "the model looks it up and answers; no caution");
     assert(turn.panels.length === 1 && turn.panels[0]!.answer.lines[0] === "Today (Mon, Nov 16): 3 cards, $6.25.", "the table behind the reply comes back with it");
-    same(reads, [`inventory:${STORE}`], "only this store's inventory was read, whatever store the model named");
+    same(reads, [`inventory:${STORE}`, `sales:${STORE}`], "only this store's inventory and sales were read, whatever store the model named");
     const toolMessage = m.requests[1]!.messages.find((msg) => msg.role === "tool")!;
     assert(toolMessage.role === "tool" && toolMessage.content.includes("$6.25") && !toolMessage.content.includes("/admin/"), "the model is shown the lookup's result");
     assert(m.requests[0]!.system === prompt && m.requests[0]!.tools.length === listShopTools().length + 1 && m.requests[0]!.tools.some((t) => t.name === "build_report"), "first call: the prompt, every lookup, and build_report");
@@ -202,7 +202,7 @@ async function main() {
     same(turn.report!.sections.map((s) => s.heading), ["Sales", "Top sellers", "Sales by shelf", "Slowest shelves, last 30 days", "Cards to move"], "the weekly recipe's five sections, in order");
     same([turn.report!.summary, turn.report!.sections[0]!.comment, turn.report!.cautions], ["Last week was quiet: 1 card for $2.00, all online.", "Only one day had a sale.", []], "the model's summary and comment are attached, and check out");
     same([turn.tools, turn.modelCalls, turn.caution, turn.panels.length], [["build_report"], 3, undefined, 0], "one report, three model calls (ask, write, reply), no caution, no loose tables");
-    same(reads, [`inventory:${STORE}`], "only this store's inventory was read");
+    same(reads, [`inventory:${STORE}`, `sales:${STORE}`], "only this store's inventory and sales were read");
     const writer = m.requests[1]!;
     assert(writer.tools.length === 0 && writer.json === true && writer.messages.length === 1 && writer.messages[0]!.role === "user", "the writing call has no tools and no conversation: only the tables");
     assert(!JSON.stringify(writer).includes("put together a report") && !/\bSam\b|Carter|Diaz|example\.com/.test(JSON.stringify(writer)), "it is not sent the person's message or any customer data");

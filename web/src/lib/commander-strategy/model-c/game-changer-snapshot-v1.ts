@@ -1,17 +1,17 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import currentCards from "@/lib/bracket-policy/december-2026-identities.json";
+import { BRACKET_SOURCE, GAME_CHANGER_NAMES } from "@/lib/bracket-policy/december-2026";
 import { resolve } from "node:path";
-import { OBSERVATION_CUTOFF } from "../training-snapshot-v1";
+const OBSERVATION_CUTOFF = "2026-12-14";
 
-export const COMMANDER_GAME_CHANGER_SNAPSHOT_VERSION = "commander-game-changers-snapshot-2026-08-11-v1";
+export const COMMANDER_GAME_CHANGER_SNAPSHOT_VERSION = "commander-game-changers-snapshot-2026-12-14-v1";
 
 export const WIZARDS_GAME_CHANGERS_AUTHORITATIVE_SOURCE = {
   label: "Wizards Commander Game Changers list",
   effectiveThroughObservationCutoff: OBSERVATION_CUTOFF,
-  wizardsAnnouncementUrl:
-    "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026",
+  wizardsAnnouncementUrl: BRACKET_SOURCE,
   bracketRulesNote:
-    "Game Changers are a bracket barometer only: Brackets 1–2 exclude them; Bracket 3 allows up to three; Brackets 4–5 unlimited. Do not infer bracket labels from counts alone.",
+    "B1–2 zero, B3 up to three excluding permanent fast mana, B4 up to six including up to three permanent fast mana, B5 unlimited.",
 } as const;
 
 export type CommanderGameChangerSnapshot = {
@@ -22,7 +22,7 @@ export type CommanderGameChangerSnapshot = {
   authoritativeSource: typeof WIZARDS_GAME_CHANGERS_AUTHORITATIVE_SOURCE;
   /** Scryfall used only for oracle identity resolution, not list authorship. */
   resolutionSource: {
-    label: "Scryfall oracle identity resolution";
+    label: string;
     query: string;
     retrievedAt: string;
   };
@@ -60,7 +60,7 @@ export type CommanderGameChangerSnapshot = {
 
 const SNAPSHOT_PATH = resolve(
   process.cwd(),
-  "data/milestones/commander-strategy/commander-game-changers-snapshot-2026-08-11-v1.json",
+  "data/milestones/commander-strategy/commander-game-changers-snapshot-2026-12-14-v1.json",
 );
 
 export function commanderGameChangerSnapshotPath(): string {
@@ -68,11 +68,15 @@ export function commanderGameChangerSnapshotPath(): string {
 }
 
 export function hashOfficialGameChangerNames(names: readonly string[]): string {
-  return createHash("sha256").update([...names].sort().join("\n")).digest("hex");
+  return createHash("sha256")
+    .update([...names].sort().join("\n"))
+    .digest("hex");
 }
 
 export function hashResolvedGameChangerOracleIds(oracleIds: readonly string[]): string {
-  return createHash("sha256").update([...oracleIds].sort().join("\n")).digest("hex");
+  return createHash("sha256")
+    .update([...oracleIds].sort().join("\n"))
+    .digest("hex");
 }
 
 export function gameChangerSnapshotContentHash(cards: CommanderGameChangerSnapshot["cards"]): string {
@@ -84,26 +88,54 @@ export function gameChangerSnapshotContentHash(cards: CommanderGameChangerSnapsh
 }
 
 export function loadCommanderGameChangerSnapshot(): CommanderGameChangerSnapshot {
-  if (!existsSync(SNAPSHOT_PATH)) {
-    throw new Error(`Missing Game Changer snapshot: ${SNAPSHOT_PATH}. Run build-commander-game-changer-snapshot-v1.ts`);
+  // Keep the historical training artifact intact. The product registry ships with
+  // the server bundle, so deployed routes do not depend on the working directory.
+  const cards = currentCards;
+  const officialCardNames = [...GAME_CHANGER_NAMES].sort();
+  const oracleIds = cards.map((c) => c.oracleId).sort();
+  const resolvedNames = cards.map((c) => c.canonicalName.split(" // ")[0]).sort();
+  if (
+    new Set(oracleIds).size !== officialCardNames.length ||
+    resolvedNames.join("\n") !== officialCardNames.join("\n")
+  ) {
+    throw new Error("December Commander Game Changer identity mismatch");
   }
-  const snapshot = JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8")) as CommanderGameChangerSnapshot;
-  if (snapshot.observationCutoff !== OBSERVATION_CUTOFF) {
-    throw new Error(
-      `Game Changer snapshot observationCutoff mismatch: expected ${OBSERVATION_CUTOFF}, got ${snapshot.observationCutoff}`,
-    );
-  }
-  if (snapshot.resolutionAudit.unresolvedCount !== 0 || snapshot.resolutionAudit.ambiguousCount !== 0) {
-    throw new Error(
-      `Game Changer snapshot resolution audit failed: unresolved=${snapshot.resolutionAudit.unresolvedCount} ambiguous=${snapshot.resolutionAudit.ambiguousCount}`,
-    );
-  }
-  if (snapshot.equalityAudit && !snapshot.equalityAudit.pass) {
-    throw new Error(
-      `Game Changer equality audit failed: missing=${snapshot.equalityAudit.missingCount} extra=${snapshot.equalityAudit.extraCount} ambiguous=${snapshot.equalityAudit.ambiguousCount}`,
-    );
-  }
-  return snapshot;
+  return {
+    gameChangerListVersion: COMMANDER_GAME_CHANGER_SNAPSHOT_VERSION,
+    observationCutoff: OBSERVATION_CUTOFF,
+    effectiveDate: OBSERVATION_CUTOFF,
+    authoritativeSource: WIZARDS_GAME_CHANGERS_AUTHORITATIVE_SOURCE,
+    resolutionSource: {
+      label: "Local paper Oracle identities",
+      query: "Official names matched to paper identities",
+      retrievedAt: OBSERVATION_CUTOFF,
+    },
+    officialCardNames,
+    oracleIds,
+    cards,
+    officialNamesContentHash: hashOfficialGameChangerNames(officialCardNames),
+    resolvedOracleIdsContentHash: hashResolvedGameChangerOracleIds(oracleIds),
+    contentHash: gameChangerSnapshotContentHash(cards),
+    equalityAudit: {
+      officialNameCount: officialCardNames.length,
+      resolvedOracleIdCount: oracleIds.length,
+      missingFromResolution: [],
+      extraInResolution: [],
+      ambiguousIdentities: [],
+      missingCount: 0,
+      extraCount: 0,
+      ambiguousCount: 0,
+      pass: true,
+    },
+    resolutionAudit: {
+      officialListCount: officialCardNames.length,
+      resolvedCount: oracleIds.length,
+      unresolvedIdentities: [],
+      ambiguousIdentities: [],
+      unresolvedCount: 0,
+      ambiguousCount: 0,
+    },
+  };
 }
 
 export function gameChangerOracleIdSet(snapshot: CommanderGameChangerSnapshot): Set<string> {

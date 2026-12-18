@@ -1,0 +1,2070 @@
+[
+  {
+    "before": "4c3b21551a6d9136f17591ab026a9cc44613b2e0d06b9fd8b1a67989f67ed18a",
+    "after": "544fcdbb5bbf3126eb5e1696f24e7a1e5cc71b7a92cc6b4f713d4c6d4c094229",
+    "out": "Trailblazer's Boots",
+    "add": "Infectious Bite",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "4c3b21551a6d9136f17591ab026a9cc44613b2e0d06b9fd8b1a67989f67ed18a",
+    "after": "37dc9e221b40ff245d14c15c5c7994fbb4bfced7336c61811e738fddea1e5398",
+    "out": "Questing Beast",
+    "add": "Triumph of the Hordes",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "4c3b21551a6d9136f17591ab026a9cc44613b2e0d06b9fd8b1a67989f67ed18a",
+    "after": "e2cf99e10af70bc0f253e5eff7a65ea09e2b27965049d3886d2b85db24892c36",
+    "out": "Acidic Slime",
+    "add": "Viridian Corrupter",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "02b0980742ad80a7b5f012696111caf71616063a0cf9bb940ed7d618dd9da93a",
+    "after": "c1be1dc50490c5430ad72a6f45e83a61a7ad2046ca9b90c29b49a9955fe11a4d",
+    "out": "Ram Through",
+    "add": "Infectious Bite",
+    "opponents": [
+      "Oswald Fiddlebender",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "02b0980742ad80a7b5f012696111caf71616063a0cf9bb940ed7d618dd9da93a",
+    "after": "9e688a0d9262541e85191245fa48ed441cc8d04979479c53af5ac18dde50a3c6",
+    "out": "Scale Up",
+    "add": "Unnatural Restoration",
+    "opponents": [
+      "Oswald Fiddlebender",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. Forge cast Scale Up on Wasteland Viper, skipped attacking and cast Fynn after combat. This is weak pilot sequencing. Treat the game as inconclusive about the combat trick. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "02b0980742ad80a7b5f012696111caf71616063a0cf9bb940ed7d618dd9da93a",
+    "after": "123c740462da262d5346f0ed4b6ec1ed81ffba840c3abc4e24674b810b456cc5",
+    "out": "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun",
+    "add": "Priest of Titania",
+    "opponents": [
+      "Oswald Fiddlebender",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap creature by turn two 83.89% → 85.35%."
+  },
+  {
+    "before": "0f7c71601489ba8ad8664dfe6c035c97a086da7251cb18d210c747850946d2cc",
+    "after": "f5e531e7cf7631c2a00f52ab61cad0a75c8df12ee3e0d9bf850bf6112cbbe54c",
+    "out": "Walker of the Wastes",
+    "add": "It That Heralds the End",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · Cheap spell by turn two 86.35% → 87.74%."
+  },
+  {
+    "before": "0f7c71601489ba8ad8664dfe6c035c97a086da7251cb18d210c747850946d2cc",
+    "after": "c3ed276a381c2fa3dfb29ca7ec810fca2399e30bec730c76cbccf99b0feea151",
+    "out": "Cityscape Leveler",
+    "add": "Ugin, the Ineffable",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Ugin destroyed Eternal Witness and later made a Spirit. Kozilek won both games. The planeswalker offers repeatable utility, but replacing Cityscape Leveler gives up a large attacker and the ability to destroy colorless nonland permanents. Matched against a fresh opponent group. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "0f7c71601489ba8ad8664dfe6c035c97a086da7251cb18d210c747850946d2cc",
+    "after": "6caa733e03611fbb0221135af1e94cda37f499cd3b4fbecd644cefb124fecce3",
+    "out": "Portal to Phyrexia",
+    "add": "Desecrate Reality",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "08e51760993e18ea06e8d57a29638b7ab8159040b2bc06ccb2080fc6cb3098b1",
+    "after": "b4e4dfcc08215c4dc105a557399307dd32b5cff798868bb2efdb91bdfa209206",
+    "out": "Memory Jar",
+    "add": "Esper Sentinel",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 97.58% → 98.00%."
+  },
+  {
+    "before": "08e51760993e18ea06e8d57a29638b7ab8159040b2bc06ccb2080fc6cb3098b1",
+    "after": "0b40792e5056ac60ecbd26b5f4c691886f2ed93bf9ca4e2719dd3d250ce820ca",
+    "out": "Steel Seraph",
+    "add": "Krark-Clan Ironworks",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "8e003953835dd7a3498cd9bc68bd5ed62aaec283afa3982e7e163f3fe991f694",
+    "after": "e69e0ca8e904048cf62020e2f4b41f5a1a062bff06b8b32a1c7704d7053dd8fc",
+    "out": "Serra the Benevolent",
+    "add": "Eiganjo, Seat of the Empire",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · Commander by turn four 74.41% → 75.90%."
+  },
+  {
+    "before": "8e003953835dd7a3498cd9bc68bd5ed62aaec283afa3982e7e163f3fe991f694",
+    "after": "7917768d53771a6070d982de12c879d4e33e4c66e257463a702d4a3666a8160f",
+    "out": "Solitude",
+    "add": "Path to Exile",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 1/1 for the addition, 1/1 for the cut. Heroic Intervention stopped Solitude from exiling Gnarlwood Dryad. Path to Exile removed Teysa in the replay. Different targets faced different defenses. The trade is a single white mana against a spell that can be evoked while tapped out. Matched against a fresh opponent group. 4096 paired opening tests · Cheap spell by turn two 78.39% → 80.47%."
+  },
+  {
+    "before": "8e003953835dd7a3498cd9bc68bd5ed62aaec283afa3982e7e163f3fe991f694",
+    "after": "e7c23e8cf410c2dce67e17f14ed8da59412f39fe642e5ea7ee7ae1ab044f21c5",
+    "out": "Unexpectedly Absent",
+    "add": "Mother of Runes",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Mother of Runes granted protection to Keeper of the Accord once and Mangara twice. Approach of the Second Sun won the game. Check how many answers to opposing nonland permanents remain before giving up Unexpectedly Absent. Matched against a fresh opponent group. 4096 paired opening tests · Cheap spell by turn two 78.39% → 80.98%."
+  },
+  {
+    "before": "1528fdad9d01eebe27f4a63314bcb4447b025b3aae0d8297a05873ce0afe5930",
+    "after": "4a621897470b03caad36a50caa0050fc190521d2becab5cd13b0e4c11ecc0450",
+    "out": "Blackblade Reforged",
+    "add": "Reassembling Skeleton",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Oswald Fiddlebender"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap creature by turn two 29.37% → 35.28%."
+  },
+  {
+    "before": "1528fdad9d01eebe27f4a63314bcb4447b025b3aae0d8297a05873ce0afe5930",
+    "after": "fc4924f382a839da391394c20b4269936085b7511a9ab2af62606d964bc9736d",
+    "out": "Grasping Shadows // Shadows' Lair",
+    "add": "Pitiless Plunderer",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Oswald Fiddlebender"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "64fab98f1eaf803c864511db4964a8406be6828e01c0333a54b082657a4398a1",
+    "after": "e3d74a2107558fa369112c204e2b3caed31a83f31f61cba5c0c51ec745a69f2e",
+    "out": "Queen Allenal of Ruadach",
+    "add": "Parallel Lives",
+    "opponents": [
+      "Kiki-Jiki, Mirror Breaker",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "64fab98f1eaf803c864511db4964a8406be6828e01c0333a54b082657a4398a1",
+    "after": "7ab17fc8dd7401e38ff1bfdc3a814a3c1ee3193dcfd3edb8bc3ffd5968ad445b",
+    "out": "Welcoming Vampire",
+    "add": "Esper Sentinel",
+    "opponents": [
+      "Kiki-Jiki, Mirror Breaker",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 88.26% → 89.28%."
+  },
+  {
+    "before": "64fab98f1eaf803c864511db4964a8406be6828e01c0333a54b082657a4398a1",
+    "after": "3ac3323f5a3f48cfd5988650d5d9f132ee25a9fb73a14062981a7d4254a65526",
+    "out": "Sun Titan",
+    "add": "Codex Shredder",
+    "opponents": [
+      "Kiki-Jiki, Mirror Breaker",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 2
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 2
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 88.26% → 89.75%."
+  },
+  {
+    "before": "62c5b3c996ee40be4803355ecb7e6846e30e0a6970d69a1f218114d32350f2e6",
+    "after": "eb927183dd8e2a84796a78c81c5df8607f186d2bc65422d9c0ce35d46d88a4dc",
+    "out": "Moggcatcher",
+    "add": "Agate Instigator",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 92.63% → 93.97%."
+  },
+  {
+    "before": "62c5b3c996ee40be4803355ecb7e6846e30e0a6970d69a1f218114d32350f2e6",
+    "after": "1e076ba912ebd89acb3d3b055fa6c99315684da645cdc0b735e197f0a553db26",
+    "out": "Reforge the Soul",
+    "add": "Charming Scoundrel",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 4
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 4
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Charming Scoundrel put a Wicked Role on Kiki-Jiki. Kiki-Jiki copied it, the copy made a Treasure, and both attacked for two total. That is real copy synergy, but it cannot replace Reforge the Soul’s hand refill. Both versions lost to Sisay. 4096 paired opening tests · Cheap spell by turn two 92.63% → 93.51%."
+  },
+  {
+    "before": "62c5b3c996ee40be4803355ecb7e6846e30e0a6970d69a1f218114d32350f2e6",
+    "after": "bd8f92b90588789b412091287aa41c59415e6ec040c16010e7565ff393b2f128",
+    "out": "Inferno Titan",
+    "add": "Goblin Trashmaster",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 4
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 4
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "a96fd2c6a5cc50b7f87d7df63f49fc3ba29cdc9d6764bfb7e6fe4146c3906757",
+    "after": "9712e035881676ade223671eeef100eb223882ea81acf4f0ac645650c65f083a",
+    "out": "Elminster",
+    "add": "Reki, the History of Kamigawa",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Kiki-Jiki, Mirror Breaker"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "a96fd2c6a5cc50b7f87d7df63f49fc3ba29cdc9d6764bfb7e6fe4146c3906757",
+    "after": "b32dff6457c077bc925b727a389b23a74d6effa8ede269899deda14a8614fbfe",
+    "out": "Atraxa, Grand Unifier",
+    "add": "Kethis, the Hidden Hand",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Kiki-Jiki, Mirror Breaker"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "a96fd2c6a5cc50b7f87d7df63f49fc3ba29cdc9d6764bfb7e6fe4146c3906757",
+    "after": "1d6720ba69297917ec3f2819ed10637c621f3a3b564ebb82ab61d6be674b1289",
+    "out": "Sevinne's Reclamation",
+    "add": "Reanimate",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Kiki-Jiki, Mirror Breaker"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 82.79% → 83.74%."
+  },
+  {
+    "before": "1d8689f0f7c7292eb987625c8ebeee2fa321fc3ebe3da9a67c284563614acd64",
+    "after": "339e9972226651c9fe47fa8cb2f7eb676f15015ae72f528ed82a0d20754ab0e6",
+    "out": "Whispersilk Cloak",
+    "add": "Bloated Contaminator",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 1/1 for the addition, 1/1 for the cut. Return to Nature destroyed Whispersilk Cloak before any equip activation. In the replay, Bloated Contaminator dealt 18 combat damage to players and proliferated five times. Fynn won the replay after losing the original. Try it if your other cards can still protect Fynn. Matched against a fresh opponent group. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "9ed1da0b01dca769bb298ab8a934202266d228f6a346653b82477a9fe9e5794d",
+    "after": "d237917dd9a17a34d5e0b1849af9bae3435e993aa64b2159d6598a21b8e3661c",
+    "out": "Black Widow, Super Spy",
+    "add": "Jet Medallion",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Florian paid two mana for Phyrexian Arena and one for Demonic Tutor after casting Jet Medallion, saving two mana that turn. Fynn won on the next attack. The discount worked, but the pilot spent down without stopping poison. Matched against a fresh opponent group. 4096 paired opening tests · Cheap creature by turn two 63.43% → 59.77%."
+  },
+  {
+    "before": "9ed1da0b01dca769bb298ab8a934202266d228f6a346653b82477a9fe9e5794d",
+    "after": "e2ed4bc9a95885f643654ea1cc3311f17f68051cf2f54cda3391ef14ef076171",
+    "out": "Victimize",
+    "add": "Captivating Vampire",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "9ed1da0b01dca769bb298ab8a934202266d228f6a346653b82477a9fe9e5794d",
+    "after": "929fc3ae8d264a9325d88ad125465c8a9e536cd292babbe487014b0e17204e5a",
+    "out": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+    "add": "Mind Stone",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · Commander by turn four 95.39% → 95.78%."
+  },
+  {
+    "before": "8fc989e9208fb9de3bd3318e1d5655c3483c31239cba4352a05952b7a667944f",
+    "after": "5426c819f75ad4a17f4f95e0be8ae4d4e790bf838f40da205c469081d144fee0",
+    "out": "Reconnaissance",
+    "add": "Dwalin, Weaponmaster",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · Cheap creature by turn two 52.73% → 56.57%."
+  },
+  {
+    "before": "3940cae3b1c8b2a649d36d5d0046ec66849d2acc474f12a5b39ea284b90191ed",
+    "after": "00689fbb01e700792042b0800ea611cbe0acb69b69e30898d7dc1fa8e5409bbb",
+    "out": "Heraldic Banner",
+    "add": "Case of the Ransacked Lab",
+    "opponents": [
+      "Florian, Voldaren Scion",
+      "Thorin, King of Durin's Folk"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 2
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 2
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "b54df1ca9085b6275f32ccacb5538b54c4d1dca7ed66866fefbeab15f5ae88e6",
+    "after": "a28f3f63be0ffac17218e155c1b0d961f6ffa91eb989d4acbb02684cae2eccd8",
+    "out": "Moon-Blessed Cleric",
+    "add": "Basim Ibn Ishaq",
+    "opponents": [
+      "Dr. Eggman",
+      "Zur the Enchanter"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 45.51% → 46.14%."
+  },
+  {
+    "before": "b54df1ca9085b6275f32ccacb5538b54c4d1dca7ed66866fefbeab15f5ae88e6",
+    "after": "7c31472a7ad1cd6735476cff4867ce6a4969ea6fb12e922d80dc5374fdcf6d8b",
+    "out": "Moon-Blessed Cleric",
+    "add": "Knight of the White Orchid",
+    "opponents": [
+      "Dr. Eggman",
+      "Zur the Enchanter"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "b54df1ca9085b6275f32ccacb5538b54c4d1dca7ed66866fefbeab15f5ae88e6",
+    "after": "29bff56b967acc11f95770d7cc7068aad27d00737ae9adb3d757444aa3884589",
+    "out": "Moon-Blessed Cleric",
+    "add": "Faldorn, Dread Wolf Herald",
+    "opponents": [
+      "Dr. Eggman",
+      "Zur the Enchanter"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "697f05898d744b6b6f9ba54b1e50ff0ca1c7e909baebfbbf8e965a68a348454b",
+    "after": "7d9acf71f3ef0bd1da0843297601be63bd6fd9c869b743507e0c0ce6f92f5d1d",
+    "out": "Midnight Crusader Shuttle",
+    "add": "Darksteel Citadel",
+    "opponents": [
+      "Jodah, the Unifier",
+      "Zur the Enchanter"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Third land 90.38% → 91.19%."
+  },
+  {
+    "before": "697f05898d744b6b6f9ba54b1e50ff0ca1c7e909baebfbbf8e965a68a348454b",
+    "after": "bd5c693b6e02e9bf54453107fc462e1936db2322645d5b71d9c91744b7c79eaa",
+    "out": "Chaos Defiler",
+    "add": "Etherium Sculptor",
+    "opponents": [
+      "Jodah, the Unifier",
+      "Zur the Enchanter"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 68.51% → 70.48%."
+  },
+  {
+    "before": "b0431d9fcfe73f78377dcf27844f1e22cf72e6b878f499a4657ffeb4058e29ef",
+    "after": "c749c3a851619c0909582c027c94ea993fd0aaa63862545e789cfa7d6dc1a868",
+    "out": "Baleful Strix",
+    "add": "Opt",
+    "opponents": [
+      "Jodah, the Unifier",
+      "Dr. Eggman"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Zur cast Opt on an opponent’s upkeep, kept the top card and drew it. Both versions lost. Compare that flexibility with the flying deathtouch blocker lost when cutting Baleful Strix. 4096 paired opening tests · Cheap creature by turn two 26.39% → 21.53%."
+  },
+  {
+    "before": "8659b56a31aa6400c84d6b2d6024de5417102ce593e861edcb66212a15d99265",
+    "after": "c1be2ebbc31f10021fba50d831eaf54f5cf38319b582c039bb8d5caf8b2c59b5",
+    "out": "Solitude",
+    "add": "Loran of the Third Path",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "8659b56a31aa6400c84d6b2d6024de5417102ce593e861edcb66212a15d99265",
+    "after": "86249e82247268232efaf749a5424d99167ed555ddeb3e40596fc7a126ff941a",
+    "out": "Aerial Responder",
+    "add": "Giada, Font of Hope",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 1/1 for the addition, 1/1 for the cut. Giada hit players four times by the fourth attack shown here. Aerial Responder attacked and blocked in the original. Both offer flying and vigilance, but Odric loses a source of lifelink with Giada. Check how many other Angels benefit. Matched against a fresh opponent group. 4096 paired opening tests · Cheap spell by turn two 92.77% → 93.70%."
+  },
+  {
+    "before": "8659b56a31aa6400c84d6b2d6024de5417102ce593e861edcb66212a15d99265",
+    "after": "f98499c2bfdfb02ab7268415d7210b41a4f2c9957732452bf7c4c6fe676dd9f1",
+    "out": "Welcoming Vampire",
+    "add": "Puresteel Paladin",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. 4096 paired opening tests · Cheap spell by turn two 92.77% → 93.68%."
+  },
+  {
+    "before": "2d2d4aaa270765d7bca2349b95e4a1c95686414f6d54caea761bf99fa4bc875c",
+    "after": "c068f0d6528ebd71c3c75176a647811b4e4376f6f6f8509a11bad541c9763eae",
+    "out": "Sun Titan",
+    "add": "Forge Anew",
+    "opponents": [
+      "Juri, Master of the Revue",
+      "Fynn, the Fangbearer",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "2d2d4aaa270765d7bca2349b95e4a1c95686414f6d54caea761bf99fa4bc875c",
+    "after": "9829c80dfd1ecca3e96faba6dcc2d2d5538fb5c223d3fc784a8a43c721b32df8",
+    "out": "Adeline, Resplendent Cathar",
+    "add": "Colossus Hammer",
+    "opponents": [
+      "Juri, Master of the Revue",
+      "Fynn, the Fangbearer",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 99.54% → 99.63%."
+  },
+  {
+    "before": "2d2d4aaa270765d7bca2349b95e4a1c95686414f6d54caea761bf99fa4bc875c",
+    "after": "2ec10b31536d21cc228055a58a9fc008e1b86237cbb253dedb441a109a664105",
+    "out": "Thoughtseize",
+    "add": "Open the Armory",
+    "opponents": [
+      "Juri, Master of the Revue",
+      "Fynn, the Fangbearer",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "23534e12d4e3540ea16bd960b10f0870c208c5df652e353fc139f92a4ee72b92",
+    "after": "11f4bf03332b1ab6873c01b77b66eb036dfb80c880f175fc5a42fc449c65e853",
+    "out": "Smokestack",
+    "add": "Mind Stone",
+    "opponents": [
+      "Ketramose, the New Dawn",
+      "Fynn, the Fangbearer",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 97.07% → 97.46%."
+  },
+  {
+    "before": "23534e12d4e3540ea16bd960b10f0870c208c5df652e353fc139f92a4ee72b92",
+    "after": "85610d204f11edc682787553fdef90e9db8e32bc867898554935592c8fd2ed86",
+    "out": "Stranglehold",
+    "add": "Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel",
+    "opponents": [
+      "Ketramose, the New Dawn",
+      "Fynn, the Fangbearer",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "23534e12d4e3540ea16bd960b10f0870c208c5df652e353fc139f92a4ee72b92",
+    "after": "de9b5e46808fa3b2c73081ec33d89d80cced051378697f03282dcb163ab2827f",
+    "out": "Smokestack",
+    "add": "Wayfarer's Bauble",
+    "opponents": [
+      "Ketramose, the New Dawn",
+      "Fynn, the Fangbearer",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Commander by turn four 97.97% → 98.07%."
+  },
+  {
+    "before": "ca59a3e3cd43b02676ce837ca912582e0fb8cda6d80194aa3cf6c5353af3484f",
+    "after": "deec42e932b4456d00dafa850b28b6e83a96d03ac9c553e326cd57433ccb5074",
+    "out": "Kjeldoran Phalanx",
+    "add": "Pearl Medallion",
+    "opponents": [
+      "Asmoranomardicadaistinaculdacar",
+      "Skeleton Ship"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Casting Pearl Medallion triggered Hullbreaker Horror to bounce Merchant of the Vale. Other cheap spells would also trigger that effect. Compare the actual cost savings against losing a first-strike creature with banding. 4096 paired opening tests · Cheap spell by turn two 95.00% → 95.63%."
+  },
+  {
+    "before": "ca59a3e3cd43b02676ce837ca912582e0fb8cda6d80194aa3cf6c5353af3484f",
+    "after": "5b638f182603e5ceac11f4f9cad354df267b4a9b8a63186532940ced9c064c57",
+    "out": "Sun Titan",
+    "add": "Stormchaser's Talent",
+    "opponents": [
+      "Asmoranomardicadaistinaculdacar",
+      "Skeleton Ship"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 95.00% → 95.48%."
+  },
+  {
+    "before": "36e868c9d594e95039e2764adbbacb23e43ee30f9f025b13752373a2cd6824f7",
+    "after": "878dadddfc90806444f07940ea613d1e9547002992842c8252b9cb0d37a85648",
+    "out": "Urabrask's Forge",
+    "add": "Pitiless Plunderer",
+    "opponents": [
+      "Ayesha Tanaka",
+      "Skeleton Ship"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Skeleton Ship countered Pitiless Plunderer with Arcane Denial. It attracted interaction and produced no Treasures. Trading away a token source for a payoff also changes what feeds the sacrifice engine. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "b54c7af3395d372a837e123e4b8610b54d1f7237997796c487ccbf859495f70e",
+    "after": "59731f5455203647aa7ed5dff919e041d44b56c7b9e2d0967cf60ec34d4bea80",
+    "out": "Morbid Opportunist",
+    "add": "Massacre Girl, Known Killer",
+    "opponents": [
+      "Ayesha Tanaka",
+      "Asmoranomardicadaistinaculdacar"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "b54c7af3395d372a837e123e4b8610b54d1f7237997796c487ccbf859495f70e",
+    "after": "18c708f137590b043be52a564794c8f4748e7fa3b87aa115c201ad6651db636c",
+    "out": "Read the Bones",
+    "add": "Dusk Urchins",
+    "opponents": [
+      "Ayesha Tanaka",
+      "Asmoranomardicadaistinaculdacar"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "96b7a9d7d005c28dfcab0d76783d91b7200eb81e2d9bb806a25bf37ba19d88e6",
+    "after": "eb88efa3edb23399c83cbfa8e9186aa0ce0041ae4faa7566868507d662c9128f",
+    "out": "Subtlety",
+    "add": "Mana Confluence",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. Uses supplemental engine scripts. 4096 paired opening tests · Commander by turn four 65.19% → 68.09%."
+  },
+  {
+    "before": "96b7a9d7d005c28dfcab0d76783d91b7200eb81e2d9bb806a25bf37ba19d88e6",
+    "after": "c2d7bdcc6ca0c2639b2e91d1d84f47face429c6a007b3813df81acb9fbebdffc",
+    "out": "Firestorm",
+    "add": "Blacksmith's Skill",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. Uses supplemental engine scripts. 4096 paired opening tests · Cheap spell by turn two 98.39% → 98.56%."
+  },
+  {
+    "before": "a6c0c1201ed4c39a61e8619ff6a5cb316435ebe8f936e258279fd8114a2bc5be",
+    "after": "993440e5b655192d7759f3f2db3414333bdc47e4627d5ebc44b470282ec5e16f",
+    "out": "Sevinne's Reclamation",
+    "add": "Voldaren Estate",
+    "opponents": [
+      "Oswald Fiddlebender",
+      "Shorikai, Genesis Engine"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Commander by turn four 18.65% → 20.04%."
+  },
+  {
+    "before": "a5c9afa86490f9dc5b6b345b05ed0d5c74893d83521cdc7a40f4ed04e51e1287",
+    "after": "8eaef6e2dd9982a884944a84dca44323492f9cb818c05bda9ff9c304b25db126",
+    "out": "Immovable Rod",
+    "add": "Ichor Wellspring",
+    "opponents": [
+      "Edgar Markov",
+      "Shorikai, Genesis Engine"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "a5c9afa86490f9dc5b6b345b05ed0d5c74893d83521cdc7a40f4ed04e51e1287",
+    "after": "a7bc72071410802ee7e0509fd74d1fe4dfbf8d60b76be01dff5bdb60494d79b1",
+    "out": "Rule of Law",
+    "add": "Junk Diver",
+    "opponents": [
+      "Edgar Markov",
+      "Shorikai, Genesis Engine"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "a5c9afa86490f9dc5b6b345b05ed0d5c74893d83521cdc7a40f4ed04e51e1287",
+    "after": "9bc36fea7a762f6c710aac683e878cdcc60376adc407e9b007ebebb8fd6d2b36",
+    "out": "Palladium Myr",
+    "add": "Foundry Inspector",
+    "opponents": [
+      "Edgar Markov",
+      "Shorikai, Genesis Engine"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Ramp by turn three 7.74% → 7.62%."
+  },
+  {
+    "before": "85efca04baae9191b8dd378865844e124f90c2cb039aa8a51d240e0c3c31c6bc",
+    "after": "48b682dcafa0ffd22585ae13300d60a8e0c4c92ad2e68cecf44ea009e4de178e",
+    "out": "Blood Moon",
+    "add": "Goblin Bombardment",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. Uses supplemental engine scripts. 4096 paired opening tests · Cheap spell by turn two 95.14% → 95.68%."
+  },
+  {
+    "before": "85efca04baae9191b8dd378865844e124f90c2cb039aa8a51d240e0c3c31c6bc",
+    "after": "1e9be02aa288c8b3b15e166c2f3e2d6ae9d4dd2bc13999ca25297e245bfd9645",
+    "out": "Ripjaw Raptor",
+    "add": "Skullclamp",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. Uses supplemental engine scripts. 4096 paired opening tests · Cheap spell by turn two 95.14% → 95.61%."
+  },
+  {
+    "before": "85efca04baae9191b8dd378865844e124f90c2cb039aa8a51d240e0c3c31c6bc",
+    "after": "e2f28d47d4b2fd01f25cf67d6627e62d2aa9c5838ccefaa842c4e3dacb3483b6",
+    "out": "Vedalken Orrery",
+    "add": "Faithless Looting",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. Matched against a fresh opponent group. Uses supplemental engine scripts. 4096 paired opening tests · Cheap spell by turn two 95.14% → 95.92%."
+  },
+  {
+    "before": "47ef5235c741e5cfafae5846f4e59bc8f660fda46eda08bc4c1f23a09ef04ca6",
+    "after": "5cbaa235d2358c9d6670e76d9bd044e785b5fdaedac69e0f9210a4529fea0253",
+    "out": "Aethersphere Harvester",
+    "add": "Thopter Fabricator",
+    "opponents": [
+      "Edgar Markov",
+      "Oswald Fiddlebender"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 1/1 for the addition, 1/1 for the cut. Harvester gained two energy and was exiled by Touch the Spirit Realm before its pilot won. Fabricator resolved, never triggered, and the pilot lost to commander damage. Test second draws and blockers before choosing a vehicle cut. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "47ef5235c741e5cfafae5846f4e59bc8f660fda46eda08bc4c1f23a09ef04ca6",
+    "after": "b6b50b3b51e04abba7705427f73127d126c918bb2e668ca8c58fa67455950656",
+    "out": "Hanna, Ship's Navigator",
+    "add": "Trading Post",
+    "opponents": [
+      "Edgar Markov",
+      "Oswald Fiddlebender"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "47ef5235c741e5cfafae5846f4e59bc8f660fda46eda08bc4c1f23a09ef04ca6",
+    "after": "53a9a4368f84d39f09005581efdad692beb07750d5e5f007fd72befcc67bda61",
+    "out": "Sevinne's Reclamation",
+    "add": "Codex Shredder",
+    "opponents": [
+      "Edgar Markov",
+      "Oswald Fiddlebender"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 93.82% → 94.38%."
+  },
+  {
+    "before": "f7cbc3ef3d1cb63f67689b811af3b351a5a518d6d8f6e6f5611e9575c47bcd53",
+    "after": "28db689654be5b2e9dff7f9626849bb001d6036b29b7489c34645a8ba31034a7",
+    "out": "Temporal Manipulation",
+    "add": "Mistblade Shinobi",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Maha, Its Feathers Night"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "f7cbc3ef3d1cb63f67689b811af3b351a5a518d6d8f6e6f5611e9575c47bcd53",
+    "after": "a7132d1fb2701c80346503ff26423ece3101da54a85c360ec75758088e254168",
+    "out": "Reconnaissance",
+    "add": "Dokuchi Silencer",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Maha, Its Feathers Night"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 94.56% → 94.36%."
+  },
+  {
+    "before": "f7cbc3ef3d1cb63f67689b811af3b351a5a518d6d8f6e6f5611e9575c47bcd53",
+    "after": "3387b6a5012c5d30b1b5d333ca8b04acc0b0cf7046924459be7199681110c320",
+    "out": "Temporal Manipulation",
+    "add": "Throat Slitter",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Maha, Its Feathers Night"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Changeling Outcast went unblocked, enabling Throat Slitter’s ninjutsu. Two damage to the player also killed Fynn via the trigger. Splinter lost this game. Preserve the extra turn if it is a finisher, and test this removal line against nonblack commanders. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "1891741a61cd9c428adc2d6964d419ffbe46e139debe3d9bb81e6d9e601ae16d",
+    "after": "9461a36c9e429cef4c1a1afa0189ac0aa6d940c1d8e4763086c8b969f11f57a2",
+    "out": "Ram Through",
+    "add": "Unnatural Restoration",
+    "opponents": [
+      "Splinter, Radical Rat",
+      "Maha, Its Feathers Night"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. Ram Through let a one-power Narnam Renegade kill Prosperous Thief with deathtouch. Removing it loses instant-speed interaction. Verify the rest of the removal package before trading that effect for recursion. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "1891741a61cd9c428adc2d6964d419ffbe46e139debe3d9bb81e6d9e601ae16d",
+    "after": "77908a5633fa897959e741988ba274a609f7ae2590ab74394f2560abb1611090",
+    "out": "Lifecrafter's Bestiary",
+    "add": "Ohran Frostfang",
+    "opponents": [
+      "Splinter, Radical Rat",
+      "Maha, Its Feathers Night"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "1891741a61cd9c428adc2d6964d419ffbe46e139debe3d9bb81e6d9e601ae16d",
+    "after": "b0f2972248e28cacbef10b297e9d3c92d105310b008dbd5c71a43a3f336597f8",
+    "out": "Thornweald Archer",
+    "add": "Dragon Sniper",
+    "opponents": [
+      "Splinter, Radical Rat",
+      "Maha, Its Feathers Night"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "6c1dd9688e5414e631bcfedc369d6357b0bbfdac8499b71141378f3a53768641",
+    "after": "b393fbb6e5ba2d8a6915a5db5a4ddb8f3200d19440d211313e9a3c298f2313a0",
+    "out": "Pharika's Disciple",
+    "add": "Venerated Rotpriest",
+    "opponents": [
+      "Ketramose, the New Dawn",
+      "Juri, Master of the Revue",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap creature by turn two 90.48% → 91.55%."
+  },
+  {
+    "before": "6c1dd9688e5414e631bcfedc369d6357b0bbfdac8499b71141378f3a53768641",
+    "after": "c723ab0656d3403b65ce3e397f5e53026162f4594c531f42871e9988abcd14e9",
+    "out": "Regrowth",
+    "add": "Codex Shredder",
+    "opponents": [
+      "Ketramose, the New Dawn",
+      "Juri, Master of the Revue",
+      "Thassa, God of the Sea"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "feafbb5b09af970787b29b4b42f61398aa4fda07e1e6200bc9c5e197de17e9ee",
+    "after": "28176717241e90d783f7e4f5cb05bb28f0bf2bb07d4bbe79b96e2ddae606f12a",
+    "out": "Cower in Fear",
+    "add": "Gravecrawler",
+    "opponents": [
+      "Splinter, Radical Rat",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 92.31% → 93.31%."
+  },
+  {
+    "before": "feafbb5b09af970787b29b4b42f61398aa4fda07e1e6200bc9c5e197de17e9ee",
+    "after": "20de8aa15d317402ebb74f62f4e719d4ac831e41421919a55a2608ca6164c46c",
+    "out": "Meteor Golem",
+    "add": "Unstable Obelisk",
+    "opponents": [
+      "Splinter, Radical Rat",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Commander by turn four 27.91% → 31.42%."
+  },
+  {
+    "before": "feafbb5b09af970787b29b4b42f61398aa4fda07e1e6200bc9c5e197de17e9ee",
+    "after": "b85dc0f71d721c1dcffe532d412ac5d24cf66ecf11047b7e8de1ca44de0f97c2",
+    "out": "Midnight Reaper",
+    "add": "Mask of Memory",
+    "opponents": [
+      "Splinter, Radical Rat",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 92.31% → 93.24%."
+  },
+  {
+    "before": "a3dd4a59651cd2ade5c882a0a9684735646c97cfd644f6cc0c5bb60f3beb4ea7",
+    "after": "bb3faf3e84e9bcd65b4c0f2da976faa71b33215f3757bdcb4e31702409f07d99",
+    "out": "Recommission",
+    "add": "Gleaming Splendor",
+    "opponents": [
+      "Aerith Gainsborough",
+      "Jarad, Golgari Lich Lord"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "a3dd4a59651cd2ade5c882a0a9684735646c97cfd644f6cc0c5bb60f3beb4ea7",
+    "after": "b4330e58e23e049cb5aceec3aa742cf00d43491b282e870ebad101930d93551d",
+    "out": "Emeria Shepherd",
+    "add": "Call the Coppercoats",
+    "opponents": [
+      "Aerith Gainsborough",
+      "Jarad, Golgari Lich Lord"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "75319b205273da2c95adafb150c3a8208690237bd0e4b87767d7077fb119a943",
+    "after": "1d3103b580b78e291c50833ff61ea3a83ecc62a4fc1dff83fad22e00f56a608f",
+    "out": "Tragic Arrogance",
+    "add": "Giada, Font of Hope",
+    "opponents": [
+      "Adeline, Resplendent Cathar",
+      "Jarad, Golgari Lich Lord"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 95.75% → 96.31%."
+  },
+  {
+    "before": "75319b205273da2c95adafb150c3a8208690237bd0e4b87767d7077fb119a943",
+    "after": "75d2a5f832edb9a40a21fab2fecd19cf3dd9a8f3ed0026e3ada3ce5dcc6b6aca",
+    "out": "Sevinne's Reclamation",
+    "add": "Cleric Class",
+    "opponents": [
+      "Adeline, Resplendent Cathar",
+      "Jarad, Golgari Lich Lord"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap spell by turn two 95.75% → 96.29%."
+  },
+  {
+    "before": "75319b205273da2c95adafb150c3a8208690237bd0e4b87767d7077fb119a943",
+    "after": "3a93c05fe15c7fdbb2e7a1497e4520a1c133b27a53c2dc814585cb4568dc0501",
+    "out": "Blacksmith's Skill",
+    "add": "Liliana the Faultless",
+    "opponents": [
+      "Adeline, Resplendent Cathar",
+      "Jarad, Golgari Lich Lord"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 1/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap creature by turn two 68.26% → 71.61%."
+  },
+  {
+    "before": "4e85e0502c43a1ef0d43434fd8fc26d2ccf104724858d763c97de8c8d0d1991e",
+    "after": "93728c04e7031ed3eec0798d4820085fd4840293792d5b49ad57e3a1c72ea28b",
+    "out": "Mortivore",
+    "add": "Wight of the Reliquary",
+    "opponents": [
+      "Adeline, Resplendent Cathar",
+      "Aerith Gainsborough"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Wight resolved beside Jarad. Adeline cast Vanquish the Horde on the very next turn and both creatures died before the first Wight activation. Test holding Wight back when an opponent threatens a board wipe. 4096 paired opening tests · Cheap spell by turn two 95.73% → 95.95%."
+  },
+  {
+    "before": "4e85e0502c43a1ef0d43434fd8fc26d2ccf104724858d763c97de8c8d0d1991e",
+    "after": "0cae70561dda4c8cab61b3037245b398f9fc8482d2865fe416d8f16c8e34d641",
+    "out": "Dreadhorde Invasion",
+    "add": "Ripples of Undeath",
+    "opponents": [
+      "Adeline, Resplendent Cathar",
+      "Aerith Gainsborough"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "a10f79106d112b5deeb78391296a3710022a9645de330e2c2f1ffdc5b5e9007c",
+    "after": "31919e8d38f2531c2a6b60b98b8e6682cd4b281df9582c7cb52c0aceb0c9b610",
+    "out": "Murktide Regent",
+    "add": "Seat of the Synod",
+    "opponents": [
+      "Ketramose, the New Dawn",
+      "Juri, Master of the Revue",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Commander by turn four 95.53% → 96.02%."
+  },
+  {
+    "before": "a10f79106d112b5deeb78391296a3710022a9645de330e2c2f1ffdc5b5e9007c",
+    "after": "0aa5f1137ca2217ffdeb5c763fc8d71d898066403d6aaae15289f6c0109c2d84",
+    "out": "Murktide Regent",
+    "add": "Archway of Innovation",
+    "opponents": [
+      "Ketramose, the New Dawn",
+      "Juri, Master of the Revue",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Commander by turn four 95.53% → 96.04%."
+  },
+  {
+    "before": "4e4e4e97ab0eecbb57fb2af5e98bfdf3b7ba740e309264326d1c6a8ac96dc269",
+    "after": "af4e478d0a66eac3687cc62233f42f88d43fdd2db9bd44a8fc9c23f9b92954e6",
+    "out": "Animate Dead",
+    "add": "Jet Medallion",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Commander by turn four 81.76% → 83.13%."
+  },
+  {
+    "before": "4e4e4e97ab0eecbb57fb2af5e98bfdf3b7ba740e309264326d1c6a8ac96dc269",
+    "after": "e0231f9a61e2c0f48c4d51d69ad3e7b69fa58017fcfefe80d9b41fa8c0b56c31",
+    "out": "Sun Titan",
+    "add": "Teysa, Orzhov Scion",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "4e4e4e97ab0eecbb57fb2af5e98bfdf3b7ba740e309264326d1c6a8ac96dc269",
+    "after": "5ff2f200082c3b21d57f6471f67d75316544039e7dc5678a3a699c69460240b3",
+    "out": "Midnight Reaper",
+    "add": "Dark Prophecy",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "5d3511f423fc792bd8785e8166ea95f2bae645bf31268e6a6b0639df34d50e41",
+    "after": "0f05170b39205713b7b3fa02ebecded374726572b72aa976e16427af8dcb36d9",
+    "out": "Carpet of Flowers",
+    "add": "Venerated Rotpriest",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 0/1 for the addition, 0/1 for the cut. This does not tell us what caused a win. 4096 paired opening tests · Cheap creature by turn two 73.85% → 76.56%."
+  },
+  {
+    "before": "5d3511f423fc792bd8785e8166ea95f2bae645bf31268e6a6b0639df34d50e41",
+    "after": "18f08d64b4b7d5254a4f1ef3f9d6b4152b142383d4cb3dbde0ec71c5d0d1d5e3",
+    "out": "Thornweald Archer",
+    "add": "Nightshade Dryad",
+    "opponents": [
+      "Teysa Karlov",
+      "Fynn, the Fangbearer"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Named stack action in 1/1 for the addition, 0/1 for the cut. Nightshade Dryad hit for one and triggered Fynn for two poison. It later tapped to help pay for Bloated Contaminator. Both lists lost to poison. This swap adds mana while preserving deathtouch, at the cost of reach. 4096 paired opening tests · No clear change in measured opening checks."
+  },
+  {
+    "before": "08e51760993e18ea06e8d57a29638b7ab8159040b2bc06ccb2080fc6cb3098b1",
+    "after": "91e67c466adbfbd202125b6b04831237332ab435fffb222c0d42c755c2335904",
+    "out": "Thopter Assembly",
+    "add": "Krark-Clan Ironworks",
+    "opponents": [
+      "Fynn, the Fangbearer",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Earlier suggestion, now withdrawn. Thopter Assembly made five flyers and returned to play. All six dealt 40 damage over four attacks. Ironworks never appeared on the stack. The revised proposal keeps that finisher and tests Steel Seraph as the cut."
+  },
+  {
+    "before": "64fab98f1eaf803c864511db4964a8406be6828e01c0333a54b082657a4398a1",
+    "after": "5c2102a7109ff8fd2bfcc8f7270cb6684ee8f4c5065624b012d3d868f44c8137",
+    "out": "Chord of Calling",
+    "add": "Sundering Growth",
+    "opponents": [
+      "Kiki-Jiki, Mirror Breaker",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 1,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 1
+    },
+    "note": "Earlier suggestion, now withdrawn. Both Rhys lists destroyed Liquimetal Torque. The stock list used Return to Nature, and the changed list cast Sundering Growth without a creature token to copy. A win here gives no reason to sacrifice a creature tutor."
+  },
+  {
+    "before": "64fab98f1eaf803c864511db4964a8406be6828e01c0333a54b082657a4398a1",
+    "after": "e9b1409f624fc97fb534dd3148575fa01792615f93d57b590fb553c9456a8f00",
+    "out": "Queen Allenal of Ruadach",
+    "add": "Caretaker's Talent",
+    "opponents": [
+      "Kiki-Jiki, Mirror Breaker",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 2,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 2,
+      "excluded": 1
+    },
+    "note": "Earlier pilot. 1 of 2 matched games logged a cast, activation or trigger for this addition. Rhys made a token on defense for one draw. Level two copied that token on Rhys’s turn for a second draw. Kiki-Jiki still won."
+  },
+  {
+    "before": "64fab98f1eaf803c864511db4964a8406be6828e01c0333a54b082657a4398a1",
+    "after": "c6ecdbae8daea6b439ea9fb33378eb1e2d73394d18e21091fb8fd62784330bf1",
+    "out": "Queen Allenal of Ruadach",
+    "add": "Halo Fountain",
+    "opponents": [
+      "Kiki-Jiki, Mirror Breaker",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 2,
+      "excluded": 1
+    },
+    "variant": {
+      "wins": 0,
+      "valid": 2,
+      "excluded": 1
+    },
+    "note": "Earlier pilot. 0 of 2 matched games logged a cast, activation or trigger for this addition. Intangible Virtue gives your tokens vigilance. Attacking won’t tap them to pay Halo Fountain’s costs. The win needs five white mana and fifteen tapped creatures."
+  },
+  {
+    "before": "62c5b3c996ee40be4803355ecb7e6846e30e0a6970d69a1f218114d32350f2e6",
+    "after": "6a22c1fa5d1fa38fc547ea64ce277ae29d3e115c60b83b2c645307da9b0c6f69",
+    "out": "Scrap Mastery",
+    "add": "Ragavan, Nimble Pilferer",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 2
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 2
+    },
+    "note": "Earlier pilot. 1 of 1 matched games logged a cast, activation or trigger for this addition. Ragavan entering triggered Purphoros for two to each rival. Rhys blocked it, denying the Treasure. Kiki-Jiki can’t copy a legendary creature."
+  },
+  {
+    "before": "62c5b3c996ee40be4803355ecb7e6846e30e0a6970d69a1f218114d32350f2e6",
+    "after": "e02960d5d93e73b32427cab94cbed873cde89863a6efdb7ebbb39be4a3d8263c",
+    "out": "Scrap Mastery",
+    "add": "Agate Instigator",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 3,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 3,
+      "excluded": 0
+    },
+    "note": "Earlier pilot. 1 of 3 matched games logged a cast, activation or trigger for this addition. In one loss, five entry triggers hit each opponent for five damage total per opponent. Kiki-Jiki can copy Agate Instigator, but creating a copy won’t pay offspring."
+  },
+  {
+    "before": "62c5b3c996ee40be4803355ecb7e6846e30e0a6970d69a1f218114d32350f2e6",
+    "after": "0c06d124d2c4ed3cc21c949dc667384b3ca56e4248999bf5c4b0d78a64ff892a",
+    "out": "Scrap Mastery",
+    "add": "Krenko, Mob Boss",
+    "opponents": [
+      "Rhys the Redeemed",
+      "Sisay, Weatherlight Captain"
+    ],
+    "base": {
+      "wins": 0,
+      "valid": 2,
+      "excluded": 2
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 2,
+      "excluded": 2
+    },
+    "note": "Earlier pilot. 2 of 2 matched games logged a cast, activation or trigger for this addition. No Goblin activations. Krenko blocked Rhys in one game. In the other, haste let him hit for six, but teammates already dealt 21 against 12 life. Kiki-Jiki can’t copy him."
+  },
+  {
+    "before": "02b0980742ad80a7b5f012696111caf71616063a0cf9bb940ed7d618dd9da93a",
+    "after": "8497a94ffd3ac62dcf3335662d152bfd57ccff534c24dc558b7e327ccc796204",
+    "out": "Thornweald Archer",
+    "add": "Infectious Bite",
+    "opponents": [
+      "Oswald Fiddlebender",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Earlier pilot. 0 of 1 matched games logged a cast, activation or trigger for this addition. Defile removed the original Archer. Bite can put a poison counter on each rival but its noncombat damage can’t trigger Fynn. The stock deck won with Triumph of the Hordes."
+  },
+  {
+    "before": "02b0980742ad80a7b5f012696111caf71616063a0cf9bb940ed7d618dd9da93a",
+    "after": "a48ebdd874ff66864bbb1e081a005198c283595b05d38584cd55e04051c597eb",
+    "out": "Thornweald Archer",
+    "add": "Birds of Paradise",
+    "opponents": [
+      "Oswald Fiddlebender",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Earlier pilot. 0 of 1 matched games logged a cast, activation or trigger for this addition. Birds trades the Archer’s deathtouch for mana. With Bow of Nylea it has deathtouch on attack, but still needs power above zero to deal combat damage."
+  },
+  {
+    "before": "02b0980742ad80a7b5f012696111caf71616063a0cf9bb940ed7d618dd9da93a",
+    "after": "54f6ba1ec2ab5424833691b2f64646ddfebd1c1ec6d97a66e5ec7970e543fd33",
+    "out": "Thornweald Archer",
+    "add": "Nightshade Dryad",
+    "opponents": [
+      "Oswald Fiddlebender",
+      "Shredder, Shadow Master"
+    ],
+    "base": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "variant": {
+      "wins": 1,
+      "valid": 1,
+      "excluded": 0
+    },
+    "note": "Earlier pilot. 0 of 1 matched games logged a cast, activation or trigger for this addition. Dryad keeps deathtouch and adds mana but loses reach. Tapping it for mana means it can’t attack without an untap effect."
+  }
+]

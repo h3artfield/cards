@@ -60,6 +60,22 @@ const FILLER = [
 
 console.log("professor-sol-directed-bracket-ceiling-v1 selftest");
 
+check("High-Power trims the fourth permanent accelerator and counts that cut toward the six-card cap",()=>{
+ const deckCards=["Mox Amber","Mox Opal","Chrome Mox","Mana Vault","Griselbrand","Entomb","Farewell"].map((name,i)=>card({name,oracleId:name,isGameChanger:true,playRate:10-i}));
+ const plan=planBracketCeilingV1({requestedBracket:4,measuredBracket:5,deckCards,comboSets:[],addCandidates:FILLER});
+ assert.deepEqual(plan.swaps.map(s=>s.cut.name),["Mana Vault"]);
+});
+check("High-Power still trims denial",()=>{
+ const plan=planBracketCeilingV1({requestedBracket:4,measuredBracket:5,deckCards:[card({name:"Armageddon",oracleId:"mld",isMassLandDenial:true})],comboSets:[],addCandidates:FILLER});
+ assert.equal(plan.swaps[0].cut.name,"Armageddon");
+});
+check("Clash breaks a known win even without a Spellbook tag",()=>{
+ const deckCards=["Thassa's Oracle","Demonic Consultation"].map(name=>card({name,oracleId:name,isGameChanger:true}));
+ const plan=planBracketCeilingV1({requestedBracket:3,measuredBracket:4,deckCards,comboSets:[],addCandidates:FILLER});
+ assert.equal(plan.swaps.length,1);
+});
+
+
 check("a deck already at the requested bracket is left alone", () => {
   const plan = planBracketCeilingV1({
     requestedBracket: 3,
@@ -83,7 +99,7 @@ check("a deck below the requested bracket is left alone", () => {
   assert.equal(plan.swaps.length, 0);
 });
 
-check("a Spicy two-card combo is legal at bracket 3 and is not cut", () => {
+check("a Spicy two-card combo is cut at bracket 3", () => {
   const deckCards = [
     card({ oracleId: "cmd", name: "Commander", isCommander: true }),
     card({ oracleId: "piece-a", name: "Late Combo A", playRate: 0.05 }),
@@ -91,14 +107,14 @@ check("a Spicy two-card combo is legal at bracket 3 and is not cut", () => {
   ];
   const plan = planBracketCeilingV1({
     requestedBracket: 3,
-    measuredBracket: 3,
+    measuredBracket: 4,
     deckCards,
     comboSets: [
       { signature: "piece-a|piece-b", cardCount: 2, oracleIds: ["piece-a", "piece-b"], bracketTag: "S" },
     ],
     addCandidates: FILLER,
   });
-  assert.equal(plan.swaps.length, 0);
+  assert.equal(plan.swaps.length, 1);
 });
 
 check("a Ruthless two-card combo is cut at bracket 3", () => {
@@ -184,10 +200,10 @@ check("at bracket 3 only two-card combos are broken, longer ones are allowed", (
     comboSets: combos,
     addCandidates: FILLER,
   });
-  assert.equal(plan.swaps.length, 0, "a three-card combo is fine at Upgraded");
+  assert.equal(plan.swaps.length, 0, "a three-card combo is fine at Clash");
 });
 
-check("at bracket 2 even a three-card combo is broken", () => {
+check("untagged three-card combos are not automatically broken", () => {
   const deckCards = [
     card({ oracleId: "a", name: "A", playRate: 0.5 }),
     card({ oracleId: "b", name: "B", playRate: 0.1 }),
@@ -203,8 +219,7 @@ check("at bracket 2 even a three-card combo is broken", () => {
     comboSets: combos,
     addCandidates: FILLER,
   });
-  assert.equal(plan.swaps.length, 1);
-  assert.equal(plan.swaps[0].cut.name, "B", "the cheapest piece breaks the set");
+  assert.equal(plan.swaps.length, 0);
 });
 
 check("the commander is never cut to break a combo", () => {
@@ -287,7 +302,7 @@ check("Omnath case: a Game Changer land is swapped for a basic at bracket 2", ()
   assert.equal(plan.projectedBracket, 2);
 });
 
-check("nonlands are cut before lands when either would do", () => {
+check("Clash removes a Permanent Fast Mana land even below the overall cap", () => {
   const deckCards = [
     card({ oracleId: "land", name: "Gaea's Cradle", isLand: true, isGameChanger: true, playRate: 0.01 }),
     card({ oracleId: "gc", name: "Nonland Game Changer", isGameChanger: true, playRate: 0.9 }),
@@ -300,10 +315,8 @@ check("nonlands are cut before lands when either would do", () => {
     addCandidates: FILLER,
     basicLandReplacement: { oracleId: "forest", name: "Forest" },
   });
-  // Four Game Changers would be needed to breach Upgraded, so this only has to
-  // shed one; the mana base should be the last thing touched even though the
-  // land is the less-played card.
-  assert.equal(plan.swaps.length, 0, "two Game Changers are within the Upgraded allowance");
+  assert.equal(plan.swaps.length, 1);
+  assert.equal(plan.swaps[0].cut.name,"Gaea's Cradle");
 });
 
 check("combos are never broken by cutting a land, even with a basic on offer", () => {
@@ -324,7 +337,7 @@ check("combos are never broken by cutting a land, even with a basic on offer", (
   assert.equal(plan.swaps[0].isLandSwap, false);
 });
 
-check("bracket 3 trims Game Changers to the Upgraded allowance, not to zero", () => {
+check("bracket 3 trims Game Changers to the Clash allowance, not to zero", () => {
   const deckCards = Array.from({ length: 6 }, (_, i) =>
     card({ oracleId: `gc-${i}`, name: `GC ${i}`, isGameChanger: true, playRate: i / 10 }),
   );
@@ -488,7 +501,7 @@ check("bracket 3 keeps extra turns but trims a loopable chain", () => {
     comboSets: [],
     addCandidates: FILLER,
   });
-  assert.equal(plan.swaps.length, 2, "four loopable down to under the chain threshold of three");
+  assert.equal(plan.swaps.length, 3, "keep at most one intentional turn");
   assert.ok(
     plan.swaps.every((s) => s.cut.reasons.includes("extra_turns")),
     "cuts are attributed to the extra-turn signal",

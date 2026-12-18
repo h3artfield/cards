@@ -1,5 +1,7 @@
 "use client";
 
+import { shopResultMemory } from "./display-printings";
+import { AccountProfessor } from "../collection/AccountProfessor";
 import { useEffect, useRef, useState } from "react";
 import type { ClerkDeckList } from "@/lib/store-inventory/clerk-types";
 import {
@@ -108,7 +110,7 @@ async function parseClerkResponse(res: Response): Promise<Record<string, unknown
 }
 
 export function StoreClerkChat({
-  slug,
+  slug, shopCards, onProfessorToggle,
   storeName,
   filters,
   onApplyClerk,
@@ -120,6 +122,8 @@ export function StoreClerkChat({
   storeName: string;
   filters: InventoryFilterState;
   variant?: "chat" | "queryBar";
+  shopCards?: InventoryGridCard[];
+  onProfessorToggle?: (open: boolean) => void;
   onApplyClerk: (input: {
     searchQuery?: string;
     game?: InventoryFilterState["game"];
@@ -452,6 +456,7 @@ export function StoreClerkChat({
           )}
         </button>
       </div>
+      {variant==="queryBar"&&<details className="mt-2 text-sm text-neutral-100" onToggle={e=>onProfessorToggle?.(e.currentTarget.open)}><summary className="cursor-pointer text-orange-300">✧ Ask the Professor · strategy, account &amp; pickup</summary><AccountProfessor key={slug} slug={slug} shopResults={shopResultMemory(shopCards)} onSearch={(patch,asked)=>onApplyClerk({asked,browseFilterPatch:patch})}/></details>}
     </div>
   );
 }

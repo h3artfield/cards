@@ -1,0 +1,218 @@
+.shopSetup {
+  color: #173436;
+  background: white;
+  max-width: 960px;
+  margin: 24px 0;
+  border: 1px solid #d2e3de;
+  border-radius: 20px;
+  overflow: hidden;
+  font:
+    15px/1.52 var(--font-dm-sans, Arial),
+    sans-serif;
+  box-shadow: 0 8px 22px #12393208;
+  scroll-margin-top: 100px;
+}
+.shopSetup * {
+  box-sizing: border-box;
+}
+.shopSetup button,
+.shopSetup input {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  padding: 0;
+}
+.shopSetup button {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.shopSetup button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.shopSetup h3,
+.shopSetup p {
+  margin: 0;
+}
+.shopSetup h3 {
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  line-height: 1.3;
+  margin: 5px 0 10px;
+  font-weight: 700;
+}
+.sgHeader,
+.sgFoot,
+.sgChat form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sgHeader {
+  background: #123c3b;
+  color: white;
+  padding: 22px 28px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.sgHeader span,
+.sgPane > span {
+  font-size: 11px;
+  letter-spacing: 1.45px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #90e7c7;
+}
+.sgHeader progress {
+  display: block;
+  border: 0;
+  width: 100%;
+  height: 6px;
+  accent-color: #78dfb5;
+  margin: 7px 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sgHeader progress::-webkit-progress-bar {
+  background: #406562;
+}
+.sgHeader progress::-webkit-progress-value {
+  background: #78dfb5;
+}
+.sgHeader button {
+  color: #b9f0de;
+  font-size: 13px;
+}
+.sgGrid {
+  display: grid;
+  grid-template-columns: minmax(230px, 31%) minmax(0, 1fr);
+}
+.sgSteps {
+  padding: 20px 12px;
+  background: #f5f8f7;
+}
+.sgSteps button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  gap: 10px;
+  padding: 12px 10px;
+  border-radius: 12px;
+  margin-bottom: 4px;
+}
+.sgSteps button:hover,
+.sgSteps [aria-current] {
+  background: #def2e9;
+  color: #075847;
+}
+.sgSteps b {
+  display: grid;
+  place-items: center;
+  border: 1px solid #c5d8d1;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+}
+.sgSteps [aria-current] b,
+.shopSetup .sgPrimary {
+  background: #076454;
+  color: white;
+}
+.sgSteps span {
+  color: #066953;
+  margin-left: auto;
+}
+.sgPane {
+  padding: 28px;
+  overflow-wrap: anywhere;
+}
+.sgPane > span,
+.shopSetup a,
+.sgPane .sgLink {
+  color: #086552;
+}
+.shopSetup a,
+.sgPane .sgLink {
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sgPane .sgNote,
+.sgChat p {
+  color: #496462;
+  margin: 10px 0 14px;
+  font-size: 14px;
+  white-space: pre-line;
+}
+.sgChat {
+  margin: 22px 0 18px;
+  padding: 18px;
+  background: #f0f8f6;
+  border: 1px solid #d6e8e0;
+  border-radius: 15px;
+}
+.sgChat > button {
+  border: 1px solid #a4c8bd;
+  border-radius: 17px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: #065947;
+  background: white;
+}
+.sgChat form {
+  margin-top: 12px;
+  gap: 8px;
+}
+.sgChat input {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  border: 1px solid #bfdbd2;
+  border-radius: 9px;
+  padding: 10px;
+}
+.shopSetup .sgPrimary {
+  border-radius: 10px;
+  padding: 11px 16px;
+}
+.shopSetup [role="alert"] {
+  padding: 12px;
+  background: #fff5da;
+}
+@media (max-width: 720px) {
+  .sgGrid {
+    display: block;
+  }
+  .sgSteps {
+    display: grid;
+    grid-template-columns: repeat(7,minmax(0,1fr));
+    gap: 2px;
+    padding: 8px;
+  }
+  .sgSteps button {
+    justify-content: center;
+    min-height: 44px;
+    font-size: 0;
+    padding: 0;
+    gap: 0;
+  }
+  .sgSteps b {
+    font-size: 14px;
+  }
+  .sgPane,
+  .sgHeader {
+    padding: 18px;
+  }
+  .sgChat {
+    padding: 12px;
+  }
+}
+
+.sgChat .sgPrimary {flex:none;white-space:nowrap}
+.sgChat input {flex:1}

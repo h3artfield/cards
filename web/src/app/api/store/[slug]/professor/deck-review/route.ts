@@ -1,3 +1,6 @@
+import {withProtectedCards} from "@/lib/deck-synthesis/professor-decision";
+import {themeCatalog} from "@/lib/professor-deck-editor/theme-catalog-server";
+import {readTheme,planThemeChange} from "@/lib/professor-deck-editor/retheme";
 import { NextRequest } from "next/server";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
 import { getDeckResolutionCatalogRuntime } from "@/lib/deck-synthesis/professor-brew-catalog-runtime-v1";
@@ -35,7 +38,7 @@ async function loadOwnedDeck(req: NextRequest, slug: string, deckId: string | un
   if (auth.error) return { error: auth.error };
   if (!deckId) return { error: jsonError("deckId required", 400) };
   const deck = await getEditableDeckV1(deckId);
-  if (!deck || deck.customerId !== auth.customerId || deck.storeSlug !== slug) {
+  if (!deck || deck.customerId !== auth.customerId || deck.storeSlug !== slug || deck.storeId !== auth.storeId) {
     return { error: jsonError("Deck not found", 404) };
   }
   return { deck, auth };
@@ -86,17 +89,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     const { slug } = await params;
     const body = (await req.json().catch(() => ({}))) as {
       deckId?: string;
+      revision?: number;
       bracket?: number;
       playstyle?: string;
       deckTheme?: string;
       winPreference?: string;
       commanderStyle?: string;
       deckPreferences?: string;
+      locked?:string[];
     };
     const loaded = await loadOwnedDeck(req, slug, body.deckId?.trim());
     if (loaded.error) return loaded.error;
     const { deck, auth } = loaded;
 
+    if(body.revision!==undefined&&body.revision!==deck.revision)return jsonError("Deck changed. Refresh before starting a review.",409);
     const current = deck.professorReview;
     if (current?.status === "running") {
       const running = await getSolDirectedBuildJobV111(current.buildId);
@@ -111,6 +117,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     }
 
     const catalog = await getDeckResolutionCatalogRuntime();
+    const locked=Array.isArray(body.locked)?deck.cards.filter(c=>c.board==="mainboard"&&body.locked?.includes(c.name)).map(c=>c.name):[];
+    const conversion=typeof body.deckPreferences==="string"?readTheme(body.deckPreferences):null;
+    if(conversion){
+      try{
+        const decision=planThemeChange(deck,await themeCatalog(),conversion,locked);
+        if("kind" in decision)return jsonError(decision.explanation+" "+(decision.alternative?"Consider "+decision.alternative.name+". ":"")+"Compare these options in Ask the Professor.",422,{decision});
+        return jsonError("This request changes the deck’s theme. Preview the full redesign in Ask the Professor before grading it.",422);
+      }catch(e){return jsonError(e instanceof Error?e.message:"Cannot verify this redesign.",422)}
+    }
     const importedCards = mainboardOf(deck).map((card) => ({ name: card.name, copies: card.copies }));
     const preview = previewProfessorImportedDeckV111({
       importedCards,
@@ -138,7 +153,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       commanderStyle:
         body.commanderStyle?.trim() ||
         "Let Professor decide commander dependence based on this commander's mechanics and bracket",
-      deckPreferences: body.deckPreferences,
+      deckPreferences:withProtectedCards(typeof body.deckPreferences==="string"?body.deckPreferences.trim():"",locked),
       mode: "review",
       importedCards,
       sourceDeckId: deck.deckId,

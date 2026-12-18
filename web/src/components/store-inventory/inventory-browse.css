@@ -1,0 +1,100 @@
+/* Keep the outer edge of the first row, selected rings and focus outlines
+   inside the scrollable box instead of hiding them against the toolbar. */
+[data-singles-root] #inventory-results {
+  scroll-margin-block-start: 0.75rem;
+  outline-offset: -2px;
+}
+
+[data-singles-root] .inventory-results-pane {
+  padding: 3px;
+  scroll-padding-block: 4px;
+}
+
+[data-singles-root] .inventory-card-tile {
+  transition: border-color 140ms, box-shadow 140ms;
+}
+
+[data-singles-root] .inventory-card-tile:is(:hover, :focus-within) {
+  border-color: var(--accent);
+}
+
+[data-singles-root] .inventory-card-body {
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+[data-singles-root] .inventory-card-set {
+  color: var(--text);
+  margin-top: 0;
+}
+
+[data-singles-root] .inventory-card-price {
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-singles-root] .inventory-card-buy > button,
+[data-singles-root] .inventory-filter-chip,
+[data-singles-root] .inventory-radio-pill,
+[data-singles-root] .inventory-pagination button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  transition: background-color 150ms, border-color 150ms, filter 150ms;
+}
+
+[data-singles-root] .inventory-card-buy > button {
+  min-height: 2.65rem;
+  padding: 0.55rem 0.5rem;
+  font-weight: 650;
+}
+
+[data-singles-root] .inventory-card-buy > button:not(.border-neutral-700),
+[data-singles-root] .inventory-filter-chip-active,
+[data-singles-root] .inventory-radio-pill[aria-checked="true"] {
+  background-color: var(--accent);
+  color: #201207;
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%);
+}
+
+[data-singles-root] :is(.inventory-filter-chip, .inventory-radio-pill, .inventory-pagination button):hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+[data-singles-root] .inventory-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 1.25rem;
+  padding: 0.85rem 0.2rem 0.25rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-singles-root] .inventory-pagination button {
+  min-height: 2.75rem;
+  padding-inline: 0.9rem;
+  background: var(--ink-800);
+  color: var(--text-hi);
+  font-weight: 600;
+}
+
+[data-singles-root] .inventory-pagination button:enabled:hover {
+  background: var(--accent-wash);
+}
+
+@media (max-width: 480px) {
+  [data-singles-root] .inventory-pagination {
+    font-size: 0.8125rem;
+  }
+
+  [data-singles-root] .inventory-pagination button {
+    padding-inline: 0.625rem;
+  }
+}

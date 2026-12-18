@@ -49,9 +49,7 @@ export function ShopAgentUsageLine() {
     <p className="text-sm text-slate-600">
       Assistant spending this month: {dollars(usage.spentMicro)} of {dollars(usage.capMicro)}. Starts again{" "}
       {day(usage.resetsOn)}.
-      {usage.chatPriced && usage.searchPriced
-        ? ""
-        : " The assistant is switched off until its model prices are confirmed."}
+      {!usage.chatPriced ? " AI chat is unavailable until its model pricing is configured. Setup guidance and shift reports are still available." : !usage.searchPriced ? " AI search is unavailable until its model pricing is configured." : ""}
     </p>
   );
 }

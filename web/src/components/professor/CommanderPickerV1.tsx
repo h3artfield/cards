@@ -50,13 +50,11 @@ export function CommanderPickerV1({
   // restored from an inventory pile — appears here without an effect to copy it
   // across, and without overwriting a search someone is halfway through.
   const [typed, setTyped] = useState<string | null>(null);
-  const [results, setResults] = useState<CommanderPickResultV1[]>([]);
+  const [response, setResponse] = useState<{key:string; rows:CommanderPickResultV1[]; failed?:boolean}>();
   const [sort, setSort] = useState<ProfessorCommanderSortIdV1>(
     DEFAULT_PROFESSOR_COMMANDER_SORT_V1,
   );
   const [listOpen, setListOpen] = useState(false);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [browseLoading, setBrowseLoading] = useState(true);
 
   // Adjusting state during render rather than in an effect, which is React's
   // own recommendation for state that has to follow a prop.
@@ -69,58 +67,37 @@ export function CommanderPickerV1({
 
   const query = typed ?? valueName ?? "";
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      setBrowseLoading(true);
-      try {
-        const res = await fetch(searchApi);
-        const data = await res.json();
-        if (!cancelled && res.ok) setResults(data.results ?? []);
-      } catch {
-        /* a failed browse leaves the list empty, which the caption explains */
-      } finally {
-        if (!cancelled) setBrowseLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [searchApi]);
+  const locked = value !== null && query.trim() === value.name;
+  const showResults = !locked && listOpen;
+  const term=query.trim();
+  const key=term?searchApi+"?"+new URLSearchParams({q:term}):searchApi;
 
   useEffect(() => {
-    if (!listOpen && !query.trim()) return;
-    if (!query.trim() && results.length > 0) return;
-
-    const timer = setTimeout(async () => {
-      setSearchLoading(true);
-      try {
-        const params = new URLSearchParams();
-        if (query.trim()) params.set("q", query.trim());
-        const res = await fetch(`${searchApi}?${params.toString()}`);
-        const data = await res.json();
-        if (res.ok) setResults(data.results ?? []);
-      } catch {
-        /* keep whatever the last good search returned */
-      } finally {
-        setSearchLoading(false);
+    if(!showResults)return;
+    const controller = new AbortController();
+    const timer=setTimeout(async()=>{
+      try{
+        const res=await fetch(key,{signal:controller.signal});
+        if(!res.ok)throw Error();
+        const data=await res.json();
+        if(!controller.signal.aborted)setResponse({key,rows:data.results??[]});
+      }catch{
+        if(!controller.signal.aborted)setResponse({key,rows:[],failed:true});
       }
-    }, query.trim() ? 200 : 0);
+    },term?200:0);
+    return ()=>{clearTimeout(timer);controller.abort()};
+  },[showResults,key,term]);
 
-    return () => clearTimeout(timer);
-  }, [listOpen, query, results.length, searchApi]);
-
-  const listLoading = query.trim() ? searchLoading : browseLoading && results.length === 0;
+  const listLoading = response?.key!==key;
+  const results=useMemo(()=>response?.key===key?response.rows:[],[key,response]);
   const sorted = useMemo(
     () => sortProfessorCommanderResultsV1(results, sort, query),
     [results, sort, query],
   );
 
-  const locked = value !== null && query.trim() === value.name;
-  const showResults = !locked && (listOpen || Boolean(query.trim()));
-
   return (
-    <div>
+    <div onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setListOpen(false)}}
+      onKeyDown={e=>{if(e.key==="Escape")setListOpen(false)}}>
       <div className="relative">
         <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg text-[var(--mtg-gold)]">
           ⌕
@@ -132,9 +109,7 @@ export function CommanderPickerV1({
           value={query}
           autoComplete="off"
           onFocus={() => setListOpen(true)}
-          onBlur={() => {
-            window.setTimeout(() => setListOpen(false), 150);
-          }}
+          onClick={() => setListOpen(true)}
           onChange={(e) => {
             setTyped(e.target.value);
             setListOpen(true);
@@ -151,7 +126,7 @@ export function CommanderPickerV1({
           ) : null}
           {!listLoading && results.length === 0 ? (
             <p className="professor-mtg-muted px-1 py-2 text-xs">
-              No paper-eligible commanders found
+              {response?.failed?"Couldn’t load commanders. Close and reopen the search to retry.":"No paper-eligible commanders found"}
             </p>
           ) : null}
 

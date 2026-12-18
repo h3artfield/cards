@@ -1,0 +1,226 @@
+.oracle-plate {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.oracle-plate > .oracle-frame {
+  position: absolute;
+  inset: 0 0 auto;
+  aspect-ratio: 63/88;
+  pointer-events: none;
+}
+.oracle-plate button.oracle-hotspot,
+.vd-face button.oracle-hotspot,
+.oracle-zone,
+button.oracle-hotspot {
+  position: absolute;
+  inset: 55% 3% 3%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  pointer-events: auto;
+  cursor: help;
+  z-index: 2;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  transform: none;
+  background: transparent;
+}
+.oracle-invite {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: 14px;
+  background: #102534f7;
+  border: 1px solid #edce8c;
+  color: #ffe5ae;
+  font: 650 12px/1.2 system-ui;
+  text-align: center;
+  box-shadow: 0 3px 15px #0008;
+  transition:
+    opacity 0.14s,
+    transform 0.14s;
+}
+/* Leave printed abilities and power/toughness readable when the prompt appears. */
+.oracle-hotspot .oracle-invite {
+  position: absolute;
+  bottom: 100%;
+  pointer-events: none;
+}
+.oracle-hotspot:is(:hover, :focus-visible) .oracle-invite {
+  pointer-events: auto;
+}
+.oracle-hotspot .oracle-invite,
+.oracle-zone .oracle-invite {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.oracle-hotspot:is(:hover, :focus-visible) .oracle-invite,
+.oracle-zone:hover .oracle-invite,
+.vd-tile:focus-visible .oracle-zone .oracle-invite {
+  opacity: 1;
+  transform: none;
+}
+.oracle-invite:hover {
+  color: white;
+  background: #21455a;
+}
+.vd-face .oracle-zone {
+  position: absolute;
+  inset: 55% 3% 3%;
+  padding: 0;
+  pointer-events: none;
+}
+.vd-tile[data-raised] .oracle-zone,
+.vd-tile:hover:not(.vd-arc *) .oracle-zone {
+  pointer-events: auto;
+}
+.vd-face .oracle-zone .oracle-invite {
+  font-size: clamp(11px, 1vw, 14px);
+  cursor: pointer;
+  visibility: hidden;
+}
+.vd-face .oracle-zone:hover .oracle-invite,
+.vd-tile:focus-visible .oracle-zone .oracle-invite {
+  visibility: visible;
+}
+.oracle-zone .oracle-invite::before,
+.oracle-copy .oracle-invite::before {
+  content: "✧ ";
+}
+@media (hover: none), (pointer: coarse) {
+  .oracle-hotspot .oracle-invite {
+    opacity: 1;
+    transform: none;
+  }
+  .oracle-plate .oracle-frame button.oracle-hotspot {
+    inset: auto 3% 45%;
+    height: 40px;
+    cursor: pointer;
+  }
+  .oracle-hotspot .oracle-invite {
+    pointer-events: auto;
+  }
+  .oracle-frame .oracle-invite {
+    bottom: 0;
+    font-size: 11px;
+    padding: 5px 6px;
+  }
+  .vd-face .oracle-zone {
+    display: none;
+  }
+}
+.pw button.oracle-copy,
+button.oracle-copy {
+  display: block;
+  max-width: 100%;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #96cbcf40;
+  border-radius: 10px;
+  white-space: normal;
+  text-align: left;
+  color: #e1e7ed;
+  background: #14243480;
+  cursor: help;
+  line-height: 1.5;
+}
+.oracle-copy .oracle-words {
+  display: block;
+  white-space: pre-line;
+  font: 400 14px/1.48 system-ui;
+  margin-bottom: 10px;
+}
+button.oracle-copy:hover,
+button.oracle-copy:focus-visible {
+  border-color: #e6c184;
+  box-shadow: inset 0 0 0 1px #e6c18440;
+}
+button.oracle-inline {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+}
+.oracle-reading {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(500px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  background: linear-gradient(155deg, #1e3945, #101b29 65%);
+  border: 1px solid #e2c78878;
+  color: #e5edf1;
+  box-shadow: 0 14px 90px #030916cf;
+  overflow-wrap: anywhere;
+}
+.oracle-reading::backdrop {
+  background: #020814ba;
+}
+.oracle-reading article {
+  padding: clamp(14px, 4vw, 26px);
+  font: 15px/1.55 system-ui;
+}
+.oracle-reading header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #fcda9e;
+}
+.oracle-reading h3 {
+  font: normal 26px/1.14 Georgia;
+  color: #fff1cf;
+  margin: 14px 0;
+}
+.oracle-reading h4 {
+  font: 700 11px/1.5 system-ui;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #9ee7db;
+  margin: 20px 0 6px;
+}
+.oracle-reading blockquote,
+.oracle-reading p {
+  white-space: pre-line;
+  margin: 0;
+}
+.oracle-reading blockquote {
+  background: #08111d80;
+  padding: 12px;
+  color: #d4dfe9;
+  font-size: 14px;
+  border-left: 2px solid #a1dbca;
+}
+.oracle-reading button {
+  padding: 8px 13px;
+  background: #0a1824;
+  color: #ffdeab;
+  border: 1px solid #e6cb9340;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.oracle-reading header button {
+  font: 24px/1 system-ui;
+  min-width: 44px;
+  height: 44px;
+}
+.oracle-reading button:hover {
+  background: #264755;
+}
+.oracle-reading button:focus-visible,
+.oracle-hotspot:focus-visible,
+.oracle-inline:focus-visible {
+  outline: 2px solid #fce2a3;
+  outline-offset: 2px;
+}
+body:has(.oracle-reading[open]) {
+  overflow: hidden;
+}

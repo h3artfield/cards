@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     const deckId = deckIdFromRequestV1(req, auth.customerId);
     if (!deckId) return jsonError("buildId or deckId required", 400);
     const existing = await getEditableDeckV1(deckId);
-    if (!existing || existing.customerId !== auth.customerId || existing.storeSlug !== slug) {
+    if (!existing || existing.customerId !== auth.customerId || existing.storeSlug !== slug || existing.storeId !== auth.storeId) {
       return jsonError("Deck not found", 404);
     }
 

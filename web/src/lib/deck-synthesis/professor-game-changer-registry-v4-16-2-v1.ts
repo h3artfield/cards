@@ -1,3 +1,4 @@
+import { isGameChanger } from "@/lib/bracket-policy/december-2026";
 /**
  * Professor v4.16.2 — canonical Game Changer registry (single source of truth).
  */
@@ -45,7 +46,7 @@ export function isCanonicalGameChangerCardV4162(args: {
     const golden = args.catalog.byOracleId.get(args.oracleId);
     if (golden && oracleIds.has(golden.oracleId)) return true;
   }
-  return officialNameSet().has(normalizeOracleName(args.name));
+  return isGameChanger(args.name) || officialNameSet().has(normalizeOracleName(args.name));
 }
 
 export function listGameChangersInDeckV4162(args: {
@@ -53,7 +54,6 @@ export function listGameChangersInDeckV4162(args: {
   catalog?: DeckResolutionCatalog | null;
 }): string[] {
   return args.selectedCards
-    .filter((c) => c.category !== "land")
     .filter((c) => isCanonicalGameChangerCardV4162({ oracleId: c.oracleId, name: c.name, catalog: args.catalog }))
     .map((c) => c.name);
 }

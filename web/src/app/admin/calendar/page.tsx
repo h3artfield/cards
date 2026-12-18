@@ -19,7 +19,7 @@ import { resolveStoreEventCategories } from "@/lib/store-calendar/categories";
 import { eventsInSameSeries } from "@/lib/store-calendar/event-list-groups";
 import { adminFetch } from "@/lib/api-client";
 import { useAdmin } from "@/context/AdminContext";
-import { startOfMonth } from "@/lib/store-calendar/date-utils";
+import { startOfMonth, calendarToday } from "@/lib/store-calendar/date-utils";
 import type { CalendarSettings, StoreEvent } from "@/lib/store-calendar/types";
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
 import type { StoreSettings } from "@/lib/types";
@@ -27,6 +27,11 @@ import type { StoreSettings } from "@/lib/types";
 type CalendarTab = "calendar" | "display";
 
 export default function AdminCalendarPage() {
+  const { activeStore } = useAdmin();
+  return <StoreCalendarAdmin key={activeStore?.id ?? "loading"} />;
+}
+
+function StoreCalendarAdmin() {
   const { loading: authLoading, activeStore } = useAdmin();
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [events, setEvents] = useState<StoreEvent[]>([]);
@@ -76,8 +81,9 @@ export default function AdminCalendarPage() {
   function openEdit(event: StoreEvent) {
     setEditorMode("edit");
     setEditingEvent(event);
-    setEditorForm(formFromEvent(event));
-    setMonth(startOfMonth(new Date(event.startAt)));
+    const form = formFromEvent(event, calendar.timezone);
+    setEditorForm(form);
+    setMonth(startOfMonth(new Date(form.startAt)));
     setEditorOpen(true);
   }
 
@@ -114,8 +120,8 @@ export default function AdminCalendarPage() {
       description: form.description.trim() || undefined,
       category: form.category,
       color: form.color.trim() || undefined,
-      startAt: fromLocalInput(form.startAt),
-      endAt: fromLocalInput(form.endAt || form.startAt),
+      startAt: fromLocalInput(form.startAt, calendar.timezone),
+      endAt: fromLocalInput(form.endAt || form.startAt, calendar.timezone),
       allDay: form.allDay,
       signupUrl: form.signupUrl.trim() || undefined,
       capacity: form.capacity.trim() ? Number(form.capacity) : undefined,
@@ -130,7 +136,7 @@ export default function AdminCalendarPage() {
       payload.repeatWeekly = true;
       payload.repeatWeekday = Number(form.repeatWeekday);
       payload.repeatUntil = form.repeatUntil
-        ? `${form.repeatUntil}T23:59:59`
+        ? fromLocalInput(form.repeatUntil + "T23:59", calendar.timezone)
         : undefined;
       payload.repeatStartTime = form.startAt.split("T")[1]?.slice(0, 5);
       payload.repeatEndTime = (form.endAt || form.startAt)
@@ -214,7 +220,7 @@ export default function AdminCalendarPage() {
   async function seedSchedule() {
     if (
       !window.confirm(
-        "Load the full recurring store schedule for this month? Skips if events already exist.",
+        "Import the Lodge schedule and publish this calendar? This skips months with at least ten events.",
       )
     ) {
       return;
@@ -258,9 +264,7 @@ export default function AdminCalendarPage() {
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Event calendar</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Anyone signed in at the store can add or change an event here, including a weekly
-            one. The Shopify site shows the calendar on its own, from the embed in Calendar
-            settings. This page is the one you edit.
+            Check your time zone in Settings & embed, then add an event. Turn on Published when the calendar is ready. To show it on your site, copy the embed from Settings & embed.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -287,7 +291,7 @@ export default function AdminCalendarPage() {
                 type="button"
                 variant="primary"
                 className="!py-2 !text-xs"
-                onClick={() => openCreate(new Date())}
+                onClick={() => openCreate(calendarToday(calendar.timezone))}
               >
                 + Create
               </Button>
@@ -399,6 +403,16 @@ export default function AdminCalendarPage() {
               </label>
             </div>
             <label className="mt-3 block text-sm">
+              <span className="font-medium">Shop time zone</span>
+              <select className="mt-1 w-full rounded-lg border px-3 py-2" value={calendar.timezone}
+                onChange={(event) => void saveCalendarSettings({ timezone: event.target.value })}>
+                {Array.from(new Set([calendar.timezone, "UTC", ...Intl.supportedValuesOf("timeZone")])).map(zone => (
+                  <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>
+                ))}
+              </select>
+              <span className="text-xs text-slate-600">Choose before adding events. Existing events keep their original instant.</span>
+            </label>
+            <label className="mt-3 block text-sm">
               <span className="font-medium">Public headline</span>
               <input
                 type="text"
@@ -429,14 +443,14 @@ export default function AdminCalendarPage() {
             />
           </div>
 
-          <Button
+          {settings.id === "the-game-lodge" && <Button
             type="button"
             variant="secondary"
             disabled={seeding}
             onClick={() => void seedSchedule()}
           >
-            {seeding ? "Loading…" : "Import sample month schedule"}
-          </Button>
+            {seeding ? "Loading…" : "Import and publish the Lodge schedule"}
+          </Button>}
         </div>
       ) : null}
         </>

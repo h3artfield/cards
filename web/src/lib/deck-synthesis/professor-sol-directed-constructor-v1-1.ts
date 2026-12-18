@@ -1,3 +1,4 @@
+import {professorBrief} from "../professor-deck-editor/bulletins-server";
 /**
  * CALL 2 — Sol Deck Constructor (v1.1 — raw plan + dictionary pools).
  */
@@ -87,18 +88,20 @@ export async function runSolDirectedConstructorV11(args: {
   const { collector } = createModelTelemetryCollector({ plannedCalls: 1 });
   const startedAt = Date.now();
   const modelOpts = solDirectedModelCallOptions("CONSTRUCTOR");
-  const promptKb = Math.round(args.bundle.userPrompt.length / 1024);
+  const updates=await professorBrief([args.commander.name,...Object.values(args.bundle.candidateDictionary).map(c=>c.name)]);
+  const promptWithNews=updates?JSON.stringify({...JSON.parse(args.bundle.userPrompt),wizardsUpdates:updates}):args.bundle.userPrompt;
+  const promptKb = Math.round(promptWithNews.length / 1024);
   await args.onFeed?.status(`Picking 99 cards from ${promptKb}KB candidate pool…`);
   await args.onFeed?.out(formatAgentSystemOutForFeed(args.bundle.systemPrompt));
-  await args.onFeed?.out(formatAgentPromptOutForFeed(args.bundle.userPrompt));
+  await args.onFeed?.out(formatAgentPromptOutForFeed(promptWithNews));
   const { parsed, model, usage, callId } = await callHeadProfessorJsonV48<Partial<RawConstructedDeckV11>>({
     system: args.bundle.systemPrompt,
-    userContent: args.bundle.userPrompt,
+    userContent: promptWithNews,
     jsonSchema: SOL_DIRECTED_CONSTRUCTED_DECK_JSON_SCHEMA_V1_1,
     schemaName: "sol_directed_constructed_deck_v1_1",
     useJsonSchema: true,
     ...modelOpts,
-    backgroundFirst: args.bundle.userPrompt.length >= 120_000,
+    backgroundFirst: promptWithNews.length >= 120_000,
     onProgress: args.onFeed?.progress,
     telemetry: { collector, purpose: "OTHER", planned: true },
   });
@@ -122,13 +125,13 @@ export async function runSolDirectedConstructorV11(args: {
     record: {
       purpose: "CONSTRUCTOR",
       systemPrompt: args.bundle.systemPrompt,
-      userPrompt: args.bundle.userPrompt,
+      userPrompt: promptWithNews,
       rawResponse: parsed,
       model,
       callId,
       latencyMs: Date.now() - startedAt,
-      inputTokens: usage?.inputTokens ?? usage?.promptTokens ?? null,
-      outputTokens: usage?.outputTokens ?? usage?.completionTokens ?? null,
+      inputTokens: usage?.inputTokens ?? null,
+      outputTokens: usage?.outputTokens ?? null,
       reasoningTokens: usage?.reasoningTokens ?? null,
       totalTokens: usage?.totalTokens ?? null,
     },

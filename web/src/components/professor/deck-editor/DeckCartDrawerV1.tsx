@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
+import type { PrintingStock } from "@/components/store-inventory/ShopPrinting";
 import { CartPanel } from "@/components/store-inventory/CartPanel";
 
 /**
@@ -15,15 +16,19 @@ export function DeckCartDrawerV1({
   slug,
   open,
   onClose,
+  inventory,
+  summary,
 }: {
   slug: string;
   open: boolean;
   onClose: () => void;
+  inventory?: PrintingStock;
+  summary?: string;
 }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !document.querySelector(".sp-dialog[open]")) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -46,7 +51,14 @@ export function DeckCartDrawerV1({
       >
         ›
       </button>
-      <div className="deck-cart-drawer__body">{open ? <CartPanel slug={slug} /> : null}</div>
+      {open && summary && (
+        <p className="shelf-cart-receipt" role="status">
+          {summary}
+        </p>
+      )}
+      <div className="deck-cart-drawer__body">
+        {open ? <CartPanel inventory={inventory} slug={slug} /> : null}
+      </div>
     </aside>,
     document.body,
   );

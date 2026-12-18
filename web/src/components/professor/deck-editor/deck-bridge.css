@@ -1,0 +1,284 @@
+.pw .db-bridge,
+.pw .db-selection,
+.pw .db-controls,
+.db-dialog header,
+.db-dialog footer,
+.db-items > div,
+.db-dialog label,
+.db-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pw .db-bridge,
+.pw .db-selection {
+  position: relative;
+  padding: 12px 16px;
+  z-index: 3;
+  background: linear-gradient(100deg, #162934 0%, #0a1620 76%, #16212b);
+  border-bottom: 1px solid #304653;
+  box-shadow:
+    0 8px 19px -16px #000,
+    inset 0 1px #749bad30;
+}
+.pw .db-bridge > button.db-binder.op-trigger {
+  color: #e5f7f1;
+  font: 600 13px/1.45 system-ui;
+  min-width: min(175px, 100%);
+  padding: 0;
+  box-shadow: none;
+  border: none;
+  background: none;
+  margin-right: auto;
+  text-decoration: none;
+}
+.db-bridge small,
+.db-dialog header small {
+  display: block;
+  color: #8ed8c2;
+  text-transform: uppercase;
+  font: 650 10px/1.5 system-ui;
+  letter-spacing: 0.12em;
+}
+.db-bridge i {
+  display: block;
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 5px;
+  background: #35505a;
+  overflow: hidden;
+}
+.db-bridge i span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #50bfac, #b2e5bc);
+}
+.pw :is(.db-bridge, .db-selection, .db-controls, .db-dialog, .db-notice) button,
+.pw a.db-source {
+  font: 600 12px/1.35 system-ui;
+  padding: 9px 12px;
+  cursor: pointer;
+  color: #e4efe9;
+  border: 1px solid #405463;
+  background: linear-gradient(#223441, #15232e);
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1px #ffffff0d,
+    0 3px 5px #0003;
+  transition:
+    transform 0.17s,
+    border-color 0.17s;
+}
+.pw
+  :is(.db-bridge, .db-selection, .db-controls, .db-dialog, .db-notice)
+  button:is(:hover, :focus-visible, [aria-pressed="true"]),
+.pw a.db-source:hover {
+  border-color: #78dbc7;
+  transform: translateY(-1px);
+}
+.pw :is(.db-bridge, .db-selection, .db-controls, .db-dialog) button:disabled {
+  opacity: 0.52;
+  cursor: default;
+  transform: none;
+}
+.pw :is(.db-bridge, .db-dialog, .db-controls) button.db-buy {
+  background: linear-gradient(#ffe0a0, #e4ae60);
+  color: #261c10;
+  border-color: #eec888;
+  box-shadow:
+    0 5px 10px #0004,
+    inset 0 1px #fff8;
+}
+.pw .db-selection {
+  position: sticky;
+  top: 8px;
+  z-index: 48;
+  background: #12302ff7;
+  border: 1px solid #579b92;
+  border-radius: 12px;
+  color: #aaf1dc;
+  font-size: 13px;
+  box-shadow: 0 7px 30px #02080e8c;
+}
+.pw .vd .vd-tile[data-selected="true"] .vd-paper {
+  outline: 3px solid #76edd3;
+  outline-offset: -2px;
+  filter: brightness(1.09);
+}
+.pw .vd .vd-tile[data-selected="true"] .vd-paper:after {
+  content: "✓";
+  position: absolute;
+  inset: 4px auto auto 3px;
+  display: grid;
+  place-items: center;
+  background: #94f3cf;
+  color: #072521;
+  border-radius: 50%;
+  width: 23px;
+  height: 23px;
+  font: bold 15px system-ui;
+  z-index: 10;
+}
+.pw .vd .vd-tile[data-selected="true"] .vd-name {
+  color: #92f4da;
+}
+.pw .db-card {
+  padding: 10px 0;
+  margin: 8px 0;
+  border-block: 1px solid #4356678c;
+}
+.pw .db-card > strong {
+  display: block;
+  color: #99e2cd;
+  margin-bottom: 9px;
+  font: 600 13px system-ui;
+}
+.pw .db-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  color: #eaf0ed;
+  background: linear-gradient(135deg, #193142, #0c1722 45%);
+  padding: 20px;
+  width: min(540px, 94vw);
+  max-height: 88dvh;
+  border: 1px solid #526978;
+  border-radius: 18px;
+  box-shadow: 0 16px 90px #01040ac9;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.pw .db-dialog::backdrop {
+  background: #020912bb;
+  backdrop-filter: blur(6px);
+}
+.db-dialog header,
+.db-dialog footer,
+.db-items > div {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.db-dialog header > div,
+.db-items > div > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pw .db-dialog h3 {
+  font:
+    600 25px/1.2 Georgia,
+    serif;
+  margin: 4px 0;
+  color: #ffdda1;
+}
+.pw .db-dialog p,
+.db-items {
+  color: #c8d6df;
+  font: 400 14px/1.55 system-ui;
+}
+.db-dialog label {
+  margin: 15px 0;
+  color: #f4f7fc;
+  font-size: 14px;
+}
+.pw .db-dialog input {
+  background: #08141d;
+  color: #f2f3ed;
+  border: 1px solid #536e83;
+  accent-color: #8edac7;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pw .db-dialog input[type="number"] {
+  width: 72px;
+}
+.pw .db-dialog input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.db-items {
+  margin-block: 14px;
+  max-height: 39dvh;
+  overflow-y: auto;
+  scrollbar-color: #729994 transparent;
+}
+.db-items > div {
+  padding: 9px 8px;
+  border-top: 1px solid #ffffff1c;
+}
+.db-items small {
+  display: block;
+  color: #adc0ca;
+}
+.db-dialog footer {
+  padding-top: 12px;
+  border-top: 1px solid #586674;
+}
+.db-dialog [role="alert"] {
+  color: #ffc991;
+}
+.pw a.db-source {
+  display: inline-flex;
+  text-decoration: none;
+  margin: 6px 6px 0 0;
+}
+.pw .db-notice {
+  padding: 8px 16px;
+  color: #b7eddc;
+  font-size: 14px;
+}
+@container (max-width:720px) {
+  .pw .db-bridge {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+    gap: 7px;
+  }
+  .pw .db-bridge > button.db-binder.op-trigger {
+    grid-column: 1/-1;
+    width: 100%;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pw .db-bridge i {
+    flex: 1;
+    min-width: 38px;
+  }
+  .pw .db-bridge button,
+  .pw .db-selection button {
+    min-height: 38px;
+    padding: 6px;
+    font-size: 12px;
+  }
+  .pw .db-selection {
+    gap: 5px;
+    padding: 8px;
+  }
+  .pw .db-selection button {
+    flex: auto;
+  }
+}
+@media (max-width: 520px) {
+  .pw .db-dialog {
+    padding: 14px;
+  }
+  .db-items {
+    max-height: 32dvh;
+  }
+  .pw .db-controls button {
+    flex: auto;
+  }
+}
+
+.pw:has(.db-selection) {
+  overflow: clip;
+}
+.pw .dr-answer p {
+  white-space: pre-line;
+}

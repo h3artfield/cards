@@ -239,7 +239,7 @@ export function LodgeNightSky() {
       draw(dt);
     };
     const start = () => {
-      if (raf || lost || document.hidden) return;
+      if (raf || lost || document.hidden || document.documentElement.dataset.storefront === "light") return;
       if (calm.matches) return draw(0);
       last = performance.now();
       raf = requestAnimationFrame(tick);
@@ -255,7 +255,7 @@ export function LodgeNightSky() {
       start();
     };
     const onResize = () => {
-      if (calm.matches && !lost) draw(0);
+      if (calm.matches && !lost && document.documentElement.dataset.storefront !== "light") draw(0);
     };
     const onMove = (e: PointerEvent) => {
       pointerInside = true;
@@ -271,8 +271,9 @@ export function LodgeNightSky() {
       delete canvas.dataset.live;
     };
 
-    draw(0);
+    if (document.documentElement.dataset.storefront !== "light") draw(0);
     start();
+    window.addEventListener("tgl-storefront-theme", onMotion);
     document.addEventListener("visibilitychange", onVisible);
     calm.addEventListener("change", onMotion);
     window.addEventListener("resize", onResize);
@@ -281,6 +282,7 @@ export function LodgeNightSky() {
     canvas.addEventListener("webglcontextlost", onLost);
     return () => {
       stop();
+      window.removeEventListener("tgl-storefront-theme", onMotion);
       document.removeEventListener("visibilitychange", onVisible);
       calm.removeEventListener("change", onMotion);
       window.removeEventListener("resize", onResize);

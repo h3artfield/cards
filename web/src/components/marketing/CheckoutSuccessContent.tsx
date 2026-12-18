@@ -2,52 +2,89 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 
 export function CheckoutSuccessContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const sessionId = searchParams.get("session_id");
-  const [checking, setChecking] = useState(true);
+  const [state, setState] = useState<"checking" | "pending" | "active" | "unavailable">("checking");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    fetch("/api/admin/me", { credentials: "include" })
-      .then(async (res) => {
-        if (!res.ok) {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function check(remaining: number) {
+      try {
+        const response = await fetch("/api/admin/me", {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
           router.replace("/login");
           return;
         }
-        const data = await res.json();
-        if (data.subscriptionActive) {
-          setTimeout(() => router.replace("/admin"), 2500);
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        if (data.session?.role !== "store" || !data.subscription) {
+          setState("unavailable");
+        } else if (data.subscriptionActive) {
+          setState("active");
+          timer = setTimeout(() => router.replace("/admin/settings#setup"), 1500);
+        } else if (remaining > 0) {
+          timer = setTimeout(() => void check(remaining - 1), 3000);
+        } else {
+          setState("pending");
         }
-      })
-      .finally(() => setChecking(false));
-  }, [router]);
+      } catch {
+        if (!controller.signal.aborted) setState("unavailable");
+      }
+    }
+    void check(10);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [router, attempt]);
 
   return (
     <MarketingShell>
       <div className="mx-auto max-w-lg px-4 py-16 text-center sm:px-6">
-        <h1 className="text-3xl font-bold text-slate-900">Payment received</h1>
-        <p className="mt-4 text-slate-600">
-          {checking
-            ? "Confirming your subscription…"
-            : "Your Card Scanner 9000 subscription is being activated. You will be redirected to your dashboard shortly."}
+        <h1 className="text-3xl font-bold text-slate-900">Store subscription</h1>
+        <p role="status" className="mt-4 text-slate-600">
+          {state === "checking" && "Checking your store’s subscription status…"}
+          {state === "active" && "Your subscription is active. Opening store setup…"}
+          {state === "pending" &&
+            "Activation is still pending. If you completed checkout, check again before starting another payment."}
+          {state === "unavailable" &&
+            "We couldn’t confirm your subscription. Check that you’re signed in to the right store."}
         </p>
-        {sessionId ? (
-          <p className="mt-2 text-xs text-slate-400">Session: {sessionId.slice(0, 20)}…</p>
-        ) : null}
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <Link
-            href="/admin"
-            className="rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white hover:bg-violet-700"
-          >
-            Go to dashboard
-          </Link>
+          {state === "active" && (
+            <Link
+              href="/admin/settings#setup"
+              className="rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white"
+            >
+              Continue to store setup
+            </Link>
+          )}
+          {(state === "unavailable" || state === "pending") && (
+            <button
+              type="button"
+              onClick={() => {
+                setState("checking");
+                setAttempt((n) => n + 1);
+              }}
+              className="rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white"
+            >
+              Check again
+            </button>
+          )}
           <Link
             href="/billing"
-            className="rounded-xl border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            className="rounded-xl border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-800"
           >
             Manage billing
           </Link>

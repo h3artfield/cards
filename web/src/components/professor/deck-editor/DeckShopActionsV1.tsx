@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { flyDeckCardsToCart, useDeckSpotlightApi } from "./deck-spotlight-v1";
+import { useDeckSpotlightApi } from "./deck-spotlight-v1";
 
 export type NeededDeckCardV1 = {
   name: string;
@@ -37,26 +37,21 @@ export function DeckShopActionsV1({
   const spotlight = useDeckSpotlightApi();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [flying, setFlying] = useState(false);
 
   return (
     <div className="deck-actions mt-2">
       <button
         type="button"
         className="professor-mtg-btn deck-actions__btn"
-        disabled={buyHereCount === 0 || flying}
+        disabled={buyHereCount === 0}
         onMouseEnter={() => spotlight?.setSpotlight("buy_here")}
         onMouseLeave={() => spotlight?.setSpotlight(null)}
         onClick={() => {
-          setFlying(true);
           spotlight?.setSpotlight(null);
-          void flyDeckCardsToCart().then(() => {
-            onAddAll();
-            setFlying(false);
-          });
+          onAddAll();
         }}
       >
-        Add all to cart
+        Review purchase
       </button>
       {onAddAllToBinder ? (
         <button

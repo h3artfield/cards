@@ -1,3 +1,4 @@
+import { counterStock } from "../pickup/counter";
 import { fuzzyNameMatches } from "../inventory/fuzzy-card-name";
 import {
   inventoryEffectiveQuantity,
@@ -522,6 +523,7 @@ export type StoreInventorySortBy =
   | "best_match";
 
 export async function browseStoreInventory(input: {
+  counterHolds?: ReadonlyMap<string, number>;
   storeId: string;
   storeSlug: string;
   q?: string;
@@ -576,7 +578,11 @@ export async function browseStoreInventory(input: {
   };
   identityTrace?: InventoryIdentityExclusionTrace;
 }> {
-  const all = await getCachedStoreInventory(input.storeId);
+  const cached = await getCachedStoreInventory(input.storeId);
+  const holds = input.counterHolds;
+  const all = holds
+    ? cached.map(item => counterStock(item, holds)).filter(item => inventoryEffectiveQuantity(item) > 0)
+    : cached;
   const requireClerkEligible = input.requireClerkEligible ?? false;
 
   const game = input.game ?? "all";

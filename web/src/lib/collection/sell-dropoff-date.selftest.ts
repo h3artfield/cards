@@ -31,7 +31,7 @@ const lines = sellDropOffCardLines([
 ] as CollectionCard[]);
 assert.deepEqual(lines, ["2× Sol Ring (Commander Masters #380)", "Lightning Bolt"]);
 
-const recipients = sellDropOffStoreRecipients("Owner@Example.com");
+const recipients = sellDropOffStoreRecipients("the-game-lodge", "Owner@Example.com");
 assert.equal(new Set(recipients.map((email) => email.toLowerCase())).size, recipients.length);
 assert.ok(recipients.some((email) => email.toLowerCase() === "owner@example.com"));
 

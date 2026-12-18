@@ -1,3 +1,6 @@
+import { assessCommanderBracket } from "@/lib/bracket-policy/december-2026";
+import { isPlayableInCommanderFormat } from "@/lib/deck-builder/commander-format-legality-snapshot-v1";
+import { commanderLegalInIdentity } from "@/lib/semantic-visualization/filters-v1";
 /**
  * Bracket Power Search Mission v4.16 — dedicated Research during Council assembly.
  */
@@ -57,7 +60,14 @@ function candidateSetKey(names: readonly string[]): string {
   return [...names].sort().join("|");
 }
 
-function tutorToCouncilCard(tutor: RankedTutorCandidateV412, revision: number): CouncilCardV46 {
+type MissionCard = CouncilCardV46 & {manaValue?: number};
+function missionCategory(typeLine: string): MissionCard["category"] {
+  for(const type of ["land","creature","artifact","enchantment","instant","sorcery"] as const){
+    if(typeLine.toLowerCase().includes(type)) return type;
+  }
+  return "plan";
+}
+function tutorToCouncilCard(tutor: RankedTutorCandidateV412, revision: number): MissionCard {
   return {
     cardId: `card-${tutor.oracleId}`,
     oracleId: tutor.oracleId,
@@ -195,7 +205,10 @@ export function executeBracketPowerSearchMissionV416(args: {
     completedMissionKinds: [],
     gameChangerReviewComplete: false,
   };
-  const cards: CouncilCardV46[] = [];
+  const cards: MissionCard[] = [];
+  const fitsBracket = (name:string) => assessCommanderBracket(
+    [...args.selectedCards,...cards].map(c=>c.name).concat(name),args.bracket
+  ).conflicts.length===0;
   const candidates: string[] = [];
   const rejected: Array<{ name: string; reason: string }> = [...prior.candidatesAlreadyRejected];
   const selected: string[] = [];
@@ -212,7 +225,9 @@ export function executeBracketPowerSearchMissionV416(args: {
     });
     for (const t of tutors.slice(0, 6)) {
       candidates.push(t.name);
-      if (t.deckScore >= 40) {
+      if (!fitsBracket(t.name)) {
+        rejected.push({name:t.name,reason:"Outside bracket guidance"});
+      } else if (t.deckScore >= 40) {
         cards.push(tutorToCouncilCard(t, args.revision));
         selected.push(t.name);
       } else {
@@ -248,7 +263,7 @@ export function executeBracketPowerSearchMissionV416(args: {
           selected.push(ev.card);
           continue;
         }
-        if (ev.selected && fit.relevant) {
+        if (ev.selected && fit.relevant && fitsBracket(ev.card)) {
           const golden = args.catalog.byOracleId.get(ev.oracleId);
           if (golden) {
             const profile = buildFunctionalCardProfileV47(golden);
@@ -273,7 +288,7 @@ export function executeBracketPowerSearchMissionV416(args: {
               status: "CANDIDATE",
               addedAtRevision: args.revision,
               lastReviewedRevision: args.revision,
-              category: "spell",
+              category: missionCategory(golden.typeLine??""),
               manaValue: golden.manaValue ?? 3,
             });
             selected.push(ev.card);
@@ -291,7 +306,7 @@ export function executeBracketPowerSearchMissionV416(args: {
     for (const [, golden] of args.catalog.byOracleId.entries()) {
       if (cards.length >= 8) break;
       const name = golden.canonicalName;
-      if (!FAST.test(name)) continue;
+      if (!FAST.test(name) || !fitsBracket(name) || !isPlayableInCommanderFormat(golden) || !commanderLegalInIdentity(golden.colorIdentity??[],args.colorIdentity)) continue;
       if (excludeNames.has(name.toLowerCase())) continue;
       candidates.push(name);
       const profile = buildFunctionalCardProfileV47(golden);
@@ -317,7 +332,7 @@ export function executeBracketPowerSearchMissionV416(args: {
           status: "CANDIDATE",
           addedAtRevision: args.revision,
           lastReviewedRevision: args.revision,
-          category: /land/i.test(golden.typeLine ?? "") ? "land" : "artifact",
+          category: missionCategory(golden.typeLine??""),
           manaValue: golden.manaValue ?? 2,
         });
         selected.push(name);
@@ -391,7 +406,7 @@ export function bracketPowerNeedsToDeckNeedsV416(args: {
     push("need-bracket-compact-win", "Compact win architecture for this strategy");
     push("need-bracket-game-changer-review", "Game Changer review — consider/reject deliberately");
   } else if (bracket === 3) {
-    push("need-bracket-upper-edge-synergy", "Upper edge of Upgraded — strong synergy without B4 speed", "MEDIUM");
+    push("need-bracket-upper-edge-synergy", "Upper edge of Clash — strong synergy without B4 speed", "MEDIUM");
     push("need-bracket-solid-interaction", "Solid interaction without cEDH efficiency", "MEDIUM");
     push("need-bracket-intentional-gc", "Intentional Game Changers within policy", "MEDIUM");
   } else {

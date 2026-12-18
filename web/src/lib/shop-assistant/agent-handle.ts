@@ -474,6 +474,7 @@ export async function handleShopAgent(
         { message: attached.text, history, storeId: input.storeId, session: input.session },
         {
           model: metered.model,
+          shiftChecks: agentAvailableTo(input),
           loader: deps.loader,
           now,
           signal: events.signal,

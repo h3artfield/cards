@@ -1,5 +1,4 @@
-import { pickupSupportNotifyEmail } from "@/lib/pickup/confirmation-email";
-import { sendEmail } from "@/lib/processing/notifications";
+import { LODGE_STORE_ID, pickupSupportNotifyEmail, singleMailbox, resolvedShopInbox, sendShopMail } from "@/lib/pickup/confirmation-email";
 import type { CollectionCard, Customer } from "@/lib/types";
 import { sellOfferSummary, type SellOfferQuote } from "./sell-offer";
 
@@ -50,9 +49,19 @@ function uniqueEmails(emails: Array<string | undefined>): string[] {
   return out;
 }
 
-/** Store inboxes for a drop-off: the shop support address and the owner, once each. */
-export function sellDropOffStoreRecipients(ownerEmail?: string): string[] {
-  return uniqueEmails([pickupSupportNotifyEmail(), ownerEmail]);
+/** Keep the legacy owner copy for the Lodge. New shops receive only their approved inbox. */
+export function sellDropOffStoreRecipients(storeId: string, ownerEmail?: string): string[] {
+  return uniqueEmails([
+    pickupSupportNotifyEmail(storeId),
+    storeId === LODGE_STORE_ID ? singleMailbox(ownerEmail) : undefined,
+  ]);
+}
+
+async function verifiedRecipients(input:{storeId:string;ownerEmail?:string}){
+ const recipients=sellDropOffStoreRecipients(input.storeId,input.ownerEmail);
+ if(recipients.length)return recipients;
+ const verified=await resolvedShopInbox(input.storeId,input.ownerEmail);
+ return verified?[verified]:[];
 }
 
 export function sellOfferEmailHtml(quote: SellOfferQuote): string {
@@ -60,6 +69,7 @@ export function sellOfferEmailHtml(quote: SellOfferQuote): string {
 }
 
 export async function sendSellDropOffEmails(input: {
+  storeId: string;
   storeName: string;
   ownerEmail?: string;
   customer: Customer;
@@ -92,17 +102,17 @@ ${offer}
 <p>— ${escapeHtml(input.storeName)}</p>`;
 
   const customerSent = input.customer.email.trim()
-    ? await sendEmail({
+    ? await sendShopMail({
         to: input.customer.email.trim(),
         subject,
         html: customerHtml,
       })
     : false;
 
-  const storeRecipients = sellDropOffStoreRecipients(input.ownerEmail);
+  const storeRecipients = (await verifiedRecipients(input));
   const storeResults = await Promise.all(
     storeRecipients.map((to) =>
-      sendEmail({
+      sendShopMail({
         to,
         subject: `[Store] ${subject}`,
         html: storeHtml,
@@ -114,6 +124,7 @@ ${offer}
 }
 
 export async function sendOrderCancelledEmails(input: {
+  storeId: string;
   storeName: string;
   ownerEmail?: string;
   customer: Customer;
@@ -132,7 +143,7 @@ Phone: ${escapeHtml(input.customer.phone?.trim() || "Not provided")}</p>
 <p>— ${escapeHtml(input.storeName)}</p>`;
 
   const customerSent = input.customer.email.trim()
-    ? await sendEmail({
+    ? await sendShopMail({
         to: input.customer.email.trim(),
         subject,
         html: customerHtml,
@@ -140,8 +151,8 @@ Phone: ${escapeHtml(input.customer.phone?.trim() || "Not provided")}</p>
     : false;
 
   const storeResults = await Promise.all(
-    sellDropOffStoreRecipients(input.ownerEmail).map((to) =>
-      sendEmail({
+    (await verifiedRecipients(input)).map((to) =>
+      sendShopMail({
         to,
         subject: `[Store] ${subject}`,
         html: storeHtml,

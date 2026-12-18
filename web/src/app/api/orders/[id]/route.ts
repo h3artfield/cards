@@ -1,4 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { requireStoreScope } from "@/lib/admin-auth";
+import { sanitizeCustomer } from "@/lib/auth/sanitize-customer";
 import { readAdminSessionFromRequest } from "@/lib/auth/admin-session";
 import {
   customerOwnsOrder,
@@ -26,8 +28,12 @@ export async function GET(
   const customerSession = getCustomerSession(req);
 
   if (adminSession) {
-    const customer = await dataStore.getCustomer(order.customerId);
+    const scope = requireStoreScope(adminSession, req);
+    if (scope instanceof Response) return scope;
     const storeId = order.storeId?.trim() || DEFAULT_STORE_ID;
+    if (storeId !== scope.storeId) return jsonError("Order not found", 404);
+    const raw = await dataStore.getCustomer(order.customerId);
+    const customer = raw && (!raw.storeId || raw.storeId === storeId) ? sanitizeCustomer(raw) : null;
     const [settings, rules] = await Promise.all([
       dataStore.getSettings(storeId),
       dataStore.getActiveRules(storeId),
@@ -76,8 +82,14 @@ export async function PATCH(
     return jsonError("Forbidden", 403);
   }
 
+  const scope = requireStoreScope(adminSession, req);
+  if (scope instanceof Response) return scope;
+  if ((order.storeId?.trim() || DEFAULT_STORE_ID) !== scope.storeId) return jsonError("Order not found", 404);
   const body = await req.json();
-  const updated = { ...order, ...body, id: order.id };
+  const updated = {
+    ...order, ...body, id: order.id, storeId: order.storeId, storeSlug: order.storeSlug,
+    customerId: order.customerId, customer: order.customer,
+  };
   await dataStore.saveOrder(updated);
   return jsonOk({ order: updated });
 }

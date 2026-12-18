@@ -218,7 +218,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const deckIdParam = req.nextUrl.searchParams.get("deckId")?.trim();
     if (deckIdParam) {
       const deck = await getEditableDeckV1(deckIdParam);
-      if (!deck || deck.customerId !== auth.customerId || deck.storeSlug !== slug) {
+      if (!deck || deck.customerId !== auth.customerId || deck.storeSlug !== slug || deck.storeId !== auth.storeId) {
         return jsonError("Deck not found", 404);
       }
       return jsonOk(await deckWithLegality(deck));
@@ -230,7 +230,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const deckId = editableDeckIdV1({ customerId: auth.customerId!, buildId });
     const existing = await getEditableDeckV1(deckId);
     if (existing) {
-      if (existing.customerId !== auth.customerId) return jsonError("Deck not found", 404);
+      if (existing.customerId !== auth.customerId || existing.storeId !== auth.storeId || existing.storeSlug !== slug) return jsonError("Deck not found", 404);
       return jsonOk(await deckWithLegality(existing));
     }
 
@@ -238,7 +238,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     // Storage happens inside the job store, which is why a build from an
     // instance that has since been recycled still opens.
     const view = await getSolDirectedBuildJobV111(buildId);
-    if (!view || view.job.storeSlug !== slug) return jsonError("Build not found", 404);
+    if (!view || view.job.storeSlug !== slug || view.job.storeId !== auth.storeId) return jsonError("Build not found", 404);
     if (view.job.userId !== auth.customerId) return jsonError("Build not found", 404);
     if (!view.result) return jsonError("That build has no decklist to edit", 409);
 
@@ -251,6 +251,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     });
     if (!created.ok) return jsonError(created.message, 409);
 
+    // A tournament preview of a sealed build must not create an editor record.
+    if (req.nextUrl.searchParams.get("preview") === "tournament")
+      return jsonOk(await deckWithLegality(created.deck));
     const stored = await createEditableDeckIfAbsentV1(created.deck);
     return jsonOk(await deckWithLegality(stored));
   } catch (err) {
@@ -356,6 +359,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
       deckId?: string;
       expectedRevision?: number;
       ops?: unknown;
+      atomic?: boolean;
     };
 
     const deckId =
@@ -365,6 +369,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
         : null);
     if (!deckId) return jsonError("buildId or deckId required", 400);
 
+    const target = await getEditableDeckV1(deckId);
+    if (!target || target.customerId !== auth.customerId || target.storeId !== auth.storeId || target.storeSlug !== slug) return jsonError("Deck not found", 404);
     const parsed = parseDeckEditOpsV1(body.ops);
     if (!parsed.ok) return jsonError(parsed.message, 400);
 
@@ -390,6 +396,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
       deckId,
       customerId: auth.customerId!,
       ops,
+      atomic: body.atomic === true,
       expectedRevision: body.expectedRevision,
     });
 
@@ -431,7 +438,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ s
     const deckId = deckIdFromRequestV1(req, auth.customerId!);
     if (!deckId) return jsonError("buildId or deckId required", 400);
     const deck = await getEditableDeckV1(deckId);
-    if (!deck || deck.customerId !== auth.customerId || deck.storeSlug !== slug) {
+    if (!deck || deck.customerId !== auth.customerId || deck.storeSlug !== slug || deck.storeId !== auth.storeId) {
       return jsonError("Deck not found", 404);
     }
 

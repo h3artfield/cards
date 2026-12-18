@@ -1,3 +1,4 @@
+import {matchSupply} from "./professor-supply-matching";
 /**
  * Candidate supply gate — block Constructor when singleton math or per-requirement supply fails.
  */
@@ -18,7 +19,7 @@ export function evaluateConstructorSupplyGateV11(args: {
   const preferredUniqueTarget = Math.min(requiredNonlandSlots * 3, 200);
 
   const perRequirement = args.retrieval.requirementPools.map((pool) => {
-    const availableCount = pool.oracleIds.length;
+    const availableCount = new Set(pool.oracleIds).size;
     const satisfied = availableCount >= pool.requestedCount;
     if (!satisfied) {
       reasons.push(
@@ -55,7 +56,11 @@ export function evaluateConstructorSupplyGateV11(args: {
     reasons.push("land pool too thin for 36-land construction");
   }
 
-  const mandatoryPass =
+  const fit=matchSupply(args.retrieval.requirementPools);
+  // Partial / overlapping role budgets may intentionally exceed the library.
+  const collision=fit.requested<=requiredNonlandSlots&&fit.missing.length>0;
+  if(collision)reasons.push("Singleton conflict: "+fit.matched+" of "+fit.requested+" primary slots can be filled. Expand "+[...new Set(fit.missing)].join(", "));
+  const mandatoryPass = !collision &&
     args.retrieval.uniqueNonlandCount >= requiredNonlandSlots &&
     perRequirement.every((r) => r.satisfied);
 
@@ -81,10 +86,10 @@ export function evaluateConstructorSupplyGateMandatoryV11(args: {
   const mandatoryReasons = full.reasons.filter(
     (r) =>
       r.includes("uniqueNonlandCount") && r.includes("< required") ||
-      r.includes(": available"),
+      r.includes(": available") || r.startsWith("Singleton conflict:"),
   );
   const mandatoryPass =
-    full.uniqueNonlandCount >= full.requiredNonlandSlots &&
+    !mandatoryReasons.some(r=>r.startsWith("Singleton conflict:")) && full.uniqueNonlandCount >= full.requiredNonlandSlots &&
     full.perRequirement.every((r) => r.satisfied);
   return {
     ...full,

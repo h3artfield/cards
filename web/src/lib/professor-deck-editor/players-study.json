@@ -1,0 +1,2421 @@
+{
+ "evaluated": 200,
+ "games": 103,
+ "cohorts": {
+  "1-1": {
+   "games": 22,
+   "seen": 26,
+   "kept": 0,
+   "clear": 19,
+   "examples": [
+    {
+     "keep": 0,
+     "hand": [
+      "Crop Rotation",
+      "Tangle Wire",
+      "Trinisphere",
+      "Sol Ring",
+      "Burgeoning",
+      "Thorn of Amethyst",
+      "Snow-Covered Forest"
+     ],
+     "leader": "Yisan, the Wanderer Bard"
+    }
+   ]
+  },
+  "3-1": {
+   "games": 39,
+   "seen": 49,
+   "kept": 49,
+   "clear": 42,
+   "examples": [
+    {
+     "keep": 1,
+     "hand": [
+      "Sol Ring",
+      "Windswept Heath",
+      "Pact of Negation",
+      "Aven Mindcensor",
+      "Flusterstorm",
+      "Rejuvenating Springs",
+      "Gemstone Caverns"
+     ],
+     "leader": "Derevi, Empyrial Tactician"
+    }
+   ]
+  },
+  "2-1": {
+   "games": 43,
+   "seen": 50,
+   "kept": 35,
+   "clear": 19,
+   "examples": [
+    {
+     "keep": 0,
+     "hand": [
+      "Unexpected Windfall",
+      "Chrome Mox",
+      "Forest",
+      "Moraug, Fury of Akoum",
+      "Ravenous Tyrannosaurus",
+      "Forest",
+      "Zopandrel, Hunger Dominus"
+     ],
+     "leader": "Raph & Mikey, Troublemakers"
+    },
+    {
+     "keep": 1,
+     "hand": [
+      "Horizon Canopy",
+      "Sunbaked Canyon",
+      "Birds of Paradise",
+      "Nature's Lore",
+      "Realmwalker",
+      "Masked Vandal",
+      "Path to Exile"
+     ],
+     "leader": "Voja, Jaws of the Conclave"
+    }
+   ]
+  },
+  "4-1": {
+   "games": 19,
+   "seen": 20,
+   "kept": 19,
+   "clear": 18,
+   "examples": [
+    {
+     "keep": 1,
+     "hand": [
+      "Plateau",
+      "Bumi, Unleashed",
+      "Savannah",
+      "Scapeshift",
+      "Plains",
+      "Esper Sentinel",
+      "Spectator Seating"
+     ],
+     "leader": "Toph, the First Metalbender"
+    }
+   ]
+  },
+  "3-0": {
+   "games": 7,
+   "seen": 7,
+   "kept": 7,
+   "clear": 5,
+   "examples": [
+    {
+     "keep": 1,
+     "hand": [
+      "Forbidden Alchemy",
+      "Swamp",
+      "Blasphemous Act",
+      "Swamp",
+      "Island",
+      "Basalt Monolith",
+      "Shelob, Dread Weaver"
+     ],
+     "leader": "Sauron, Lord of the Rings"
+    }
+   ]
+  },
+  "1-0": {
+   "games": 13,
+   "seen": 16,
+   "kept": 0,
+   "clear": 13,
+   "examples": [
+    {
+     "keep": 0,
+     "hand": [
+      "Endrek Sahr, Master Breeder",
+      "Gaius van Baelsar",
+      "Fleshbag Marauder",
+      "Tombstone Stairwell",
+      "Warren Soultrader",
+      "Jadar, Ghoulcaller of Nephalia",
+      "Barad-dûr"
+     ],
+     "leader": "Sephiroth, Fabled SOLDIER"
+    }
+   ]
+  },
+  "0-0": {
+   "games": 5,
+   "seen": 5,
+   "kept": 0,
+   "clear": 5,
+   "examples": [
+    {
+     "keep": 0,
+     "hand": [
+      "Skrelv, Defector Mite",
+      "Null Rod",
+      "Daybreak Coronet",
+      "With Great Power . . .",
+      "Swords to Plowshares",
+      "Benevolent Bodyguard",
+      "Stoneskin"
+     ],
+     "leader": "Light-Paws, Emperor's Voice"
+    }
+   ]
+  },
+  "5-1": {
+   "games": 10,
+   "seen": 10,
+   "kept": 7,
+   "clear": 4,
+   "examples": [
+    {
+     "keep": 1,
+     "hand": [
+      "Otawara, Soaring City",
+      "Shizo, Death's Storehouse",
+      "Kazuul's Fury // Kazuul's Cliffs",
+      "Frantic Search",
+      "Island",
+      "Faithless Looting",
+      "Command Tower"
+     ],
+     "leader": "Sauron, the Dark Lord"
+    }
+   ]
+  },
+  "4-0": {
+   "games": 6,
+   "seen": 6,
+   "kept": 6,
+   "clear": 3,
+   "examples": [
+    {
+     "keep": 1,
+     "hand": [
+      "Cascade Bluffs",
+      "Bloodstained Mire",
+      "Callidus Assassin",
+      "Opposition Agent",
+      "V.A.T.S.",
+      "Sundering Eruption // Volcanic Fissure",
+      "Mountain"
+     ],
+     "leader": "Fire Lord Azula"
+    }
+   ]
+  },
+  "2-0": {
+   "games": 5,
+   "seen": 5,
+   "kept": 2,
+   "clear": 1,
+   "examples": [
+    {
+     "keep": 0,
+     "hand": [
+      "Selective Obliteration",
+      "It That Betrays",
+      "Eldrazi Conscription",
+      "Eldrazi Temple",
+      "Guildless Commons",
+      "Bane of Bala Ged",
+      "Kozilek, the Great Distortion"
+     ],
+     "leader": "Zhulodok, Void Gorger"
+    }
+   ]
+  }
+ },
+ "choices": [
+  {
+   "name": "Nature's Lore",
+   "kind": "priority",
+   "games": 11,
+   "selected": 6,
+   "menus": 12
+  },
+  {
+   "name": "Arcane Signet",
+   "kind": "priority",
+   "games": 10,
+   "selected": 2,
+   "menus": 13
+  },
+  {
+   "name": "Lightning Greaves",
+   "kind": "priority",
+   "games": 10,
+   "selected": 1,
+   "menus": 13
+  },
+  {
+   "name": "Toxic Deluge",
+   "kind": "priority",
+   "games": 9,
+   "selected": 5,
+   "menus": 10
+  },
+  {
+   "name": "Lotus Petal",
+   "kind": "priority",
+   "games": 8,
+   "selected": 1,
+   "menus": 9
+  },
+  {
+   "name": "Mana Vault",
+   "kind": "priority",
+   "games": 7,
+   "selected": 2,
+   "menus": 7
+  },
+  {
+   "name": "Swiftfoot Boots",
+   "kind": "priority",
+   "games": 7,
+   "selected": 1,
+   "menus": 15
+  },
+  {
+   "name": "Skullclamp",
+   "kind": "priority",
+   "games": 6,
+   "selected": 7,
+   "menus": 15
+  },
+  {
+   "name": "Farseek",
+   "kind": "priority",
+   "games": 6,
+   "selected": 5,
+   "menus": 9
+  },
+  {
+   "name": "Three Visits",
+   "kind": "priority",
+   "games": 6,
+   "selected": 3,
+   "menus": 6
+  },
+  {
+   "name": "Sylvan Library",
+   "kind": "priority",
+   "games": 6,
+   "selected": 2,
+   "menus": 7
+  },
+  {
+   "name": "Chrome Mox",
+   "kind": "priority",
+   "games": 6,
+   "selected": 2,
+   "menus": 7
+  },
+  {
+   "name": "Fellwar Stone",
+   "kind": "priority",
+   "games": 6,
+   "selected": 2,
+   "menus": 7
+  },
+  {
+   "name": "Beast Within",
+   "kind": "priority",
+   "games": 6,
+   "selected": 2,
+   "menus": 9
+  },
+  {
+   "name": "Sol Ring",
+   "kind": "priority",
+   "games": 5,
+   "selected": 5,
+   "menus": 6
+  },
+  {
+   "name": "Rhystic Study",
+   "kind": "priority",
+   "games": 5,
+   "selected": 4,
+   "menus": 8
+  },
+  {
+   "name": "Impact Tremors",
+   "kind": "priority",
+   "games": 5,
+   "selected": 3,
+   "menus": 7
+  },
+  {
+   "name": "The One Ring",
+   "kind": "priority",
+   "games": 5,
+   "selected": 2,
+   "menus": 5
+  },
+  {
+   "name": "Blasphemous Act",
+   "kind": "priority",
+   "games": 5,
+   "selected": 2,
+   "menus": 5
+  },
+  {
+   "name": "Land Tax",
+   "kind": "priority",
+   "games": 5,
+   "selected": 2,
+   "menus": 6
+  },
+  {
+   "name": "Eternal Witness",
+   "kind": "priority",
+   "games": 5,
+   "selected": 2,
+   "menus": 5
+  },
+  {
+   "name": "Swords to Plowshares",
+   "kind": "priority",
+   "games": 5,
+   "selected": 1,
+   "menus": 5
+  },
+  {
+   "name": "Beast Whisperer",
+   "kind": "priority",
+   "games": 4,
+   "selected": 2,
+   "menus": 4
+  },
+  {
+   "name": "Demonic Tutor",
+   "kind": "priority",
+   "games": 4,
+   "selected": 2,
+   "menus": 6
+  },
+  {
+   "name": "Elvish Mystic",
+   "kind": "priority",
+   "games": 4,
+   "selected": 1,
+   "menus": 4
+  },
+  {
+   "name": "Lion's Eye Diamond",
+   "kind": "priority",
+   "games": 4,
+   "selected": 1,
+   "menus": 6
+  },
+  {
+   "name": "Jeska's Will",
+   "kind": "priority",
+   "games": 4,
+   "selected": 1,
+   "menus": 4
+  },
+  {
+   "name": "Sensei's Divining Top",
+   "kind": "priority",
+   "games": 4,
+   "selected": 1,
+   "menus": 7
+  },
+  {
+   "name": "Fynn, the Fangbearer",
+   "kind": "attack",
+   "games": 3,
+   "selected": 11,
+   "menus": 14
+  },
+  {
+   "name": "Edgar Markov",
+   "kind": "attack",
+   "games": 3,
+   "selected": 3,
+   "menus": 3
+  },
+  {
+   "name": "Cyclonic Rift",
+   "kind": "priority",
+   "games": 3,
+   "selected": 3,
+   "menus": 3
+  },
+  {
+   "name": "Commander's Plate",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 7
+  },
+  {
+   "name": "Triumph of the Hordes",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 3
+  },
+  {
+   "name": "Diabolic Intent",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 5
+  },
+  {
+   "name": "Enlightened Tutor",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 3
+  },
+  {
+   "name": "Herald's Horn",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 4
+  },
+  {
+   "name": "Shadowspear",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 3
+  },
+  {
+   "name": "Bitterblossom",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 3
+  },
+  {
+   "name": "Winds of Abandon",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 3
+  },
+  {
+   "name": "Llanowar Elves",
+   "kind": "priority",
+   "games": 3,
+   "selected": 2,
+   "menus": 3
+  },
+  {
+   "name": "Florian, Voldaren Scion",
+   "kind": "attack",
+   "games": 3,
+   "selected": 1,
+   "menus": 7
+  },
+  {
+   "name": "Orcish Bowmasters",
+   "kind": "target",
+   "games": 3,
+   "selected": 1,
+   "menus": 6
+  },
+  {
+   "name": "Mondrak, Glory Dominus",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 3
+  },
+  {
+   "name": "Green Sun's Zenith",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 3
+  },
+  {
+   "name": "Mox Amber",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 3
+  },
+  {
+   "name": "Bridgeworks Battle // Tanglespan Bridgeworks",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 3
+  },
+  {
+   "name": "Vampiric Tutor",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 3
+  },
+  {
+   "name": "Talisman of Indulgence",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 5
+  },
+  {
+   "name": "Finale of Devastation",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 3
+  },
+  {
+   "name": "Sakashima of a Thousand Faces",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 6
+  },
+  {
+   "name": "Teferi's Protection",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 5
+  },
+  {
+   "name": "Guardian Project",
+   "kind": "priority",
+   "games": 3,
+   "selected": 1,
+   "menus": 4
+  }
+ ],
+ "drills": [
+  {
+   "leader": "Magus Lucea Kane",
+   "life": 40,
+   "attack": {
+    "name": "Forerunner of the Legion",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Fyndhorn Elves",
+    "power": 1,
+    "toughness": 1,
+    "traits": [
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Light-Paws, Emperor's Voice",
+   "life": 40,
+   "attack": {
+    "name": "Fynn, the Fangbearer",
+    "power": 1,
+    "toughness": 3,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "defend": {
+    "name": "Kor Spiritdancer",
+    "power": 0,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Fynn, the Fangbearer",
+   "life": 39,
+   "attack": {
+    "name": "Codie, Vociferous Codex",
+    "power": 1,
+    "toughness": 4,
+    "traits": []
+   },
+   "defend": {
+    "name": "Fynn, the Fangbearer",
+    "power": 1,
+    "toughness": 3,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "K'rrik, Son of Yawgmoth",
+   "life": 34,
+   "attack": {
+    "name": "Eldrazi Linebreaker",
+    "power": 4,
+    "toughness": 3,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Spellseeker",
+    "power": 0,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Ulalek, Fused Atrocity",
+   "life": 39,
+   "attack": {
+    "name": "Umbral Collar Zealot",
+    "power": 3,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Ulalek, Fused Atrocity",
+    "power": 2,
+    "toughness": 5,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "The Mycotyrant",
+   "life": 35,
+   "attack": {
+    "name": "Ulalek, Fused Atrocity",
+    "power": 2,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "The Mycotyrant",
+    "power": 11,
+    "toughness": 11,
+    "traits": [
+     "trample"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Lavinia, Azorius Renegade",
+   "life": 33,
+   "attack": {
+    "name": "Arbor Elf",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Lavinia, Azorius Renegade",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Dina, Soul Steeper",
+   "life": 21,
+   "attack": {
+    "name": "Raff, Weatherlight Stalwart",
+    "power": 2,
+    "toughness": 4,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "defend": {
+    "name": "Rev, Tithe Extractor",
+    "power": 3,
+    "toughness": 3,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Lathril, Blade of the Elves",
+   "life": 1,
+   "attack": {
+    "name": "Veyran, Voice of Duality",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Elves of Deep Shadow",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Ezuri, Claw of Progress",
+   "life": 40,
+   "attack": {
+    "name": "Ivora, Insatiable Heir",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Ezuri, Claw of Progress",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Fire Lord Azula",
+   "life": 26,
+   "attack": {
+    "name": "Fynn, the Fangbearer",
+    "power": 1,
+    "toughness": 3,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "defend": {
+    "name": "Spellskite",
+    "power": 0,
+    "toughness": 4,
+    "traits": []
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Ulalek, Fused Atrocity",
+   "life": 33,
+   "attack": {
+    "name": "Light-Paws, Emperor's Voice",
+    "power": 22,
+    "toughness": 21,
+    "traits": [
+     "lifelink",
+     "first strike"
+    ]
+   },
+   "defend": {
+    "name": "It That Heralds the End",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Thrasios, Triton Hero",
+   "life": 38,
+   "attack": {
+    "name": "Kinnan, Bonder Prodigy",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Rograkh, Son of Rohgahh",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "first strike",
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Thrasios, Triton Hero",
+   "life": 36,
+   "attack": {
+    "name": "Bramblewood Paragon",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Rograkh, Son of Rohgahh",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "first strike",
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Thrasios, Triton Hero",
+   "life": 32,
+   "attack": {
+    "name": "Wayward Swordtooth",
+    "power": 5,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "Rograkh, Son of Rohgahh",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "first strike",
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Be'lakor, the Dark Master",
+   "life": 1,
+   "attack": {
+    "name": "Stitcher's Supplier",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Doom Whisperer",
+    "power": 6,
+    "toughness": 6,
+    "traits": [
+     "flying",
+     "trample"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Ovika, Enigma Goliath",
+   "life": 40,
+   "attack": {
+    "name": "Galadriel of Lothlórien",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Ovika, Enigma Goliath",
+    "power": 6,
+    "toughness": 6,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "The Mycotyrant",
+   "life": 39,
+   "attack": {
+    "name": "Morska, Undersea Sleuth",
+    "power": 4,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "The Mycotyrant",
+    "power": 1,
+    "toughness": 1,
+    "traits": [
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "The Mycotyrant",
+   "life": 37,
+   "attack": {
+    "name": "Morska, Undersea Sleuth",
+    "power": 8,
+    "toughness": 9,
+    "traits": []
+   },
+   "defend": {
+    "name": "Wight of the Reliquary",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Kinnan, Bonder Prodigy",
+   "life": 40,
+   "attack": {
+    "name": "Blood Celebrant",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Llanowar Elves",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Tasigur, the Golden Fang",
+   "life": 35,
+   "attack": {
+    "name": "Light-Paws, Emperor's Voice",
+    "power": 3,
+    "toughness": 3,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "defend": {
+    "name": "Ledger Shredder",
+    "power": 2,
+    "toughness": 4,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Brago, King Eternal",
+   "life": 40,
+   "attack": {
+    "name": "Thought-Knot Seer",
+    "power": 4,
+    "toughness": 4,
+    "traits": []
+   },
+   "defend": {
+    "name": "Soulherder",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Brago, King Eternal",
+   "life": 32,
+   "attack": {
+    "name": "Thought-Knot Seer",
+    "power": 4,
+    "toughness": 4,
+    "traits": []
+   },
+   "defend": {
+    "name": "Preston, the Vanisher",
+    "power": 2,
+    "toughness": 5,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Tasigur, the Golden Fang",
+   "life": 35,
+   "attack": {
+    "name": "Quirion Beastcaller",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Donatello, Gadget Master",
+   "life": 37,
+   "attack": {
+    "name": "Rishkar, Peema Renegade",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Donatello, Gadget Master",
+    "power": 3,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Sythis, Harvest's Hand",
+   "life": 41,
+   "attack": {
+    "name": "Donatello, Gadget Master",
+    "power": 3,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Sythis, Harvest's Hand",
+    "power": 1,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Atraxa, Praetors' Voice",
+   "life": 7,
+   "attack": {
+    "name": "Bane of Bala Ged",
+    "power": 7,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "Atraxa, Praetors' Voice",
+    "power": 4,
+    "toughness": 4,
+    "traits": [
+     "flying",
+     "vigilance",
+     "deathtouch",
+     "lifelink"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Chatterfang, Squirrel General",
+   "life": 32,
+   "attack": {
+    "name": "Dragon's Rage Channeler",
+    "power": 4,
+    "toughness": 2,
+    "traits": [
+     "flying"
+    ]
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "The Tenth Doctor",
+   "life": 34,
+   "attack": {
+    "name": "Vorinclex, Monstrous Raider",
+    "power": 10,
+    "toughness": 10,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Rose Tyler",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Mr. House, President and CEO",
+   "life": 30,
+   "attack": {
+    "name": "Managorger Hydra",
+    "power": 10,
+    "toughness": 10,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Mr. House, President and CEO",
+    "power": 0,
+    "toughness": 4,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "The Mycotyrant",
+   "life": 40,
+   "attack": {
+    "name": "Eternal Witness",
+    "power": 2,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "The Mycotyrant",
+    "power": 1,
+    "toughness": 1,
+    "traits": [
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Light-Paws, Emperor's Voice",
+   "life": 16,
+   "attack": {
+    "name": "Bartolomé del Presidio",
+    "power": 16,
+    "toughness": 15,
+    "traits": []
+   },
+   "defend": {
+    "name": "Optimistic Scavenger",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Kodama of the West Tree",
+   "life": 40,
+   "attack": {
+    "name": "Cloud, Ex-SOLDIER",
+    "power": 7,
+    "toughness": 7,
+    "traits": [
+     "trample",
+     "lifelink",
+     "indestructible"
+    ]
+   },
+   "defend": {
+    "name": "Llanowar Elves",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Be'lakor, the Dark Master",
+   "life": 44,
+   "attack": {
+    "name": "Y'shtola, Night's Blessed",
+    "power": 2,
+    "toughness": 4,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "defend": {
+    "name": "Madame Null, Power Broker",
+    "power": 1,
+    "toughness": 3,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Tevesh Szat, Doom of Fools",
+   "life": 34,
+   "attack": {
+    "name": "Boggart Trawler",
+    "power": 3,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Thrasios, Triton Hero",
+    "power": 1,
+    "toughness": 3,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Toph, the First Metalbender",
+   "life": 22,
+   "attack": {
+    "name": "Hullbreaker Horror",
+    "power": 7,
+    "toughness": 8,
+    "traits": []
+   },
+   "defend": {
+    "name": "Toph, the First Metalbender",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Tivit, Seller of Secrets",
+   "life": 34,
+   "attack": {
+    "name": "Roaming Throne",
+    "power": 5,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "Tivit, Seller of Secrets",
+    "power": 6,
+    "toughness": 6,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Omnath, Locus of Rage",
+   "life": 24,
+   "attack": {
+    "name": "Alms Collector",
+    "power": 7,
+    "toughness": 8,
+    "traits": []
+   },
+   "defend": {
+    "name": "Toski, Bearer of Secrets",
+    "power": 1,
+    "toughness": 1,
+    "traits": [
+     "indestructible"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Pantlaza, Sun-Favored",
+   "life": 53,
+   "attack": {
+    "name": "Lavinia, Azorius Renegade",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Wayward Swordtooth",
+    "power": 5,
+    "toughness": 5,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Ezuri, Claw of Progress",
+   "life": 26,
+   "attack": {
+    "name": "The Wise Mothman",
+    "power": 9,
+    "toughness": 9,
+    "traits": [
+     "flying"
+    ]
+   },
+   "defend": {
+    "name": "Maraleaf Pixie",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Ghyrson Starn, Kelermorph",
+   "life": 40,
+   "attack": {
+    "name": "Serene Sleuth",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Electrostatic Field",
+    "power": 0,
+    "toughness": 4,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Magda, Brazen Outlaw",
+   "life": 39,
+   "attack": {
+    "name": "Ghyrson Starn, Kelermorph",
+    "power": 3,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Reckless Fireweaver",
+    "power": 1,
+    "toughness": 3,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Veyran, Voice of Duality",
+   "life": 26,
+   "attack": {
+    "name": "Goldvein Hydra",
+    "power": 8,
+    "toughness": 8,
+    "traits": [
+     "vigilance",
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Veyran, Voice of Duality",
+    "power": 21,
+    "toughness": 21,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Kinnan, Bonder Prodigy",
+   "life": 27,
+   "attack": {
+    "name": "Tasigur, the Golden Fang",
+    "power": 4,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "Kinnan, Bonder Prodigy",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Y'shtola, Night's Blessed",
+   "life": 37,
+   "attack": {
+    "name": "Dina, Soul Steeper",
+    "power": 1,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Sygg, River Cutthroat",
+    "power": 1,
+    "toughness": 3,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Mr. House, President and CEO",
+   "life": 19,
+   "attack": {
+    "name": "Chatterfang, Squirrel General",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Mr. House, President and CEO",
+    "power": 0,
+    "toughness": 4,
+    "traits": []
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Ao, the Dawn Sky",
+   "life": 26,
+   "attack": {
+    "name": "Codie, Vociferous Codex",
+    "power": 1,
+    "toughness": 4,
+    "traits": []
+   },
+   "defend": {
+    "name": "Guardian of Faith",
+    "power": 4,
+    "toughness": 1,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Marneus Calgar",
+   "life": 21,
+   "attack": {
+    "name": "Conduit of Ruin",
+    "power": 5,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "Teysa Karlov",
+    "power": 2,
+    "toughness": 4,
+    "traits": [
+     "vigilance",
+     "lifelink"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Hashaton, Scarab's Fist",
+   "life": 34,
+   "attack": {
+    "name": "Hand of the Praetors",
+    "power": 3,
+    "toughness": 2,
+    "traits": [
+     "infect"
+    ]
+   },
+   "defend": {
+    "name": "Tireless Tribe",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": true,
+   "close": true
+  },
+  {
+   "leader": "The Mycotyrant",
+   "life": 29,
+   "attack": {
+    "name": "Rose Tyler",
+    "power": 5,
+    "toughness": 5,
+    "traits": []
+   },
+   "defend": {
+    "name": "Stitcher's Supplier",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": true,
+   "close": true
+  },
+  {
+   "leader": "Ulalek, Fused Atrocity",
+   "life": 38,
+   "attack": {
+    "name": "Sram, Senior Edificer",
+    "power": 4,
+    "toughness": 3,
+    "traits": [
+     "first strike"
+    ]
+   },
+   "defend": {
+    "name": "Eternal Scourge",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Y'shtola, Night's Blessed",
+   "life": 4,
+   "attack": {
+    "name": "Allosaurus Shepherd",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Sygg, River Cutthroat",
+    "power": 1,
+    "toughness": 3,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Light-Paws, Emperor's Voice",
+   "life": 38,
+   "attack": {
+    "name": "Orcish Lumberjack",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Light-Paws, Emperor's Voice",
+    "power": 12,
+    "toughness": 12,
+    "traits": [
+     "vigilance",
+     "indestructible",
+     "double strike"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Tasigur, the Golden Fang",
+   "life": 37,
+   "attack": {
+    "name": "Puresteel Paladin",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Sauron, Lord of the Rings",
+   "life": 40,
+   "attack": {
+    "name": "Sephiroth, Fabled SOLDIER",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Notion Thief",
+    "power": 3,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Fynn, the Fangbearer",
+   "life": 40,
+   "attack": {
+    "name": "Eternal Scourge",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Tower Winder",
+    "power": 1,
+    "toughness": 1,
+    "traits": [
+     "reach",
+     "deathtouch"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Light-Paws, Emperor's Voice",
+   "life": 16,
+   "attack": {
+    "name": "Bartolomé del Presidio",
+    "power": 17,
+    "toughness": 16,
+    "traits": []
+   },
+   "defend": {
+    "name": "Light-Paws, Emperor's Voice",
+    "power": 19,
+    "toughness": 20,
+    "traits": [
+     "flying",
+     "first strike"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Thrasios, Triton Hero",
+   "life": 37,
+   "attack": {
+    "name": "Wandering Archaic",
+    "power": 4,
+    "toughness": 4,
+    "traits": []
+   },
+   "defend": {
+    "name": "Rograkh, Son of Rohgahh",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "first strike",
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Tasigur, the Golden Fang",
+   "life": 30,
+   "attack": {
+    "name": "Wandering Archaic",
+    "power": 4,
+    "toughness": 4,
+    "traits": []
+   },
+   "defend": {
+    "name": "Tasigur, the Golden Fang",
+    "power": 4,
+    "toughness": 5,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Kozilek, the Broken Reality",
+   "life": 12,
+   "attack": {
+    "name": "Sylvan Safekeeper",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Kozilek, the Broken Reality",
+    "power": 9,
+    "toughness": 9,
+    "traits": []
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Moon Girl and Devil Dinosaur",
+   "life": 40,
+   "attack": {
+    "name": "Leonin Shikari",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Steel Overseer",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Absorbing Man",
+   "life": 34,
+   "attack": {
+    "name": "Moon Girl and Devil Dinosaur",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Absorbing Man",
+    "power": 4,
+    "toughness": 4,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Chatterfang, Squirrel General",
+   "life": 37,
+   "attack": {
+    "name": "Ramunap Excavator",
+    "power": 4,
+    "toughness": 5,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Eternal Witness",
+    "power": 2,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Lathril, Blade of the Elves",
+   "life": 29,
+   "attack": {
+    "name": "Alexios, Deimos of Kosmos",
+    "power": 7,
+    "toughness": 7,
+    "traits": [
+     "trample"
+    ]
+   },
+   "defend": {
+    "name": "Yeva, Nature's Herald",
+    "power": 4,
+    "toughness": 4,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Kodama of the West Tree",
+   "life": 40,
+   "attack": {
+    "name": "Cinder Glade",
+    "power": 7,
+    "toughness": 7,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Kodama of the West Tree",
+   "life": 3,
+   "attack": {
+    "name": "Thousand-Faced Shadow",
+    "power": 1,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "defend": {
+    "name": "Kodama of the West Tree",
+    "power": 3,
+    "toughness": 3,
+    "traits": [
+     "reach",
+     "trample"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Avatar Aang",
+   "life": 38,
+   "attack": {
+    "name": "Mindslicer",
+    "power": 4,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Chatterfang, Squirrel General",
+   "life": 37,
+   "attack": {
+    "name": "Deep Gnome Terramancer",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Elas il-Kor, Sadistic Pilgrim",
+   "life": 28,
+   "attack": {
+    "name": "Tireless Tracker",
+    "power": 3,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Nested Shambler",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Norin the Wary",
+   "life": 3,
+   "attack": {
+    "name": "Archivist of Oghma",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Goblin Engineer",
+    "power": 1,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": true,
+   "close": true
+  },
+  {
+   "leader": "Atraxa, Grand Unifier",
+   "life": 38,
+   "attack": {
+    "name": "Zulaport Cutthroat",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Atraxa, Grand Unifier",
+   "life": 37,
+   "attack": {
+    "name": "Sram, Senior Edificer",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Myrel, Shield of Argive",
+   "life": 40,
+   "attack": {
+    "name": "Mobile Homestead",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Adeline, Resplendent Cathar",
+    "power": 1,
+    "toughness": 4,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Teysa Karlov",
+   "life": 21,
+   "attack": {
+    "name": "Katara, the Fearless",
+    "power": 3,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Teysa Karlov",
+    "power": 2,
+    "toughness": 4,
+    "traits": [
+     "vigilance",
+     "lifelink"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Teysa Karlov",
+   "life": 39,
+   "attack": {
+    "name": "Absorbing Man",
+    "power": 4,
+    "toughness": 4,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "defend": {
+    "name": "Elas il-Kor, Sadistic Pilgrim",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "block": true,
+   "close": true
+  },
+  {
+   "leader": "Chatterfang, Squirrel General",
+   "life": 40,
+   "attack": {
+    "name": "Tireless Tracker",
+    "power": 3,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Kodama of the West Tree",
+   "life": 39,
+   "attack": {
+    "name": "Smuggler's Copter",
+    "power": 3,
+    "toughness": 3,
+    "traits": [
+     "flying"
+    ]
+   },
+   "defend": {
+    "name": "Birds of Paradise",
+    "power": 0,
+    "toughness": 1,
+    "traits": [
+     "flying",
+     "trample"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Fynn, the Fangbearer",
+   "life": 19,
+   "attack": {
+    "name": "Reyav, Master Smith",
+    "power": 3,
+    "toughness": 3,
+    "traits": [
+     "double strike"
+    ]
+   },
+   "defend": {
+    "name": "Ambush Viper",
+    "power": 2,
+    "toughness": 1,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Yuriko, the Tiger's Shadow",
+   "life": 11,
+   "attack": {
+    "name": "Prophet of the Scarab",
+    "power": 3,
+    "toughness": 4,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "defend": {
+    "name": "Yuriko, the Tiger's Shadow",
+    "power": 2,
+    "toughness": 4,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": true,
+   "close": false
+  },
+  {
+   "leader": "Peregrin Took",
+   "life": 39,
+   "attack": {
+    "name": "Jocasta, Automaton Avenger",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "flying"
+    ]
+   },
+   "defend": {
+    "name": "Gilded Goose",
+    "power": 0,
+    "toughness": 2,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Aragorn, the Uniter",
+   "life": 40,
+   "attack": {
+    "name": "Viscera Seer",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Faramir, Steward of Gondor",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": true,
+   "close": true
+  },
+  {
+   "leader": "Jarad, Golgari Lich Lord",
+   "life": 39,
+   "attack": {
+    "name": "Faramir, Steward of Gondor",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Zulaport Cutthroat",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Fynn, the Fangbearer",
+   "life": 36,
+   "attack": {
+    "name": "Fleshbag Marauder",
+    "power": 3,
+    "toughness": 1,
+    "traits": []
+   },
+   "defend": {
+    "name": "Llanowar Elves",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Sisay, Weatherlight Captain",
+   "life": 28,
+   "attack": {
+    "name": "Soundwave, Sonic Spy",
+    "power": 5,
+    "toughness": 4,
+    "traits": []
+   },
+   "defend": {
+    "name": "Sisay, Weatherlight Captain",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Alela, Cunning Conqueror",
+   "life": 25,
+   "attack": {
+    "name": "Kess, Dissident Mage",
+    "power": 3,
+    "toughness": 4,
+    "traits": [
+     "flying"
+    ]
+   },
+   "defend": {
+    "name": "Faerie Harbinger",
+    "power": 2,
+    "toughness": 2,
+    "traits": [
+     "flying"
+    ]
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Mikaeus, the Unhallowed",
+   "life": 36,
+   "attack": {
+    "name": "Ramunap Excavator",
+    "power": 2,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Triskelion",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Kodama of the West Tree",
+   "life": 17,
+   "attack": {
+    "name": "Sun Titan",
+    "power": 6,
+    "toughness": 6,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "defend": {
+    "name": "Champion of Lambholt",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Tom Bombadil",
+   "life": 38,
+   "attack": {
+    "name": "Solemn Simulacrum",
+    "power": 2,
+    "toughness": 2,
+    "traits": []
+   },
+   "defend": {
+    "name": "Sythis, Harvest's Hand",
+    "power": 1,
+    "toughness": 2,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Toph, the First Metalbender",
+   "life": 40,
+   "attack": {
+    "name": "Osgir, the Reconstructor",
+    "power": 4,
+    "toughness": 4,
+    "traits": [
+     "vigilance"
+    ]
+   },
+   "defend": {
+    "name": "Dryad of the Ilysian Grove",
+    "power": 2,
+    "toughness": 4,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Wilhelt, the Rotcleaver",
+   "life": 32,
+   "attack": {
+    "name": "Breya, Etherium Shaper",
+    "power": 4,
+    "toughness": 4,
+    "traits": [
+     "flying"
+    ]
+   },
+   "defend": {
+    "name": "Warren Soultrader",
+    "power": 1,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": false
+  },
+  {
+   "leader": "Muldrotha, the Gravetide",
+   "life": 38,
+   "attack": {
+    "name": "Fynn, the Fangbearer",
+    "power": 1,
+    "toughness": 3,
+    "traits": [
+     "deathtouch"
+    ]
+   },
+   "defend": {
+    "name": "Muldrotha, the Gravetide",
+    "power": 6,
+    "toughness": 6,
+    "traits": []
+   },
+   "block": false,
+   "close": true
+  },
+  {
+   "leader": "Jarad, Golgari Lich Lord",
+   "life": 36,
+   "attack": {
+    "name": "HYDRA Assault Robot",
+    "power": 1,
+    "toughness": 3,
+    "traits": []
+   },
+   "defend": {
+    "name": "Skull Prophet",
+    "power": 3,
+    "toughness": 1,
+    "traits": []
+   },
+   "block": false,
+   "close": true
+  }
+ ]
+}

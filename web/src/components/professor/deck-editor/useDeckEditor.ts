@@ -199,7 +199,7 @@ export function useDeckEditor(args: {
         ops,
         now: new Date().toISOString(),
       });
-      if (!outcome.changed) {
+      if (!outcome.changed || outcome.rejected.length) {
         setNotice({ kind: "error", message: rejectionMessage(outcome.rejected) });
         return false;
       }
@@ -226,6 +226,7 @@ export function useDeckEditor(args: {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               ...(deckId ? { deckId } : { buildId }),
+              atomic: true,
               expectedRevision: serverRevision.current ?? undefined,
               ops,
             }),

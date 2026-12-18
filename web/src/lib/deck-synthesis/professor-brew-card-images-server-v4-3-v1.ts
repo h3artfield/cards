@@ -114,10 +114,10 @@ function faceFromScryfallRaw(raw: Record<string, unknown>): ProfessorBrewDisplay
   };
 }
 
-async function scryfallFace(trimmed: string): Promise<ProfessorBrewDisplayedPrintingV1> {
+async function scryfallFace(trimmed: string,signal?:AbortSignal): Promise<ProfessorBrewDisplayedPrintingV1> {
   try {
     const query = `!"${trimmed.replace(/"/g, "")}" lang:en game:paper`;
-    const quiet = { background: true, attempts: 1 } as const;
+    const quiet = { signal,background: true, attempts: 1 } as const;
     const exactRes = await scryfallFetch(
       `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(trimmed)}`,
       quiet,
@@ -157,7 +157,7 @@ export async function resolveProfessorBrewCardImageUrl(cardName: string): Promis
 
 /** The picture and the printing identity the deck is showing for each name. */
 export async function resolveProfessorBrewCardFaces(
-  cardNames: string[],
+  cardNames: string[],signal?:AbortSignal,
 ): Promise<Record<string, ProfessorBrewDisplayedPrintingV1>> {
   const unique = [...new Set(cardNames.map((n) => n.trim()).filter(Boolean))];
   const fromCatalog = await Promise.all(
@@ -170,14 +170,14 @@ export async function resolveProfessorBrewCardFaces(
     else misses.push(name);
   }
   // The few the catalog lacks go to Scryfall one at a time, inside its limit.
-  for (const name of misses) out[name] = await scryfallFace(name);
+  for (const name of misses) out[name] = signal?.aborted?{imageNormal:scryfallNamedImageUrl(name,true)}:await scryfallFace(name,signal);
   return out;
 }
 
 export async function resolveProfessorBrewCardImageMap(
-  cardNames: string[],
+  cardNames: string[],signal?:AbortSignal,
 ): Promise<Record<string, string>> {
-  const faces = await resolveProfessorBrewCardFaces(cardNames);
+  const faces = await resolveProfessorBrewCardFaces(cardNames,signal);
   const out: Record<string, string> = {};
   for (const [name, face] of Object.entries(faces)) out[name] = face.imageNormal;
   return out;

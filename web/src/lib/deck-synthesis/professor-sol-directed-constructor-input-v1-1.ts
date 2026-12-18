@@ -1,8 +1,13 @@
+import {landAndRamp} from "../professor-deck-editor/opening-odds";
+import { winningLines } from "../semantic-visualization/finishes";
+import {observed} from "../semantic-visualization/observed";
+import {profile} from "../semantic-visualization/compositions";
 /**
  * Constructor input builder + offline acceptance test.
  */
 import type {
   ArchitectRawPlanV11,
+  ConstructorSupplyGateV11,
   ConstructorInputAcceptanceV11,
   ConstructorInputBundleV11,
   RetrievalContractV11,
@@ -11,7 +16,6 @@ import type {
 import type { CommanderBlueprintV417 } from "./professor-brew-blueprint-v4-17-v1";
 import {
   evaluateConstructorSupplyGateV11,
-  type ConstructorSupplyGateV11,
 } from "./professor-sol-directed-supply-gate-v1-1";
 import { CONSTRUCTOR_CANDIDATE_ORACLE_TEXT_MAX_V111 } from "./professor-card-semantic-functions-v1-1-1";
 import { getSemanticOracleFactsForOracleId } from "./professor-semantic-oracle-facts-v1-1-1";
@@ -172,8 +176,26 @@ export function buildConstructorInputBundleV11(args: {
     args.retrieval.candidateDictionary[args.commander.oracleId]?.semanticOracle ??
     null;
 
+  const menu=[args.commander,...[...referencedOracleIds].map(id=>args.retrieval.candidateDictionary[id]).filter(c=>c&&!c.isLand)];
+  const signals=menu.map(c=>profile({name:c.name,typeLine:"typeLine" in c?c.typeLine:"",oracleText:c.oracleText??""}));
+  const hypotheses=signals.flatMap(p=>p.relays.flatMap(r=>{
+    const start=signals.find(c=>c!==p&&c.makes.has(r.input));
+    const end=signals.find(c=>c!==start&&c!==p&&c.uses.has(r.output));
+    return start&&end?[{cards:[start.name,p.name,end.name],events:[r.input,r.output],clause:r.clause.slice(0,180)}]:[];
+  })).sort((a,b)=>Number(b.cards.includes(args.commander.name))-Number(a.cards.includes(args.commander.name))).slice(0,5);
   const userPayload = {
+    mapEvidence:{hypotheses,observed:observed.filter(s=>s.names.every(n=>menu.some(c=>c.name===n))),
+      candidateFinishes: winningLines(menu, [args.commander.name]).slice(0, 3)
+        .map(({ names, title, steps, caveat }) => ({ names, title, steps, caveat })),
+      finishGuidance: "These lines are possible from the menu. Prefer a complete line fitting the plan, budget, bracket and combo restrictions. Verify the commander role, prerequisites and mana. Only describe a finish if every required card is selected. State its limits and distinguish one opponent from the entire table.",
+      instruction:"Place trigger doublers in payoff or multiplier slots rather than assigning them to the action they multiply. Validate inferred sequences against actual rules, costs, timing, and the requested game plan. Discard invalid links. Preserve useful bridges with redundant enablers, and explain the play in whyInThisDeck. Confirm full coverage after removing the commander. Never select cards solely because they form a pair."},
     task: "Construct exact 99-card Commander library",
+    openingAccess: {
+      draw: "At least two lands and one early ramp card among nine from this proposed 99. Count distinct slots. Conditional on neither mulligans nor tutors. Check mana colors and restrictions separately.",
+      landCount:args.retrievalContract.landSlotsRequired,
+      examples:[6,8,10,12,14].map(ramp=>({ramp,percent:landAndRamp(99,args.retrievalContract.landSlotsRequired,ramp)})),
+      instruction:"For expensive commanders, compare early ramp density to the odds here before spending slots on expensive follow-ups. Count only ramp you can actually use by turn two, not combat or commander-dependent mana. Retain cheap interaction and sufficient eligible triggers. These are scenarios, not quotas."
+    },
     retrievalEvidence: {
       requirementPoolMembership: "This card may satisfy this requirement.",
       semanticOracle: "This is what the card functionally does.",

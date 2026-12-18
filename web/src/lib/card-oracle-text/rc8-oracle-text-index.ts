@@ -56,7 +56,7 @@ let cachedByName: Map<string, Rc8OracleTextEntry> | null = null;
 
 /** Name lookup for callers holding a decklist rather than oracle ids. */
 export async function loadRc8OracleTextByName(): Promise<Map<string, Rc8OracleTextEntry>> {
-  if (cachedByName) return cachedByName;
+  if (cachedByName?.size) return cachedByName;
   const index = await loadRc8OracleTextIndex();
   const byName = new Map<string, Rc8OracleTextEntry>();
   for (const entry of index.values()) {
@@ -68,13 +68,12 @@ export async function loadRc8OracleTextByName(): Promise<Map<string, Rc8OracleTe
 }
 
 export async function loadRc8OracleTextIndex(): Promise<Map<string, Rc8OracleTextEntry>> {
-  if (cached) return cached;
+  if (cached?.size) return cached;
   if (!inflight) {
     inflight = build().then((index) => {
       cached = index;
-      inflight = null;
       return index;
-    });
+    }).finally(() => { inflight = null; });
   }
   return inflight;
 }

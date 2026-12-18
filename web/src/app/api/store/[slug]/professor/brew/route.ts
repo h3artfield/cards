@@ -26,6 +26,7 @@ export async function GET(
     const { slug } = await params;
     const sessionId = req.nextUrl.searchParams.get("sessionId");
     if (sessionId) {
+      if (getProfessorBrewSessionV42(sessionId)?.session.storeSlug !== slug) return jsonError("Session not found", 404);
       const view = await refreshProfessorBrewSessionStockV42(sessionId, slug);
       if (!view) return jsonError("Session not found", 404);
       return jsonOk(view);
@@ -45,7 +46,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   try {
-    await params;
+    const { slug } = await params;
 
     const body = (await req.json()) as {
       sessionId?: string;
@@ -67,9 +68,9 @@ export async function POST(
     };
 
     if (body.configureAndStart) {
-      const { slug } = await params;
       const result = await configureAndStartProfessorBrewV43({
         ...body.configureAndStart,
+        bracket: parseProfessorBrewBracket(body.configureAndStart.bracket),
         storeSlug: slug,
       });
       if ("error" in result) return jsonError(result.error, 400);
@@ -80,11 +81,13 @@ export async function POST(
       const view = createProfessorBrewSessionV42({
         mode: body.create.mode ?? "offline_replay",
       });
-      return jsonOk(view);
+      return jsonOk(await dispatchProfessorBrewActionV42(view.session.sessionId, { type: "SET_STORE_SLUG", storeSlug: slug }));
     }
 
     if (!body.sessionId) return jsonError("sessionId required", 400);
 
+    if (getProfessorBrewSessionV42(body.sessionId)?.session.storeSlug !== slug) return jsonError("Session not found", 404);
+    if (body.action?.type === "SET_STORE_SLUG") return jsonError("Store selection is fixed for this session", 400);
     if (body.autoBuild) {
       const result = await autoBuildProfessorDeckV43(body.sessionId);
       if ("error" in result) return jsonError(result.error, 404);

@@ -3,6 +3,7 @@ import {
   processOrderCards,
   resolveOrderStatus,
 } from "@/lib/processing/process-order";
+import { LODGE_STORE_ID, resolvedShopInbox } from "@/lib/pickup/confirmation-email";
 import { notifyOwner } from "@/lib/processing/notifications";
 import { handleOrderReadyForReviewTransition } from "@/lib/processing/order-ready-customer-email";
 import { DEFAULT_STORE_ID } from "@/lib/firebase/collections";
@@ -217,7 +218,8 @@ export async function processOrderSubmission(
         : updatedOrder;
 
     if (options.isFirstSubmit) {
-      await notifyOwner(settings.ownerEmail, savedOrder, customer);
+      const inbox=storeId===LODGE_STORE_ID ? settings.ownerEmail : await resolvedShopInbox(storeId, settings.ownerEmail);
+      if(inbox)await notifyOwner(inbox, savedOrder, customer);
     }
 
     if (pipelineMode === "v2_primary" && isV1AnalysisAsyncEnabled()) {

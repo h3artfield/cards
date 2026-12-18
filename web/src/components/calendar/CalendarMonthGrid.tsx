@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import {
   addMonths,
   calendarGridDays,
+  calendarToday,
   eventOverlapsDay,
   formatEventTimeRange,
   formatMonthYear,
@@ -41,19 +42,7 @@ export function CalendarMonthGrid({
   showDrafts = false,
 }: CalendarMonthGridProps) {
   const gridDays = useMemo(() => calendarGridDays(month), [month]);
-  const visibleEvents = useMemo(() => {
-    const days = calendarGridDays(month);
-    const start = days[0]!;
-    const end = new Date(days[days.length - 1]!);
-    end.setHours(23, 59, 59, 999);
-    return events.filter((e) => {
-      const s = new Date(e.startAt);
-      const en = new Date(e.endAt);
-      return s <= end && en >= start;
-    });
-  }, [events, month]);
-
-  const today = new Date();
+  const today = calendarToday(timeZone);
 
   return (
     <div className="flex h-full min-h-[640px] flex-col rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -61,7 +50,7 @@ export function CalendarMonthGrid({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onMonthChange(startOfMonth(new Date()))}
+            onClick={() => onMonthChange(startOfMonth(today))}
             className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
             Today
@@ -109,7 +98,7 @@ export function CalendarMonthGrid({
             day.getDate() === today.getDate() &&
             day.getMonth() === today.getMonth() &&
             day.getFullYear() === today.getFullYear();
-          const dayEvents = visibleEvents.filter((e) => eventOverlapsDay(e, day));
+          const dayEvents = events.filter((e) => eventOverlapsDay(e, day, timeZone));
 
           return (
             <div

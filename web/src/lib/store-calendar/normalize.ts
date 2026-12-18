@@ -83,6 +83,19 @@ function normalizeDisplayGallery(raw: unknown): DisplayGalleryFlyer[] {
   return result;
 }
 
+function calendarZone(value: unknown): string {
+  const zone = typeof value === "string" ? value.trim() : "";
+  if (zone) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: zone });
+      return zone;
+    } catch {
+      // Existing shops may have old or incomplete settings.
+    }
+  }
+  return DEFAULT_CALENDAR_SETTINGS.timezone;
+}
+
 export function normalizeCalendarSettings(
   raw: Record<string, unknown> | undefined,
 ): CalendarSettings {
@@ -90,7 +103,7 @@ export function normalizeCalendarSettings(
   return {
     enabled: raw.enabled !== false,
     published: raw.published === true,
-    timezone: String(raw.timezone ?? DEFAULT_CALENDAR_SETTINGS.timezone),
+    timezone: calendarZone(raw.timezone),
     embedEnabled: raw.embedEnabled !== false,
     headline:
       raw.headline != null

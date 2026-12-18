@@ -38,8 +38,9 @@ export async function POST(
       loadCustomer(order.customerId),
       dataStore.getSettings(order.storeId),
     ]);
-    if (customer) {
+    if (customer && settings.id === order.storeId) {
       await sendOrderCancelledEmails({
+        storeId: settings.id,
         storeName: settings.storeName,
         ownerEmail: settings.ownerEmail,
         customer,

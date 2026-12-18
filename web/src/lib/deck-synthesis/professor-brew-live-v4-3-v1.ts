@@ -212,7 +212,7 @@ export async function runLiveResearchProfessorLineV43(args: {
     .map((p) => `${p.name}: ${p.purpose.slice(0, 80)}`)
     .join("\n");
 
-  const system = `You are the Research Professor in a Commander deck brew session. Speak in 1-2 short conversational sentences. Be specific to the deck thesis. No bullet lists.`;
+  const system = `You are the Research Professor in a Commander deck brew session. Speak in 1-2 short conversational sentences. Be specific to the deck thesis. No bullet lists. Return a JSON object with one string field named line.`;
   const user = [
     `Commander: ${args.commanderName}`,
     `Tree reveal step: ${args.treeRevealStep}/6`,

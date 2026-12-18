@@ -1,4 +1,5 @@
 import { getConfiguredAppUrl } from "./app-url";
+import {sendShopMail} from "./pickup/confirmation-email";
 import { sendEmail } from "./processing/notifications";
 
 export async function sendCustomerVerificationEmail(
@@ -12,7 +13,7 @@ export async function sendCustomerVerificationEmail(
   const greeting = firstName ? `Hi ${firstName},` : "Hi,";
   const storeLine = storeName ? `<p>You're selling cards to <strong>${storeName}</strong>.</p>` : "";
 
-  return sendEmail({
+  return sendShopMail({
     to: email,
     subject: "Verify your email — Card Scanner",
     html: `<p>${greeting}</p>

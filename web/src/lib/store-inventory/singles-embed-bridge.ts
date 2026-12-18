@@ -40,6 +40,7 @@ export function useEmbedViewport(): EmbedFrameViewport | null {
 }
 
 export type TglSinglesOutboundMessage =
+  | { source: typeof TGL_SINGLES_SOURCE; type: "scroll" }
   | {
       source: typeof TGL_SINGLES_SOURCE;
       type: "height";

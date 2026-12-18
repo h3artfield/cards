@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 
-export function StoreSignupForm() {
+function StoreSignupForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -21,6 +21,7 @@ export function StoreSignupForm() {
     }
 
     const payload = {
+      campaign:new URLSearchParams(window.location.search).get("campaign"),
       storeName: String(form.get("storeName") ?? ""),
       ownerName: String(form.get("ownerName") ?? ""),
       email: String(form.get("email") ?? ""),
@@ -49,7 +50,7 @@ export function StoreSignupForm() {
       }
       setError("Checkout could not be started.");
     } catch {
-      setError("Network error — try again.");
+      setError("Signup could not be confirmed. Try logging in before starting again.");
     } finally {
       setLoading(false);
     }
@@ -100,7 +101,7 @@ export function StoreSignupForm() {
           className={inputClass}
         />
         <span className="mt-1 block text-xs text-slate-500">
-          Customer link will be /s/your-slug
+          Your store link will be /s/your-slug after activation.
         </span>
       </label>
       <label className="block text-sm">
@@ -122,7 +123,7 @@ export function StoreSignupForm() {
           checkout.
         </span>
       </label>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-red-600">{error}{" "}<Link href="/login" className="underline">Store login</Link></p> : null}
       <button
         type="submit"
         disabled={loading}

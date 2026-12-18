@@ -265,6 +265,7 @@ export function SignInForm() {
 
       if (result.requiresVerification || result.emailVerificationSent) {
         setPendingVerifyEmail(result.customer.email);
+        if(result.emailVerificationSent===false)setResendMessage("Account saved. The email could not be sent. Use Resend to try again.");
         setCustomer(null);
         try {
           sessionStorage.removeItem(DRAFT_KEY);
@@ -340,7 +341,7 @@ export function SignInForm() {
         <StoreLogo storeName={storeName} storeLogoUrl={storeLogoUrl} />
         <h1 className={authHeading}>Check your email</h1>
         <p className={`mt-3 ${authSubtext}`}>
-          We sent a verification link to{" "}
+          Look for a verification link at{" "}
           <span className="text-white">{pendingVerifyEmail}</span>. Open the
           link to sign in and start scanning your cards.
         </p>

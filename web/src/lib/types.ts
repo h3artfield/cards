@@ -475,12 +475,12 @@ export type PickupReservationStatus =
 export interface PickupReservationLine {
   inventoryItemId: string;
   displayName: string;
-  variantId: string;
+  variantId?: string;
   quantity: number;
   unitPrice: number;
 }
 
-/** Shopify order (preferred) or legacy draft holding singles for in-store pickup. */
+/** A counter hold, Shopify order, or legacy draft holding singles for in-store pickup. */
 export interface PickupReservation {
   id: string;
   storeId: string;
@@ -491,8 +491,9 @@ export interface PickupReservation {
   customerPhone?: string;
   shopifyCustomerId?: string;
   /** Legacy draft GID when the hold still lives as a draft invoice. */
-  draftOrderId: string;
-  /** Shopify order/draft name, e.g. "#1234" — what staff search for in POS. */
+  draftOrderId?: string;
+  fulfillment?: "counter";
+  /** Local pickup reference or Shopify order/draft number. */
   draftOrderName: string;
   /** Paid online through checkout; collected in store. */
   payOnline?: boolean;
@@ -506,6 +507,11 @@ export interface PickupReservation {
   shopifyOrderId?: string;
   /** Customer + support confirmation email was sent. */
   confirmationEmailSentAt?: string;
+  /** Persist the two outcomes independently so retries skip accepted mail. */
+  confirmationDelivery?: {
+    customer: "sent" | "failed" | "unconfigured" | "not_requested";
+    staff: "sent" | "failed" | "unconfigured";
+  };
   lastError?: string;
   createdAt: string;
   updatedAt: string;
@@ -1003,6 +1009,7 @@ export interface StoreRule {
 }
 
 export interface StoreSettings {
+  posProvider?: import('./register-provider').RegisterProvider;
   id: string;
   storeName: string;
   /** URL slug for customer QR /s/{storeSlug} links */
@@ -1027,6 +1034,9 @@ export interface StoreSettings {
   /** Allow guest checkout on /s/[slug] (Directive 013) */
   customerGuestModeEnabled?: boolean;
   customerEmailVerificationMode?: CustomerEmailVerificationMode;
+  /** Self-service signup remains private until its first confirmed activation. */
+  signupPending?: boolean;
+  signupCampaign?: string;
   /** SaaS billing — undefined for legacy stores provisioned before Stripe */
   subscription?: StoreSubscription;
   /** Directive 012 — Shopify catalog export integration */

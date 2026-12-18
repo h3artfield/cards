@@ -5,6 +5,7 @@ import {
 } from "./commander-classification";
 import {
   assessCommanderFormatLegality,
+  decemberCommanderUnban,
   loadCommanderFormatLegalitySnapshot,
   resolveProductCommanderFormatLegal,
 } from "./commander-format-legality-snapshot-v1";
@@ -70,10 +71,11 @@ function reconciledSoleCommanderLegality(input: PoolLegalityInput): {
       set: input.releaseInformation?.setCode ?? "",
       setName: input.releaseInformation?.setName,
       releasedAt: input.releaseInformation?.releasedAt,
-      updatedAt: input.updatedAt,
+      updatedAt: input.updatedAt ?? "",
     },
     classification,
     snapshot,
+    legalityAsOf:new Date().toISOString(),
   });
 
   if (resolved.canBeSoleCommander) {
@@ -125,7 +127,7 @@ export function isSoleCommanderPoolCandidate(
   input: PoolLegalityInput,
 ): boolean {
   if (!isStructuralSoleCommanderCandidate(input)) return false;
-  if (input.legalities?.commander?.toLowerCase() === "banned") return false;
+  if (input.legalities?.commander?.toLowerCase() === "banned" && !decemberCommanderUnban(input.oracleId)) return false;
   return reconciledSoleCommanderLegality(input).canBeSoleCommander;
 }
 

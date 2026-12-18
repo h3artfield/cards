@@ -1,13 +1,22 @@
+import { functionsOf } from "./professor-decision";
 /**
  * Observed Architect contract for an imported list — describes the deck, does not invent one.
  */
-import type { CanonicalCardFactsV11, RetrievalContractV11, SolDirectedConstructedDeckV11 } from "./professor-sol-directed-types-v1-1";
+import type {
+  CanonicalCardFactsV11,
+  RetrievalContractV11,
+  SolDirectedConstructedDeckV11,
+} from "./professor-sol-directed-types-v1-1";
 import { PROFESSOR_SOL_DIRECTED_TYPES_V1_1_VERSION } from "./professor-sol-directed-types-v1-1";
 import type { ArchitectRawPlanV11 } from "./professor-sol-directed-types-v1-1";
 
 export const PROFESSOR_IMPORTED_OPTIMIZE_PLAN_V1_1_1_VERSION = "professor-imported-optimize-plan-v1-1-1";
 
 const ROLE_META: Record<string, { primaryRole: string; description: string }> = {
+  triggered_damage: {
+    primaryRole: "Triggered damage",
+    description: "Entry or attack triggers that turn board development into damage",
+  },
   ramp_and_fixing: { primaryRole: "Ramp and fixing", description: "Mana acceleration and color fixing" },
   card_advantage_and_selection: { primaryRole: "Card advantage", description: "Draw, selection, and access" },
   interaction: { primaryRole: "Interaction", description: "Removal, counters, and answers" },
@@ -18,7 +27,10 @@ const ROLE_META: Record<string, { primaryRole: string; description: string }> = 
   sacrifice_outlets: { primaryRole: "Sacrifice outlets", description: "Sacrifice outlets" },
   token_and_death_payoffs: { primaryRole: "Death payoffs", description: "Token and death payoffs" },
   combat_finishers: { primaryRole: "Combat finishers", description: "Combat finishers" },
-  flex_and_synergy: { primaryRole: "Flex / synergy", description: "Synergy and flex pieces from the imported list" },
+  flex_and_synergy: {
+    primaryRole: "Flex / synergy",
+    description: "Synergy and flex pieces from the imported list",
+  },
 };
 
 export function assignImportedCardRequirementV111(facts: CanonicalCardFactsV11): {
@@ -26,28 +38,47 @@ export function assignImportedCardRequirementV111(facts: CanonicalCardFactsV11):
   primaryRole: string;
 } {
   const fns = new Set(facts.semanticFunctions);
-  const text = `${facts.oracleText} ${facts.typeLine}`.toLowerCase();
+  const text = facts.oracleText.replace(/\([^()]*\)/g, "").toLowerCase();
+  if (/whenever [^.]*?(?:enters|attacks)[^.]*(?:deals? [^.]*damage|loses? [^.]*life)/i.test(text)) {
+    return { requirementId: "triggered_damage", primaryRole: ROLE_META.triggered_damage!.primaryRole };
+  }
+  if (/(?:counter target (?:[a-z]+ ){0,3}spell|destroy target (?:nonland )?permanent)/i.test(text))
+    return { requirementId: "interaction", primaryRole: ROLE_META.interaction!.primaryRole };
 
-  if (fns.has("MANA") || /add \{|search your library for a .* land/.test(text)) {
+  if (
+    /add (?:\{|one mana)|spells you cast cost .+ less|search your library for [^.]*?(?:land|forest|island|mountain|plains|swamp)[^.]*battlefield/.test(
+      text,
+    )
+  ) {
     return { requirementId: "ramp_and_fixing", primaryRole: ROLE_META.ramp_and_fixing!.primaryRole };
   }
   if (fns.has("PROTECTION") || /hexproof|indestructible|protection from/.test(text)) {
     return { requirementId: "protection", primaryRole: ROLE_META.protection!.primaryRole };
   }
-  if (fns.has("INTERACTION") || fns.has("REMOVAL") || /destroy target|exile target|counter target/.test(text)) {
+  if (
+    fns.has("INTERACTION") ||
+    fns.has("REMOVAL") ||
+    /destroy target|exile target|counter target/.test(text)
+  ) {
     return { requirementId: "interaction", primaryRole: ROLE_META.interaction!.primaryRole };
   }
-  if (fns.has("GRAVEYARD_RECURSION")) {
+  if (fns.has("GRAVEYARD_RECURSION") && functionsOf(facts).recovery) {
     return { requirementId: "recursion", primaryRole: ROLE_META.recursion!.primaryRole };
   }
   if (fns.has("SACRIFICE") && /sacrifice a creature/.test(text)) {
     return { requirementId: "sacrifice_outlets", primaryRole: ROLE_META.sacrifice_outlets!.primaryRole };
   }
   if (fns.has("TOKEN_GENERATION") && /whenever|at the beginning/.test(text)) {
-    return { requirementId: "repeatable_token_engines", primaryRole: ROLE_META.repeatable_token_engines!.primaryRole };
+    return {
+      requirementId: "repeatable_token_engines",
+      primaryRole: ROLE_META.repeatable_token_engines!.primaryRole,
+    };
   }
   if (fns.has("TOKEN_GENERATION")) {
-    return { requirementId: "burst_token_production", primaryRole: ROLE_META.burst_token_production!.primaryRole };
+    return {
+      requirementId: "burst_token_production",
+      primaryRole: ROLE_META.burst_token_production!.primaryRole,
+    };
   }
   if (fns.has("CARD_DRAW") || fns.has("TUTOR")) {
     return {
@@ -63,6 +94,7 @@ export function assignImportedCardRequirementV111(facts: CanonicalCardFactsV11):
 
 export function buildImportedOptimizePlanV111(args: {
   deck: SolDirectedConstructedDeckV11;
+  facts?: CanonicalCardFactsV11[];
   playstyle: string;
   deckTheme?: string;
   winPreference?: string;
@@ -106,14 +138,55 @@ export function buildImportedOptimizePlanV111(args: {
     .filter(Boolean)
     .join(" ");
 
+  const cards = args.facts ?? [];
+  const candidates = (job: keyof ReturnType<typeof functionsOf>) =>
+    cards
+      .filter((c) => functionsOf(c)[job])
+      .sort((a, b) => (a.manaValue ?? 99) - (b.manaValue ?? 99))
+      .slice(0, 3)
+      .map((c) => c.name);
+  const mana = candidates("early"),
+    answers = candidates("fast"),
+    recovery = candidates("recovery"),
+    shields = candidates("protection");
+  const earlyGame = [
+    mana.length
+      ? "Look for lands that turn on early mana such as " +
+        mana.join(", ") +
+        ". Check the color requirements before keeping."
+      : "Prioritize land drops and a playable opening. I couldn’t verify a cheap accelerator.",
+  ];
+  const midGame = [
+    answers.length
+      ? "Before committing " +
+        args.deck.commander.name +
+        ", check which answers you can leave up. Compare " +
+        answers.join(", ") +
+        " against the opposing threat."
+      : "Check the cost of rebuilding before committing " + args.deck.commander.name + " into open mana.",
+  ];
+  const lateGame = args.deck.primaryWinPaths
+    .filter((s) => !s.startsWith("Preserve the imported"))
+    .slice(0, 2);
+  if (!lateGame.length)
+    lateGame.push(
+      "Identify a concrete finish and its interruption point from the cards in this list. The library of known sequences has no exact match.",
+    );
+  const recoveryPlan = [
+    ...args.deck.secondaryWinPaths,
+    ...(shields.length
+      ? ["Check what " + shields.join(", ") + " can protect before committing another threat."]
+      : []),
+    ...(recovery.length ? ["Check legal recovery targets for " + recovery.join(", ") + "."] : []),
+  ];
+  if (!recoveryPlan.length)
+    recoveryPlan.push(
+      "Test the first turn after losing the commander. Compare replaying it with holding a second threat in hand.",
+    );
   const architectRawPlan: ArchitectRawPlanV11 = {
     strategicThesis: thesis,
     deckThesis: thesis,
-    gamePlan: {
-      earlyGame: ["Keep the imported early-game suite; replace only obvious holes."],
-      midGame: ["Advance the existing strategy without pivoting to a new archetype."],
-      lateGame: ["Close with the imported win conditions unless a clearly better in-pool finisher exists."],
-    },
+    gamePlan: { earlyGame, midGame, lateGame },
     winLines: args.deck.primaryWinPaths,
     constructionBudget: {
       nonlandSlots,
@@ -138,11 +211,11 @@ export function buildImportedOptimizePlanV111(args: {
   const retrievalContract: RetrievalContractV11 = {
     version: PROFESSOR_SOL_DIRECTED_TYPES_V1_1_VERSION,
     strategicThesis: thesis,
-    earlyGamePlan: ["Keep the imported early-game suite; replace only obvious holes."],
-    midGamePlan: ["Advance the existing strategy without pivoting to a new archetype."],
-    lateGamePlan: ["Close with the imported win conditions unless a clearly better in-pool finisher exists."],
+    earlyGamePlan: earlyGame,
+    midGamePlan: midGame,
+    lateGamePlan: lateGame,
     winLines: args.deck.primaryWinPaths,
-    failureRecoveryPlan: [],
+    failureRecoveryPlan: recoveryPlan,
     nonlandSlotsRequired: nonlandSlots,
     landSlotsRequired: landSlots,
     cardRequirements: cardRequirements.map((row) => ({

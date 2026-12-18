@@ -1,0 +1,196 @@
+.binder-stage [data-type] {
+  --badge: #c7cfdc;
+}
+.binder-stage [data-type="Commander"] {
+  --badge: #ffd36d;
+}
+.binder-stage [data-type="Creature"] {
+  --badge: #8ce2aa;
+}
+.binder-stage [data-type="Artifact"] {
+  --badge: #aac9e6;
+}
+.binder-stage [data-type="Enchantment"] {
+  --badge: #f5aaea;
+}
+.binder-stage [data-type="Instant"] {
+  --badge: #75ddfe;
+}
+.binder-stage [data-type="Sorcery"] {
+  --badge: #ffac92;
+}
+.binder-stage [data-type="Planeswalker"] {
+  --badge: #c6aeff;
+}
+.binder-stage [data-type="Land"] {
+  --badge: #ddbd8b;
+}
+.binder-stage [data-type="Token"] {
+  --badge: #64e6d4;
+}
+.binder-stage [data-type="Battle"] {
+  --badge: #ff93a5;
+}
+.binder-stage [data-type="Kindred"] {
+  --badge: #c1de7f;
+}
+.binder-stage [data-type="Emblem"] {
+  --badge: #f7eca2;
+}
+.binder-stage [data-type="Dungeon"] {
+  --badge: #aca7e2;
+}
+.binder-stage [data-type="Scheme"] {
+  --badge: #dfa3c3;
+}
+.binder-stage [data-type="Vanguard"] {
+  --badge: #ffb977;
+}
+.binder-stage [data-type="Conspiracy"] {
+  --badge: #c7cc87;
+}
+.binder-stage [data-type="Plane"] {
+  --badge: #92f2ff;
+}
+.binder-stage [data-type="Phenomenon"] {
+  --badge: #b8bbff;
+}
+
+.binder-card-tools {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 26px;
+  align-items: center;
+  justify-items: center;
+  margin: -5px -7px 0;
+  container-type: inline-size;
+  min-height: 32px;
+}
+.binder-stage .binder-card-tools [data-card-menu] {
+  margin: 0;
+}
+.binder-stage .binder-card-tools [data-card-menu] button {
+  width: 26px;
+  color: var(--collection-ink);
+  font-weight: 700;
+}
+.binder-stage .binder-card-tools .binder-type {
+  font:
+    700 clamp(11px, 8.85cqi, 13px)/1.25 Arial,
+    sans-serif;
+  letter-spacing: -0.02em;
+  justify-self: center;
+  white-space: nowrap;
+  border-radius: 6px;
+  padding: 4px clamp(3px, 3cqi, 8px);
+  background: var(--badge);
+  color: #122030;
+  box-shadow:
+    inset 0 0 0 1px #23334422,
+    0 1px 2px #0002;
+}
+@container (max-width:132px) {
+  .binder-stage .binder-card-tools .binder-type {
+    padding-inline: 2px;
+    font-size: 11px;
+    letter-spacing: -0.035em;
+  }
+  .binder-stage .binder-card-tools [data-card-menu] button {
+    width: 24px;
+  }
+  .binder-stage .binder-card .binder-card-tools input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+  }
+}
+.binder-find-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.binder-find-row > label {
+  min-width: 135px;
+  flex: 1;
+}
+.binder-find-row input[type="search"] {
+  margin: 0;
+}
+.binder-type-picker {
+  display: contents;
+}
+.binder-type-picker > button:first-child {
+  min-height: 48px;
+}
+@media (max-width: 380px) {
+  .binder-type-picker > button:first-child {
+    padding-inline: 7px;
+    gap: 5px;
+  }
+  .binder-type-picker > button:first-child svg {
+    display: none;
+  }
+  .binder-find-row input[type="search"] {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 315px) {
+  .binder-stage ul:has(> .binder-card) {
+    grid-template-columns: 1fr;
+  }
+}
+.binder-type-picker button {
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  color: var(--collection-ink);
+  background: var(--collection-panel);
+  border: 1px solid var(--collection-border);
+  padding: 7px 11px;
+  gap: 7px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 40px;
+}
+.binder-type-picker button:hover {
+  border-color: var(--collection-accent);
+}
+.binder-type-picker .binder-type-reset {
+  background: none;
+  border-color: transparent;
+  text-decoration: underline;
+}
+.binder-type-options {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.binder-type-options button span {
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  color: #162334;
+  font-weight: 800;
+  font-size: 12px;
+  background: var(--badge);
+  box-shadow: inset 0 0 0 1px #0003;
+}
+.binder-type-options button[aria-pressed="true"] {
+  background: var(--badge);
+  color: #122030;
+  border-color: #16233455;
+}
+.binder-type-options button[aria-pressed="true"] span {
+  background: #122030;
+  color: #fff;
+}
+.binder-type-options small {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--collection-label);
+}

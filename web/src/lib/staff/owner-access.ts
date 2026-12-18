@@ -66,9 +66,9 @@ export async function requireStoreSettings(
   storeId: string,
 ): Promise<NextResponse | null> {
   const ctx = await getStaffContext(req, storeId);
-  if (canOpenStoreSettings({ staffName: ctx.staff?.name, email: session.email })) return null;
+  if (canOpenStoreSettings(session, storeId, ctx.staff?.role)) return null;
   return NextResponse.json(
-    { error: "Store settings are limited to Heartfield and Cody.", code: "SETTINGS_REQUIRED" },
+    { error: "Sign in with an owner profile to change store settings.", code: "SETTINGS_REQUIRED" },
     { status: 403 },
   );
 }
