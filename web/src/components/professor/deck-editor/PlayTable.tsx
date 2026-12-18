@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
@@ -67,6 +67,42 @@ export function PlayTable({
   const [drag, setDrag] = useState<string | null>(null);
   const [turn, setTurn] = useState(1);
   const [life, setLife] = useState(40);
+  const frameRef = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = frameRef.current;
+    if (!node) return;
+    const fit = () => {
+      const viewport = window.visualViewport;
+      const width = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      node.style.top = `${viewport?.offsetTop ?? 0}px`;
+      node.style.left = `${viewport?.offsetLeft ?? 0}px`;
+      node.style.width = `${width}px`;
+      node.style.height = `${height}px`;
+      node.style.maxWidth = `${width}px`;
+      node.style.maxHeight = `${height}px`;
+    };
+    fit();
+    if (!node.open) node.showModal();
+    const root = document.documentElement;
+    const body = document.body;
+    const previousRoot = root.style.overflow;
+    const previousBody = body.style.overflow;
+    root.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    const viewport = window.visualViewport;
+    window.addEventListener("resize", fit);
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      root.style.overflow = previousRoot;
+      body.style.overflow = previousBody;
+      if (node.open) node.close();
+    };
+  }, []);
 
   function commit(recipe: (current: TableCard[]) => TableCard[]) {
     setCards((current) => {
@@ -248,7 +284,15 @@ export function PlayTable({
   }
 
   const board = (
-    <section className="pt" aria-label="Solo play">
+    <dialog
+      ref={frameRef}
+      className="pt"
+      aria-label="Solo play"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
       <header className="pt-bar">
         <span className="pt-stat">
           Turn
@@ -397,7 +441,7 @@ export function PlayTable({
           </div>
         </>
       )}
-    </section>
+    </dialog>
   );
 
   if (typeof document === "undefined") return null;
