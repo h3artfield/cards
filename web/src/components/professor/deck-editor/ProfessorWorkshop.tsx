@@ -2339,6 +2339,17 @@ function Session({
               <ProfessorReading deck={deck} slug={slug} read={written?.revision===deck.revision?written.body:originalNotes} ask={q=>void converse(q,true)} disabled={!resultsMemory.ready||!pinsReady||waiting||stale}/>
               <button type="button" className="ex-open" onClick={experiment}><small>Deck experiments</small><b>Compare three upgrades</b><i aria-hidden>→</i></button>
               <section className="pw-bracket-seal">
+                <div>
+                  <small>Strongest Game Changers</small>
+                  <h3>{d.policy.gameChangers.slice(0, 3).join(" · ") || "None in this list"}</h3>
+                  <p>
+                    The build starts from the engine, then the cards that make that engine work. A card stays
+                    when it feeds that plan or is the best card for its job. These are the three strongest Game
+                    Changers in the list.
+                  </p>
+                </div>
+              </section>
+              <section className="pw-bracket-seal">
                 <button
                   type="button"
                   className="pw-crest"

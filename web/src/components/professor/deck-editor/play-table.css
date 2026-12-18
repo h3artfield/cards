@@ -1,19 +1,16 @@
 .pt {
   position: fixed;
-  z-index: 80;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
-  height: min(460px, calc(100dvh - 24px));
+  inset: 0;
+  z-index: 2147483000;
+  height: 100dvh;
   min-height: 0;
   margin: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid #3d4c63;
-  border-radius: 14px;
-  background: radial-gradient(ellipse at center, #1c2433, #0d1118 72%);
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(ellipse at center, #1c2433, #0b1018 70%);
   color: #e7eef6;
-  box-shadow: 0 18px 50px #000c;
   overflow: hidden;
 }
 .pt-bar, .pt-label {
@@ -23,9 +20,10 @@
 }
 .pt-bar {
   flex: none;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-bottom: 1px solid #2c3848;
   background: #121820;
+  overflow-x: auto;
 }
 .pt-stat {
   display: inline-flex;
@@ -55,20 +53,20 @@
 }
 .pt-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin-left: auto;
   align-items: center;
 }
 .pt-field {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: 240px;
   display: flex;
   flex-wrap: wrap;
-  align-content: flex-start;
+  align-content: center;
   justify-content: center;
-  gap: 8px;
-  padding: 8px;
+  gap: 12px;
+  padding: 16px;
   overflow: auto;
 }
 .pt-hint {
@@ -77,11 +75,11 @@
   font-size: 13px;
 }
 .pt-zones {
-  flex: none;
+  flex: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(4, 68px);
-  gap: 6px;
-  padding: 6px;
+  grid-template-columns: minmax(0, 1fr) repeat(4, 92px);
+  gap: 8px;
+  padding: 8px 10px 10px;
   border-top: 1px solid #2c3848;
   background: #10161f;
 }
@@ -103,7 +101,7 @@
 }
 .pt-card {
   position: relative;
-  width: 54px;
+  width: 78px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -111,7 +109,7 @@
   flex: none;
 }
 .pt-card img, .pt-back, .pt-empty {
-  width: 54px;
+  width: 78px;
   aspect-ratio: 5 / 7;
   border-radius: 4px;
   display: block;
@@ -169,7 +167,7 @@
 }
 .pt-menu button:hover { background: #273246; }
 @media (max-width: 800px) {
-  .pt { left: 0; right: 0; bottom: 0; border-radius: 14px 14px 0 0; }
   .pt-zones { grid-template-columns: 1fr 1fr; }
   .pt-hand { grid-column: 1 / -1; }
+  .pt-card, .pt-card img, .pt-back, .pt-empty { width: 64px; }
 }

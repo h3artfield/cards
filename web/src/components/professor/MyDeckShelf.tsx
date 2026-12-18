@@ -2,7 +2,7 @@
 import Link from "next/link";
 import type { DeckOwnership } from "@/lib/collection/owned-index";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-list-v1";
 import {
   applyDeckShelfOrderV1,
@@ -24,6 +24,24 @@ function scoreKey(deck: CustomerDeckListEntryV1) {
 
 const noDecks: CustomerDeckListEntryV1[] = [];
 const DRAG_THRESHOLD_PX = 10;
+const HOLD_MS = 280;
+
+type DeckFolder = { id: string; name: string };
+type ShelfFolders = { folders: DeckFolder[]; membership: Record<string, string> };
+
+function folderStorageKey(slug: string) {
+  return "tgl-deck-folders:" + slug;
+}
+
+function readFolders(slug: string): ShelfFolders {
+  try {
+    const saved = JSON.parse(localStorage.getItem(folderStorageKey(slug)) || "") as ShelfFolders;
+    if (!saved || !Array.isArray(saved.folders) || !saved.membership) return { folders: [], membership: {} };
+    return saved;
+  } catch {
+    return { folders: [], membership: {} };
+  }
+}
 
 type DragSession = {
   key: string;
@@ -31,6 +49,8 @@ type DragSession = {
   startX: number;
   startY: number;
   armed: boolean;
+  timer: number;
+  element: HTMLElement;
 };
 
 export function MyDeckShelf({
@@ -78,6 +98,34 @@ export function MyDeckShelf({
     }
     return [...next, ...byKey.values()];
   }, [decks, slug, manual]);
+  const [folders, setFolders] = useState<ShelfFolders>({ folders: [], membership: {} });
+  const [openFolder, setOpenFolder] = useState<string | null>(null);
+  useEffect(() => {
+    setFolders(readFolders(slug));
+    setOpenFolder(null);
+  }, [slug]);
+  function writeFolders(next: ShelfFolders) {
+    setFolders(next);
+    try {
+      localStorage.setItem(folderStorageKey(slug), JSON.stringify(next));
+    } catch {
+      /* The folder list still shows for this visit. */
+    }
+  }
+  function assignFolder(deckKey: string, folderId: string | null) {
+    const membership = { ...folders.membership };
+    if (folderId) membership[deckKey] = folderId;
+    else delete membership[deckKey];
+    writeFolders({ ...folders, membership });
+  }
+  function createFolder(deckKey?: string) {
+    const name = window.prompt("Folder name")?.trim();
+    if (!name) return;
+    const id = "folder-" + Date.now();
+    const membership = deckKey ? { ...folders.membership, [deckKey]: id } : folders.membership;
+    writeFolders({ folders: [...folders.folders, { id, name }], membership });
+    if (deckKey) setOpenFolder(id);
+  }
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   const dragSession = useRef<DragSession | null>(null);
@@ -100,13 +148,25 @@ export function MyDeckShelf({
   };
 
   const onPointerDown = (event: React.PointerEvent, deckKey: string) => {
-    if (event.button !== 0 || !(event.target as HTMLElement).closest(".shelf-grip")) return;
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("button, summary, input, textarea, select, .shelf-dots")) return;
+    const timer = window.setTimeout(() => {
+      const session = dragSession.current;
+      if (!session || session.timer !== timer) return;
+      session.armed = true;
+      didDrag.current = true;
+      setDragKey(session.key);
+      session.element.setPointerCapture(session.pointerId);
+    }, HOLD_MS);
     dragSession.current = {
       key: deckKey,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       armed: false,
+      timer,
+      element: event.currentTarget as HTMLElement,
     };
   };
 
@@ -118,6 +178,7 @@ export function MyDeckShelf({
     const dy = event.clientY - session.startY;
     if (!session.armed) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      window.clearTimeout(session.timer);
       session.armed = true;
       didDrag.current = true;
       setDragKey(session.key);
@@ -135,6 +196,7 @@ export function MyDeckShelf({
     const session = dragSession.current;
     if (!session || session.pointerId !== event.pointerId) return;
 
+    window.clearTimeout(session.timer);
     if (session.armed) {
       const target = dropTargetFromPoint(event.clientX, event.clientY);
       if (target && target !== session.key) {
@@ -158,6 +220,7 @@ export function MyDeckShelf({
 
   const onPointerCancel = (event: React.PointerEvent) => {
     if (dragSession.current?.pointerId === event.pointerId) {
+      window.clearTimeout(dragSession.current.timer);
       dragSession.current = null;
       setDragKey(null);
       setOverKey(null);
@@ -182,7 +245,8 @@ export function MyDeckShelf({
     view,
     ownership,
   );
-  const manualOrder = view.sort === "manual";
+  const visible = openFolder ? hits.filter((deck) => folders.membership[deck.key] === openFolder) : hits;
+  const currentFolder = folders.folders.find((folder) => folder.id === openFolder);
   return (
     <div className="shelf-list">
       {basket.drawer}
@@ -202,6 +266,32 @@ export function MyDeckShelf({
           {view.colors.length ? "No decks match these filters." : "No matching deck or commander."}
         </p>
       )}
+      <div className="shelf-folders">
+        {openFolder ? (
+          <button type="button" onClick={() => setOpenFolder(null)}>
+            ← All decks
+          </button>
+        ) : (
+          <button type="button" aria-pressed="true" onClick={() => setOpenFolder(null)}>
+            All decks
+          </button>
+        )}
+        {folders.folders.map((folder) => (
+          <button
+            type="button"
+            key={folder.id}
+            aria-pressed={openFolder === folder.id}
+            onClick={() => setOpenFolder(folder.id)}
+          >
+            {folder.name}
+          </button>
+        ))}
+        <button type="button" onClick={() => createFolder()}>
+          New folder
+        </button>
+        {currentFolder && <strong>{currentFolder.name}</strong>}
+      </div>
+      {openFolder && visible.length === 0 && <p role="status">No decks in this folder yet.</p>}
       <ul className="shelf-grid">
         <li className="shelf-create">
           <Link
@@ -217,7 +307,7 @@ export function MyDeckShelf({
             Create new deck
           </Link>
         </li>
-        {hits.map((deck, i) => {
+        {visible.map((deck) => {
           const isDragging = dragKey === deck.key;
           const isOver = overKey === deck.key && dragKey !== deck.key;
           return (
@@ -236,28 +326,6 @@ export function MyDeckShelf({
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancel}
             >
-              {manualOrder && (
-                <button
-                  type="button"
-                  className="shelf-grip"
-                  aria-label={"Move " + deck.deckName + " with arrow keys"}
-                  title="Drag or use arrow keys to reorder"
-                  onKeyDown={(e) => {
-                    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-                    e.preventDefault();
-                    const neighbor = hits[i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1)];
-                    if (neighbor) reorder(deck.key, neighbor.key);
-                  }}
-                >
-                  <svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true">
-                    {[4, 10, 16].flatMap((y) =>
-                      [5, 11].map((x) => (
-                        <circle key={x + "-" + y} cx={x} cy={y} r={1.5} fill="currentColor" />
-                      )),
-                    )}
-                  </svg>
-                </button>
-              )}
               <DeckMagicCardTile
                 basket={basket}
                 slug={slug}
@@ -269,6 +337,10 @@ export function MyDeckShelf({
                 suppressNavigation={() => didDrag.current}
                 ownership={ownership.get(deck.key) ?? null}
                 onChanged={onChanged}
+                folders={folders.folders}
+                folderName={folders.folders.find((folder) => folder.id === folders.membership[deck.key])?.name}
+                onAssignFolder={(folderId) => assignFolder(deck.key, folderId)}
+                onCreateFolder={() => createFolder(deck.key)}
               />
             </li>
           );

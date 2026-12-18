@@ -152,6 +152,10 @@ export function DeckMagicCardTile({
   onDetails,
   eager,
   onChanged,
+  folders = [],
+  folderName,
+  onAssignFolder,
+  onCreateFolder,
 }: {
   basket: ReturnType<typeof useShelfCart>;
   deck: CustomerDeckListEntryV1;
@@ -163,18 +167,13 @@ export function DeckMagicCardTile({
   onDetails?: Notify;
   eager?: boolean;
   onChanged?: () => void;
+  folders?: { id: string; name: string }[];
+  folderName?: string;
+  onAssignFolder?: (folderId: string | null) => void;
+  onCreateFolder?: () => void;
 }) {
   const front = deck.commanderName.split(" //")[0].split(" & ")[0].trim();
-  const categoryKey = "tgl-deck-category:" + (slug || "") + ":" + deck.key;
-  const [category, setCategory] = useState("");
   const [manageNote, setManageNote] = useState("");
-  useEffect(() => {
-    try {
-      setCategory(localStorage.getItem(categoryKey) || "");
-    } catch {
-      setCategory("");
-    }
-  }, [categoryKey]);
   const endpoint = slug ? "/api/store/" + encodeURIComponent(slug) + "/professor/deck-editor" : "";
   async function renameDeck() {
     const deckName = window.prompt("Deck name", deck.deckName)?.trim();
@@ -186,16 +185,6 @@ export function DeckMagicCardTile({
     });
     setManageNote(res.ok ? "Renamed." : "Could not rename this deck.");
     if (res.ok) onChanged?.();
-  }
-  function recategorize() {
-    const next = window.prompt("Category", category || "Aggro")?.trim();
-    if (!next) return;
-    try {
-      localStorage.setItem(categoryKey, next);
-    } catch {
-      /* The label still shows until the page reloads. */
-    }
-    setCategory(next);
   }
   async function duplicateDeck() {
     const deckName = window.prompt("Name for the copy", deck.deckName + " copy")?.trim();
@@ -331,7 +320,7 @@ export function DeckMagicCardTile({
         </div>
         <div className="shelf-caption">
           <h3>{deck.deckName}</h3>
-          <p>{deck.commanderName}{category ? " · " + category : ""}</p>
+          <p>{deck.commanderName}{folderName ? " · " + folderName : ""}</p>
         </div>
       </Link>
       <div className="shelf-facts">
@@ -416,14 +405,27 @@ export function DeckMagicCardTile({
           )}
         </div>
         {slug && !onPick && (
-          <details className="shelf-manage">
-            <summary>Manage</summary>
-            <button type="button" onClick={() => void renameDeck()}>Rename</button>
-            <button type="button" onClick={recategorize}>Recategorize</button>
-            <button type="button" onClick={() => void duplicateDeck()}>Duplicate</button>
-            <button type="button" onClick={() => void shareDeck()}>Link share</button>
-            <button type="button" onClick={() => void deleteDeck()}>Delete</button>
-            {manageNote && <span>{manageNote}</span>}
+          <details className="shelf-dots" onPointerDown={(event) => event.stopPropagation()}>
+            <summary aria-label={"Menu for " + deck.deckName}>⋮</summary>
+            <div className="shelf-dots-menu" role="menu">
+              <button type="button" onClick={() => void shareDeck()}>Share</button>
+              <button type="button" onClick={() => void renameDeck()}>Rename</button>
+              <button type="button" onClick={() => void duplicateDeck()}>Duplicate</button>
+              <button type="button" onClick={() => void deleteDeck()}>Delete</button>
+              <span>Folder</span>
+              {folders.map((folder) => (
+                <button type="button" key={folder.id} onClick={() => onAssignFolder?.(folder.id)}>
+                  {folder.name}
+                </button>
+              ))}
+              <button type="button" onClick={() => onCreateFolder?.()}>New folder…</button>
+              {folderName && (
+                <button type="button" onClick={() => onAssignFolder?.(null)}>
+                  Remove from folder
+                </button>
+              )}
+              {manageNote && <span>{manageNote}</span>}
+            </div>
           </details>
         )}
         {slug && !onPick && <TopDeckButton slug={slug} deck={deck} />}
