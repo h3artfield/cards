@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
 import "./play-table.css";
@@ -61,24 +62,56 @@ export function PlayTable({
   tools: ReactNode;
 }) {
   const [cards, setCards] = useState(() => seed(held, library, commanders));
+  const [past, setPast] = useState<TableCard[][]>([]);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; moving: boolean } | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
+  const [turn, setTurn] = useState(1);
+  const [life, setLife] = useState(40);
 
+  function commit(recipe: (current: TableCard[]) => TableCard[]) {
+    setCards((current) => {
+      const next = recipe(current);
+      if (next === current) return current;
+      setPast((history) => [...history, current].slice(-30));
+      return next;
+    });
+  }
+  function undo() {
+    setPast((history) => {
+      const previous = history[history.length - 1];
+      if (!previous) return history;
+      setCards(previous);
+      return history.slice(0, -1);
+    });
+  }
   function patch(id: string, next: Partial<TableCard>) {
-    setCards((current) => current.map((card) => (card.id === id ? { ...card, ...next } : card)));
+    commit((current) => current.map((card) => (card.id === id ? { ...card, ...next } : card)));
   }
   function drawOne() {
-    setCards((current) => {
-      const library = current.filter((card) => card.zone === "library");
-      const top = library[library.length - 1];
+    commit((current) => {
+      const pile = current.filter((card) => card.zone === "library");
+      const top = pile[pile.length - 1];
       if (!top) return current;
       return current.map((card) => (card.id === top.id ? { ...card, zone: "hand" } : card));
     });
   }
+  function shuffleLibrary() {
+    commit((current) => {
+      const pile = current.filter((card) => card.zone === "library");
+      const rest = current.filter((card) => card.zone !== "library");
+      for (let i = pile.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const swap = pile[i];
+        pile[i] = pile[j];
+        pile[j] = swap;
+      }
+      return [...rest, ...pile];
+    });
+  }
   function move(id: string, zone: Zone) {
-    setCards((current) => {
+    commit((current) => {
       const card = current.find((row) => row.id === id);
-      if (!card) return current;
+      if (!card || card.zone === zone) return current;
       const rest = current.filter((row) => row.id !== id);
       const placed = { ...card, zone, tapped: zone === "battlefield" ? card.tapped : false };
       if (zone === "hand") {
@@ -92,7 +125,7 @@ export function PlayTable({
   }
   function reorderHand(from: string, to: string) {
     if (from === to) return;
-    setCards((current) => {
+    commit((current) => {
       const hand = current.filter((card) => card.zone === "hand");
       const fromAt = hand.findIndex((card) => card.id === from);
       const toAt = hand.findIndex((card) => card.id === to);
@@ -100,11 +133,11 @@ export function PlayTable({
       const next = hand.slice();
       const [card] = next.splice(fromAt, 1);
       next.splice(toAt, 0, card);
-      return [...current.filter((card) => card.zone !== "hand"), ...next];
+      return [...current.filter((row) => row.zone !== "hand"), ...next];
     });
   }
   function copy(id: string, count: number) {
-    setCards((current) => {
+    commit((current) => {
       const card = current.find((row) => row.id === id);
       if (!card) return current;
       const copies = Array.from({ length: count }, (_, i) => ({
@@ -118,8 +151,58 @@ export function PlayTable({
     });
     setMenu(null);
   }
+  function addToken() {
+    const name = window.prompt("Token or card name", "Token")?.trim();
+    if (!name) return;
+    commit((current) => [
+      ...current,
+      {
+        id: "token:" + Date.now(),
+        piece: {
+          name,
+          oracleId: "",
+          typeLine: "Token",
+          oracleText: "",
+          mv: null,
+          quantity: 1,
+          key: "token:" + name,
+          roles: [],
+          isCommander: false,
+          land: false,
+        },
+        zone: "battlefield",
+        tapped: false,
+        faceDown: false,
+        counters: 0,
+        note: "",
+        token: true,
+      },
+    ]);
+  }
+  function openMenu(id: string, x: number, y: number) {
+    setMenu({
+      id,
+      x: Math.max(8, Math.min(x, window.innerWidth - 220)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 280)),
+      moving: false,
+    });
+  }
 
   const open = menu ? cards.find((card) => card.id === menu.id) : undefined;
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key.toLowerCase() === "t") {
+        patch(open.id, { tapped: !open.tapped });
+        setMenu(null);
+      } else if (event.key.toLowerCase() === "f") {
+        patch(open.id, { faceDown: !open.faceDown });
+        setMenu(null);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   const inZone = (zone: Zone) => cards.filter((card) => card.zone === zone);
 
   function face(card: TableCard, hand = false) {
@@ -131,7 +214,7 @@ export function PlayTable({
         className="pt-card"
         data-tapped={card.tapped || undefined}
         data-down={card.faceDown || undefined}
-        draggable={hand}
+        draggable
         title={card.note || card.piece.name}
         onDragStart={() => setDrag(card.id)}
         onDragOver={(event) => {
@@ -139,12 +222,16 @@ export function PlayTable({
         }}
         onDrop={(event) => {
           event.preventDefault();
-          if (drag) reorderHand(drag, card.id);
+          event.stopPropagation();
+          if (!drag) return;
+          if (hand && cards.find((row) => row.id === drag)?.zone === "hand") reorderHand(drag, card.id);
+          else move(drag, hand ? "hand" : "battlefield");
           setDrag(null);
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          setMenu({ id: card.id, x: event.clientX, y: event.clientY, moving: false });
+          event.stopPropagation();
+          openMenu(card.id, event.clientX, event.clientY);
         }}
         onClick={() => patch(card.id, { tapped: !card.tapped })}
       >
@@ -160,23 +247,72 @@ export function PlayTable({
     );
   }
 
-  return (
+  const board = (
     <section className="pt" aria-label="Solo play">
       <header className="pt-bar">
-        <strong>Battlefield</strong>
+        <span className="pt-stat">
+          Turn
+          <button type="button" onClick={() => setTurn((n) => Math.max(1, n - 1))} aria-label="Previous turn">
+            ‹
+          </button>
+          <strong>{turn}</strong>
+          <button type="button" onClick={() => setTurn((n) => n + 1)} aria-label="Next turn">
+            ›
+          </button>
+        </span>
+        <span className="pt-stat">
+          Life
+          <button type="button" onClick={() => setLife((n) => n - 1)} aria-label="Lose 1 life">
+            −
+          </button>
+          <strong>{life}</strong>
+          <button type="button" onClick={() => setLife((n) => n + 1)} aria-label="Gain 1 life">
+            +
+          </button>
+        </span>
+        <button type="button" onClick={drawOne} disabled={!inZone("library").length}>
+          Draw
+        </button>
+        <button type="button" onClick={addToken}>
+          Add token
+        </button>
+        <button type="button" onClick={shuffleLibrary} disabled={!inZone("library").length}>
+          Shuffle
+        </button>
+        <button type="button" onClick={undo} disabled={!past.length}>
+          Undo
+        </button>
         <div className="pt-tools">{tools}</div>
         <button type="button" className="pt-close" onClick={onClose}>
           Close
         </button>
       </header>
-      <div className="pt-field">{inZone("battlefield").map((card) => face(card))}</div>
+      <div
+        className="pt-field"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (drag) move(drag, "battlefield");
+          setDrag(null);
+        }}
+      >
+        {inZone("battlefield").length === 0 && (
+          <p className="pt-hint">Drag a card here. Right-click a card on the table to tap it.</p>
+        )}
+        {inZone("battlefield").map((card) => face(card))}
+      </div>
       <div className="pt-zones">
-        <div className="pt-hand">
+        <div
+          className="pt-hand"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            if (drag && cards.find((row) => row.id === drag)?.zone !== "hand") move(drag, "hand");
+            setDrag(null);
+          }}
+        >
           <div className="pt-label">
             <span>Hand ({inZone("hand").length})</span>
-            <button type="button" onClick={drawOne} disabled={!inZone("library").length}>
-              Draw
-            </button>
             <button type="button" onClick={onClose}>
               Close
             </button>
@@ -194,7 +330,16 @@ export function PlayTable({
           const rows = inZone(zone);
           const top = rows[rows.length - 1];
           return (
-            <div className="pt-pile" key={zone}>
+            <div
+              className="pt-pile"
+              key={zone}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (drag) move(drag, zone);
+                setDrag(null);
+              }}
+            >
               <div className="pt-label">
                 <span>
                   {label} ({rows.length})
@@ -219,13 +364,13 @@ export function PlayTable({
                 </button>
               ))}
             <button type="button" onClick={() => { patch(open.id, { tapped: !open.tapped }); setMenu(null); }}>
-              {open.tapped ? "Untap" : "Tap"}
+              {open.tapped ? "Untap" : "Tap"} <span>T</span>
             </button>
             <button type="button" onClick={() => { patch(open.id, { faceDown: !open.faceDown }); setMenu(null); }}>
-              {open.faceDown ? "Turn face up" : "Flip face down"}
+              {open.faceDown ? "Turn face up" : "Flip face down"} <span>F</span>
             </button>
             <button type="button" onClick={() => { patch(open.id, { counters: open.counters + 1 }); setMenu(null); }}>
-              Counters{open.counters ? " · " + open.counters : ""}
+              Counters{open.counters ? " · " + open.counters : ""} <span>›</span>
             </button>
             <button
               type="button"
@@ -254,4 +399,7 @@ export function PlayTable({
       )}
     </section>
   );
+
+  if (typeof document === "undefined") return null;
+  return createPortal(board, document.body);
 }
