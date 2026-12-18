@@ -34,7 +34,13 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{slug:string
  const leaders=deckCommandersV1(deck)
  if(main.reduce((n,c)=>n+c.copies,leaders.length)!==100)return jsonError("Finish a 100-card deck first.",422)
  const [catalog,news,result]=await Promise.all([getDeckResolutionCatalogRuntime(),professorBulletins(),reviewBracket(deck.commander.name,deck.partner?.name,main,body.declared===1?1:undefined)])
- if(result.error||!result.bracket||result.provisional||result.unresolved.length)return jsonError("Bracket is provisional. Check unresolved cards and combo coverage.",422)
+ if(result.error)return jsonError(result.error,400)
+ if(!result.bracket)return jsonError("No bracket available. Check the commander and card names.",422)
+ // A partial read is still the result. It is not stamped, and the page names the gap.
+ if(result.provisional||result.unresolved.length){
+  console.warn("[measured-bracket] provisional",result.unresolved)
+  return jsonOk(result)
+ }
  const blocked=[...leaders,...main].find(c=>cautionFor(news.rows,c.name))
  if(blocked)return jsonError("Review the ban notice for "+blocked.name+".",422)
  const commanderFacts=leaders.map(c=>catalog.byOracleId.get(c.oracleId))

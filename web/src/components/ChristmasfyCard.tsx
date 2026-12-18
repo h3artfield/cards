@@ -286,7 +286,7 @@ export function ChristmasfyCard({
   }
 
   return (
-    <section id="christmasfy" style={{ color: ink }}>
+    <section id="christmasfy" className="ledger-slab" data-depth="mid" style={{ color: ink }}>
       <h2 style={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: "clamp(1.6rem, 4vw, 2.2rem)", fontWeight: 600, letterSpacing: "0.04em", textAlign: "center" }}>
         Christmasfy
       </h2>

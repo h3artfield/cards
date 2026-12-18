@@ -34,8 +34,8 @@ import {
 import { resolveHandDeckCommanderV1 } from "@/lib/professor-deck-editor/hand-deck-commander-v1";
 import { handDeckImportOpsV1 } from "@/lib/professor-deck-editor/import-ops-v1";
 import {
-  getCommanderSearchCatalogRuntime,
   isPaperEligibleCommanderNameFast,
+  peekCommanderSearchCatalogRuntime,
 } from "@/lib/deck-synthesis/professor-commander-search-catalog-v1";
 import { applyDeckEditOpsV1 } from "@/lib/professor-deck-editor/ops-v1";
 import type { DeckEditRejectionV1 } from "@/lib/professor-deck-editor/ops-v1";
@@ -141,13 +141,13 @@ function commanderPairProblemFromCatalog(deck: EditableDeckV1, catalog: DeckReso
 }
 
 async function deckWithLegality(deck: EditableDeckV1) {
-  const [catalog, facts, commanderCatalog] = await Promise.all([
+  // Opening a deck must not download every oracle card. That scan is only used
+  // to mark which cards can lead, and a cold local Firestore misses the 120s
+  // limit, so the page sat on "Opening your deck" until the timeout fired.
+  const commanderCatalog = peekCommanderSearchCatalogRuntime();
+  const [catalog, facts] = await Promise.all([
     getDeckResolutionCatalogRuntime(),
     derivedMarkerFacts(deck),
-    getCommanderSearchCatalogRuntime().catch((err) => {
-      console.warn("[deck-editor] commander catalog unavailable:", err);
-      return null;
-    }),
   ]);
 
   let cards = withDerivedMarkersV1(deck, facts);

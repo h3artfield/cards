@@ -60,7 +60,7 @@ function CheckDeck({ slug, deckId }: { slug: string; deckId: string }) {
   return (
     <ProfessorMtgPageShell>
       <div className="brx-page">
-        <CustomerDeckNavV1 slug={slug} />
+        <CustomerDeckNavV1 slug={slug} hideMark />
         <div className="brx-heading"><small>Commander · The Professor</small>
           <h1>{result ? saved?.deckName || [commander, partner].filter(Boolean).join(" & ") : "Check bracket"}</h1>
           {!result && !deckId && <p>See where your deck fits and which cards shaped the call. Check a text list before saving it.</p>}

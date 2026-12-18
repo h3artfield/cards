@@ -45,6 +45,7 @@ export type CommanderSearchCatalogV1 = Pick<
 };
 
 let catalogPromise: Promise<CommanderSearchCatalogV1> | null = null;
+let catalogReady: CommanderSearchCatalogV1 | null = null;
 
 async function loadPaperIdentityMap(): Promise<Map<string, PaperIdentityMeta>> {
   const map = new Map<string, PaperIdentityMeta>();
@@ -161,9 +162,22 @@ export async function loadCommanderSearchCatalogV1(): Promise<CommanderSearchCat
 
 export function getCommanderSearchCatalogRuntime(): Promise<CommanderSearchCatalogV1> {
   if (!catalogPromise) {
-    catalogPromise = loadCommanderSearchCatalogV1();
+    catalogPromise = loadCommanderSearchCatalogV1()
+      .then((catalog) => {
+        catalogReady = catalog;
+        return catalog;
+      })
+      .catch((err) => {
+        catalogPromise = null;
+        throw err;
+      });
   }
   return catalogPromise;
+}
+
+/** The catalog when a previous load already finished. Does not start a scan. */
+export function peekCommanderSearchCatalogRuntime(): CommanderSearchCatalogV1 | null {
+  return catalogReady;
 }
 
 export function isPaperEligibleCommanderNameFast(
@@ -176,6 +190,7 @@ export function isPaperEligibleCommanderNameFast(
 /** Test helper */
 export function clearCommanderSearchCatalogCacheForTest(): void {
   catalogPromise = null;
+  catalogReady = null;
 }
 
 export function auditCommanderSearchCard(

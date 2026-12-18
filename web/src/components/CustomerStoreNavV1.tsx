@@ -36,6 +36,7 @@ export function CustomerStoreNavV1({
   hideDesktop = false,
   /** Keep the tab row on screen at every width, including phones. */
   tabsAlways = false,
+  hideMark = false,
   logoUrl,
   storeName,
 }: {
@@ -46,6 +47,8 @@ export function CustomerStoreNavV1({
   mobileOnly?: boolean;
   hideDesktop?: boolean;
   tabsAlways?: boolean;
+  /** Check bracket is too narrow for the mark to sit beside Main site. */
+  hideMark?: boolean;
   logoUrl?: string | null;
   storeName?: string;
 }) {
@@ -109,9 +112,11 @@ export function CustomerStoreNavV1({
         }`}
         aria-label="Store"
       >
+        {hideMark ? null : (
         <Link href={`/s/${store}`} className="hidden lg:flex absolute left-0 top-1/2 -translate-y-1/2 rounded-full" aria-label={title}>
           {mark ? <Image src={mark} alt="" width={40} height={40} unoptimized className="h-10 w-10 object-contain" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full border border-current text-sm font-bold uppercase">{title.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("")}</span>}
         </Link>
+        )}
         {tabs.map((tab) => (
           <Link
             key={tab.id}

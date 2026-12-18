@@ -87,7 +87,7 @@ export function ProfessorReading({
       <h3>{deck.commander.name.split(" // ")[0]}</h3>
       {read && (
         <div className="prof-essay">
-          <small>OpenAI · Current list</small>
+          <small>Current list</small>
           {read.split(/\n+/).map((line, i, all) => (
             <div key={i}>
               {all.length === 5 && i > 0 && (
@@ -159,7 +159,7 @@ export function ProfessorReading({
           ? "Review in progress…"
           : read
             ? "Refresh written review"
-            : "Review current list with OpenAI"}{" "}
+            : "Review this list"}{" "}
         ↗
       </button>
     </article>

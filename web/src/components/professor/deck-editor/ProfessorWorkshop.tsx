@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { ProfessorEvents } from "@/components/professor/ProfessorEvents";
 import { ShelfCartReview } from "@/components/professor/ShelfCartReview";
 import { ResultActions, useResultMemory } from "@/components/professor/ResultActions";
@@ -36,7 +37,8 @@ import {
   type Plan,
 } from "@/lib/professor-deck-editor/workshop";
 import { CardAtlas, ReportPlay } from "./CardAtlas";
-import { deckColorIdentityV1 } from "@/lib/professor-deck-editor/types-v1";
+import { deckCardKeyV1, deckColorIdentityV1 } from "@/lib/professor-deck-editor/types-v1";
+import { useCart } from "@/hooks/useCart";
 import { OracleExplain } from "../OracleExplain";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { DeckEditorState } from "./useDeckEditor";
@@ -74,6 +76,53 @@ type Message = { modelText?:string;
 };
 type Props = { tools?: DeckTools; shop?: Shop; slug: string; editor: DeckEditorState };
 const pct = (p: number | null) => (p == null ? "—" : p + "%");
+const money = (n: number) => "$" + n.toFixed(2);
+type StockOffer = {
+  name: string;
+  oracleId: string;
+  land: boolean;
+  price: number;
+  setName: string;
+  setCode?: string;
+  collectorNumber?: string;
+  finish?: string;
+  inventoryItemId: string;
+  maxQuantity: number;
+  onlineQty: number;
+  note: string;
+};
+function wantsStoreAdds(question: string) {
+  const text = question.toLowerCase();
+  if (/\bbinder\b/.test(text)) return false;
+  return (
+    /\b(?:in stock|the store has|store has|shop has)\b/.test(text) &&
+    /\b(?:add|find|suggest|recommend)\b/.test(text) &&
+    /\b(?:good|fit|work|strengthen|commander|this deck)\b/.test(text)
+  );
+}
+const STOCK_ASK = "Want me to add those to your deck?";
+function wantsAddThose(question: string) {
+  const text = question.trim().replace(/[.!]+$/, "");
+  if (/^(?:yes|yeah|yep|yup|sure|please|ok(?:ay)?|do it|go ahead)$/i.test(text)) return true;
+  return /^(?:ok(?:ay)?|yes|yeah|yep|sure|please)?[, ]*(?:please )?add (?:them|those|these|the cards|that list)(?: to(?: the| my)? deck)?$/i.test(
+    text,
+  );
+}
+function ProfessorThinking({ detail }: { detail?: string }) {
+  return (
+    <p className="rt-working pw-thinking" role="status">
+      <span className="pw-pips" aria-hidden="true">
+        <i className="deck-mana-pip deck-mana-pip--r">R</i>
+        <i className="deck-mana-pip deck-mana-pip--u">U</i>
+        <i className="deck-mana-pip deck-mana-pip--g">G</i>
+      </span>
+      <span>
+        Professor thinking
+        {detail ? <small>{detail}</small> : null}
+      </span>
+    </p>
+  );
+}
 const targetList = [1, 2, 3, 4, 5] as const;
 
 function Art({ card }: { card: Piece }) {
@@ -98,6 +147,9 @@ export function ProfessorWorkshop({ slug, editor, shop, tools }: Props) {
   const [error, fail] = useState("");
   const [retry, again] = useState(0);
   const deck = editor.payload!.deck;
+  const cart = useCart(slug);
+  const [offers, setOffers] = useState<StockOffer[]>([]);
+  const offersRef = useRef<StockOffer[]>([]);
   const endpoint =
     "/api/store/" +
     encodeURIComponent(slug) +
@@ -1544,7 +1596,7 @@ function Session({
     if(decision&&commanderReply(question,decision.result)){await ask(question);return}
     const revision=deck.revision;
     const messages:Message[]=[...thread,{role:"user",content:question.trim()}];
-    type("");say(messages);busy(true);setWork("OpenAI is reviewing your deck and available tools…");
+    type("");say(messages);busy(true);setWork("");
     setAgentTurn(undefined);dispatch(null);
     const recalled = resultsMemory.begin();
     const history = recalled.history.slice(-10);
@@ -1561,6 +1613,81 @@ function Session({
         return { out:p.out?.name??"Open slot", in:p.add.name, reason:reason.slice(0,390) };
       });
     try{
+      const offered =
+        thread.at(-1)?.role === "assistant" &&
+        thread.at(-1)?.content.includes(STOCK_ASK);
+      if (wantsAddThose(question) && offered && offersRef.current.length) {
+        const have = new Set(deck.cards.map((c) => c.name.toLowerCase()));
+        have.add(deck.commander.name.toLowerCase());
+        const picks = offersRef.current.filter((p) => !have.has(p.name.toLowerCase()));
+        if (!picks.length) {
+          say([...messages, { role: "assistant", content: "Those cards are already in this deck." }]);
+        } else if (
+          editor.applyOps(
+            picks.map((p) => ({
+              op: "addCard" as const,
+              oracleId: p.oracleId,
+              name: p.name,
+              board: "mainboard" as const,
+              copies: 1,
+              isLand: p.land,
+            })),
+            {
+              undo: picks.map((p) => ({
+                op: "removeCard" as const,
+                cardKey: deckCardKeyV1({ oracleId: p.oracleId, name: p.name }),
+              })),
+              message: "Added " + picks.length + " cards. Undo removes them.",
+            },
+          )
+        ) {
+          offersRef.current = [];
+          setOffers([]);
+          say([
+            ...messages,
+            { role: "assistant", content: "Added " + picks.map((p) => p.name).join(", ") + " to the deck." },
+          ]);
+        } else {
+          say([
+            ...messages,
+            { role: "assistant", content: "Those cards could not be added. Ask again after the deck finishes saving." },
+          ]);
+        }
+        return;
+      }
+      if (wantsStoreAdds(question)) {
+        setOffers([]);
+        const res = await fetch(
+          "/api/store/" + encodeURIComponent(slug) + "/professor/deck-editor/stock-adds",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              identity: deckColorIdentityV1(deck),
+              commanders: [deck.commander.name, deck.partner?.name].filter((name): name is string => !!name),
+              names: [deck.commander.name, ...deck.cards.map((c) => c.name)],
+            }),
+          },
+        );
+        const body = await res.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        if (!res.ok || !Array.isArray(body?.cards))
+          throw new Error(typeof body?.error === "string" ? body.error : "I couldn’t check the shop just now.");
+        const cards = body.cards as StockOffer[];
+        offersRef.current = cards;
+        setOffers(cards);
+        say([
+          ...messages,
+          {
+            role: "assistant",
+            content: cards.length
+              ? "These are in stock and fit this commander.\n\n" + STOCK_ASK
+              : "None of the cards that fit this commander are in stock.",
+          },
+        ]);
+        return;
+      }
       const result=await fetch("/api/store/"+encodeURIComponent(slug)+"/professor/coach",{
         method:"POST",headers:{"Content-Type":"application/json"},
         signal:controller.signal,
@@ -1577,7 +1704,7 @@ function Session({
       if(result.status===409 && answer.memoryChanged===true){
         resultsMemory.invalidate();return;
       }
-      if(!result.ok||typeof answer.reply!=="string"||!answer.reply.trim())throw Error(answer.error||"OpenAI couldn’t finish the request.");
+      if(!result.ok||typeof answer.reply!=="string"||!answer.reply.trim())throw Error(answer.error||"The Professor couldn’t finish the request.");
       if(currentRevision.current!==revision)throw Error("The deck changed. Ask again to use the latest cards.");
       if(report&&answer.mode==="model"){
         resultsMemory.rememberTurn(question.trim(),answer.reply,deck.commander.name);
@@ -1768,15 +1895,63 @@ function Session({
         {!resultsMemory.ready && <small role="status">Loading your Professor conversation…</small>}
         {resultsMemory.panel}
         {waiting ? (
-          <p className="rt-working" role="status">
-            {work || "Reading the list…"}
-          </p>
+          <ProfessorThinking detail={work || undefined} />
         ) : thread.at(-1)?.role === "assistant" &&
           (!thread.at(-1)?.forCommander || thread.at(-1)?.forCommander === deck.commander.name) ? (
           <div ref={coachAnswer} style={{scrollMarginTop:90}} className="deck-answer dr-answer" aria-live="polite">
             <b>{thread.at(-2)?.content}</b>
-            <small>{thread.at(-1)?.mode === "model" ? "Professor · OpenAI" : "Professor · Deck tools"}</small>
-            <p style={{whiteSpace:"pre-line"}}>{thread.at(-1)?.content}</p>
+            <small>Professor</small>
+            <p style={{whiteSpace:"pre-line"}}>
+              {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK)
+                ? (thread.at(-1)?.content ?? "").replace(/\n*Want me to add those to your deck\?\s*$/, "")
+                : thread.at(-1)?.content}
+            </p>
+            {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK) && (
+              <>
+                <ul className="pw-stock">
+                  {offers.map((offer) => (
+                    <li key={offer.oracleId}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={scryfallNamedImageUrl(offer.name)} alt="" />
+                      <span>
+                        <strong>{offer.name}</strong>
+                        <small>
+                          {offer.setName}
+                          {offer.collectorNumber ? " #" + offer.collectorNumber : ""}
+                          {offer.finish ? " · " + offer.finish : ""}
+                          {" · "}
+                          {offer.note}
+                        </small>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          cart.addMany([
+                            {
+                              inventoryItemId: offer.inventoryItemId,
+                              name: offer.name,
+                              unitPrice: offer.price,
+                              maxQuantity: offer.maxQuantity,
+                              onlineQty: offer.onlineQty,
+                              quantity: 1,
+                              gameKey: "magic",
+                              setName: offer.setName,
+                              ...(offer.setCode ? { setCode: offer.setCode } : {}),
+                              ...(offer.collectorNumber ? { collectorNumber: offer.collectorNumber } : {}),
+                              ...(offer.finish ? { finish: offer.finish } : {}),
+                            },
+                          ]);
+                          tools?.store?.openCart();
+                        }}
+                      >
+                        Buy {money(offer.price)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="pw-stock-ask">{STOCK_ASK}</p>
+              </>
+            )}
             {agentTurn?.events&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
               <ProfessorEvents key={agentTurn.at} slug={slug} tool={agentTurn.events} current={deck.deckId} order={resultsMemory.eventOrder} remember={resultsMemory.rememberEvents}/>}
             {agentTurn?.shelfCart&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
@@ -1811,7 +1986,7 @@ function Session({
               thread.at(-1)?.mode !== "model" &&
               (reviewNow.reply ? (
                 <div>
-                  <small>Professor · OpenAI</small>
+                  <small>Professor</small>
                   <p>{reviewNow.reply}</p>
                 </div>
               ) : (
@@ -1857,7 +2032,7 @@ function Session({
             {thread.map((m, i) => (
               <div key={i}>
                 <small>
-                  {m.role === "user" ? "You" : m.mode === "model" ? "Professor · OpenAI" : "Professor · Deck tools"}
+                  {m.role === "user" ? "You" : "Professor"}
                 </small>
                 <p>{m.content}</p>
               </div>
@@ -2006,7 +2181,11 @@ function Session({
         </details>
       </div>
       {(backTo||tab==="Tune"||tab==="Experiments")&&<div style={{display:"flex",gap:10,alignItems:"center",margin:"12px auto 0",maxWidth:930,flexWrap:"wrap"}}>
-        <button type="button" className="pw-chip" onClick={()=>{if(backTo)window.history.back();else{view(tab==="Experiments"?"Tune":"Deck");jump()}}}>← Back to {backTo||(tab==="Experiments"?"Tune":"Deck")}</button>
+        {backTo==="Report" ? (
+          <Link className="pw-chip" href={"/s/"+encodeURIComponent(slug)+"/collection?view=decks"}>← Deck list</Link>
+        ) : (
+          <button type="button" className="pw-chip" onClick={()=>{if(backTo)window.history.back();else{view(tab==="Experiments"?"Tune":"Deck");jump()}}}>← Back to {backTo||(tab==="Experiments"?"Tune":"Deck")}</button>
+        )}
         {tab==="Tune"&&(goal!=="Balance"||cut||goalOverride||pending)&&<button type="button" className="pw-chip" onClick={()=>{tune("Balance");aim(null);enter("");pack(null)}}>Reset filters</button>}
       </div>}
 

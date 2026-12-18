@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { adminFetch } from "@/lib/api-client";
 import { kindForStory, rumorsStillOpen, storyPicture } from "@/lib/magic-news/briefing";
 import { collapseReleaseSets, shopDate } from "@/lib/magic-news/parse";
@@ -334,11 +334,16 @@ export function MagicNewsBoard({
         </div>
       </header>
 
-      <style>{`.ledger-columns > div > section{position:relative;background:${mode === "light" ? "rgba(247,240,228,0.55)" : "rgba(11,13,20,0.42)"};backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);border:1px solid ${mode === "light" ? "rgba(43,28,16,0.14)" : "rgba(246,210,122,0.18)"};padding:16px}#lodge-card,#coming-soon{padding:26px 22px 22px}#christmasfy{background-color:${mode === "light" ? "rgba(247,240,228,0.55)" : "rgba(11,13,20,0.42)"};background-image:url("/brand/christmas-garland.png?v=3"),url("/brand/christmas-garland.png?v=3"),url("/brand/christmas-garland-v.png?v=3"),url("/brand/christmas-garland-v.png?v=3");background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;background-position:top center,bottom center,left center,right center;background-size:auto 20px,auto 20px,20px auto,20px auto;border:none;padding:36px 32px 36px}.lodge-light{animation-name:lodge-light;animation-timing-function:ease-in-out;animation-iteration-count:infinite}@keyframes lodge-light{0%,40%{opacity:1}55%{opacity:.22}78%,100%{opacity:1}}@media (prefers-reduced-motion:reduce){.lodge-light{animation:none}}`}</style>
-      <div className="ledger-columns relative mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <GarlandLights />
-        <div className="flex flex-col gap-6">
-          <section id="lodge-card">
+      <style>{`
+        .ledger-slab{position:relative;background:${mode === "light" ? "#FFF8EE" : "#151820"};border:1px solid ${mode === "light" ? "rgba(43,28,16,.14)" : "rgba(246,210,122,.16)"};padding:16px;box-shadow:inset 0 1px ${mode === "light" ? "#fff" : "rgba(255,255,255,.06)"},0 2px 0 ${mode === "light" ? "#F0E2CC" : "#10131A"},0 5px 0 ${mode === "light" ? "#D9C09A" : "#0C0E14"},0 8px 0 ${mode === "light" ? "#B88958" : "#07090E"},0 20px 24px -8px ${mode === "light" ? "rgba(62,38,16,.34)" : "rgba(0,0,0,.66)"}}
+        .ledger-slab[data-depth="near"]{box-shadow:inset 0 1px ${mode === "light" ? "#fff" : "rgba(255,255,255,.08)"},0 3px 0 ${mode === "light" ? "#F3E6D0" : "#12151C"},0 7px 0 ${mode === "light" ? "#E2CBA8" : "#0C0E14"},0 11px 0 ${mode === "light" ? "#C9A06C" : "#080A10"},0 15px 0 ${mode === "light" ? "#A67C45" : "#05070B"},0 30px 28px -6px ${mode === "light" ? "rgba(62,38,16,.42)" : "rgba(0,0,0,.72)"}}
+        .ledger-slab[data-depth="far"]{box-shadow:inset 0 1px ${mode === "light" ? "rgba(255,255,255,.8)" : "rgba(255,255,255,.04)"},0 2px 0 ${mode === "light" ? "#EADBC4" : "#0C0E14"},0 4px 0 ${mode === "light" ? "#CDB892" : "#080A10"},0 12px 16px -10px ${mode === "light" ? "rgba(62,38,16,.22)" : "rgba(0,0,0,.4)"}}
+        #lodge-card,#coming-soon{padding:26px 22px 22px}
+        #christmasfy{background-color:${mode === "light" ? "#FFF8EE" : "#151820"};padding:28px 24px}
+      `}</style>
+      <div className="ledger-columns relative mt-8 grid grid-cols-1 gap-x-8 gap-y-12 lg:grid-cols-2">
+        <div className="flex flex-col gap-12">
+          <section id="lodge-card" className="ledger-slab" data-depth="mid">
             <SectionLabel light={mode === "light"} tint={GOLD} emblem={<LodgeMark className="h-6 w-6" />} label={lodge && !lodge.today ? "Next at the Lodge" : "Today at the Lodge"} />
             {eventsFailed ? (
               <EmptyScene grain={grain} tint={TINT.stories} title="Could not load" detail="The shop calendar did not answer." />
@@ -359,7 +364,7 @@ export function MagicNewsBoard({
             )}
           </section>
 
-          <section>
+          <section className="ledger-slab" data-depth="near">
             <SectionLabel light={mode === "light"} tint={TINT.stories} emblem={<StoriesMark className="h-6 w-6" />} label="Lead story" />
             {lead ? (
               <LeadStory
@@ -375,7 +380,7 @@ export function MagicNewsBoard({
             )}
           </section>
 
-          <section>
+          <section className="ledger-slab" data-depth="mid">
             <SectionLabel light={mode === "light"} tint={TINT.stories} emblem={<StoriesMark className="h-6 w-6" />} label="Latest" />
             {latest.length ? (
               <ul className="mt-4 flex flex-col gap-4">
@@ -401,13 +406,49 @@ export function MagicNewsBoard({
           {storeSlug ? <ChristmasfyCard slug={storeSlug} ink={ink} quiet={quiet} light={mode === "light"} /> : null}
         </div>
 
-        <div className="flex flex-col gap-6">
-          <section>
+        <div className="flex h-full flex-col gap-12">
+          <section id="coming-soon" className="ledger-slab min-w-0" data-depth="mid">
+            <SectionLabel light={mode === "light"} tint={TINT.releases} emblem={<ReleasesMark className="h-6 w-6" />} label="Coming soon" />
+            {coming.length ? (
+              <ul className="mt-4 flex flex-col gap-4">
+                {coming.map((row) => (
+                  <ComingRow key={row.key} row={row} ink={ink} quiet={quiet} />
+                ))}
+              </ul>
+            ) : (
+              <p style={{ marginTop: 16, fontSize: 16, color: quiet }}>Nothing dated ahead of today.</p>
+            )}
+          </section>
+
+          <section className="ledger-slab" data-depth="far">
+            <SectionLabel light={mode === "light"} tint={TINT.rumor} emblem={<MagpieMark className="h-6 w-6" />} label="Rumour mill" />
+            {rumors.length ? (
+              <ul className="mt-4 flex flex-col gap-4">
+                {rumors.map((rumor, index) => (
+                  <li key={`${rumor.sourceUrl || rumor.claim}-${index}`}>
+                    <p style={{ fontSize: 16, fontWeight: 600 }}>{rumor.claim}</p>
+                    {rumor.detail ? <p style={{ marginTop: 4, fontSize: 16, color: quiet }}>{rumor.detail}</p> : null}
+                    <p style={{ marginTop: 6, fontSize: 13, letterSpacing: "0.08em", textTransform: "uppercase", color: TINT.rumor }}>
+                      Unconfirmed
+                    </p>
+                    {rumor.sourceUrl ? (
+                      <a href={rumor.sourceUrl} style={{ display: "inline-block", marginTop: 8, fontSize: 16, color: mode === "light" ? "#6B3410" : ORANGE }}>
+                        Read the source
+                      </a>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p style={{ marginTop: 16, fontSize: 16, color: quiet }}>No sourced rumors today.</p>
+            )}
+          </section>
+          <section className="ledger-slab mt-auto" data-depth="far">
             <SectionLabel light={mode === "light"} tint={TINT.commanders} emblem={<CommandersMark className="h-6 w-6" />} label="Cut commanders" />
             <p style={{ marginTop: 12, fontSize: 16 }}>These commanders cannot be used at the Lodge.</p>
             {shown.length ? (
               <>
-                <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <ul className="mt-4 grid grid-cols-2 gap-3">
                   {shown.map((commander, index) => (
                     <CommanderCard
                       key={`${commander.name}-${index}`}
@@ -444,47 +485,10 @@ export function MagicNewsBoard({
               <EmptyScene grain={grain} tint={TINT.commanders} title="No cut list yet" detail="The rankings have not come in." />
             )}
           </section>
-
-          <section id="coming-soon" className="min-w-0 overflow-x-clip">
-            <SectionLabel light={mode === "light"} tint={TINT.releases} emblem={<ReleasesMark className="h-6 w-6" />} label="Coming soon" />
-            {coming.length ? (
-              <ul className="mt-4 flex flex-col gap-4">
-                {coming.map((row) => (
-                  <ComingRow key={row.key} row={row} ink={ink} quiet={quiet} />
-                ))}
-              </ul>
-            ) : (
-              <p style={{ marginTop: 16, fontSize: 16, color: quiet }}>Nothing dated ahead of today.</p>
-            )}
-          </section>
-
-          <section>
-            <SectionLabel light={mode === "light"} tint={TINT.rumor} emblem={<MagpieMark className="h-6 w-6" />} label="Rumour mill" />
-            {rumors.length ? (
-              <ul className="mt-4 flex flex-col gap-4">
-                {rumors.map((rumor, index) => (
-                  <li key={`${rumor.sourceUrl || rumor.claim}-${index}`}>
-                    <p style={{ fontSize: 16, fontWeight: 600 }}>{rumor.claim}</p>
-                    {rumor.detail ? <p style={{ marginTop: 4, fontSize: 16, color: quiet }}>{rumor.detail}</p> : null}
-                    <p style={{ marginTop: 6, fontSize: 13, letterSpacing: "0.08em", textTransform: "uppercase", color: TINT.rumor }}>
-                      Unconfirmed
-                    </p>
-                    {rumor.sourceUrl ? (
-                      <a href={rumor.sourceUrl} style={{ display: "inline-block", marginTop: 8, fontSize: 16, color: mode === "light" ? "#6B3410" : ORANGE }}>
-                        Read the source
-                      </a>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p style={{ marginTop: 16, fontSize: 16, color: quiet }}>No sourced rumors today.</p>
-            )}
-          </section>
         </div>
       </div>
 
-      <p style={{ marginTop: 36, padding: "12px 8px", fontSize: 13, color: quiet, background: mode === "light" ? "rgba(247,240,228,0.55)" : "rgba(11,13,20,0.42)", backdropFilter: "blur(16px) saturate(1.25)" }}>
+      <p style={{ marginTop: 36, padding: "12px 8px", fontSize: 13, color: quiet }}>
         Commanders from EDHTop16. Sets from Scryfall. Standard from What&apos;s in Standard
         {digest.nextRotation ? ` · next rotation ${digest.nextRotation}` : ""}. Stories and rumors refresh at noon and 6pm.
       </p>
@@ -505,95 +509,10 @@ function LedgerShell({
 }) {
   return (
     <div className="relative h-full" style={{ background: page, color: ink, fontFamily: text ? TEXT : undefined }}>
-      <canvas id="snow" aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 h-full w-full" />
       <div className="relative z-10 h-full overflow-y-auto px-4 py-6 sm:px-8">
         <div className="mx-auto max-w-6xl">{children}</div>
       </div>
     </div>
-  );
-}
-
-const BULB_COLORS = ["#e23b3b", "#f2b544", "#3caf6e", "#4aa3e8", "#f27a3d"];
-
-function GarlandLights() {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [wire, setWire] = useState("");
-  const [bulbs, setBulbs] = useState<{ x: number; y: number; color: string; duration: number; delay: number }[]>([]);
-
-  useEffect(() => {
-    const svg = svgRef.current;
-    const root = svg?.parentElement;
-    if (!svg || !root) return;
-
-    const measure = () => {
-      const rootBox = root.getBoundingClientRect();
-      const sections = [...root.querySelectorAll("#lodge-card, #coming-soon, #christmasfy")];
-      const rects = sections.flatMap((section) => {
-        const box = section.getBoundingClientRect();
-        const rect = {
-          x: box.left - rootBox.left + 10,
-          y: box.top - rootBox.top + 10,
-          r: box.right - rootBox.left - 10,
-          b: box.bottom - rootBox.top - 10,
-        };
-        return rect.r - rect.x > 40 && rect.b - rect.y > 40 ? [rect] : [];
-      });
-      const d = rects.map((rect) => `M ${rect.x} ${rect.y} L ${rect.r} ${rect.y} L ${rect.r} ${rect.b} L ${rect.x} ${rect.b} Z`).join(" ");
-      setWire(d);
-      if (!d) {
-        setBulbs([]);
-        return;
-      }
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", d);
-      svg.appendChild(path);
-      const length = path.getTotalLength();
-      const placed: { x: number; y: number }[] = [];
-      const next: { x: number; y: number; color: string; duration: number; delay: number }[] = [];
-      for (let distance = 8; distance < length; distance += 24) {
-        const point = path.getPointAtLength(distance);
-        if (placed.some((spot) => (spot.x - point.x) ** 2 + (spot.y - point.y) ** 2 < 196)) continue;
-        placed.push(point);
-        const index = next.length;
-        next.push({
-          x: point.x,
-          y: point.y,
-          color: BULB_COLORS[index % BULB_COLORS.length],
-          duration: 1.35 + (index % 4) * 0.42,
-          delay: -((index * 0.29) % 2.8),
-        });
-      }
-      path.remove();
-      setBulbs(next);
-    };
-
-    const observer = new ResizeObserver(measure);
-    const watch = () => {
-      observer.disconnect();
-      observer.observe(root);
-      root.querySelectorAll(":scope > div, :scope > div > section").forEach((node) => observer.observe(node));
-    };
-    measure();
-    watch();
-    const later = window.setTimeout(measure, 600);
-    window.addEventListener("resize", measure);
-    return () => {
-      window.clearTimeout(later);
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-
-  return (
-    <svg ref={svgRef} className="pointer-events-none absolute inset-0 z-20 overflow-visible" aria-hidden="true">
-      <path d={wire} fill="none" stroke="#1e4a2c" strokeWidth="1.5" />
-      {bulbs.map((bulb, index) => (
-        <g key={index} className="lodge-light" style={{ animationDuration: `${bulb.duration}s`, animationDelay: `${bulb.delay}s` }}>
-          <circle cx={bulb.x} cy={bulb.y} r="6" fill={bulb.color} opacity="0.38" />
-          <circle cx={bulb.x} cy={bulb.y} r="3" fill={bulb.color} />
-        </g>
-      ))}
-    </svg>
   );
 }
 
@@ -1062,13 +981,13 @@ function ComingRow({ row, ink, quiet }: { row: Coming; ink: string; quiet: strin
           <p style={{ fontSize: 16, fontWeight: 700, color: ink, overflowWrap: "anywhere" }}>{row.title}</p>
           <p style={{ fontFamily: DISPLAY, fontSize: 22, color: quiet }}>{days <= 0 ? "Today" : `${days} days`}</p>
         </div>
-      </div>
-      <div className="mt-3 max-w-full">
-        {row.orderHref ? (
-          <OrangeButton href={row.orderHref} target="_top">Prerelease</OrangeButton>
-        ) : (
-          <NotifyControl id={`${row.kind}-${row.key}`} />
-        )}
+        <div className="shrink-0 self-center">
+          {row.orderHref ? (
+            <OrangeButton href={row.orderHref} target="_top">Prerelease</OrangeButton>
+          ) : (
+            <NotifyControl id={`${row.kind}-${row.key}`} />
+          )}
+        </div>
       </div>
     </li>
   );

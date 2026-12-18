@@ -14,15 +14,17 @@ import { CustomerStoreNavV1 } from "@/components/CustomerStoreNavV1";
 export function CustomerDeckNavV1({
   slug,
   after,
+  hideMark = false,
 }: {
   slug: string;
   /** Kept so existing callers can still pass the old flag. */
   showDecks?: boolean;
   after?: ReactNode;
+  hideMark?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <CustomerStoreNavV1 slug={slug} active="collection" />
+      <CustomerStoreNavV1 slug={slug} active="collection" hideMark={hideMark} />
       {after ? <div className="flex justify-end">{after}</div> : null}
     </div>
   );

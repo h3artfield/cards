@@ -191,11 +191,14 @@ export function BracketReport({
           {requested != null && requested !== floor && <p>Original build goal · Bracket {requested}.</p>}
         </div>
       </header>
-      {(count !== 100 || unresolved.length > 0) && (
+      {provisional && (
         <div className="brx-warning">
           {count !== 100 && <p>Counted {count} of 100 cards including the command zone.</p>}
           {unresolved.length > 0 && (
             <p>Unmatched cards can lower this estimate. Check {unresolved.join(", ")}.</p>
+          )}
+          {bracket.notes.some((note) => note.startsWith("Combo coverage")) && (
+            <p>Combo coverage did not finish, so this stays an estimate.</p>
           )}
         </div>
       )}

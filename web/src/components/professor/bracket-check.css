@@ -120,3 +120,17 @@
 @container (max-width:440px) {
   .brx-form .brx-action { width:100%; }
 }
+/* The heading and the links under the card sit on the page, not on the dark result panel. */
+[data-storefront="light"] .brx-page .brx-heading,
+[data-storefront="light"] .brx-page .brx-heading h1,
+[data-storefront="light"] .brx-page .brx-heading p {
+  color:#241c16;
+}
+[data-storefront="light"] .brx-page .brx-heading small {
+  color:#1a6b5c;
+}
+[data-storefront="light"] .brx-page .brx-bottom,
+[data-storefront="light"] .brx-page .brx-bottom a,
+[data-storefront="light"] .brx-page .brx-bottom button {
+  color:#1a6b5c;
+}
