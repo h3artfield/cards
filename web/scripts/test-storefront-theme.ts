@@ -33,5 +33,17 @@ assert(
   /storefrontTheme === "light"/.test(nav) && /text-\[#3a3128\]/.test(nav),
   "Store nav should follow the storefront theme with readable light-mode labels.",
 );
+assert(
+  /\[data-storefront="light"\] \.brx \.brx-banner \{[\s\S]*background: linear-gradient\(115deg, #fff8ee/.test(lightDeck),
+  "Light mode bracket banners should use a cream ground with dark headings.",
+);
+assert(
+  /\[data-storefront="light"\] \.pw \.dr-actions a/.test(lightDeck) && /color: #6b3410/.test(lightDeck),
+  "Light mode deck links should use a dark brown that stays readable on cream.",
+);
+assert(
+  /\[data-storefront="light"\] \.professor-mtg-chip,/.test(lightDeck) && /background: #efe8db/.test(lightDeck),
+  "Light mode role chips should use a light ground with dark labels.",
+);
 
 console.log("storefront theme checks passed");

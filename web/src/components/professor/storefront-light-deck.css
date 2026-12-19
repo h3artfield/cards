@@ -777,6 +777,71 @@
   color: #14110e;
 }
 
+[data-storefront="light"] .brx .brx-banner {
+  background: linear-gradient(115deg, #fff8ee, #f6f1e7 72%, #efe8db);
+  border-bottom-color: #cfc4b0;
+}
+
+[data-storefront="light"] .brx .brx-banner small {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .brx .brx-banner p {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .brx-track button {
+  color: #241c16;
+  border-color: #b3a48c;
+  background: #fffdf8;
+}
+
+[data-storefront="light"] .brx-track button[data-floor="true"] {
+  border-color: #c56a22;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .brx-track button[aria-pressed="true"] {
+  color: #14110e;
+  background: #fff3e5;
+}
+
+[data-storefront="light"] .brx .brx-warning {
+  background: #fff3e5;
+}
+
+[data-storefront="light"] .brx-warning p {
+  color: #6b3410;
+}
+
+[data-storefront="light"] .brx-signal {
+  border-top-color: #cfc4b0;
+}
+
+[data-storefront="light"] .brx-signal b {
+  color: #1a5c4a;
+  background: #e7f3ef;
+}
+
+[data-storefront="light"] .brx-signal em {
+  color: #6b3410;
+  background: #fff3e5;
+}
+
+[data-storefront="light"] .brx-signal li {
+  border-color: #cfc4b0;
+  color: #241c16;
+}
+
+[data-storefront="light"] .brx footer {
+  border-top-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .dr-actions a,
+[data-storefront="light"] .pw .dr-answer summary {
+  color: #6b3410;
+}
+
 [data-storefront="light"] .brx-form > textarea {
   color: #14110e;
   background: #fffdf8;
@@ -916,12 +981,48 @@
   color: #7a4a10;
 }
 
+[data-storefront="light"] .professor-mtg-chip,
+[data-storefront="light"] .professor-mtg-chip--role {
+  background: #efe8db;
+  border-color: #cfc4b0;
+  color: #241c16;
+}
+
 [data-storefront="light"] .professor-mtg-chip--in-stock {
+  background: #e7f3ef;
+  border-color: #8fbfb0;
   color: #146c43;
 }
 
 [data-storefront="light"] .professor-mtg-chip--owned {
+  background: #e8eef8;
+  border-color: #9bb0d0;
   color: #1d4f91;
+}
+
+[data-storefront="light"] .professor-mtg-chip--game-changer,
+[data-storefront="light"] .professor-mtg-chip--need-elsewhere {
+  background: #fff3e5;
+  border-color: #c56a22;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .professor-mtg-chip--user {
+  background: #efe8ff;
+  border-color: #6d4bb3;
+  color: #4c2d86;
+}
+
+[data-storefront="light"] .professor-mtg-chip--warn {
+  background: #fde8e6;
+  border-color: #d08078;
+  color: #9a3412;
+}
+
+[data-storefront="light"] .professor-mtg-alert {
+  background: #fffdf8;
+  border-color: #cfc4b0;
+  color: #241c16;
 }
 
 [data-storefront="light"] .deck-symbol-legend,
