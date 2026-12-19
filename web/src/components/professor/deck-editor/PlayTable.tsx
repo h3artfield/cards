@@ -4,6 +4,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
+import {
+  isAllowedSinglesParentOrigin,
+  isEmbeddedSinglesFrame,
+  postToSinglesParent,
+  TGL_SINGLES_SOURCE,
+  type TglSinglesInboundMessage,
+} from "@/lib/store-inventory/singles-embed-bridge";
 import "./play-table.css";
 
 type Zone = "hand" | "battlefield" | "graveyard" | "exile" | "library" | "command";
@@ -68,20 +75,40 @@ export function PlayTable({
   const [turn, setTurn] = useState(1);
   const [life, setLife] = useState(40);
   const frameRef = useRef<HTMLDialogElement>(null);
+  const embedSlice = useRef<{ top: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const node = frameRef.current;
     if (!node) return;
+    const embedded = isEmbeddedSinglesFrame();
     const fit = () => {
+      const slice = embedSlice.current;
       const viewport = window.visualViewport;
       const width = viewport?.width ?? window.innerWidth;
-      const height = viewport?.height ?? window.innerHeight;
-      node.style.top = `${viewport?.offsetTop ?? 0}px`;
-      node.style.left = `${viewport?.offsetLeft ?? 0}px`;
-      node.style.width = `${width}px`;
-      node.style.height = `${height}px`;
-      node.style.maxWidth = `${width}px`;
-      node.style.maxHeight = `${height}px`;
+      // On thegamelodge.store the deck sits in an iframe as tall as the page.
+      // window.innerHeight is that full iframe, so the hand lands far below the
+      // screen. The store page reports the slice that is actually visible.
+      const top = slice ? slice.top : (viewport?.offsetTop ?? 0);
+      const height = slice ? slice.height : embedded ? 0 : (viewport?.height ?? window.innerHeight);
+      node.style.setProperty("top", `${top}px`, "important");
+      node.style.setProperty("left", `${slice ? 0 : (viewport?.offsetLeft ?? 0)}px`, "important");
+      node.style.setProperty("width", `${width}px`, "important");
+      node.style.setProperty("height", `${height}px`, "important");
+      node.style.setProperty("max-width", `${width}px`, "important");
+      node.style.setProperty("max-height", `${height}px`, "important");
+      node.style.visibility = embedded && !slice ? "hidden" : "visible";
     };
+    const onMessage = (event: MessageEvent) => {
+      if (!isAllowedSinglesParentOrigin(event.origin)) return;
+      const message = event.data as TglSinglesInboundMessage | null;
+      if (!message || message.source !== TGL_SINGLES_SOURCE || message.type !== "viewport") return;
+      if (!Number.isFinite(message.top) || !Number.isFinite(message.height) || message.height < 120) return;
+      embedSlice.current = { top: message.top, height: message.height };
+      fit();
+    };
+    if (embedded) {
+      window.addEventListener("message", onMessage);
+      postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "ready" });
+    }
     fit();
     if (!node.open) node.showModal();
     const root = document.documentElement;
@@ -95,6 +122,7 @@ export function PlayTable({
     viewport?.addEventListener("resize", fit);
     viewport?.addEventListener("scroll", fit);
     return () => {
+      window.removeEventListener("message", onMessage);
       window.removeEventListener("resize", fit);
       viewport?.removeEventListener("resize", fit);
       viewport?.removeEventListener("scroll", fit);

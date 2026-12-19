@@ -284,24 +284,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       decklist?: string;
     };
 
-    const commanderName = body.commanderName?.trim() || "";
+    const decklist = body.decklist?.trim();
+    let commanderName = body.commanderName?.trim() || "";
+    let preview: ProfessorImportedDeckPreviewV111 | null = null;
+    if (decklist) {
+      preview = previewProfessorImportedDeckV111({
+        decklist,
+        selectedCommanderName: commanderName || undefined,
+        catalog: await getDeckResolutionCatalogRuntime(),
+      });
+      if (!commanderName) commanderName = preview.commanderName?.trim() || "";
+    }
     if (!commanderName) {
-      return jsonError("Pick a commander to start the deck", 400);
+      return jsonError("Pick a commander, or paste a list that already names one", 400);
     }
 
     const resolved = await resolveHandDeckCommanderV1(commanderName);
     if (!resolved.ok) {
       return jsonError(resolved.message, 400);
-    }
-
-    let preview: ProfessorImportedDeckPreviewV111 | null = null;
-    const decklist = body.decklist?.trim();
-    if (decklist) {
-      preview = previewProfessorImportedDeckV111({
-        decklist,
-        selectedCommanderName: commanderName,
-        catalog: await getDeckResolutionCatalogRuntime(),
-      });
     }
 
     // Looked up directly rather than through the commander picker's check: a

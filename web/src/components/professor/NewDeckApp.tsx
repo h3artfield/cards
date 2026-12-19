@@ -33,8 +33,8 @@ export function NewDeckApp({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pasted = mode==="import"?decklist.trim():"";
-  const canStart = Boolean(commander);
+  const pasted = mode==="import"||mode==="manual"?decklist.trim():"";
+  const canStart = Boolean(commander) || Boolean(pasted);
 
   async function start() {
     if (!canStart || busy) return;
@@ -117,7 +117,7 @@ export function NewDeckApp({ slug }: { slug: string }) {
               </>}
               <div hidden={mode!=="manual"&&!importing}>
                 <h2>{importing?"Bring in a deck list":"Choose a commander"}</h2>
-                <p>{importing?"Select who leads the deck, then paste or upload your list.":"Start with your commander and add the rest in the deck builder."}</p>
+                <p>{importing?"Select who leads the deck, then paste or upload your list.":"Start with your commander, or paste a list. If the list already names the commander, that card leads the deck and is not added twice."}</p>
                 <div className="nd-field">
                   <label htmlFor="new-deck-commander">Commander</label>
                   <div className="nd-search">
@@ -132,9 +132,9 @@ export function NewDeckApp({ slug }: { slug: string }) {
                     placeholder={commander?.name || "Defaults to your commander’s name"}
                     onChange={e=>setDeckName(e.target.value)} />
                 </div>
-                {importing&&<>
+                {(importing||mode==="manual")&&<>
                   <div className="nd-field">
-                    <label htmlFor="new-deck-paste">Deck list</label>
+                    <label htmlFor="new-deck-paste">Deck list <span>{mode==="manual"?"Optional":""}</span></label>
                     <input type="file" aria-label="Upload deck list" accept=".txt,.dec,.dek,text/plain"
                       onChange={async e=>{
                         const f=e.target.files?.[0];
@@ -151,20 +151,20 @@ export function NewDeckApp({ slug }: { slug: string }) {
                       placeholder={"1 Sol Ring\n1 Arcane Signet\n1 Command Tower"}
                       onChange={e=>setDecklist(e.target.value)} />
                   </div>
-                  <div className="nd-field">
+                  {importing&&<div className="nd-field">
                     <label htmlFor="deck-question">Ask the Professor <span>Optional</span></label>
                     <input id="deck-question" type="text" placeholder="How can I improve my opening turns?"
                       maxLength={1500} value={question} onChange={e=>ask(e.target.value)} />
                     <small>You can review and send your question in the workshop.</small>
-                  </div>
+                  </div>}
                 </>}
                 {error&&<p role="alert">{error}</p>}
                 <button type="button" className="nd-go" disabled={busy} onClick={()=>{
-                  if(!commander){document.getElementById("new-deck-commander")?.focus();return}
+                  if(!commander&&!pasted){document.getElementById("new-deck-commander")?.focus();return}
                   if(importing&&!pasted){document.getElementById("new-deck-paste")?.focus();return}
                   void start();
                 }}>
-                  {busy?"Starting…":!commander?"Find a commander":importing?!pasted?"Paste a deck list":"Save and open workshop":"Create deck"} <span aria-hidden>→</span>
+                  {busy?"Starting…":!commander&&!pasted?"Find a commander":importing&&!pasted?"Paste a deck list":pasted?"Save and open workshop":"Create deck"} <span aria-hidden>→</span>
                 </button>
                 {importing&&<p className="nd-import">Import from <Link href={root+"/decks/import-moxfield"}>Moxfield</Link> or <Link href={root+"/decks/import-deckcheck"}>DeckCheck</Link></p>}
               </div>
@@ -177,7 +177,7 @@ export function NewDeckApp({ slug }: { slug: string }) {
 }
 
 const paths=[
-  ["manual","Build it myself","Pick a commander and start fresh."],
+  ["manual","Build it myself","Pick a commander, or paste a list."],
   ["professor","Use the Professor","Get a complete 100-card deck."],
   ["cards","Build around cards","Choose your must-have cards first."],
   ["import","Import a deck","Upload, paste or tune an existing list."],

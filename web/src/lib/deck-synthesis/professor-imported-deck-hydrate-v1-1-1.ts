@@ -143,13 +143,13 @@ export function previewProfessorImportedDeckV111(args: {
     ? parseProfessorImportedDecklistV111(args.decklist)
     : { commanderNames: [], mainboard: flattenImportedMainboardCopies(args.importedCards ?? []), rawLineCount: 0 };
 
-  const commanderName = inferCommanderName({
+  let commanderName = inferCommanderName({
     parsedCommanderNames: parsed.commanderNames,
     selectedCommanderName: args.selectedCommanderName,
     mainboard: parsed.mainboard,
     catalog: args.catalog,
   });
-  const commanderKey = commanderName?.trim().toLowerCase() ?? "";
+  let commanderKey = commanderName?.trim().toLowerCase() ?? "";
 
   let commanderResolved = false;
   let commanderColorIdentity: string[] = [];
@@ -161,6 +161,8 @@ export function previewProfessorImportedDeckV111(args: {
       });
       commanderResolved = true;
       commanderColorIdentity = commander.colorIdentity;
+      commanderName = commander.name;
+      commanderKey = commander.name.trim().toLowerCase();
     } catch {
       commanderResolved = false;
     }
@@ -187,10 +189,6 @@ export function previewProfessorImportedDeckV111(args: {
   const mainboard = flattenImportedMainboardCopies([...parsed.mainboard, ...extraCommanders]);
 
   const cards = mainboard
-    .filter((card) => {
-      const key = card.name.trim().toLowerCase();
-      return key !== commanderKey && (!partnerKey || key !== partnerKey);
-    })
     .map((card) =>
       resolveImportedLine({
         sourceName: card.name,
@@ -198,7 +196,13 @@ export function previewProfessorImportedDeckV111(args: {
         catalog: args.catalog,
         commanderColorIdentity,
       }),
-    );
+    )
+    .filter((card) => {
+      const key = (card.resolved ? card.name : card.sourceName).trim().toLowerCase();
+      const source = card.sourceName.trim().toLowerCase();
+      const leads = (name: string) => name === commanderKey || (partnerKey !== "" && name === partnerKey);
+      return !leads(key) && !leads(source);
+    });
 
   const recognized = cards.filter((card) => card.resolved).reduce((sum, card) => sum + card.copies, 0);
   const total = cards.reduce((sum, card) => sum + card.copies, 0);

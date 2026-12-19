@@ -253,10 +253,36 @@ function Session({
   ).filter((c) => cautionFor(feed.rows, c.name));
 
   const { deck, legality } = editor.payload!;
+  const awaitingAnalysis = deck.buildId == null && deck.professorReview?.status !== "complete";
+  const [analysisStarting, setAnalysisStarting] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  async function runAnalysis() {
+    setAnalysisStarting(true);
+    setAnalysisError("");
+    try {
+      const res = await fetch("/api/store/" + encodeURIComponent(slug) + "/professor/deck-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deckId: deck.deckId, revision: deck.revision }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error || "Could not start the analysis");
+      editor.reload();
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : "Could not start the analysis");
+    } finally {
+      setAnalysisStarting(false);
+    }
+  }
+  useEffect(() => {
+    if (deck.professorReview?.status !== "running") return;
+    const timer = window.setInterval(() => editor.reload(), 2500);
+    return () => window.clearInterval(timer);
+  }, [deck.professorReview?.status, editor]);
   const stale = !loaded || editor.saving || deck.revision !== data.revision;
   const [tab, view] = useState<Tab>(() => {
     const total = deck.cards.reduce((n, c) => n + (c.board === "mainboard" ? c.copies : 0), deck.partner ? 2 : 1);
-    return deck.reportVersion === 2 && total === 100 ? "Report" : "Deck";
+    return deck.buildId && deck.reportVersion === 2 && total === 100 ? "Report" : "Deck";
   });
   const [mapMode, setMapMode] = useState("Catalog");
   const bridge = useDeckBridge(slug, editor, data.cards, tools?.store);
@@ -2110,8 +2136,12 @@ function Session({
         />
       )}
       <div className="pw-nav dr-tabs" ref={navRef} style={{ scrollMarginTop: 80 }}>
+        {awaitingAnalysis && (
+          <button type="button" className="pw-chip" disabled={analysisStarting || deck.professorReview?.status === "running"} onClick={() => void runAnalysis()}>
+            {analysisStarting || deck.professorReview?.status === "running" ? "Running analysis…" : "Run analysis"}
+          </button>
+        )}
         {tabs
-          .filter((t) => loaded || t === "Deck" || t === "Table fit")
           .map((t) => (
             <button key={t} data-chapter={t} aria-pressed={tab === t} onClick={() => view(t)}>
               <Ink name={t} />
@@ -2119,7 +2149,7 @@ function Session({
               {t === "Updates" && notices.some((n) => n.cardName) ? " •" : ""}
             </button>
           ))}
-        <details className="dr-more" hidden={!loaded}>
+        <details className="dr-more">
           <summary>
             <span className="vd-more-title">More</span>
             <span className="vd-more-destination">
@@ -2207,6 +2237,9 @@ function Session({
           bridge={bridge}
           arrival={arrival}
           readout={
+            awaitingAnalysis ? (
+              <p className="pw-note">Reports stay blank until you run the analysis.</p>
+            ) : (
             <DeckReadout
               loaded={loaded}
               warning={
@@ -2229,6 +2262,7 @@ function Session({
                 jump();
               }}
             />
+            )
           }
           editor={editor}
           {...tools}
@@ -2272,7 +2306,23 @@ function Session({
         style={tab === "Deck" ? { display: "none" } : undefined}
       >
         <div className="pw-main">
-          {(editor.canUndo || editor.notice) && (
+          {awaitingAnalysis ? (
+            <section className="pw-bracket-seal">
+              <div>
+                <small>Professor reports</small>
+                <h3>{deck.professorReview?.status === "running" ? "The Professor is reading this deck" : "No Professor report yet"}</h3>
+                <p>
+                  This deck was built by hand, so the report, matchups, bracket, and card map stay blank until
+                  the Professor runs the analysis.
+                </p>
+                {analysisError ? <p role="alert">{analysisError}</p> : null}
+                <button type="button" className="pw-chip" disabled={analysisStarting || deck.professorReview?.status === "running"} onClick={() => void runAnalysis()}>
+                  {analysisStarting || deck.professorReview?.status === "running" ? "Running analysis…" : "Run analysis"}
+                </button>
+              </div>
+            </section>
+          ) : null}
+          {!awaitingAnalysis && (editor.canUndo || editor.notice) && (
             <div className="dr-actions">
               {editor.canUndo && (
                 <button className="pw-chip" disabled={editor.saving} onClick={editor.undo}>
@@ -2282,6 +2332,7 @@ function Session({
               {editor.notice && <span role="status">{editor.notice.message}</span>}
             </div>
           )}
+          {!awaitingAnalysis && <>
           {tab==="TopDeck"&&<TournamentHandoff key={scopeId+"|"+data.revision} slug={slug} ready={ready&&!waiting&&!!check.reply?.result?.stamped} cards={data.cards} bracket={rating.number??null} back={()=>{view("Table fit");jump()}}/>}
           {tab==="Experiments"&&<>
  <div className="ex-row"><button className="pw-chip" type="button" onClick={()=>view("Report")}>← Report</button><button className="pw-chip" type="button" onClick={()=>view("Tune")}>Choose a cut in Tune</button></div>
@@ -3083,6 +3134,7 @@ function Session({
               </button>
             </>
           )}
+          </>}
         </div>
       </div>
     </>
