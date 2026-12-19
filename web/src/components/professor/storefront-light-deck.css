@@ -1,0 +1,942 @@
+/* Light storefront for deck, workshop, wait, and related Professor surfaces.
+   Dark remains the default. Every rule here is scoped to light mode so night
+   contrast stays as it is. */
+
+[data-storefront="light"] .pw,
+[data-storefront="light"] .pw:has(.vd) {
+  --a: #1a5c4a;
+  --b: #d9d0c0;
+  --p: #3a3128;
+  --brass: #7a4a10;
+  --mist: #1a5c4a;
+  --edge: #cfc4b0;
+  --gold: #7a4a10;
+  --muted: #3a3128;
+  color-scheme: light;
+  color: #241c16;
+  background: #fffdf8;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw button:not(:disabled, :where(.oracle-hotspot, .oracle-copy, .oracle-inline)):hover,
+[data-storefront="light"] .pw button[aria-pressed="true"] {
+  background-color: #efe8db;
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw small,
+[data-storefront="light"] .pw summary,
+[data-storefront="light"] .pw a,
+[data-storefront="light"] .pw-head b,
+[data-storefront="light"] .pw-motif,
+[data-storefront="light"] .pw-pair > span,
+[data-storefront="light"] .pw-list span {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pw .pw-head {
+  background: radial-gradient(ellipse at top right, #efe8db, transparent 55%), #f6f1e7;
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw-tagline,
+[data-storefront="light"] .pw p,
+[data-storefront="light"] .pw-note,
+[data-storefront="light"] .pw .pw-fine,
+[data-storefront="light"] .pw-key,
+[data-storefront="light"] .pw-bar span:last-child,
+[data-storefront="light"] .pw-numbers > *,
+[data-storefront="light"] .pw-map button span {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .pw h3,
+[data-storefront="light"] .pw-head strong,
+[data-storefront="light"] .pw-numbers strong,
+[data-storefront="light"] .pw-dial strong {
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw select,
+[data-storefront="light"] .pw textarea,
+[data-storefront="light"] .pw input,
+[data-storefront="light"] .pw .deck-question input,
+[data-storefront="light"] .pw .vd-ask label input,
+[data-storefront="light"] .pw .vd .vd-controls :is(input[type="search"], select),
+[data-storefront="light"] .pw .vd .vd-controls .vd-search input,
+[data-storefront="light"] .pw .vd-rename input,
+[data-storefront="light"] .pw .vd-copyfall textarea {
+  background: #fffdf8;
+  color: #14110e;
+  border-color: #b3a48c;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .vd-ask label input::placeholder,
+[data-storefront="light"] .pw .vd-controls input::placeholder {
+  color: #5c5348;
+}
+
+[data-storefront="light"] .pw aside,
+[data-storefront="light"] .pw-preview,
+[data-storefront="light"] .pw-bulletin,
+[data-storefront="light"] .pw-numbers > *,
+[data-storefront="light"] .pw-dial div,
+[data-storefront="light"] .pw-log [data-who="user"],
+[data-storefront="light"] .pw .pw-odds div,
+[data-storefront="light"] .pw .pw-pod article,
+[data-storefront="light"] .pw-map,
+[data-storefront="light"] .pw-graph,
+[data-storefront="light"] .pw-map button {
+  background: #f6f1e7;
+  color: #241c16;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw-log [data-who="user"] p {
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw .pw-primary,
+[data-storefront="light"] .pw-row button,
+[data-storefront="light"] .pw .pw-pod .pw-row button[aria-pressed="true"] {
+  background: #1a5c4a;
+  color: #fffdf8;
+}
+
+[data-storefront="light"] .pw .deck-question .pw-row button,
+[data-storefront="light"] .pw .pw-pod .pw-row button {
+  color: #241c16;
+  border-color: #b3a48c;
+  background: #fffdf8;
+}
+
+[data-storefront="light"] .pw .pw-odds strong {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pw .ex-combat {
+  background: #fffdf8;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .ex-combat summary,
+[data-storefront="light"] .pw .ex-combat h3,
+[data-storefront="light"] .ex-duel strong,
+[data-storefront="light"] .ex-duel i {
+  color: #14110e;
+}
+
+[data-storefront="light"] .ex-duel b {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .ex-duel > div,
+[data-storefront="light"] .ex-duel > div:last-child,
+[data-storefront="light"] .ex-study > div,
+[data-storefront="light"] .ex-draws article,
+[data-storefront="light"] .ex-games {
+  background: #f6f1e7;
+}
+
+[data-storefront="light"] .ex-combat .ex-row button {
+  border-color: #b3a48c;
+  background: #fffdf8;
+  color: #241c16;
+}
+
+[data-storefront="light"] .ex-result strong,
+[data-storefront="light"] .ex td[data-dir="1"],
+[data-storefront="light"] .ex-buy strong {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .ex td[data-dir="-1"],
+[data-storefront="light"] .pw .ex p.ex-risk {
+  color: #9a3412;
+}
+
+[data-storefront="light"] .pw .pw-primary:not(:disabled):hover,
+[data-storefront="light"] .pw-row button:not(:disabled):hover {
+  background: #14483a;
+  color: #fffdf8;
+}
+
+[data-storefront="light"] .pw .pw-chip,
+[data-storefront="light"] .pw a.pw-chip {
+  color: #241c16;
+  border-color: #b3a48c;
+  background: #fffdf8;
+}
+
+[data-storefront="light"] .pw .pw-flag {
+  background: #fff3e5;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .pw .deck-question,
+[data-storefront="light"] .pw .pw-pod {
+  background: #f6f1e7;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .deck-question label,
+[data-storefront="light"] .pw .vd-ask form label,
+[data-storefront="light"] .pw .pw-sigil,
+[data-storefront="light"] .pw .pw-pod h4,
+[data-storefront="light"] .pw-loss b {
+  color: #14110e;
+  text-shadow: none;
+}
+
+[data-storefront="light"] .pw .deck-question .pw-primary,
+[data-storefront="light"] .pw .deck-question .pw-row button:first-child,
+[data-storefront="light"] .pw .vd-ask label .pw-primary {
+  color: #6b3410;
+  border-color: #c56a22;
+  background: #fff3e5;
+}
+
+[data-storefront="light"] .pw .vd-ask label .pw-primary:disabled {
+  color: #5c5348;
+  background: #efe8db;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .deck-question.vd-ask > small,
+[data-storefront="light"] .pw .pw-sigil span,
+[data-storefront="light"] .pw .pw-thinking small,
+[data-storefront="light"] .deck-loading {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .pw .pw-bracket-seal {
+  background: linear-gradient(110deg, #fff8ee, #f6f1e7);
+  border-color: #c56a22;
+}
+
+[data-storefront="light"] .pw .pw-bracket-seal h3,
+[data-storefront="light"] .pw .pw-bracket-seal a,
+[data-storefront="light"] .pw .pw-crest span {
+  color: #6b3410;
+  text-shadow: none;
+}
+
+[data-storefront="light"] .pw .pw-bracket-seal p {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .pw .pw-crest {
+  background: radial-gradient(#f3e0c4, #efe0c8 65%);
+  box-shadow: inset 0 0 0 5px #fff8ee, inset 0 0 0 6px #c56a22;
+}
+
+[data-storefront="light"] .mana-morph__pip {
+  stroke: #6b3410;
+  filter: none;
+}
+
+[data-storefront="light"] .pw .vd,
+[data-storefront="light"] .pw:has(.vd) .vd {
+  --edge: #cfc4b0;
+  --gold: #7a4a10;
+  --muted: #3a3128;
+  color: #241c16;
+  background:
+    radial-gradient(ellipse 85% 820px at 15% 15%, rgba(196, 184, 150, 0.18), transparent 85%),
+    radial-gradient(ellipse 64% 820px at 95% 42%, rgba(90, 120, 150, 0.1), transparent),
+    #fffdf8;
+}
+
+[data-storefront="light"] .vd-mural {
+  background:
+    radial-gradient(ellipse at 62% 44%, rgba(90, 120, 150, 0.12) 0, transparent 46%),
+    radial-gradient(ellipse at 28% 30%, rgba(196, 184, 150, 0.16) 0, #f6f1e7 78%);
+}
+
+[data-storefront="light"] .vd-mural:after {
+  background:
+    linear-gradient(
+      90deg,
+      #f6f1e7f2,
+      #f6f1e7d8 20%,
+      #f6f1e7aa 34%,
+      transparent 53%,
+      transparent 72%,
+      #f6f1e7c4
+    ),
+    linear-gradient(0deg, #fffdf8 0, #f6f1e788 18%, transparent 36%, transparent 85%, #f6f1e766);
+}
+
+[data-storefront="light"] .pw .vd h3,
+[data-storefront="light"] .pw .vd .vd-intro h3,
+[data-storefront="light"] .pw .vd .vd-top .vd-intro h3,
+[data-storefront="light"] .pw .vd-pile h4,
+[data-storefront="light"] .pw .vd-bank h4,
+[data-storefront="light"] .pw .vd-bench h4 {
+  color: #14110e;
+  text-shadow: none;
+}
+
+[data-storefront="light"] .pw .vd .vd-intro small,
+[data-storefront="light"] .vd-facts,
+[data-storefront="light"] .pw .vd .vd-facts,
+[data-storefront="light"] .pw .vd .vd-top .vd-intro .vd-facts,
+[data-storefront="light"] .vd-name,
+[data-storefront="light"] .vd-tools label,
+[data-storefront="light"] .pw .vd-copyfall,
+[data-storefront="light"] .pw .vd-rename span,
+[data-storefront="light"] .pw .vd-legend .deck-symbol-legend,
+[data-storefront="light"] .pw .vd-legend .deck-symbol-legend__note,
+[data-storefront="light"] .pw .vd-bench p,
+[data-storefront="light"] .pw .vd-list li button small {
+  color: #3a3128;
+  text-shadow: none;
+}
+
+[data-storefront="light"] .vd-facts strong,
+[data-storefront="light"] .vd-issue,
+[data-storefront="light"] .vd-reserve summary,
+[data-storefront="light"] .vd-stacks .vd-cost,
+[data-storefront="light"] .vd-name em,
+[data-storefront="light"] .pw .vd-list li button b,
+[data-storefront="light"] .pw .vd-why small,
+[data-storefront="light"] .pw .vd-synergy small,
+[data-storefront="light"] .pw .vd-synergy em,
+[data-storefront="light"] .pw .vd-binder-token-label {
+  color: #7a4a10;
+}
+
+[data-storefront="light"] .pw .vd-tally button,
+[data-storefront="light"] .pw .vd-tools button,
+[data-storefront="light"] .pw .vd-bottom,
+[data-storefront="light"] .pw .vd-close,
+[data-storefront="light"] .pw .vd-facets button,
+[data-storefront="light"] .pw .vd-status button,
+[data-storefront="light"] .pw .vd-tokens .deck-toolbar-chip,
+[data-storefront="light"] .pw .vd-cardmarks .professor-mtg-icon-btn,
+[data-storefront="light"] .pw .vd .vd-switch button {
+  background: #fffdf8;
+  color: #241c16;
+  border-color: #b3a48c;
+}
+
+[data-storefront="light"] .pw .vd-tally b,
+[data-storefront="light"] .pw .vd-top .vd-tally button,
+[data-storefront="light"] .pw .vd-top .vd-tally b {
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw .vd-tools .vd-gold,
+[data-storefront="light"] .pw .vd-tools button[aria-pressed="true"],
+[data-storefront="light"] .pw .vd-bottom[aria-pressed="true"],
+[data-storefront="light"] .pw .vd-facets button[aria-pressed="true"] {
+  background: #efc58a;
+  color: #23191c;
+  border-color: #c56a22;
+}
+
+[data-storefront="light"] .pw .vd-tools select,
+[data-storefront="light"] .pw .vd-tools input[type="search"],
+[data-storefront="light"] .pw .vd .vd-controls .vd-search input,
+[data-storefront="light"] .pw .vd .vd-controls input[type="search"] {
+  background-color: #fffdf8;
+  color: #14110e;
+  border-color: #b3a48c;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .vd .vd-tools .vd-search:before,
+[data-storefront="light"] .pw .vd-legality,
+[data-storefront="light"] .pw .vd-reader > span {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pw .vd-reader {
+  background: #f6f1e7;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .vd-reader button {
+  background: #fffdf8;
+  color: #241c16;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .vd-reader button:hover {
+  color: #14110e;
+  background: #efe8db;
+}
+
+[data-storefront="light"] .pw .pw-nav.dr-tabs .vd-extra-tabs {
+  background: #efe8db;
+}
+
+[data-storefront="light"] .pw .pw-nav.dr-tabs details.dr-more:has([aria-pressed="true"]) summary {
+  color: #6b3410;
+}
+
+[data-storefront="light"] .pw .vd-swap-tray {
+  background: #fffdf8;
+  box-shadow: 0 -8px 20px rgba(60, 40, 20, 0.12);
+}
+
+[data-storefront="light"] .pw .vd-swap-tray > span {
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw .deck-question.vd-ask form label:has(input:placeholder-shown)::after {
+  color: #5c5348;
+}
+
+[data-storefront="light"] .pw .vd-top .vd-tally,
+[data-storefront="light"] .pw .vd .vd-top .vd-tally {
+  background: #f6f1e7;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .pw-nav.dr-tabs {
+  background: #f6f1e7;
+  box-shadow: none;
+  border-block-color: #e0d6c4;
+}
+
+[data-storefront="light"] .pw .pw-nav.dr-tabs button,
+[data-storefront="light"] .pw .pw-nav.dr-tabs button svg {
+  color: #241c16;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .pw-nav.dr-tabs button:hover {
+  color: #14110e;
+  background: #efe8db;
+}
+
+[data-storefront="light"] .pw .pw-nav.dr-tabs button[aria-pressed="true"],
+[data-storefront="light"] .pw .vd-tools .vd-switch button[aria-pressed="true"],
+[data-storefront="light"] .pw .dr-tabs button[aria-pressed="true"] {
+  color: #6b3410;
+  background: #fff3e5;
+  border-color: #c56a22;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .pw-nav.dr-tabs button[aria-pressed="true"] svg,
+[data-storefront="light"] .pw .dr-tabs .dr-more summary {
+  color: #9a4e12;
+}
+
+[data-storefront="light"] .pw .vd .vd-bank,
+[data-storefront="light"] .pw .vd-hand,
+[data-storefront="light"] .pw .vd-bench,
+[data-storefront="light"] .pw .vd-status,
+[data-storefront="light"] .pw .vd-log > div,
+[data-storefront="light"] .pw .vd-tokens li,
+[data-storefront="light"] .pw .vd-stacks .vd-tile,
+[data-storefront="light"] .pw .vd-list li button {
+  background: #f6f1e7;
+  color: #241c16;
+  border-color: #cfc4b0;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .vd-bank h4 b,
+[data-storefront="light"] .vd-pile h4 b,
+[data-storefront="light"] .pw .vd-bench h4 b {
+  background: #fffdf8;
+  color: #7a4a10;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .vd-face {
+  background: linear-gradient(150deg, #efe8db, #e4dccb);
+}
+
+[data-storefront="light"] .vd-face > span {
+  color: #6b3410;
+}
+
+[data-storefront="light"] .pw .vd-dialog,
+[data-storefront="light"] .pw .vd-search .professor-mtg-pop,
+[data-storefront="light"] .pw .vd-dialog .professor-mtg-pop {
+  background: #fffdf8;
+  color: #241c16;
+  border-color: #c56a22;
+}
+
+[data-storefront="light"] .pw .vd-detail p,
+[data-storefront="light"] .pw .vd-prints .professor-mtg-pop-item,
+[data-storefront="light"] .pw .vd-search .professor-mtg-pop-item > button {
+  color: #241c16;
+}
+
+[data-storefront="light"] .pw .vd-search .professor-mtg-pop-item--active {
+  background: #efe8db;
+}
+
+[data-storefront="light"] .pw .vd-bar {
+  background: #f6f1e7;
+  border-bottom-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .vd-bar button,
+[data-storefront="light"] .pw .vd-linkpick strong,
+[data-storefront="light"] .pw .vd-linkpick button {
+  color: #7a4a10;
+}
+
+[data-storefront="light"] .pw .vd-detail .vd-linkpick {
+  background: #f6f1e7;
+}
+
+[data-storefront="light"] .pw .vd-binder-tab {
+  background: linear-gradient(#fffdf8, #efe8db);
+  color: #241c16;
+  border-color: #b3a48c;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .vd-binder-tab[aria-expanded="true"] {
+  background: #fff3e5;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .pw .vd-binder-tab--error,
+[data-storefront="light"] .pw .vd-binder-tab--error[aria-expanded="true"] {
+  background: #f8e4e2;
+  color: #7a1f1f;
+  border-color: #c56a6a;
+}
+
+[data-storefront="light"] .pw .vd-legend .deck-symbol-legend__item--on {
+  background: #fff3e5;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .pw .dr-readout button,
+[data-storefront="light"] .pw .vd .vd-top .dr-readout button,
+[data-storefront="light"] .pw .dr-readout .dr-score,
+[data-storefront="light"] .pw .vd-top .dr-readout .dr-score {
+  background: #fffdf8;
+  border-color: #cfc4b0;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .dr-readout small,
+[data-storefront="light"] .pw .dr-score small,
+[data-storefront="light"] .dr-readout span,
+[data-storefront="light"] .pw .dr-caption {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .pw .dr-readout strong,
+[data-storefront="light"] .pw .dr-score strong,
+[data-storefront="light"] .pw .dr-meter,
+[data-storefront="light"] .pw .dr-goal label {
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw .dr-goal {
+  background: #f6f1e7;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .ex,
+[data-storefront="light"] .pw .ex-open,
+[data-storefront="light"] .pw .ex-watch,
+[data-storefront="light"] .pw .ex-coach,
+[data-storefront="light"] .pw .ca,
+[data-storefront="light"] .pw .ca-summary,
+[data-storefront="light"] .pw .prof-reading,
+[data-storefront="light"] .sky-panel {
+  --mint: #1a5c4a;
+  --brass: #7a4a10;
+  --ink: #241c16;
+  --gold: #7a4a10;
+  --muted: #3a3128;
+  --aqua: #1a5c4a;
+  --teal: #1a5c4a;
+  color: #241c16;
+  background: #fffdf8;
+  border-color: #cfc4b0;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .ex header h2,
+[data-storefront="light"] .pw .ex h3,
+[data-storefront="light"] .pw .ex-watch h3,
+[data-storefront="light"] .pw .ex-open b,
+[data-storefront="light"] .pw .ex-coach b,
+[data-storefront="light"] .pw .ca-summary h3,
+[data-storefront="light"] .pw .ca header h3,
+[data-storefront="light"] .pw .ca-info h4,
+[data-storefront="light"] .pw .prof-reading h3,
+[data-storefront="light"] .pw .prof-reading h4,
+[data-storefront="light"] .pw .prof-reading summary,
+[data-storefront="light"] .sky-panel .sky-title h3 {
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw .ex,
+[data-storefront="light"] .pw .ca,
+[data-storefront="light"] .pw .prof-reading p,
+[data-storefront="light"] .pw .prof-reading .prof-essay > div:first-of-type p,
+[data-storefront="light"] .sky-panel {
+  color: #241c16;
+}
+
+[data-storefront="light"] .pw .ca small,
+[data-storefront="light"] .pw .ca-summary small,
+[data-storefront="light"] .pw .prof-reading small,
+[data-storefront="light"] .sky-panel small {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pw .ca .ca-scene > small,
+[data-storefront="light"] .ca footer,
+[data-storefront="light"] .ca summary,
+[data-storefront="light"] .pw .ex p,
+[data-storefront="light"] .pw .ex-watch p,
+[data-storefront="light"] .pw .ex-coach p {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .pw .ca :is(button:not(.oracle-copy, .oracle-hotspot, .oracle-inline), select, input),
+[data-storefront="light"] .pw .ca-summary > button,
+[data-storefront="light"] .sky-pager button,
+[data-storefront="light"] .sky-tools button {
+  color: #241c16;
+  border-color: #b3a48c;
+  background: #fffdf8;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .ca option {
+  background: #fffdf8;
+  color: #14110e;
+}
+
+[data-storefront="light"] .pw .ca .ca-tabs button[aria-pressed="true"],
+[data-storefront="light"] .pw .ca-summary > button,
+[data-storefront="light"] .pw .ca-buttons button:last-of-type:not(:only-child) {
+  background: #efc58a;
+  color: #23191c;
+  border-color: #c56a22;
+}
+
+[data-storefront="light"] .pw .ca .ca-tabs {
+  background: #efe8db;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .ca .ca-tabs button {
+  color: #241c16;
+}
+
+[data-storefront="light"] .pw .ca .ca-tabs button:hover {
+  color: #6b3410;
+}
+
+[data-storefront="light"] .sky {
+  background:
+    radial-gradient(ellipse at 23% 28%, #efe8db, transparent 57%),
+    radial-gradient(ellipse at 83% 78%, #fff3e5, transparent 58%), #fffdf8;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .build-wait {
+  background:
+    radial-gradient(ellipse at 18% 0%, #efe8db, transparent 52%),
+    radial-gradient(ellipse at 88% 12%, #fff3e5, transparent 46%),
+    #fffdf8;
+  color: #241c16;
+}
+
+[data-storefront="light"] .build-wait__commander,
+[data-storefront="light"] .build-wait__note h3 {
+  color: #14110e;
+}
+
+[data-storefront="light"] .build-wait__label,
+[data-storefront="light"] .build-wait__note p,
+[data-storefront="light"] .build-wait__stages li,
+[data-storefront="light"] .build-wait__id {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .build-wait__percent,
+[data-storefront="light"] .build-wait__stages li[data-state="active"] {
+  color: #7a4a10;
+}
+
+[data-storefront="light"] .build-wait__bar {
+  background: #e4dccb;
+}
+
+[data-storefront="light"] .build-wait__stages li {
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .build-wait__stages li[data-state="done"] {
+  color: #1a5c4a;
+  border-color: #8fbfb0;
+}
+
+[data-storefront="light"] .build-wait__stages li[data-state="active"] {
+  border-color: #c56a22;
+  background: #fff3e5;
+}
+
+[data-storefront="light"] .build-wait__note {
+  background: #f6f1e7;
+  border-color: #cfc4b0;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .build-wait__note small {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] dialog.td-dialog,
+[data-storefront="light"] .td-panel {
+  color-scheme: light;
+  background: #fffdf8;
+  color: #241c16;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .td-dialog .td-close {
+  background: #f6f1e7;
+  border-color: #b3a48c;
+  color: #241c16;
+}
+
+[data-storefront="light"] .td-panel .td-brand,
+[data-storefront="light"] .td-panel h3,
+[data-storefront="light"] .td-panel :is(a, button) {
+  color: #6b3410;
+}
+
+[data-storefront="light"] .td-panel .td-brand span,
+[data-storefront="light"] .td-panel h3 + p,
+[data-storefront="light"] .td-panel label,
+[data-storefront="light"] .td-panel .td-hint,
+[data-storefront="light"] .td-panel .td-date,
+[data-storefront="light"] .td-panel .td-steps {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .td-panel select,
+[data-storefront="light"] .td-panel textarea {
+  background: #fffdf8;
+  color: #14110e;
+  border-color: #b3a48c;
+}
+
+[data-storefront="light"] .td-panel .td-row,
+[data-storefront="light"] .td-panel .td-tools {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .td-panel .td-copy {
+  background: #e7f3ef;
+  color: #1a5c4a;
+  border-color: #8fbfb0;
+}
+
+[data-storefront="light"] .td-panel .td-visit {
+  color: #2b1a07;
+}
+
+[data-storefront="light"] .td-panel .td-warning {
+  background: #fff3e5;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .brx,
+[data-storefront="light"] .brx-form,
+[data-storefront="light"] .brx-heading,
+[data-storefront="light"] .brx-note,
+[data-storefront="light"] .brx-bottom {
+  --brx-gold: #7a4a10;
+  --brx-aqua: #1a5c4a;
+  --brx-body: #3a3128;
+  color: #241c16;
+}
+
+[data-storefront="light"] .brx,
+[data-storefront="light"] .brx-form,
+[data-storefront="light"] .brx-note {
+  background: #fffdf8;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .brx-page .brx-heading h1,
+[data-storefront="light"] .brx .brx-banner h2,
+[data-storefront="light"] .brx .brx-body h3 {
+  color: #14110e;
+}
+
+[data-storefront="light"] .brx-form > textarea {
+  color: #14110e;
+  background: #fffdf8;
+  border-color: #b3a48c;
+}
+
+[data-storefront="light"] .brx-form > textarea::placeholder {
+  color: #5c5348;
+}
+
+[data-storefront="light"] .shelf-page,
+[data-storefront="light"] .shelf-intro :is(h1, h2) {
+  color: #14110e;
+}
+
+[data-storefront="light"] .shelf-intro p,
+[data-storefront="light"] .shelf-count {
+  color: #3a3128;
+  opacity: 1;
+}
+
+[data-storefront="light"] .shelf-find > input,
+[data-storefront="light"] .shelf-retry {
+  background: #fffdf8;
+  color: #14110e;
+  box-shadow: none;
+  border: 1px solid #b3a48c;
+}
+
+[data-storefront="light"] .shelf-find > input::placeholder {
+  color: #5c5348;
+}
+
+[data-storefront="light"] .shelf-folders button {
+  border-color: #b3a48c;
+  background: #fffdf8;
+  color: #241c16;
+}
+
+[data-storefront="light"] .shelf-folders button[aria-pressed="true"] {
+  background: #e7f3ef;
+  border-color: #1a5c4a;
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pt {
+  background: radial-gradient(ellipse at center, #f6f1e7, #efe8db 70%);
+  color: #241c16;
+}
+
+[data-storefront="light"] dialog.pt::backdrop {
+  background: #efe8db;
+}
+
+[data-storefront="light"] .pt-bar,
+[data-storefront="light"] .pt-zones {
+  background: #fffdf8;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pt-stat,
+[data-storefront="light"] .pt-label,
+[data-storefront="light"] .pt-hint {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .pt-stat strong {
+  color: #14110e;
+}
+
+[data-storefront="light"] .pt-stat button,
+[data-storefront="light"] .pt-bar > button,
+[data-storefront="light"] .pt-close,
+[data-storefront="light"] .pt-label button,
+[data-storefront="light"] .pt-tools button,
+[data-storefront="light"] .pt-menu button {
+  border-color: #b3a48c;
+  background: #fffdf8;
+  color: #241c16;
+}
+
+[data-storefront="light"] .pw .db-bridge,
+[data-storefront="light"] .pw .db-selection,
+[data-storefront="light"] .pw .db-controls {
+  background: #f6f1e7;
+  border-color: #cfc4b0;
+  box-shadow: none;
+  color: #241c16;
+}
+
+[data-storefront="light"] .pw .db-bridge > button.db-binder.op-trigger,
+[data-storefront="light"] .db-bridge small,
+[data-storefront="light"] .db-dialog header small {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pw :is(.db-bridge, .db-selection, .db-controls, .db-dialog, .db-notice) button,
+[data-storefront="light"] .pw a.db-source {
+  color: #241c16;
+  border-color: #b3a48c;
+  background: #fffdf8;
+  box-shadow: none;
+}
+
+[data-storefront="light"] .pw .db-selection {
+  background: #e7f3ef;
+  border-color: #8fbfb0;
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pw .db-dialog {
+  color: #241c16;
+  background: #fffdf8;
+  border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .pw .db-card > strong,
+[data-storefront="light"] .pw .vd .vd-tile[data-selected="true"] .vd-name {
+  color: #1a5c4a;
+}
+
+[data-storefront="light"] .pw .vd .vd-tally .vd-curve {
+  background: #fffdf8;
+  color: #14110e;
+  box-shadow: inset 0 0 0 1px #cfc4b0;
+}
+
+[data-storefront="light"] .deck-origin-badge--user {
+  border-color: #6d4bb3;
+  background: #efe8ff;
+  color: #4c2d86;
+}
+
+[data-storefront="light"] .deck-origin-badge--professor {
+  border-color: #c56a22;
+  background: #fff3e5;
+  color: #7a4a10;
+}
+
+[data-storefront="light"] .professor-mtg-chip--in-stock {
+  color: #146c43;
+}
+
+[data-storefront="light"] .professor-mtg-chip--owned {
+  color: #1d4f91;
+}
+
+[data-storefront="light"] .deck-symbol-legend,
+[data-storefront="light"] .deck-symbol-legend__note {
+  color: #3a3128;
+  opacity: 1;
+}
+
+[data-storefront="light"] .deck-symbol-legend__item--on {
+  background: #fff3e5;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .deck-symbol-tip {
+  background: #fffdf8;
+  color: #241c16;
+  border-color: #cfc4b0;
+}

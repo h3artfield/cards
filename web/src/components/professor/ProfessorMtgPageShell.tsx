@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import "./storefront-light-deck.css";
 
 /**
  * Page wrapper for the Professor surfaces.

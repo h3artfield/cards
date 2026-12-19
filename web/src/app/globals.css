@@ -1285,13 +1285,43 @@ button {
     linear-gradient(180deg, transparent 0%, transparent 42%, rgba(4, 5, 8, 0.78) 100%);
 }
 
+[data-storefront="light"] .professor-mtg-page {
+  color-scheme: light;
+}
+
 [data-storefront="light"] .professor-mtg-page--identity {
-  background-color: #07080c;
-  color: #e8edf2;
+  background-color: #f6f1e7;
+  color: #241c16;
 }
 
 [data-storefront="light"] .professor-mtg-page--identity .professor-mtg-backdrop {
-  display: block;
+  display: none;
+}
+
+[data-storefront="light"] .professor-mtg-chamber__inner {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(60, 40, 20, 0.08),
+    0 16px 36px -18px rgba(60, 40, 20, 0.28);
+}
+
+[data-storefront="light"] .professor-mtg-chamber__inner::before {
+  background-image: radial-gradient(rgba(60, 40, 20, 0.18) 0.4px, transparent 0.5px);
+}
+
+[data-storefront="light"] .professor-mtg-link {
+  color: #9a4e12;
+}
+
+[data-storefront="light"] .professor-mtg-link:hover {
+  color: #6b3410;
+}
+
+[data-storefront="light"] .professor-mtg-title,
+[data-storefront="light"] .professor-mtg-page h1,
+[data-storefront="light"] .professor-mtg-page h2,
+[data-storefront="light"] .professor-mtg-page h3 {
+  color: #14110e;
 }
 
 .professor-mtg-input {

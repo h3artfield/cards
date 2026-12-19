@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { Cinzel, DM_Sans, Geist } from "next/font/google";
 import "./globals.css";
+import "@/components/professor/storefront-light-deck.css";
 import { CustomerProvider } from "@/context/CustomerContext";
 import { StorefrontThemeToggle } from "@/components/StorefrontThemeToggle";
 

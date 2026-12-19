@@ -2,8 +2,18 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { StorefrontThemeSwitch } from "@/components/StorefrontThemeToggle";
+
+function readStorefrontTheme(): "light" | "dark" {
+  if (typeof document === "undefined") return "dark";
+  return document.documentElement.dataset.storefront === "light" ? "light" : "dark";
+}
+
+function subscribeStorefrontTheme(onChange: () => void) {
+  window.addEventListener("tgl-storefront-theme", onChange);
+  return () => window.removeEventListener("tgl-storefront-theme", onChange);
+}
 
 export type CustomerStoreNavTab =
   | "main-site"
@@ -52,6 +62,12 @@ export function CustomerStoreNavV1({
   logoUrl?: string | null;
   storeName?: string;
 }) {
+  const storefrontTheme = useSyncExternalStore(
+    subscribeStorefrontTheme,
+    readStorefrontTheme,
+    () => (variant === "light" ? "light" : "dark"),
+  );
+  const tone = variant === "light" || storefrontTheme === "light" ? "light" : "dark";
   const store = encodeURIComponent(slug);
   const mark = logoUrl || (slug === "the-game-lodge" ? "/brand/tgl-logo-wreath.png" : null);
   const title = storeName || (slug === "the-game-lodge" ? "The Game Lodge" : slug.replaceAll("-", " "));
@@ -86,29 +102,29 @@ export function CustomerStoreNavV1({
   }
 
   const activeClass =
-    variant === "light"
+    tone === "light"
       ? "border-[#6B3410] text-[#6B3410]"
       : "border-[#f2913d] text-[#ffb06a]";
   const inactiveClass =
-    variant === "light"
-      ? "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900"
+    tone === "light"
+      ? "border-transparent text-[#3a3128] hover:border-[#cfc4b0] hover:text-[#14110e]"
       : "border-transparent text-[var(--text-lo)] hover:border-[var(--line)] hover:text-[var(--text-hi)]";
   const menuItemClass =
-    variant === "light"
-      ? "text-gray-800 hover:bg-gray-100"
+    tone === "light"
+      ? "text-[#241c16] hover:bg-[#efe8db]"
       : "text-[var(--text-hi)] hover:bg-[var(--ink-700)]";
   const menuActiveClass =
-    variant === "light" ? "bg-orange-50 text-[#c56a22]" : "bg-[var(--ink-700)] text-[#ffb06a]";
+    tone === "light" ? "bg-[#fff3e5] text-[#9a4e12]" : "bg-[var(--ink-700)] text-[#ffb06a]";
   const panelClass =
-    variant === "light"
-      ? "border-gray-200 bg-white"
+    tone === "light"
+      ? "border-[#cfc4b0] bg-[#fffdf8]"
       : "border-[var(--line)] bg-[var(--ink-800)]";
 
   return (
     <>
       <nav
         className={`${mobileOnly || hideDesktop ? "hidden" : tabsAlways ? "flex overflow-x-auto" : "hidden lg:flex"} relative flex-nowrap items-center justify-start lg:justify-center gap-x-1 xl:gap-x-2 border-b py-1 lg:px-14 ${
-          variant === "light" ? "border-gray-200" : "border-[var(--line-subtle)]"
+          tone === "light" ? "border-[#cfc4b0]" : "border-[var(--line-subtle)]"
         }`}
         aria-label="Store"
       >
@@ -137,7 +153,7 @@ export function CustomerStoreNavV1({
         panelClass={panelClass}
         menuItemClass={menuItemClass}
         menuActiveClass={menuActiveClass}
-        borderClass={variant === "light" ? "border-gray-200 text-gray-700" : "border-[var(--line-subtle)] text-[var(--text-hi)]"}
+        borderClass={tone === "light" ? "border-[#cfc4b0] text-[#241c16]" : "border-[var(--line-subtle)] text-[var(--text-hi)]"}
       />
       )}
     </>
