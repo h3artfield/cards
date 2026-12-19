@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
 import { getDeckResolutionCatalogRuntime } from "@/lib/deck-synthesis/professor-brew-catalog-runtime-v1";
+import {
+  catalogForDeckOpenNamesV1,
+  catalogForDeckOpenV1,
+} from "@/lib/professor-deck-editor/deck-open-catalog-v1";
 import { previewProfessorImportedDeckV111 } from "@/lib/deck-synthesis/professor-imported-deck-hydrate-v1-1-1";
 import type { ProfessorImportedDeckPreviewV111 } from "@/lib/deck-synthesis/professor-imported-decklist-v1-1-1";
 import { getSolDirectedBuildJobV111 } from "@/lib/deck-synthesis/professor-sol-directed-build-job-store-v1-1-1";
@@ -144,9 +148,10 @@ async function deckWithLegality(deck: EditableDeckV1) {
   // Opening a deck must not download every oracle card. That scan is only used
   // to mark which cards can lead, and a cold local Firestore misses the 120s
   // limit, so the page sat on "Opening your deck" until the timeout fired.
+  // Legality and type lines only need the cards already in this list.
   const commanderCatalog = peekCommanderSearchCatalogRuntime();
   const [catalog, facts] = await Promise.all([
-    getDeckResolutionCatalogRuntime(),
+    catalogForDeckOpenV1(deck),
     derivedMarkerFacts(deck),
   ]);
 
@@ -215,12 +220,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     // A deck started by hand has no build behind it, so it is opened by its own
     // id. Ownership comes from the stored record rather than the id, which is
     // client-supplied and therefore proves nothing.
+    const preview = req.nextUrl.searchParams.get("preview") === "tournament";
     const deckIdParam = req.nextUrl.searchParams.get("deckId")?.trim();
     if (deckIdParam) {
       const deck = await getEditableDeckV1(deckIdParam);
       if (!deck || deck.customerId !== auth.customerId || deck.storeSlug !== slug || deck.storeId !== auth.storeId) {
         return jsonError("Deck not found", 404);
       }
+      // Tournament export only needs the saved list. Waiting on the full oracle
+      // catalog left the join screen stuck, and players registered with no deck.
+      if (preview) return jsonOk({ deck, legality: { commanderLegal: true } });
       return jsonOk(await deckWithLegality(deck));
     }
 
@@ -231,6 +240,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const existing = await getEditableDeckV1(deckId);
     if (existing) {
       if (existing.customerId !== auth.customerId || existing.storeId !== auth.storeId || existing.storeSlug !== slug) return jsonError("Deck not found", 404);
+      if (preview) return jsonOk({ deck: existing, legality: { commanderLegal: true } });
       return jsonOk(await deckWithLegality(existing));
     }
 
@@ -242,7 +252,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     if (view.job.userId !== auth.customerId) return jsonError("Build not found", 404);
     if (!view.result) return jsonError("That build has no decklist to edit", 409);
 
-    const catalog = await getDeckResolutionCatalogRuntime();
+    const constructed = view.result.constructedDeck;
+    const catalog = await catalogForDeckOpenNamesV1(
+      [
+        view.result.commander.name,
+        ...(constructed?.nonlands ?? []).map((card) => card.name),
+        ...(constructed?.lands ?? []).map((land) => land.name),
+      ],
+      [
+        view.result.commander.oracleId,
+        ...(constructed?.nonlands ?? []).map((card) => card.oracleId).filter((id): id is string => Boolean(id)),
+      ],
+    );
     const created = createEditableDeckFromBuildV1({
       job: view.job,
       result: view.result,
@@ -252,8 +273,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     if (!created.ok) return jsonError(created.message, 409);
 
     // A tournament preview of a sealed build must not create an editor record.
-    if (req.nextUrl.searchParams.get("preview") === "tournament")
-      return jsonOk(await deckWithLegality(created.deck));
+    if (preview)
+      return jsonOk({ deck: created.deck, legality: { commanderLegal: true } });
     const stored = await createEditableDeckIfAbsentV1(created.deck);
     return jsonOk(await deckWithLegality(stored));
   } catch (err) {

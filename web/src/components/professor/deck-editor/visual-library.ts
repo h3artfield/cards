@@ -2,6 +2,29 @@ import { deckCommandersV1, deckCardKeyV1 } from "@/lib/professor-deck-editor/typ
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
 import type { DeckEditorDeck } from "./types";
 
+const COLOR_ORDER = ["W", "U", "B", "R", "G"];
+export type LibrarySort = "mana" | "name" | "type" | "color";
+
+/** Commanders first, then the mainboard. Bench and cut stay off this paste. */
+export function fullDeckList(deck: DeckEditorDeck): string {
+  const leaders = deckCommandersV1(deck).map((card) => "1 " + card.name);
+  const main = deck.cards
+    .filter((card) => card.board === "mainboard")
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((card) => card.copies + " " + card.name);
+  return [...leaders, ...main].join("\n");
+}
+
+function colorKey(card: Piece) {
+  const colors = (card.colorIdentity ?? []).filter((c) => COLOR_ORDER.includes(c));
+  if (!colors.length) return "0";
+  return colors
+    .slice()
+    .sort((a, b) => COLOR_ORDER.indexOf(a) - COLOR_ORDER.indexOf(b))
+    .join("");
+}
+
 // The editor is authoritative, including optimistic edits. Analysis is optional enrichment.
 export function livePieces(deck: DeckEditorDeck, evidence: Piece[] = []): Piece[] {
   const facts = new Map(evidence.map((c) => [c.key, c]));
@@ -38,6 +61,7 @@ export function livePieces(deck: DeckEditorDeck, evidence: Piece[] = []): Piece[
           key: c.cardKey,
           typeLine,
           manaCost: c.display?.manaCost ?? known?.manaCost,
+          colorIdentity: c.display?.colorIdentity ?? known?.colorIdentity,
           mv: c.display?.manaValue ?? known?.mv ?? null,
           land: typeLine ? /\bland\b/i.test(typeLine.split("//")[0]) : c.isLand,
           quantity: c.copies,
@@ -76,7 +100,9 @@ export function groupLibrary(
   search: string,
   roles: (c: Piece) => string[],
   filed?: (c: Piece) => string | undefined,
+  sort?: LibrarySort,
 ) {
+  const orderBy: LibrarySort = sort ?? (alphabetical ? "name" : "mana");
   const buckets = new Map<string, Piece[]>(),
     q = search.trim().toLowerCase();
   for (const c of cards) {
@@ -103,9 +129,12 @@ export function groupLibrary(
     buckets.get(label)!.push(c);
   }
   for (const rows of buckets.values())
-    rows.sort(
-      (a, b) => (alphabetical ? 0 : (a.mv ?? Infinity) - (b.mv ?? Infinity)) || a.name.localeCompare(b.name),
-    );
+    rows.sort((a, b) => {
+      if (orderBy === "name") return a.name.localeCompare(b.name);
+      if (orderBy === "type") return a.typeLine.localeCompare(b.typeLine) || a.name.localeCompare(b.name);
+      if (orderBy === "color") return colorKey(a).localeCompare(colorKey(b)) || a.name.localeCompare(b.name);
+      return (a.mv ?? Infinity) - (b.mv ?? Infinity) || a.name.localeCompare(b.name);
+    });
   return [...buckets].sort(([a], [b]) =>
     group === "Type"
       ? order.indexOf(a) - order.indexOf(b)

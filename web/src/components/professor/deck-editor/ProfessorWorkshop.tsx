@@ -51,6 +51,8 @@ import { commanderReply, readTheme, type Redesign } from "@/lib/professor-deck-e
 import { Ink } from "./Ink";
 import { livePieces } from "./visual-library";
 import { VisualDeck, type DeckTools } from "./VisualDeck";
+import { DeckLoading } from "./DeckLoading";
+import { MorphingManaPips } from "./ManaPipMark";
 import { cautionFor, relevantNews, officialNews, type Bulletin } from "@/lib/professor-deck-editor/bulletins";
 import { stories, discoveries } from "@/lib/semantic-visualization/route-finder";
 import { TableNotes } from "./TableNotes";
@@ -63,8 +65,25 @@ import { ProfessorReading } from "./ProfessorReading";
 
 import { useWorkshopHistory } from "./useWorkshopHistory";
 const tabs = ["Deck", "Report", "Matchups", "Table fit", "Card map", "Tune", "Draw odds", "Updates"] as const;
+const unanalyzedTabs = ["Deck", "Analyze", "Table fit"] as const;
 const goals: Goal[] = ["Balance", "Bracket", "Connections", ...jobs];
-type Tab = (typeof tabs)[number] | "Experiments" | "TopDeck";
+type Tab = (typeof tabs)[number] | "Experiments" | "TopDeck" | "Analyze";
+const IDENTITY_WASH: Record<string, string> = {
+  W: "rgba(196, 184, 150, 0.16)",
+  U: "rgba(52, 96, 148, 0.22)",
+  B: "rgba(78, 64, 98, 0.24)",
+  R: "rgba(138, 62, 52, 0.20)",
+  G: "rgba(52, 102, 70, 0.22)",
+};
+function identityWashes(colors: string[]) {
+  if (!colors.length) return ["rgba(78, 90, 112, 0.14)", "rgba(52, 62, 80, 0.12)", "rgba(30, 36, 48, 0.20)"];
+  const washes = colors.map((color) => IDENTITY_WASH[color] ?? "rgba(78, 90, 112, 0.22)");
+  while (washes.length < 3) washes.push(washes[washes.length - 1]!);
+  return washes.slice(0, 3);
+}
+function tabLabel(tab: Tab) {
+  return tab === "Table fit" ? "Bracket" : tab;
+}
 import { useDeckBridge } from "./DeckBridge";
 type Message = { modelText?:string;
   nextCheck?:{goal:Goal;lane:string|null};
@@ -111,11 +130,7 @@ function wantsAddThose(question: string) {
 function ProfessorThinking({ detail }: { detail?: string }) {
   return (
     <p className="rt-working pw-thinking" role="status">
-      <span className="pw-pips" aria-hidden="true">
-        <i className="deck-mana-pip deck-mana-pip--r">R</i>
-        <i className="deck-mana-pip deck-mana-pip--u">U</i>
-        <i className="deck-mana-pip deck-mana-pip--g">G</i>
-      </span>
+      <MorphingManaPips />
       <span>
         Professor thinking
         {detail ? <small>{detail}</small> : null}
@@ -254,6 +269,7 @@ function Session({
 
   const { deck, legality } = editor.payload!;
   const awaitingAnalysis = deck.buildId == null && deck.professorReview?.status !== "complete";
+  const visibleTabs = awaitingAnalysis ? unanalyzedTabs : tabs;
   const [analysisStarting, setAnalysisStarting] = useState(false);
   const [analysisError, setAnalysisError] = useState("");
   async function runAnalysis() {
@@ -280,10 +296,27 @@ function Session({
     return () => window.clearInterval(timer);
   }, [deck.professorReview?.status, editor]);
   const stale = !loaded || editor.saving || deck.revision !== data.revision;
-  const [tab, view] = useState<Tab>(() => {
-    const total = deck.cards.reduce((n, c) => n + (c.board === "mainboard" ? c.copies : 0), deck.partner ? 2 : 1);
-    return deck.buildId && deck.reportVersion === 2 && total === 100 ? "Report" : "Deck";
-  });
+  const [tab, view] = useState<Tab>("Deck");
+  useEffect(() => {
+    const page = document.querySelector(".professor-mtg-page");
+    if (!(page instanceof HTMLElement)) return;
+    const [first, second, third] = identityWashes(deckColorIdentityV1(deck));
+    page.style.setProperty("--deck-ci-1", first);
+    page.style.setProperty("--deck-ci-2", second);
+    page.style.setProperty("--deck-ci-3", third);
+    return () => {
+      page.style.removeProperty("--deck-ci-1");
+      page.style.removeProperty("--deck-ci-2");
+      page.style.removeProperty("--deck-ci-3");
+    };
+  }, [deck]);
+  useEffect(() => {
+    if (!awaitingAnalysis) {
+      if (tab === "Analyze") view("Deck");
+      return;
+    }
+    if (tab !== "Deck" && tab !== "Analyze" && tab !== "Table fit") view("Deck");
+  }, [awaitingAnalysis, tab]);
   const [mapMode, setMapMode] = useState("Catalog");
   const bridge = useDeckBridge(slug, editor, data.cards, tools?.store);
   const navRef = useRef<HTMLDivElement>(null);
@@ -1893,161 +1926,6 @@ function Session({
     <>
       {bridge.modal}
       {bridge.feedback}
-      <section hidden={!loaded} className="deck-question vd-ask">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void converse(text);
-          }}
-        >
-          <label>
-            <Ink name="Quill" /> Ask the Professor
-            <span>
-              <input
-                type="text"
-                disabled={!resultsMemory.ready || !pinsReady}
-                ref={askRef}
-                placeholder="What can I cut without slowing down?"
-                maxLength={1500}
-                value={text}
-                onChange={(e) => type(e.target.value)}
-              />
-              <button className="pw-primary" disabled={!resultsMemory.ready || !pinsReady || waiting || stale || !text.trim()}>
-                Ask ↗
-              </button>
-            </span>
-          </label>
-        </form>
-        {!resultsMemory.ready && <small role="status">Loading your Professor conversation…</small>}
-        {resultsMemory.panel}
-        {waiting ? (
-          <ProfessorThinking detail={work || undefined} />
-        ) : thread.at(-1)?.role === "assistant" &&
-          (!thread.at(-1)?.forCommander || thread.at(-1)?.forCommander === deck.commander.name) ? (
-          <div ref={coachAnswer} style={{scrollMarginTop:90}} className="deck-answer dr-answer" aria-live="polite">
-            <b>{thread.at(-2)?.content}</b>
-            <small>Professor</small>
-            <p style={{whiteSpace:"pre-line"}}>
-              {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK)
-                ? (thread.at(-1)?.content ?? "").replace(/\n*Want me to add those to your deck\?\s*$/, "")
-                : thread.at(-1)?.content}
-            </p>
-            {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK) && (
-              <>
-                <ul className="pw-stock">
-                  {offers.map((offer) => (
-                    <li key={offer.oracleId}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={scryfallNamedImageUrl(offer.name)} alt="" />
-                      <span>
-                        <strong>{offer.name}</strong>
-                        <small>
-                          {offer.setName}
-                          {offer.collectorNumber ? " #" + offer.collectorNumber : ""}
-                          {offer.finish ? " · " + offer.finish : ""}
-                          {" · "}
-                          {offer.note}
-                        </small>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          cart.addMany([
-                            {
-                              inventoryItemId: offer.inventoryItemId,
-                              name: offer.name,
-                              unitPrice: offer.price,
-                              maxQuantity: offer.maxQuantity,
-                              onlineQty: offer.onlineQty,
-                              quantity: 1,
-                              gameKey: "magic",
-                              setName: offer.setName,
-                              ...(offer.setCode ? { setCode: offer.setCode } : {}),
-                              ...(offer.collectorNumber ? { collectorNumber: offer.collectorNumber } : {}),
-                              ...(offer.finish ? { finish: offer.finish } : {}),
-                            },
-                          ]);
-                          tools?.store?.openCart();
-                        }}
-                      >
-                        Buy {money(offer.price)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <p className="pw-stock-ask">{STOCK_ASK}</p>
-              </>
-            )}
-            {agentTurn?.events&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
-              <ProfessorEvents key={agentTurn.at} slug={slug} tool={agentTurn.events} current={deck.deckId} order={resultsMemory.eventOrder} remember={resultsMemory.rememberEvents}/>}
-            {agentTurn?.shelfCart&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
-              <ShelfCartReview key={agentTurn.at} slug={slug} onSharing={resultsMemory.changeSharing} separate={agentTurn.shelfCart.from==="separate"} limit={agentTurn.shelfCart.maxSubtotal}/>}
-            {agentTurn?.artwork&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
-              <ArtworkResults slug={slug} deckId={deck.deckId} tool={agentTurn.artwork} onResults={resultsMemory.capture}/>}
-            {resultsMemory.action&&agentTurn?.at===thread.length&&agentTurn.revision===deck.revision&&
-              <ResultActions slug={slug} action={resultsMemory.action}/>}
-            {agentTurn?.at===thread.length&&resultsMemory.reminder}
-            {agentTurn&&agentTurn.actions.length>0&&agentTurn.at===thread.length&&(
-  <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
-    {agentTurn.revision!==deck.revision?<small>Deck changed · ask again to refresh these actions.</small>:agentTurn.actions.map((tool,i)=>
-      <button type="button" key={i} className="pw-chip" disabled={waiting||stale} onClick={()=>void runTool(tool)}>{tool.edits?editActionLabel(tool.edits):toolLabel(tool)}{tool.name?" · "+tool.name:""} ↗</button>)}
-    {agentTurn.revision===deck.revision&&agentTurn.status&&<span role="status">{agentTurn.status}</span>}
-  </div>)} 
-            {thread.at(-1)?.nextCheck&&<button className="pw-chip" type="button" disabled={stale||waiting} onClick={()=>{const next=thread.at(-1)?.nextCheck;if(next)void ask("Compare three "+next.goal.toLowerCase()+" swaps"+(next.lane?" against "+next.lane.toLowerCase():""))}}>Test this idea with my deck →</button>}
-            {thread
-              .at(-1)
-              ?.sources?.filter((s) =>
-                /^https:\/\/(?:[a-z0-9-]+\.)*(?:scryfall\.com|wizards\.com|edhrec\.com|commanderspellbook\.com)\//i.test(
-                  s.url,
-                ),
-              )
-              .map((s) => (
-                <a className="db-source" key={s.url} href={s.url} rel="noreferrer" target="_blank">
-                  {s.label} ↗
-                </a>
-              ))}
-            {reviewNow &&
-              !stale &&
-              !proposal &&
-              thread.at(-1)?.mode !== "model" &&
-              (reviewNow.reply ? (
-                <div>
-                  <small>Professor</small>
-                  <p>{reviewNow.reply}</p>
-                </div>
-              ) : (
-                <div>
-                  <button type="button" disabled={reviewNow.loading} onClick={() => void explain()}>
-                    {reviewNow.loading
-                      ? "Checking the rules and your list…"
-                      : decision
-                        ? "Compare both plans with AI"
-                        : "Explain this result with AI"}
-                  </button>
-                  {reviewNow.error && <p role="status">{reviewNow.error}</p>}
-                </div>
-              ))}
-            {task && task.rev === data.revision && !stale && (
-              <NextAction
-                key={thread.length}
-                intent={task.intent}
-                shop={bridge.shop ?? shop}
-                cards={data.cards}
-                slug={slug}
-                deckId={deck.deckId}
-                revision={data.revision}
-                question={task.question}
-                ready={ready && !deck.partner}
-                target={target}
-                locked={locked}
-                previewOnly={false}
-              />
-            )}
-          </div>
-        ) : (
-          <small>Deck data and your question may be sent to AI. Review changes before applying them.</small>
-        )}
-      </section>
       {loaded&&<CoachPanel coach={coach} ask={q=>void ask(q)} disabled={waiting||stale}/>}
       {thread.length > 0 && (
         <details className="dr-history">
@@ -2135,21 +2013,16 @@ function Session({
           }}
         />
       )}
-      <div className="pw-nav dr-tabs" ref={navRef} style={{ scrollMarginTop: 80 }}>
-        {awaitingAnalysis && (
-          <button type="button" className="pw-chip" disabled={analysisStarting || deck.professorReview?.status === "running"} onClick={() => void runAnalysis()}>
-            {analysisStarting || deck.professorReview?.status === "running" ? "Running analysis…" : "Run analysis"}
-          </button>
-        )}
-        {tabs
+      <div className={"pw-nav dr-tabs" + (awaitingAnalysis ? " dr-tabs--short" : "")} ref={navRef} style={{ scrollMarginTop: 80 }}>
+        {visibleTabs
           .map((t) => (
             <button key={t} data-chapter={t} aria-pressed={tab === t} onClick={() => view(t)}>
               <Ink name={t} />
-              {t === "Table fit" ? "Bracket" : t}
+              {tabLabel(t)}
               {t === "Updates" && notices.some((n) => n.cardName) ? " •" : ""}
             </button>
           ))}
-        <details className="dr-more">
+        {!awaitingAnalysis && <details className="dr-more">
           <summary>
             <span className="vd-more-title">More</span>
             <span className="vd-more-destination">
@@ -2175,7 +2048,7 @@ function Session({
                   }}
                 >
                   <Ink name={t} />
-                  {t === "Table fit" ? "Bracket" : t}
+                  {tabLabel(t)}
                 </button>
               ))}
           </div>
@@ -2208,7 +2081,7 @@ function Session({
               </button>
             ))}
           </div>
-        </details>
+        </details>}
       </div>
       {(backTo||tab==="Tune"||tab==="Experiments")&&<div style={{display:"flex",gap:10,alignItems:"center",margin:"12px auto 0",maxWidth:930,flexWrap:"wrap"}}>
         {backTo==="Report" ? (
@@ -2226,14 +2099,170 @@ function Session({
         </p>
       )}
       {stale && !error && (
-        <p className="pw-note" role="status">
-          {loaded
-            ? "Refreshing the analysis for your latest edit…"
-            : "Reading card text and checking combos…"}
-        </p>
+        loaded ? (
+          <p className="pw-note" role="status">
+            Refreshing the analysis for your latest edit…
+          </p>
+        ) : (
+          <DeckLoading label="Reading card text and checking combos…" />
+        )
       )}
       <div hidden={tab !== "Deck"}>
         <VisualDeck
+          ask={
+          <section hidden={!loaded} className="deck-question vd-ask">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void converse(text);
+              }}
+            >
+              <label>
+                <Ink name="Quill" /> Ask the Professor
+                <span>
+                  <input
+                    type="text"
+                    disabled={!resultsMemory.ready || !pinsReady}
+                    ref={askRef}
+                    placeholder="What can I cut without slowing down?"
+                    maxLength={1500}
+                    value={text}
+                    onChange={(e) => type(e.target.value)}
+                  />
+                  <button className="pw-primary" disabled={!resultsMemory.ready || !pinsReady || waiting || stale || !text.trim()}>
+                    Ask ↗
+                  </button>
+                </span>
+              </label>
+            </form>
+            {!resultsMemory.ready && <ProfessorThinking detail="Loading your Professor conversation…" />}
+            {waiting ? (
+              <ProfessorThinking detail={work || undefined} />
+            ) : thread.at(-1)?.role === "assistant" &&
+              (!thread.at(-1)?.forCommander || thread.at(-1)?.forCommander === deck.commander.name) ? (
+              <div ref={coachAnswer} style={{scrollMarginTop:90}} className="deck-answer dr-answer" aria-live="polite">
+                <b>{thread.at(-2)?.content}</b>
+                <small>Professor</small>
+                <p style={{whiteSpace:"pre-line"}}>
+                  {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK)
+                    ? (thread.at(-1)?.content ?? "").replace(/\n*Want me to add those to your deck\?\s*$/, "")
+                    : thread.at(-1)?.content}
+                </p>
+                {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK) && (
+                  <>
+                    <ul className="pw-stock">
+                      {offers.map((offer) => (
+                        <li key={offer.oracleId}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={scryfallNamedImageUrl(offer.name)} alt="" />
+                          <span>
+                            <strong>{offer.name}</strong>
+                            <small>
+                              {offer.setName}
+                              {offer.collectorNumber ? " #" + offer.collectorNumber : ""}
+                              {offer.finish ? " · " + offer.finish : ""}
+                              {" · "}
+                              {offer.note}
+                            </small>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              cart.addMany([
+                                {
+                                  inventoryItemId: offer.inventoryItemId,
+                                  name: offer.name,
+                                  unitPrice: offer.price,
+                                  maxQuantity: offer.maxQuantity,
+                                  onlineQty: offer.onlineQty,
+                                  quantity: 1,
+                                  gameKey: "magic",
+                                  setName: offer.setName,
+                                  ...(offer.setCode ? { setCode: offer.setCode } : {}),
+                                  ...(offer.collectorNumber ? { collectorNumber: offer.collectorNumber } : {}),
+                                  ...(offer.finish ? { finish: offer.finish } : {}),
+                                },
+                              ]);
+                              tools?.store?.openCart();
+                            }}
+                          >
+                            Buy {money(offer.price)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="pw-stock-ask">{STOCK_ASK}</p>
+                  </>
+                )}
+                {agentTurn?.events&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
+                  <ProfessorEvents key={agentTurn.at} slug={slug} tool={agentTurn.events} current={deck.deckId} order={resultsMemory.eventOrder} remember={resultsMemory.rememberEvents}/>}
+                {agentTurn?.shelfCart&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
+                  <ShelfCartReview key={agentTurn.at} slug={slug} onSharing={resultsMemory.changeSharing} separate={agentTurn.shelfCart.from==="separate"} limit={agentTurn.shelfCart.maxSubtotal}/>}
+                {agentTurn?.artwork&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
+                  <ArtworkResults slug={slug} deckId={deck.deckId} tool={agentTurn.artwork} onResults={resultsMemory.capture}/>}
+                {resultsMemory.action&&agentTurn?.at===thread.length&&agentTurn.revision===deck.revision&&
+                  <ResultActions slug={slug} action={resultsMemory.action}/>}
+                {agentTurn?.at===thread.length&&resultsMemory.reminder}
+                {agentTurn&&agentTurn.actions.length>0&&agentTurn.at===thread.length&&(
+      <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
+        {agentTurn.revision!==deck.revision?<small>Deck changed · ask again to refresh these actions.</small>:agentTurn.actions.map((tool,i)=>
+          <button type="button" key={i} className="pw-chip" disabled={waiting||stale} onClick={()=>void runTool(tool)}>{tool.edits?editActionLabel(tool.edits):toolLabel(tool)}{tool.name?" · "+tool.name:""} ↗</button>)}
+        {agentTurn.revision===deck.revision&&agentTurn.status&&<span role="status">{agentTurn.status}</span>}
+      </div>)} 
+                {thread.at(-1)?.nextCheck&&<button className="pw-chip" type="button" disabled={stale||waiting} onClick={()=>{const next=thread.at(-1)?.nextCheck;if(next)void ask("Compare three "+next.goal.toLowerCase()+" swaps"+(next.lane?" against "+next.lane.toLowerCase():""))}}>Test this idea with my deck →</button>}
+                {thread
+                  .at(-1)
+                  ?.sources?.filter((s) =>
+                    /^https:\/\/(?:[a-z0-9-]+\.)*(?:scryfall\.com|wizards\.com|edhrec\.com|commanderspellbook\.com)\//i.test(
+                      s.url,
+                    ),
+                  )
+                  .map((s) => (
+                    <a className="db-source" key={s.url} href={s.url} rel="noreferrer" target="_blank">
+                      {s.label} ↗
+                    </a>
+                  ))}
+                {reviewNow &&
+                  !stale &&
+                  !proposal &&
+                  thread.at(-1)?.mode !== "model" &&
+                  (reviewNow.reply ? (
+                    <div>
+                      <small>Professor</small>
+                      <p>{reviewNow.reply}</p>
+                    </div>
+                  ) : (
+                    <div>
+                      <button type="button" disabled={reviewNow.loading} onClick={() => void explain()}>
+                        {reviewNow.loading
+                          ? "Checking the rules and your list…"
+                          : decision
+                            ? "Compare both plans with AI"
+                            : "Explain this result with AI"}
+                      </button>
+                      {reviewNow.error && <p role="status">{reviewNow.error}</p>}
+                    </div>
+                  ))}
+                {task && task.rev === data.revision && !stale && (
+                  <NextAction
+                    key={thread.length}
+                    intent={task.intent}
+                    shop={bridge.shop ?? shop}
+                    cards={data.cards}
+                    slug={slug}
+                    deckId={deck.deckId}
+                    revision={data.revision}
+                    question={task.question}
+                    ready={ready && !deck.partner}
+                    target={target}
+                    locked={locked}
+                    previewOnly={false}
+                  />
+                )}
+              </div>
+            ) : null}
+          </section>
+          }
           bridge={bridge}
           arrival={arrival}
           readout={
@@ -2270,6 +2299,10 @@ function Session({
           readHand={readHand}
           planHand={stale || waiting ? undefined : () => void ask("Plan this hand")}
           legalChecked={loaded && !stale && !alerts.length}
+          onRegrade={() => {
+            view(awaitingAnalysis ? "Analyze" : "Report");
+            jump();
+          }}
           analysis={
             stale
               ? undefined
@@ -2306,14 +2339,15 @@ function Session({
         style={tab === "Deck" ? { display: "none" } : undefined}
       >
         <div className="pw-main">
-          {awaitingAnalysis ? (
+          {awaitingAnalysis && tab === "Analyze" ? (
             <section className="pw-bracket-seal">
               <div>
                 <small>Professor reports</small>
                 <h3>{deck.professorReview?.status === "running" ? "The Professor is reading this deck" : "No Professor report yet"}</h3>
                 <p>
-                  This deck was built by hand, so the report, matchups, bracket, and card map stay blank until
-                  the Professor runs the analysis.
+                  {deck.professorReview?.status === "failed" && deck.professorReview.failureMessage
+                    ? deck.professorReview.failureMessage
+                    : "Run the analysis to open the report, matchups, card map, and the other Professor tabs."}
                 </p>
                 {analysisError ? <p role="alert">{analysisError}</p> : null}
                 <button type="button" className="pw-chip" disabled={analysisStarting || deck.professorReview?.status === "running"} onClick={() => void runAnalysis()}>
@@ -2322,6 +2356,31 @@ function Session({
               </div>
             </section>
           ) : null}
+          {tab === "Table fit" && (
+            <>
+              <div className="dr-actions">
+                <button type="button" className="pw-chip" onClick={() => view("Deck")}>
+                  ← Deck
+                </button>
+                {!awaitingAnalysis && (
+                  <>
+                    <button type="button" className="pw-chip" onClick={() => tune("Bracket")}>
+                      Tune for a different bracket
+                    </button>
+                    <button type="button" className="pw-chip" onClick={()=>{view("TopDeck");jump()}}>Prepare for TopDeck.gg</button>
+                  </>
+                )}
+                <a href={"/s/" + encodeURIComponent(slug) + "/decks/check-bracket"}>Check another list ↗</a>
+              </div>
+              {editor.saving ? (
+                <p role="status">Saving edits before checking the bracket…</p>
+              ) : !legality.commanderLegal || alerts.length || check.count !== 100 ? (
+                <p className="pw-flag">{rating.detail}</p>
+              ) : (
+                <BracketCheckResult check={check} />
+              )}
+            </>
+          )}
           {!awaitingAnalysis && (editor.canUndo || editor.notice) && (
             <div className="dr-actions">
               {editor.canUndo && (
@@ -2629,27 +2688,6 @@ function Session({
                   </p>
                 ))}
               </details>
-            </>
-          )}
-          {tab === "Table fit" && (
-            <>
-              <div className="dr-actions">
-                <button type="button" className="pw-chip" onClick={() => view("Deck")}>
-                  ← Deck
-                </button>
-                <button type="button" className="pw-chip" onClick={() => tune("Bracket")}>
-                  Tune for a different bracket
-                </button>
-                <button type="button" className="pw-chip" onClick={()=>{view("TopDeck");jump()}}>Prepare for TopDeck.gg</button>
-                <a href={"/s/" + encodeURIComponent(slug) + "/decks/check-bracket"}>Check another list ↗</a>
-              </div>
-              {editor.saving ? (
-                <p role="status">Saving edits before checking the bracket…</p>
-              ) : !legality.commanderLegal || alerts.length || check.count !== 100 ? (
-                <p className="pw-flag">{rating.detail}</p>
-              ) : (
-                <BracketCheckResult check={check} />
-              )}
             </>
           )}
           {tab === "Card map" && (

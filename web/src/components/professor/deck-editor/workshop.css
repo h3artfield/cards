@@ -7,7 +7,7 @@
   background: #0c141e;
   border: 1px solid #2a444d;
   border-radius: 18px;
-  margin: 16px auto;
+  margin: 8px auto;
   max-width: 1480px;
   font:
     14px/1.5 system-ui,
@@ -684,6 +684,7 @@
 .pw .deck-question label span{max-width:745px}
 .pw .deck-question .pw-primary,.pw .deck-question .pw-row button:first-child{color:#ffdfa6;border:1px solid #ac804c;background:linear-gradient(#52372c,#392221)}
 .pw .deck-question input{background:#0d0e1be0;border-color:#92704f;font:15px system-ui}
+.pw .vd .deck-question.vd-ask,.pw .deck-question.vd-ask{background:none;background-image:none;border:0;border-radius:0;box-shadow:none;margin:0}
 .pw .pw-sigil{font:normal 18px Georgia,serif;color:#f4cc90;letter-spacing:.02em}
 .pw .pw-sigil span{font:600 10px system-ui;letter-spacing:.18em;text-transform:uppercase;margin-right:13px;color:#9df4d6}
 .pw .pw-bracket-seal{background:radial-gradient(ellipse at 0 0,#58342180,transparent 70%),linear-gradient(110deg,#191222,#12212b);border:1px solid #8d6a41;display:flex;align-items:center;gap:clamp(10px,2cqw,24px);margin:0 0 16px;padding:18px;border-radius:16px}
@@ -696,17 +697,15 @@
 .pw .pw-crest span{font:normal clamp(20px,3cqw,34px)/1 Georgia,serif;font-variant-numeric:lining-nums tabular-nums;color:#ffdc92;text-shadow:0 2px 5px black}
 @container(max-width:520px){.pw .pw-bracket-seal{align-items:flex-start;padding:13px}.pw .pw-bracket-seal h3{font-size:23px}.pw .pw-sigil span{display:block;margin-bottom:6px}}
 
-.pw .pw-thinking{display:flex;align-items:center;gap:12px}
+.pw .pw-thinking,.deck-loading{display:flex;align-items:center;justify-content:center;gap:12px}
 .pw .pw-thinking small{display:block;color:#9aabba;font-weight:500}
-.pw .pw-pips{position:relative;width:46px;height:46px;flex:none}
-.pw .pw-pips .deck-mana-pip{position:absolute;left:13px;top:1px;transform-origin:10px 22px;animation:pw-orbit 1.8s linear infinite}
-.pw .pw-pips .deck-mana-pip:nth-child(2){animation-delay:-.6s}
-.pw .pw-pips .deck-mana-pip:nth-child(3){animation-delay:-1.2s}
-@keyframes pw-orbit{to{transform:rotate(360deg)}}
+.deck-loading{min-height:40vh;padding:40px 20px;color:#d7c4a4}
+.deck-loading p{margin:0;font:italic 15px/1.4 Georgia,serif}
+.mana-morph{display:block;width:88px;height:88px;flex:none;overflow:visible}
+.pw-thinking .mana-morph{width:56px;height:56px}
+.mana-morph__pip{fill:none;stroke:#f8f6d8;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 10px var(--glow,rgba(248,246,216,.45)))}
 @media (prefers-reduced-motion:reduce){
-  .pw .pw-pips .deck-mana-pip{animation:none}
-  .pw .pw-pips .deck-mana-pip:nth-child(2){transform:rotate(120deg)}
-  .pw .pw-pips .deck-mana-pip:nth-child(3){transform:rotate(240deg)}
+  .mana-morph__pip{filter:none}
 }
 .pw .pw-stock{list-style:none;margin:16px 0 0;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:16px;border-radius:16px;background:rgba(11,13,20,.42);border:1px solid rgba(246,210,122,.22);backdrop-filter:blur(16px) saturate(1.25);box-shadow:0 24px 50px -28px #02070d,inset 0 1px #ffffff14}
 .pw .pw-stock li{display:flex;flex-direction:column;gap:8px;min-width:0;padding:8px;border-radius:12px;background:linear-gradient(180deg,#1c2b36,#0c1620);box-shadow:inset 0 1px #ffffff22,0 10px 18px -12px #02070d}

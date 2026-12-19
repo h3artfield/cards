@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SolDirectedBuildStatusV111 } from "@/lib/deck-synthesis/professor-sol-directed-build-types-v1-1-1";
 import type { ReviewProgress } from "@/lib/professor-deck-editor/review-swap-v1";
@@ -80,14 +78,6 @@ export function HandDeckWorkspace({ slug, deckId }: { slug: string; deckId: stri
 
   return (
     <>
-      <div className="px-4 py-3 sm:px-5 lg:px-8">
-        <Link
-          href={`/s/${encodeURIComponent(slug)}/collection?view=decks`}
-          className="professor-mtg-link text-sm"
-        >
-          ← My decks
-        </Link>
-      </div>
       {running && job ? (
         <ProfessorSolDirectedBuildProgressPanel
           status={job.status as SolDirectedBuildStatusV111}

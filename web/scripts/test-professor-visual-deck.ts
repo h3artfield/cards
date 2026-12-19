@@ -8,6 +8,7 @@ import {
   groupLibrary,
   copies,
   shuffleLibrary,
+  fullDeckList,
 } from "../src/components/professor/deck-editor/visual-library";
 import type { DeckEditorDeck } from "../src/components/professor/deck-editor/types";
 import { jobsOf, type Piece } from "../src/lib/professor-deck-editor/workshop";
@@ -65,6 +66,10 @@ assert.ok(bag.every((c) => !c.isCommander));
 assert.equal(bag.filter((c) => c.name === "Forest").length, 95);
 assert.equal(bag.filter((c) => c.name === "Modal").length, 1);
 assert.equal(copies(cards), 100);
+assert.equal(
+  fullDeckList(deck),
+  ["1 Lead", "1 Partner", "1 Automaton", "95 Forest", "1 Modal", "1 Unresolved"].join("\n"),
+);
 console.log("Visual deck checks passed");
 
 const lands = editableCardsFromConstructedDeckV1({

@@ -13,11 +13,40 @@ import {
   type ReactNode,
 } from "react";
 import { jobsOf, type Piece } from "@/lib/professor-deck-editor/workshop";
-import { OracleExplain, OracleHint, OracleReader } from "../OracleExplain";
+import { OracleExplain, OracleReader } from "../OracleExplain";
+import {
+  isAllowedSinglesParentOrigin,
+  isEmbeddedSinglesFrame,
+  postToSinglesParent,
+  TGL_SINGLES_SOURCE,
+  type TglSinglesInboundMessage,
+} from "@/lib/store-inventory/singles-embed-bridge";
 import { isBasicLandNameV1 } from "@/lib/professor-deck-editor/types-v1";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { DeckEditorState } from "./useDeckEditor";
-import { groupLibrary, livePieces, copies, shuffleLibrary, type Group } from "./visual-library";
+import {
+  groupLibrary,
+  livePieces,
+  copies,
+  shuffleLibrary,
+  fullDeckList,
+  type Group,
+  type LibrarySort,
+} from "./visual-library";
+import { MarkerChips, MarkerLegendV1 } from "./MarkerChips";
+import { CardMarkerMenu } from "./CardMarkerMenu";
+import { PrintingPicker } from "./PrintingPicker";
+import { DeckChangeLogV1 } from "./DeckChangeLogV1";
+import { DeckTokensStrip } from "./DeckTokensStrip";
+import { useDeckCardChrome } from "./deck-spotlight-v1";
+import { useCardGrabV1 } from "./card-grab-v1";
+import { useDeckSynergy } from "./useDeckSynergy";
+import { planMarkerCreateV1 } from "./marker-create-v1";
+import type { DeckEditorCard } from "./types";
+import type { DeckMarkerV1 } from "@/lib/professor-deck-editor/types-v1";
+import type { DeckTokensV1 } from "@/lib/deck-tokens/deck-tokens-v1";
+import type { SynergyKindV1 } from "@/lib/professor-deck-editor/synergy-v1";
+import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from "react";
 import "./visual-deck.css";
 import { Crest, FanTable, useFanPreview } from "./FanTable";
 import { PlayTable } from "./PlayTable";
@@ -39,11 +68,19 @@ export type DeckTools = {
   images?: Record<string, string>;
   addSearch?: ReactNode;
   readout?: ReactNode;
+  ask?: ReactNode;
   handRef?: Ref<() => Piece[]>;
   readHand?: Ref<() => PracticeHand | null>;
   planHand?: () => void;
   legalChecked?: boolean;
   inspect?: (key: string) => void;
+  onRegrade?: () => void;
+};
+
+const SYNERGY_COPY: Record<SynergyKindV1, string> = {
+  combo: "Combos with",
+  package: "Built to work with",
+  role: "Does a similar job to",
 };
 type Analysis = {
   cards: Piece[];
@@ -136,6 +173,77 @@ function Face({
   );
 }
 
+function DeckBinderDrawer({
+  header,
+  tokens,
+  slug,
+  deckId,
+  error,
+}: {
+  header?: ReactNode;
+  tokens?: DeckTokensV1 | null;
+  slug: string;
+  deckId: string;
+  error?: ReactNode;
+}) {
+  const [binderOpen, setBinderOpen] = useState(false);
+  const [tokensOpen, setTokensOpen] = useState(false);
+  const [errorOpen, setErrorOpen] = useState(false);
+  const hasTokens = Boolean(tokens && (tokens.tokens.length > 0 || tokens.emblems.length > 0));
+  if (!header && !hasTokens && !error) return null;
+  return (
+    <div className="vd-binder">
+      <div className="vd-binder-strip">
+        {header ? (
+          <button
+            type="button"
+            className="vd-binder-tab"
+            aria-expanded={binderOpen}
+            onClick={() => setBinderOpen((current) => !current)}
+          >
+            Binder <span aria-hidden="true">{binderOpen ? "▴" : "▾"}</span>
+          </button>
+        ) : null}
+        {hasTokens ? (
+          <button
+            type="button"
+            className="vd-binder-tab"
+            aria-expanded={tokensOpen}
+            onClick={() => setTokensOpen((current) => !current)}
+          >
+            Add token <span aria-hidden="true">{tokensOpen ? "▴" : "▾"}</span>
+          </button>
+        ) : null}
+        {error ? (
+          <button
+            type="button"
+            className="vd-binder-tab vd-binder-tab--error"
+            aria-expanded={errorOpen}
+            onClick={() => setErrorOpen((current) => !current)}
+          >
+            Error <span aria-hidden="true">{errorOpen ? "▴" : "▾"}</span>
+          </button>
+        ) : null}
+      </div>
+      <div className="vd-binder-drawer" data-open={binderOpen || undefined} inert={!binderOpen || undefined}>
+        <div>{header}</div>
+      </div>
+      {hasTokens && tokens ? (
+        <div className="vd-binder-drawer" data-open={tokensOpen || undefined} inert={!tokensOpen || undefined}>
+          <div className="vd-tokens">
+            <DeckTokensStrip tokens={tokens} slug={slug} deckId={deckId} binder listOnly />
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="vd-binder-drawer" data-open={errorOpen || undefined} inert={!errorOpen || undefined}>
+          <div>{error}</div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function VisualDeck({
   editor,
   analysis,
@@ -143,14 +251,26 @@ export function VisualDeck({
   images: baseImages,
   addSearch,
   readout,
+  ask,
   handRef,
   readHand,
   planHand,
   legalChecked,
-  inspect,
   bridge,
+  store,
+  onRegrade,
 }: DeckTools & { editor: DeckEditorState; analysis?: Analysis }) {
-  const { deck, legality } = editor.payload!;
+  const payload = editor.payload!;
+  const { deck, legality } = payload;
+  const handBuilt = deck.buildId == null;
+  const rowsByKey = useMemo(() => new Map(deck.cards.map((card) => [card.cardKey, card])), [deck.cards]);
+  const grab = useCardGrabV1();
+  const synergy = useDeckSynergy({
+    slug: deck.storeSlug,
+    buildId: deck.buildId ?? undefined,
+    deckId: deck.deckId,
+    revision: deck.revision,
+  });
   const images = arrival ? { ...arrival.images, ...baseImages } : baseImages;
   const incoming = arrival?.revision === deck.revision ? arrival.replaced : {};
   const cards = useMemo(() => livePieces(deck, analysis?.cards), [deck, analysis?.cards]);
@@ -185,11 +305,21 @@ export function VisualDeck({
     }
   }
   const [order, saveOrder] = useViewSetting("professor.sort");
-  const alpha = order === "name";
+  const sort: LibrarySort =
+    order === "name" || order === "1" ? "name" : order === "type" || order === "color" ? order : "mana";
+  const alpha = sort === "name";
   const [query, filter] = useState("");
   const [mode, present] = useViewSetting("professor.display");
   const [copyView, spread] = useViewSetting("professor.copies");
-  const layout = mode === "Grid" || mode === "Stacks" ? mode : "Fans";
+  const layout = mode === "Grid" || mode === "Stacks" || mode === "List" ? mode : "Fans";
+  const [facets, setFacets] = useState<string[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const [copied, setCopied] = useState("");
+  const [listDraft, setListDraft] = useState("");
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [confirmRevert, setConfirmRevert] = useState(false);
+  const [printingOpen, setPrintingOpen] = useState(false);
   const expand = copyView === "expanded";
   const [moreTools, toggleTools] = useState(false);
   const pickedPartner = useRef<string | undefined>(undefined);
@@ -230,9 +360,19 @@ export function VisualDeck({
   const total = copies(cards),
     leaders = cards.filter((c) => c.isCommander),
     library = total - leaders.length;
+  const visible = useMemo(() => {
+    if (!facets.length) return cards;
+    return cards.filter((card) => {
+      if (card.isCommander) return true;
+      const row = rowsByKey.get(card.key);
+      if (!row) return false;
+      const ids = new Set([...(row.derivedMarkers ?? []).map((marker) => marker.id), ...(row.markerIds ?? [])]);
+      return facets.some((facet) => ids.has(facet));
+    });
+  }, [cards, facets, rowsByKey]);
   const groups = useMemo(
-    () => groupLibrary(cards, group, alpha, query, jobsOf, (card) => filed[card.key]),
-    [cards, group, alpha, query, filed],
+    () => groupLibrary(visible, group, alpha, query, jobsOf, (card) => filed[card.key], sort),
+    [visible, group, alpha, query, filed, sort],
   );
   const types = useMemo(() => groupLibrary(cards, "Type", false, "", jobsOf), [cards]);
   function jumpTo(label: string) {
@@ -275,36 +415,59 @@ export function VisualDeck({
     : undefined;
   const other = names.find((c) => c.name === (link?.from === active?.name ? link?.to : link?.from));
   const reserves = deck.cards.filter((c) => c.board !== "mainboard");
-  function place(box: DOMRect) {
+  const bench = reserves.filter((c) => c.board === "considering");
+  const cutCards = reserves.filter((c) => c.board === "cut");
+  const markerFacets = payload.markerFacets ?? [];
+  const synergyLinks = key ? (synergy.synergy?.linksByCardKey[key] ?? null) : null;
+  const embedSlice = useRef<{ top: number; height: number } | null>(null);
+  function centerCard() {
     const panel = dialog.current;
     if (!panel) return;
-    const width = Math.min(440, window.innerWidth - 24);
-    let left = box.right + 12;
-    if (left + width > window.innerWidth - 12) left = Math.max(12, box.left - width - 12);
-    const top = Math.max(12, Math.min(box.top, window.innerHeight - 160));
-    panel.style.width = width + "px";
-    panel.style.margin = "0";
+    const slice = embedSlice.current;
+    const viewport = window.visualViewport;
+    const frameWidth = viewport?.width ?? window.innerWidth;
+    const frameTop = slice ? slice.top : (viewport?.offsetTop ?? 0);
+    const frameLeft = slice ? 0 : (viewport?.offsetLeft ?? 0);
+    const frameHeight = slice ? slice.height : (viewport?.height ?? window.innerHeight);
+    const width = Math.min(940, Math.max(280, frameWidth - 24));
+    const maxHeight = Math.max(240, frameHeight - 24);
     panel.style.position = "fixed";
-    panel.style.left = left + "px";
-    panel.style.top = top + "px";
+    panel.style.margin = "0";
+    panel.style.width = width + "px";
+    panel.style.maxWidth = width + "px";
+    panel.style.maxHeight = maxHeight + "px";
+    const height = Math.min(panel.getBoundingClientRect().height || maxHeight, maxHeight);
+    panel.style.left = frameLeft + Math.max(12, (frameWidth - width) / 2) + "px";
+    panel.style.top = frameTop + Math.max(12, (frameHeight - height) / 2) + "px";
   }
-  function open(c: Piece, partner = "", box?: DOMRect) {
+  function open(c: Piece, partner = "") {
     trace(partner);
     choose(c.key);
     if (!dialog.current?.open) dialog.current?.showModal();
-    if (box) place(box);
-    else if (dialog.current) {
-      dialog.current.style.position = "fixed";
-      dialog.current.style.margin = "0";
-      dialog.current.style.left = "max(12px, calc(50vw - 220px))";
-      dialog.current.style.top = "12vh";
-    }
+    centerCard();
+    requestAnimationFrame(centerCard);
     if (dialog.current) dialog.current.scrollTop = 0;
+    setPrintingOpen(false);
+    synergy.enable();
   }
   function close() {
     dialog.current?.close();
     choose("");
   }
+  useEffect(() => {
+    if (!isEmbeddedSinglesFrame()) return;
+    const onMessage = (event: MessageEvent) => {
+      if (!isAllowedSinglesParentOrigin(event.origin)) return;
+      const message = event.data as TglSinglesInboundMessage | null;
+      if (!message || message.source !== TGL_SINGLES_SOURCE || message.type !== "viewport") return;
+      if (!Number.isFinite(message.top) || !Number.isFinite(message.height) || message.height < 120) return;
+      embedSlice.current = { top: message.top, height: message.height };
+      if (dialog.current?.open) centerCard();
+    };
+    window.addEventListener("message", onMessage);
+    postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "ready" });
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
   function move(cardKey: string, to: "mainboard" | "considering" | "cut") {
     const current = deck.cards.find((c) => c.cardKey === cardKey);
     if (
@@ -323,6 +486,91 @@ export function VisualDeck({
         message: row.name + " × " + n,
       });
   }
+  async function copyList() {
+    const text = fullDeckList(deck);
+    try {
+      await navigator.clipboard.writeText(text);
+      setListDraft("");
+      setCopied("Copied");
+    } catch {
+      setListDraft(text);
+      setCopied("Select and copy");
+    }
+    window.setTimeout(() => setCopied(""), 2400);
+  }
+  function toggleMarker(card: DeckEditorCard, markerId: string, assign: boolean) {
+    editor.applyOps(
+      [
+        assign
+          ? { op: "assignMarker", cardKey: card.cardKey, markerId }
+          : { op: "unassignMarker", cardKey: card.cardKey, markerId },
+      ],
+      {
+        undo: [
+          assign
+            ? { op: "unassignMarker", cardKey: card.cardKey, markerId }
+            : { op: "assignMarker", cardKey: card.cardKey, markerId },
+        ],
+      },
+    );
+  }
+  function createAndAssign(card: DeckEditorCard, label: string, scope: "deck" | "global") {
+    const plan = planMarkerCreateV1({
+      label,
+      scope,
+      cardKey: card.cardKey,
+      cardMarkerIds: card.markerIds,
+      markers: deck.markers ?? [],
+    });
+    if (!plan.ops.length) return;
+    editor.applyOps(plan.ops, { undo: plan.undo, message: card.name + " tagged “" + plan.label + "”." });
+  }
+  function makeCommander(card: DeckEditorCard) {
+    if (!card.oracleId) return;
+    editor.applyOps(
+      [
+        {
+          op: "setCommander",
+          oracleId: card.oracleId,
+          name: card.name,
+          colorIdentity: [...(card.display?.colorIdentity ?? [])],
+        },
+      ],
+      {
+        undo: [
+          {
+            op: "setCommander",
+            oracleId: deck.commander.oracleId,
+            name: deck.commander.name,
+            colorIdentity: [...(deck.commander.colorIdentity ?? [])],
+          },
+        ],
+        message: card.name + " is now the commander — " + deck.commander.name + " moved into the deck.",
+      },
+    );
+    close();
+  }
+  function removeAdded(card: DeckEditorCard) {
+    editor.applyOps([{ op: "removeCard", cardKey: card.cardKey }], {
+      undo: [
+        {
+          op: "addCard",
+          oracleId: card.oracleId,
+          name: card.name,
+          board: card.board,
+          copies: card.copies,
+          isLand: card.isLand,
+        },
+      ],
+      message: card.name + " removed.",
+    });
+    close();
+  }
+  useEffect(() => {
+    if (!confirmRevert) return;
+    const timer = window.setTimeout(() => setConfirmRevert(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmRevert]);
   function shuffle(mulligans = 0) {
     const bag = shuffleLibrary(cards);
     const held = bag.splice(0, 7);
@@ -342,65 +590,46 @@ export function VisualDeck({
   const modal = cards.filter((c) => c.flexLand && !c.land && !c.isCommander);
   const owe = Math.max(0, (hand?.mulligans ?? 0) - 1);
   function tile(c: Piece, i = 0, single = false, fan = false, stop = true) {
-    const pinned = analysis?.pins.includes(c.name);
-    const count = single ? 1 : c.quantity;
     return (
-      <button
+      <VisualTile
         key={c.key + ":" + i}
-        className="vd-tile"
-        aria-pressed={bridge?.picking ? bridge.chosen?.includes(c.key) : undefined}
-        data-selected={bridge?.chosen?.includes(c.key) || undefined}
-        tabIndex={stop ? 0 : -1}
-        type="button"
-        onPointerDown={(e) => {
-          pickedPartner.current = e.currentTarget.dataset.partner;
+        card={c}
+        index={i}
+        single={single}
+        fan={fan}
+        stop={stop}
+        row={rowsByKey.get(c.key)}
+        markers={deck.markers ?? []}
+        handBuilt={handBuilt}
+        pinned={!!analysis?.pins.includes(c.name)}
+        picking={!!bridge?.picking}
+        selected={!!bridge?.chosen?.includes(c.key)}
+        held={grab?.heldKey === c.key}
+        image={images?.[c.name]}
+        incoming={incoming[c.name]}
+        incomingImage={incoming[c.name] ? images?.[incoming[c.name]] : undefined}
+        defer={!!images && !allowFallback}
+        commander={c.name === deck.commander.name}
+        onPrintError={failPrint}
+        onPointerPartner={(partner) => {
+          pickedPartner.current = partner;
         }}
-        onClick={(e) => {
-          if (bridge && (bridge.picking || e.ctrlKey || e.metaKey)) {
-            bridge.toggle(c);
-            pickedPartner.current = undefined;
-            return;
-          }
-          open(
-            c,
-            e.currentTarget.dataset.partner ?? (e.detail ? pickedPartner.current : undefined),
-            e.currentTarget.getBoundingClientRect(),
-          );
+        onGrab={(rowCard, event) => {
+          if (!bridge?.picking) grab?.beginPress(rowCard, event);
+        }}
+        onOpen={(partner, detail) => {
+          open(c, partner ?? (detail ? pickedPartner.current : undefined));
           pickedPartner.current = undefined;
         }}
-        title={fan || c.isCommander ? undefined : c.name}
-        data-card={fan ? c.name : undefined}
-        aria-label={
-          (bridge?.picking ? "Select " : "Inspect ") +
-          c.name +
-          (count > 1 ? " × " + count : "") +
-          (pinned ? ", protected" : "")
-        }
-      >
-        <span className="vd-paper" data-pinned={pinned || undefined}>
-          <Face
-            card={c}
-            oracle={!fan && !bridge?.picking && <OracleHint slug={deck.storeSlug} name={c.name} oracleId={c.oracleId} />}
-            url={images?.[c.name]}
-            defer={!!images && !allowFallback}
-            onPrintError={c.name === deck.commander.name ? failPrint : undefined}
-          />
-          {incoming[c.name] && (
-            <span className="vd-depart" aria-hidden="true">
-              <Face card={{ ...c, name: incoming[c.name] }} url={images?.[incoming[c.name]]} />
-            </span>
-          )}
-          {count > 1 && <b className="vd-count">×{count}</b>}
-        </span>
-        {fan && !bridge?.picking && <OracleHint slug={deck.storeSlug} name={c.name} oracleId={c.oracleId} />}
-        <span className="vd-name">
-          {pinned && <em>✦ </em>}
-          {c.name}
-          {fan && <span aria-hidden="true" className="vd-thread-label" />}
-        </span>
-
-        <span className="vd-cost">{c.land ? "Land" : c.mv == null ? "" : "MV " + c.mv}</span>
-      </button>
+        onPick={(event) => {
+          if (bridge && (bridge.picking || event.ctrlKey || event.metaKey)) {
+            bridge.toggle(c);
+            pickedPartner.current = undefined;
+            return true;
+          }
+          return false;
+        }}
+      />
     );
   }
   return (
@@ -422,12 +651,33 @@ export function VisualDeck({
           printing={images?.[deck.commander.name] === failedPrint ? undefined : images?.[deck.commander.name]}
         />
         <ColorBand deck={deck} />
-        <CommanderHover slug={bridge?.picking ? undefined : deck.storeSlug} leaders={leaders} images={images} inspect={c=>bridge?.picking ? bridge.toggle(c) : open(c)}>
+        <CommanderHover leaders={leaders} images={images} inspect={c=>bridge?.picking ? bridge.toggle(c) : open(c)}>
           {leaders.map((c) => tile(c))}
         </CommanderHover>
         <div className="vd-intro">
           <small>{leaders.length === 1 ? "Commander" : "Commanders"}</small>
           <h3>{leaders.map((c) => c.name).join(" & ")}</h3>
+          <label className="vd-rename">
+            <span>Deck name</span>
+            <input
+              value={nameDraft ?? deck.deckName}
+              maxLength={120}
+              placeholder="Name this deck…"
+              onChange={(event) => setNameDraft(event.target.value)}
+              onBlur={() => {
+                const next = (nameDraft ?? "").trim();
+                setNameDraft(null);
+                if (next && next !== deck.deckName) editor.applyOps([{ op: "renameDeck", deckName: next }]);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Escape") {
+                  setNameDraft(null);
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+          </label>
           <div className="vd-facts">
             <strong>{total} / 100</strong> <span className="vd-library-fact">· {library} in library </span>·{" "}
             {copies(cards.filter((c) => c.land && !c.isCommander))} lands
@@ -448,6 +698,9 @@ export function VisualDeck({
               <Ink name="Fans" /> {hand ? "Close hand" : "Draw seven"}
             </button>
 
+            <button type="button" onClick={() => void copyList()}>
+              {copied || "Copy list"}
+            </button>
             <button type="button" disabled={!editor.canUndo || editor.saving} onClick={editor.undo}>
               ↶ Undo
             </button>
@@ -458,6 +711,12 @@ export function VisualDeck({
             )}
           </div>
           {editor.notice && <div role="status">{editor.notice.message}</div>}
+          {listDraft && (
+            <label className="vd-copyfall">
+              Select and copy the list
+              <textarea readOnly value={listDraft} rows={8} onFocus={(event) => event.currentTarget.select()} />
+            </label>
+          )}
         </div>
         {readout}
         <div className="vd-tally">
@@ -492,34 +751,89 @@ export function VisualDeck({
           )}
         </div>
       </div>
-      {bridge?.header}
-      {bridge?.selection}
-      {!editor.saving &&
-        legality.violations.map((v, i) => {
-          const bad = cards.find((c) => c.key === v.cardKey || c.name === v.cardName);
-          return (
-            <div className="vd-issue" key={i}>
-              {v.message}{" "}
-              {bad && (
-                <button type="button" onClick={() => open(bad)}>
-                  Inspect {bad.name} →
-                </button>
+      <DeckBinderDrawer
+        header={bridge?.header}
+        tokens={payload.tokens}
+        slug={deck.storeSlug}
+        deckId={deck.deckId}
+        error={
+          (deck.editedByUser && (deck.baselineCards ?? []).length > 0) ||
+          legality.violations.length > 0 ? (
+            <div className="vd-status vd-status--drawer">
+              {legality.violations.map((v) => {
+                const bad = cards.find((c) => c.key === v.cardKey || c.name === v.cardName);
+                return (
+                  <p key={v.kind + (v.cardKey ?? v.message)}>
+                    {v.message}{" "}
+                    {bad && (
+                      <button type="button" onClick={() => open(bad)}>
+                        Inspect {bad.name} →
+                      </button>
+                    )}
+                  </p>
+                );
+              })}
+              {deck.editedByUser && (deck.baselineCards ?? []).length > 0 && (
+                <div className="vd-tools">
+                  <span>This is no longer the list the Professor graded.</span>
+                  {onRegrade && (
+                    <button type="button" onClick={onRegrade}>
+                      Regrade deck
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={editor.saving}
+                    onClick={() => {
+                      if (!confirmRevert) {
+                        setConfirmRevert(true);
+                        return;
+                      }
+                      setConfirmRevert(false);
+                      editor.applyOps([{ op: "revertToBaseline" }]);
+                    }}
+                  >
+                    {confirmRevert ? "Confirm — this discards your edits" : "Restore the Professor’s deck"}
+                  </button>
+                </div>
               )}
             </div>
-          );
-        })}
-      {reserves.length > 0 && (
-        <details className="vd-reserve">
-          <summary>Bench &amp; cuts · {reserves.reduce((n, c) => n + c.copies, 0)} outside the deck</summary>
+          ) : undefined
+        }
+      />
+      {bridge?.selection}
+      {bench.length > 0 && (
+        <section className="vd-bench">
+          <h4>
+            Bench <b>{bench.reduce((n, c) => n + c.copies, 0)}</b>
+          </h4>
+          <p>Not in the 100. Restore a card when you want it back in the deck.</p>
           <div className="vd-tools">
-            {reserves.map((c) => (
+            {bench.map((c) => (
               <button
                 type="button"
                 key={c.cardKey}
                 disabled={editor.saving || deck.cards.filter((r) => r.cardKey === c.cardKey).length > 1}
                 onClick={() => move(c.cardKey, "mainboard")}
               >
-                {c.board === "cut" ? "Cut" : "Bench"} · Restore {c.name} ×{c.copies}
+                Restore {c.name} ×{c.copies}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {cutCards.length > 0 && (
+        <details className="vd-reserve">
+          <summary>Cuts · {cutCards.reduce((n, c) => n + c.copies, 0)} set aside</summary>
+          <div className="vd-tools">
+            {cutCards.map((c) => (
+              <button
+                type="button"
+                key={c.cardKey}
+                disabled={editor.saving || deck.cards.filter((r) => r.cardKey === c.cardKey).length > 1}
+                onClick={() => move(c.cardKey, "mainboard")}
+              >
+                Restore {c.name} ×{c.copies}
               </button>
             ))}
           </div>
@@ -618,9 +932,22 @@ export function VisualDeck({
         >
           <Ink name="Tune" /> {moreTools ? "Hide options" : layout + " · " + group}
         </button>
+        <button type="button" aria-pressed={logOpen} onClick={() => setLogOpen(!logOpen)}>
+          Change log
+        </button>
+        {markerFacets.length > 0 && (
+          <button
+            type="button"
+            aria-pressed={filtersOpen || facets.length > 0}
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            Filters{facets.length ? " · " + facets.length : ""}
+          </button>
+        )}
         {addSearch && <div className="vd-search">{addSearch}</div>}
         <div className="vd-switch">
-          {(["Fans", "Grid", "Stacks"] as const).map((mode) => (
+          {(["Fans", "Grid", "Stacks", "List"] as const).map((mode) => (
             <button
               key={mode}
               type="button"
@@ -646,11 +973,13 @@ export function VisualDeck({
         </select>
         <select
           aria-label="Sort library by"
-          value={+alpha}
-          onChange={(e) => saveOrder(e.target.value === "1" ? "name" : "mana")}
+          value={sort}
+          onChange={(e) => saveOrder(e.target.value)}
         >
-          <option value="0">Mana ↑</option>
-          <option value="1">Name A–Z</option>
+          <option value="mana">Mana ↑</option>
+          <option value="name">Name A–Z</option>
+          <option value="type">Type</option>
+          <option value="color">Color</option>
         </select>
         <label>
           <input
@@ -677,6 +1006,43 @@ export function VisualDeck({
           </button>
         )}
       </div>
+      {logOpen && (
+        <div className="vd-log">
+          <DeckChangeLogV1
+            entries={deck.changeLog ?? []}
+            disabled={editor.saving}
+            onReplay={(ops) => {
+              editor.applyOps(ops, { message: "Saved." });
+            }}
+          />
+        </div>
+      )}
+      {filtersOpen && markerFacets.length > 0 && (
+        <div className="vd-facets">
+          {markerFacets.slice(0, 12).map((facet) => {
+            const on = facets.includes(facet.id);
+            return (
+              <button
+                key={facet.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFacets((current) => (on ? current.filter((id) => id !== facet.id) : [...current, facet.id]))}
+              >
+                {facet.label} {facet.count}
+              </button>
+            );
+          })}
+          {facets.length > 0 && (
+            <button type="button" onClick={() => setFacets([])}>
+              Clear
+            </button>
+          )}
+        </div>
+      )}
+      <div className="vd-legend">
+        <MarkerLegendV1 handBuilt={handBuilt} />
+      </div>
+      {ask}
       {group === "Role" && (
         <p>
           Each card appears once under its category. A card with more than one job can be filed under another
@@ -690,6 +1056,31 @@ export function VisualDeck({
       )}
       {layout === "Fans" ? (
         <FanTable groups={groups} tile={tile} expand={expand} />
+      ) : layout === "List" ? (
+        <div className="vd-list">
+          {groups.map(([label, rows]) => (
+            <section key={label} id={"vd-" + label} className="vd-pile">
+              <h4>
+                {label} <b>{copies(rows)}</b>
+              </h4>
+              <ul>
+                {rows.map((c) => {
+                  const row = rowsByKey.get(c.key);
+                  return (
+                    <li key={c.key}>
+                      <button type="button" onClick={() => open(c)}>
+                        <b>{c.quantity}</b>
+                        <span>{c.name}</span>
+                        {row && <MarkerChips card={row} markers={deck.markers ?? []} showOrigin={!handBuilt} />}
+                        <small>{c.land ? "Land" : c.mv == null ? "" : "MV " + c.mv}</small>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
       ) : (
         <div className={layout === "Stacks" ? "vd-stacks" : "vd-grid"}>
           {groups.map(([label, rows]) => (
@@ -781,6 +1172,18 @@ export function VisualDeck({
               </small>
               <h3>{active.name}</h3>
               <strong>{active.typeLine}</strong>
+              {row && (
+                <div className="vd-cardmarks">
+                  <MarkerChips card={row} markers={deck.markers ?? []} full showOrigin={!handBuilt} />
+                  <CardMarkerMenu
+                    card={row}
+                    markers={deck.markers ?? []}
+                    onToggle={(markerId, assign) => toggleMarker(row, markerId, assign)}
+                    onCreateAndAssign={(label, scope) => createAndAssign(row, label, scope)}
+                    onDeleteMarker={(markerId) => editor.applyOps([{ op: "deleteMarker", markerId }])}
+                  />
+                </div>
+              )}
               {bridge?.detail(active)}
               <OracleExplain slug={deck.storeSlug} name={active.name} oracleId={active.oracleId} text={active.oracleText} />
               {link && other && (
@@ -809,7 +1212,47 @@ export function VisualDeck({
                   </select>
                 </label>
               )}
-              {row?.professor?.whyInThisDeck && <p>{row.professor.whyInThisDeck}</p>}
+              {row?.professor?.whyInThisDeck && (
+                <div className="vd-why">
+                  <small>Why this card</small>
+                  <p>{row.professor.whyInThisDeck}</p>
+                </div>
+              )}
+              <div className="vd-synergy">
+                <small>Synergy</small>
+                {synergy.loading ? (
+                  <p>Working out the connections…</p>
+                ) : synergy.error ? (
+                  <p>{synergy.error}</p>
+                ) : !synergyLinks || synergyLinks.length === 0 ? (
+                  <p>No verified combo, shared package, or shared role connects this card to the rest of the deck.</p>
+                ) : (
+                  (["combo", "package", "role"] as const)
+                    .filter((kind) => synergyLinks.some((link) => link.kind === kind))
+                    .map((kind) => (
+                      <div key={kind}>
+                        <em>{SYNERGY_COPY[kind]}</em>
+                        <div className="vd-tools">
+                          {synergyLinks
+                            .filter((link) => link.kind === kind)
+                            .map((link) => {
+                              const partner = cards.find((c) => c.key === link.cardKey);
+                              return (
+                                <button
+                                  type="button"
+                                  key={kind + link.cardKey}
+                                  title={link.detail}
+                                  onClick={() => partner && open(partner, active.name)}
+                                >
+                                  {link.name}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    ))
+                )}
+              </div>
               {locked && <p>Protected from suggested cuts. You can still bench or cut this card yourself.</p>}
               {row?.markerIds.includes("build-around") && <small>Saved build-around</small>}
               {ambiguous && (
@@ -836,15 +1279,17 @@ export function VisualDeck({
                       {locked ? "Unpin" : "Protect"} from suggested cuts
                     </button>
                   )}
-                  {inspect && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        close();
-                        inspect(key);
-                      }}
-                    >
-                      Printing &amp; more
+                  <button type="button" aria-pressed={printingOpen} onClick={() => setPrintingOpen(!printingOpen)}>
+                    {printingOpen ? "Hide printings" : "Change printing"}
+                  </button>
+                  {row.canBeCommander && row.oracleId && (
+                    <button type="button" disabled={editor.saving} onClick={() => makeCommander(row)}>
+                      Make commander
+                    </button>
+                  )}
+                  {row.origin === "user" && (
+                    <button type="button" disabled={editor.saving} onClick={() => removeAdded(row)}>
+                      Remove
                     </button>
                   )}
                   {(row.isBasicLand || isBasicLandNameV1(row.name)) && (
@@ -871,6 +1316,26 @@ export function VisualDeck({
                   <button type="button" disabled={editor.saving} onClick={() => move(key, "cut")}>
                     Cut{row.copies > 1 ? " all " + row.copies : ""}
                   </button>
+                </div>
+              )}
+              {row && printingOpen && (
+                <div className="vd-prints">
+                  <PrintingPicker
+                    slug={deck.storeSlug}
+                    cardName={row.name}
+                    shelfCopies={store?.inventoryByName[row.name]?.shelfCopies ?? []}
+                    selectedId={row.printing?.scryfallId}
+                    onSelect={(printing) =>
+                      editor.applyOps([{ op: "setPrinting", cardKey: row.cardKey, printing }], {
+                        undo: [{ op: "setPrinting", cardKey: row.cardKey, printing: row.printing ?? null }],
+                      })
+                    }
+                    onClear={() =>
+                      editor.applyOps([{ op: "setPrinting", cardKey: row.cardKey, printing: null }], {
+                        undo: [{ op: "setPrinting", cardKey: row.cardKey, printing: row.printing ?? null }],
+                      })
+                    }
+                  />
                 </div>
               )}
               {analysis && (
@@ -913,5 +1378,108 @@ export function VisualDeck({
       </dialog>
     </section>
     </OracleReader>
+  );
+}
+
+function VisualTile({
+  card,
+  single,
+  fan,
+  stop,
+  row,
+  markers,
+  handBuilt,
+  pinned,
+  picking,
+  selected,
+  held,
+  image,
+  incoming,
+  incomingImage,
+  defer,
+  commander,
+  onPrintError,
+  onPointerPartner,
+  onGrab,
+  onOpen,
+  onPick,
+}: {
+  card: Piece;
+  index: number;
+  single: boolean;
+  fan: boolean;
+  stop: boolean;
+  row?: DeckEditorCard;
+  markers: readonly DeckMarkerV1[];
+  handBuilt: boolean;
+  pinned: boolean;
+  picking: boolean;
+  selected: boolean;
+  held: boolean;
+  image?: string;
+  incoming?: string;
+  incomingImage?: string;
+  defer: boolean;
+  commander: boolean;
+  onPrintError: (url: string) => void;
+  onPointerPartner: (partner?: string) => void;
+  onGrab: (row: DeckEditorCard, event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onOpen: (partner?: string, detail?: number) => void;
+  onPick: (event: ReactMouseEvent<HTMLButtonElement>) => boolean;
+}) {
+  const chrome = useDeckCardChrome(card.key);
+  const count = single ? 1 : card.quantity;
+  return (
+    <button
+      className={"vd-tile " + chrome.outlineClass + " " + chrome.spotClass}
+      aria-pressed={picking ? selected : undefined}
+      data-selected={selected || undefined}
+      data-held={held || undefined}
+      data-deck-fly={chrome.fly ? card.name : undefined}
+      tabIndex={stop ? 0 : -1}
+      type="button"
+      onPointerDown={(event) => {
+        onPointerPartner(event.currentTarget.dataset.partner);
+        if (row) onGrab(row, event);
+      }}
+      onClick={(event) => {
+        if (onPick(event)) return;
+        onOpen(event.currentTarget.dataset.partner, event.detail);
+      }}
+      title={fan || card.isCommander ? undefined : card.name}
+      data-card={fan ? card.name : undefined}
+      aria-label={
+        (picking ? "Select " : "Inspect ") +
+        card.name +
+        (count > 1 ? " × " + count : "") +
+        (pinned ? ", protected" : "")
+      }
+    >
+      <span className="vd-paper" data-pinned={pinned || undefined}>
+        <Face
+          card={card}
+          url={image}
+          defer={defer}
+          onPrintError={commander ? onPrintError : undefined}
+        />
+        {incoming && (
+          <span className="vd-depart" aria-hidden="true">
+            <Face card={{ ...card, name: incoming }} url={incomingImage} />
+          </span>
+        )}
+        {count > 1 && <b className="vd-count">×{count}</b>}
+      </span>
+      <span className="vd-name">
+        {pinned && <em>✦ </em>}
+        {card.name}
+        {fan && <span aria-hidden="true" className="vd-thread-label" />}
+      </span>
+      {row && (
+        <span className="vd-marks" data-grab-ignore>
+          <MarkerChips card={row} markers={markers} showOrigin={!handBuilt} spellOut={fan} />
+        </span>
+      )}
+      <span className="vd-cost">{card.land ? "Land" : card.mv == null ? "" : "MV " + card.mv}</span>
+    </button>
   );
 }

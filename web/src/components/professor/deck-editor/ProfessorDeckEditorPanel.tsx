@@ -7,6 +7,7 @@ import { tcgPriceForCardName } from "@/lib/deck-synthesis/professor-brew-scryfal
 import { deckCardKeyV1 } from "@/lib/professor-deck-editor/types-v1";
 import { COMMANDER_LIBRARY_SIZE_V1 } from "@/lib/professor-deck-editor/legality-v1";
 import { ProfessorWorkshop } from "./ProfessorWorkshop";
+import { DeckLoading } from "./DeckLoading";
 import { DeckWorkspaceSummary } from "../DeckWorkspaceSummary";
 import { DeckActionsV1 } from "./DeckActionsV1";
 import { DeckShopActionsV1, type DeckShoppingOfferV1 } from "./DeckShopActionsV1";
@@ -212,7 +213,9 @@ function ProfessorDeckEditorBody({
 
   const headerPreview=useRef<HeaderPreview>(null);
   const [availableCount,setAvailableCount]=useState(0);
-  const workshopOpen = deck?.reportVersion === 2 || requestedReport;
+  // The visual workshop is the deck page. Older lists used to stay on the
+  // classic editor unless they carried reportVersion 2.
+  const workshopOpen = Boolean(deck) || requestedReport;
   const openPreview = useCallback((...args: Parameters<HeaderPreview["open"]>) => {
     if (headerPreview.current) return headerPreview.current.open(...args);
     deferredPreview.current = args;
@@ -772,11 +775,7 @@ function ProfessorDeckEditorBody({
   };
 
   if (editor.loading && !payload) {
-    return (
-      <div className="px-5 py-10 text-center">
-        <p className="professor-mtg-muted text-sm italic">Opening your deck…</p>
-      </div>
-    );
+    return <DeckLoading label="Opening your deck…" />;
   }
 
   if (!payload || !deck || !deck.commander?.name) {

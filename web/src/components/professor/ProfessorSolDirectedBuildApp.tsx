@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type {
   SolDirectedBuildJobRecordV111,
@@ -15,7 +16,7 @@ import type { SolDirectedDeckEnrichmentV111 } from "@/lib/deck-synthesis/profess
 import { ProfessorClientErrorBoundary } from "./ProfessorClientErrorBoundary";
 import { ProfessorSolDirectedBuildProgressPanel } from "./ProfessorSolDirectedBuildProgressPanel";
 import { ProfessorDeckEditorPanel } from "./deck-editor/ProfessorDeckEditorPanel";
-import { ProfessorSolDirectedDeckListPanel } from "./ProfessorSolDirectedDeckListPanel";
+import { DeckLoading } from "./deck-editor/DeckLoading";
 import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
 import { CustomerDeckNavV1 } from "./CustomerDeckNavV1";
 
@@ -182,11 +183,12 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
   const isComplete = view?.job.status === "COMPLETE";
   const isFailed = view?.job.status === "FAILED";
   const failureMessage = view?.result?.failureMessage ?? view?.job.failureMessage ?? null;
-  const showProgress = !isComplete && !isFailed;
+  const openingDeck = Boolean(buildId) && !view && !error;
+  const showProgress = Boolean(view) && !isComplete && !isFailed;
 
   if (!buildId && !startPending) {
     return (
-      <ProfessorMtgPageShell>
+      <ProfessorMtgPageShell identity>
         <div className="flex flex-1 items-center justify-center">
           <p className="text-red-400/90">Missing build ID — start a new deck from the Professor setup page.</p>
         </div>
@@ -195,27 +197,27 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
   }
 
   return (
-    <ProfessorMtgPageShell>
+    <ProfessorMtgPageShell identity>
       {/* Same column as the deck chamber: max width and page gutter. The menu
           then takes the commander card's own inline inset, so Dashboard lines
           up with the card instead of the viewport edge. */}
       <div className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-3 sm:px-4">
-      <header className="deck-chamber-align pt-3 pb-4">
+      <header className="deck-chamber-align pt-1 pb-1">
         <CustomerDeckNavV1
           slug={slug}
           after={
-            <button
-              type="button"
+            <Link
+              href={`/s/${encodeURIComponent(slug)}/collection?view=decks`}
               className="professor-mtg-link inline-flex min-h-11 items-center text-xs"
-              onClick={() => router.push(`/s/${slug}/inventory/professor`)}
             >
-              {view?.job.userInputs?.mode === "optimize" ? "New optimization" : "New build"}
-            </button>
+              ← Deck list
+            </Link>
           }
         />
       </header>
 
-      <main className="w-full flex-1 pb-16 pt-4">
+      <main className="w-full flex-1 pb-16 pt-1">
+        {openingDeck ? <DeckLoading label="Opening your deck…" /> : null}
         {showProgress ? (
           <ProfessorSolDirectedBuildProgressPanel
             status={status}
@@ -284,26 +286,7 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
                 ) : null}
               </details>
             ) : null}
-            {view.job.reportVersion === 2 ? (
-              <ProfessorDeckEditorPanel slug={slug} buildId={buildId ?? view.job.buildId} />
-            ) : (
-            <ProfessorSolDirectedDeckListPanel
-              slug={slug}
-              buildId={buildId ?? view.job.buildId}
-              commander={view.result.commander}
-              constructedDeck={view.result.constructedDeck}
-              userInputs={view.result.userInputs}
-              architectPlan={view.result.architectPlan}
-              critic={view.result.critic}
-              headProfessor={view.result.headProfessor}
-              validation={view.result.validation}
-              retrievalSummary={view.result.retrievalSummary}
-              telemetry={view.result.telemetry}
-              validationPass={view.result.validation?.pass ?? false}
-              deckEnrichment={view.result.deckEnrichment}
-              professorRepairApplied={view.result.professorRepairApplied}
-            />
-            )}
+            <ProfessorDeckEditorPanel slug={slug} buildId={buildId ?? view.job.buildId} />
           </ProfessorClientErrorBoundary>
         ) : null}
 

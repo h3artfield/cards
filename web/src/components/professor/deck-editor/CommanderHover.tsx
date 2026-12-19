@@ -3,17 +3,14 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
-import { OracleExplain } from "../OracleExplain";
 import "./commander-hover.css";
 
 export function CommanderHover({
-  slug,
   children,
   leaders,
   images,
   inspect,
 }: {
-  slug?: string;
   children: ReactNode;
   leaders: Piece[];
   images?: Record<string, string>;
@@ -118,7 +115,6 @@ export function CommanderHover({
                 }}
               />
             </button>
-            {slug && <OracleExplain slug={slug} name={card.name} oracleId={card.oracleId} image />}
           </div>,
           document.body,
         )}

@@ -7,7 +7,7 @@ import { authorizeDeckEditorV1 } from "../authorize";
 import { deckIdFromRequestV1 } from "../deck-key";
 import { getEditableDeckV1 } from "@/lib/professor-deck-editor/store-v1";
 import { workshopEvidence } from "@/lib/professor-deck-editor/workshop-server";
-import { getDeckResolutionCatalogRuntime } from "@/lib/deck-synthesis/professor-brew-catalog-runtime-v1";
+import { catalogForDeckOpenV1 } from "@/lib/professor-deck-editor/deck-open-catalog-v1";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 export async function GET(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const query = req.nextUrl.searchParams.get("card")?.trim() ?? "";
     if (query.length > 150) return jsonError("Enter one card name.");
     const onlyOwned=req.nextUrl.searchParams.get("owned")==="1";
-    const [catalog,collection]=await Promise.all([getDeckResolutionCatalogRuntime(),onlyOwned?import("@/lib/storage/data-store").then(m=>m.dataStore.getCollectionCards(deck.storeId,deck.customerId)):null])
+    const [catalog,collection]=await Promise.all([catalogForDeckOpenV1(deck,query?[query]:[]),onlyOwned?import("@/lib/storage/data-store").then(m=>m.dataStore.getCollectionCards(deck.storeId,deck.customerId)):null])
     const owned=collection?{goal:req.nextUrl.searchParams.get("goal")??"Balance",cards:collection.filter(c=>playableCopy(c)&&c.storeId===deck.storeId&&c.customerId===deck.customerId).map(c=>({name:c.displayName,oracleId:c.oracleId??null}))}:undefined;
     const evidence = await workshopEvidence(deck,catalog,query,false,owned);
     const result = jsonOk({...evidence, replays:replayEvidence(evidence.cards)});

@@ -24,6 +24,8 @@ type TableCard = {
   counters: number;
   note: string;
   token: boolean;
+  x?: number;
+  y?: number;
 };
 
 const MOVE: { id: Zone; label: string }[] = [
@@ -34,6 +36,26 @@ const MOVE: { id: Zone; label: string }[] = [
   { id: "exile", label: "Exile" },
   { id: "command", label: "Command zone" },
 ];
+
+function cardSize() {
+  return window.innerWidth <= 800 ? 64 : 78;
+}
+
+function fieldSpot(field: HTMLElement, clientX: number, clientY: number) {
+  const box = field.getBoundingClientRect();
+  const width = cardSize();
+  const height = width * 1.4;
+  const left = Math.max(0, Math.min(clientX - box.left - width / 2, Math.max(0, box.width - width)));
+  const top = Math.max(0, Math.min(clientY - box.top - height / 2, Math.max(0, box.height - height)));
+  return {
+    x: box.width ? (left / box.width) * 100 : 0,
+    y: box.height ? (top / box.height) * 100 : 0,
+  };
+}
+
+function openSpot(index: number) {
+  return { x: 6 + (index % 7) * 12, y: 8 + Math.floor(index / 7) * 22 };
+}
 
 function seed(held: Piece[], library: Piece[], commanders: Piece[]): TableCard[] {
   const row = (piece: Piece, zone: Zone, i: number, token = false): TableCard => ({
@@ -75,6 +97,7 @@ export function PlayTable({
   const [turn, setTurn] = useState(1);
   const [life, setLife] = useState(40);
   const frameRef = useRef<HTMLDialogElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const embedSlice = useRef<{ top: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const node = frameRef.current;
@@ -172,12 +195,20 @@ export function PlayTable({
       return [...rest, ...pile];
     });
   }
-  function move(id: string, zone: Zone) {
+  function move(id: string, zone: Zone, spot?: { x: number; y: number }) {
     commit((current) => {
       const card = current.find((row) => row.id === id);
-      if (!card || card.zone === zone) return current;
+      if (!card) return current;
+      if (card.zone === zone && zone !== "battlefield") return current;
+      if (card.zone === zone && zone === "battlefield" && !spot) return current;
       const rest = current.filter((row) => row.id !== id);
-      const placed = { ...card, zone, tapped: zone === "battlefield" ? card.tapped : false };
+      const onField = rest.filter((row) => row.zone === "battlefield").length;
+      const placed = {
+        ...card,
+        zone,
+        tapped: zone === "battlefield" ? card.tapped : false,
+        ...(zone === "battlefield" ? (spot ?? openSpot(onField)) : { x: undefined, y: undefined }),
+      };
       if (zone === "hand") {
         const hand = rest.filter((row) => row.zone === "hand");
         const other = rest.filter((row) => row.zone !== "hand");
@@ -186,6 +217,9 @@ export function PlayTable({
       return [...rest, placed];
     });
     setMenu(null);
+  }
+  function placeOnField(id: string, clientX: number, clientY: number, field: HTMLElement) {
+    move(id, "battlefield", fieldSpot(field, clientX, clientY));
   }
   function reorderHand(from: string, to: string) {
     if (from === to) return;
@@ -204,12 +238,14 @@ export function PlayTable({
     commit((current) => {
       const card = current.find((row) => row.id === id);
       if (!card) return current;
+      const onField = current.filter((row) => row.zone === "battlefield").length;
       const copies = Array.from({ length: count }, (_, i) => ({
         ...card,
         id: card.id + ":copy:" + Date.now() + ":" + i,
         zone: "battlefield" as const,
         token: true,
         tapped: false,
+        ...openSpot(onField + i),
       }));
       return [...current, ...copies];
     });
@@ -240,6 +276,7 @@ export function PlayTable({
         counters: 0,
         note: "",
         token: true,
+        ...openSpot(current.filter((row) => row.zone === "battlefield").length),
       },
     ]);
   }
@@ -280,16 +317,26 @@ export function PlayTable({
         data-down={card.faceDown || undefined}
         draggable
         title={card.note || card.piece.name}
+        style={
+          card.zone === "battlefield"
+            ? { left: (card.x ?? 8) + "%", top: (card.y ?? 8) + "%", zIndex: cards.indexOf(card) + 1 }
+            : undefined
+        }
         onDragStart={() => setDrag(card.id)}
         onDragOver={(event) => {
-          if (hand) event.preventDefault();
+          event.preventDefault();
         }}
         onDrop={(event) => {
           event.preventDefault();
           event.stopPropagation();
           if (!drag) return;
           if (hand && cards.find((row) => row.id === drag)?.zone === "hand") reorderHand(drag, card.id);
-          else move(drag, hand ? "hand" : "battlefield");
+          else if (hand) move(drag, "hand");
+          else {
+            const field = fieldRef.current;
+            if (field) placeOnField(drag, event.clientX, event.clientY, field);
+            else move(drag, "battlefield");
+          }
           setDrag(null);
         }}
         onContextMenu={(event) => {
@@ -360,11 +407,12 @@ export function PlayTable({
         </button>
       </header>
       <div
+        ref={fieldRef}
         className="pt-field"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          if (drag) move(drag, "battlefield");
+          if (drag) placeOnField(drag, event.clientX, event.clientY, event.currentTarget);
           setDrag(null);
         }}
       >

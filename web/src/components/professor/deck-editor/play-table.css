@@ -67,20 +67,24 @@ dialog.pt::backdrop {
   align-items: center;
 }
 .pt-field {
+  position: relative;
   flex: 1 1 0%;
   min-height: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 16px;
-  overflow: auto;
+  overflow: hidden;
+}
+.pt-field .pt-card {
+  position: absolute;
+  z-index: 1;
 }
 .pt-hint {
-  margin: auto;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
   color: #8ea0b4;
   font-size: 13px;
+  pointer-events: none;
 }
 .pt-zones {
   flex: 0 0 auto;
@@ -131,7 +135,7 @@ dialog.pt::backdrop {
   border: 1px solid #6d88a4;
 }
 .pt-empty { opacity: 0.35; }
-.pt-card[data-tapped] { transform: rotate(12deg); }
+.pt-card[data-tapped] { transform: rotate(45deg); }
 .pt-card b, .pt-card em {
   position: absolute;
   right: 1px;

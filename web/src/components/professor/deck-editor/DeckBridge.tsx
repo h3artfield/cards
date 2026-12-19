@@ -522,7 +522,7 @@ export function useDeckBridge(slug: string, editor: DeckEditorState, pieces: Pie
         </button>
         {!!cart.count && (
           <button type="button" onClick={tools?.openCart}>
-            Cart ({cart.count})
+            Cart ({cart.count}) · {amount(cart.subtotal)}
           </button>
         )}
       </div>

@@ -301,8 +301,8 @@
   color: var(--gold);
 }
 .pw .vd-dialog {
-  width: min(440px, 92vw);
-  max-height: min(70dvh, 640px);
+  width: min(940px, calc(100vw - 24px));
+  max-height: min(90dvh, 860px);
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 16px;
@@ -320,11 +320,14 @@
 }
 .vd-detail {
   display: grid;
-  grid-template-columns: 38% 1fr;
+  grid-template-columns: minmax(220px, 340px) 1fr;
   align-items: start;
-  gap: 24px;
-  padding: 26px;
+  gap: 28px;
+  padding: 22px 26px 26px;
   overflow-wrap: anywhere;
+}
+.vd-detail > .vd-face {
+  width: 100%;
 }
 .pw .vd-close {
   position: absolute;
@@ -450,7 +453,7 @@ body:has(.vd-dialog[open]) {
     padding: 16px;
   }
   .vd-detail > .vd-face {
-    max-width: 180px;
+    max-width: min(280px, 72vw);
     justify-self: center;
   }
   .pw .vd-close {
@@ -533,4 +536,342 @@ body:has(.vd-dialog[open]) {
   .pw .vd-search input {
     font-size: 13px;
   }
+}
+
+.pw .vd-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+  max-width: min(100%, 42em);
+}
+.pw .vd-rename span {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pw .vd-rename input,
+.pw .vd-copyfall textarea {
+  font: 14px Georgia, serif;
+  color: #ffebc7;
+  background: #171620;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.pw .vd-copyfall {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pw .vd-copyfall textarea {
+  width: min(100%, 36em);
+  font: 12px/1.45 ui-monospace, Consolas, monospace;
+  color: #f6efe1;
+}
+.pw .vd-legend {
+  margin: 0 0 14px;
+}
+.pw .vd-legend .deck-symbol-legend {
+  padding: 0;
+  color: var(--muted);
+  gap: 0.3rem 0.85rem;
+}
+.pw .vd-legend .deck-symbol-legend__item--on {
+  background: #2a2433;
+  color: #ffebc7;
+}
+.pw .vd-legend .deck-symbol-legend__note {
+  color: #9aa8b4;
+}
+.pw .vd-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 4px;
+  min-height: 1.15rem;
+}
+.pw .vd-tile .deck-origin-badge,
+.pw .vd-tile .professor-mtg-chip.deck-symbol,
+.pw .vd-list .deck-origin-badge,
+.pw .vd-list .professor-mtg-chip.deck-symbol,
+.pw .vd-cardmarks .professor-mtg-chip,
+.pw .vd-legend .deck-origin-badge,
+.pw .vd-legend .professor-mtg-chip.deck-symbol {
+  box-shadow: none;
+}
+.pw .vd-tile.deck-card-dim,
+.pw .vd-list .deck-card-dim {
+  opacity: 0.34;
+}
+.pw .vd-tile.deck-card-spot .vd-paper,
+.pw .vd-tile[class*="deck-card-face--"] .vd-paper {
+  outline: 2px solid #ffda94;
+  outline-offset: 2px;
+}
+.pw .vd-tile[data-held] {
+  opacity: 0.45;
+}
+.pw .vd-facets,
+.pw .vd-status .vd-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.pw .vd-facets button,
+.pw .vd-status button {
+  font: 600 12px/1.4 system-ui;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #252232;
+  color: #f4e9e1;
+}
+.pw .vd-facets button[aria-pressed="true"] {
+  background: #efc58a;
+  color: #23191c;
+  border-color: #ffd397;
+}
+.pw .vd-status {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #6a5340;
+  border-radius: 10px;
+  background: #1a1722;
+  color: #f0d7b0;
+  font-size: 13px;
+}
+.pw .vd-status p {
+  margin: 0 0 6px;
+}
+.pw .vd-bench {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #3d4a46;
+  border-radius: 12px;
+  background: #121c22;
+}
+.pw .vd-bench h4 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: normal 21px Georgia;
+  color: #ffe6be;
+  margin: 0 0 6px;
+}
+.pw .vd-bench h4 b {
+  font: 600 12px system-ui;
+  color: var(--gold);
+  padding: 2px 7px;
+  background: #352934;
+  border-radius: 6px;
+}
+.pw .vd-bench p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pw .vd-log {
+  margin: 0 0 14px;
+}
+.pw .vd-log > div {
+  border-color: var(--edge);
+  background: #14131c;
+}
+.pw .vd-binder {
+  margin: 0 0 10px;
+}
+.pw .vd-binder-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -1px calc(-1 * var(--gutter, 16px)) 0;
+  padding: 0 calc(18px + var(--gutter, 16px));
+  background: transparent;
+  border-bottom: 0;
+}
+.pw .vd-binder-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin-top: 0;
+  padding: 8px 18px 11px;
+  border: 1px solid #4a6a7a;
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+  background: linear-gradient(#101b25, #1a3140);
+  color: #e7f2f8;
+  font: 650 11px/1 system-ui;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow:
+    inset 0 -1px #8ec4d433,
+    0 8px 14px -10px #000;
+}
+.pw .vd-binder-tab[aria-expanded="true"] {
+  background: linear-gradient(#16303a, #214656);
+  color: #f4e9e1;
+}
+.pw .vd-binder-tab--error {
+  border-color: #8a3b3b;
+  background: linear-gradient(#3a1418, #5a1d24);
+  color: #ffd0cc;
+}
+.pw .vd-binder-tab--error[aria-expanded="true"] {
+  background: linear-gradient(#5a1d24, #7a2a32);
+  color: #ffe4e0;
+}
+.pw .vd-status--drawer {
+  margin: 10px 0 12px;
+}
+.pw .vd-binder-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.38s ease;
+}
+.pw .vd-binder-drawer[data-open] {
+  grid-template-rows: 1fr;
+}
+.pw .vd-binder-drawer > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.pw .vd-binder-token-label {
+  margin: 10px 16px 0;
+  color: #f4d49d;
+  font: 650 11px/1.3 system-ui;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pw .vd-tokens {
+  margin: 0 0 12px;
+}
+.pw .vd-arc .vd-tile[data-raised] .vd-marks {
+  max-width: min(92vw, 420px);
+  flex-wrap: wrap;
+}
+.pw .vd-arc .vd-tile[data-raised] .professor-mtg-chip {
+  max-width: 100%;
+  white-space: normal;
+}
+.pw .vd-tokens .deck-toolbar-chip {
+  font: 600 12px/1.4 system-ui;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #252232;
+  color: #f4e9e1;
+}
+.pw .vd-tokens .deck-toolbar-chip--accent {
+  color: var(--gold);
+  border-color: #776049;
+}
+.pw .vd-tokens li {
+  border-color: var(--edge) !important;
+  background: #16141f;
+}
+.pw .vd-list .vd-pile ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pw .vd-list li button {
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  border: 1px solid #3b3546;
+  border-radius: 8px;
+  background: #1a1925;
+  color: #ede5dd;
+  text-align: left;
+  font: 600 13px/1.35 system-ui;
+}
+.pw .vd-list li button b {
+  color: var(--gold);
+  font-weight: 700;
+}
+.pw .vd-list li button small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.pw .vd-cardmarks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.pw .vd-cardmarks .professor-mtg-icon-btn {
+  font: 600 12px/1.4 system-ui;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #252232;
+  color: #f4e9e1;
+}
+.pw .vd-dialog .professor-mtg-pop {
+  background: #191926;
+  color: #fff1da;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+}
+.pw .vd-why,
+.pw .vd-synergy {
+  margin: 10px 0;
+}
+.pw .vd-why small,
+.pw .vd-synergy small,
+.pw .vd-synergy em {
+  display: block;
+  color: var(--gold);
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pw .vd-synergy p {
+  margin: 6px 0 0;
+}
+.pw .vd-prints {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+.pw .vd-prints .professor-mtg-pop-item {
+  color: #f4e9e1;
+}
+.pw .vd-arc .vd-marks {
+  position: absolute;
+  pointer-events: auto;
+  left: 50%;
+  top: calc(50% + var(--rise, 0px) + var(--card) * var(--zoom, 1) * 0.697 + 38px);
+  transform: translateX(-50%);
+  visibility: hidden;
+  opacity: 0;
+  justify-content: center;
+  z-index: 22;
+}
+.pw .vd-arc .vd-tile[data-raised] .vd-marks {
+  visibility: visible;
+  opacity: 1;
+}
+.pw .vd-leaders .vd-marks {
+  display: none;
+}
+.pw .vd-stacks .vd-marks {
+  margin-left: auto;
+  padding: 0 6px 0 0;
+}
+.pw .vd-stacks .vd-cost {
+  margin-left: 0;
 }

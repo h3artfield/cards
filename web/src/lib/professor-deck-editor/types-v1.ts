@@ -126,7 +126,7 @@ export type EditableDeckCommanderV1 = {
 };
 
 export type EditableDeckV1 = {
-  /** Unmarked lists retain the classic editor. */
+  /** Marks a Professor build that can open on the report tab. */
   reportVersion?: 2;
   version: typeof PROFESSOR_DECK_EDITOR_TYPES_V1_VERSION;
   deckId: string;

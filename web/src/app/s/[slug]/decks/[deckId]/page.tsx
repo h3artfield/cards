@@ -2,18 +2,18 @@
 
 import { Suspense, useLayoutEffect } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { CustomerDeckNavV1 } from "@/components/professor/CustomerDeckNavV1";
 import { ProfessorClientErrorBoundary } from "@/components/professor/ProfessorClientErrorBoundary";
 import { ProfessorMtgPageShell } from "@/components/professor/ProfessorMtgPageShell";
 import { HandDeckWorkspace } from "@/components/professor/HandDeckWorkspace";
+import { DeckLoading } from "@/components/professor/deck-editor/DeckLoading";
 import { RequireCustomerForDeckBuild } from "@/components/store-inventory/RequireCustomerForDeckBuild";
 
 function Loading() {
   return (
-    <ProfessorMtgPageShell>
-      <div className="flex flex-1 items-center justify-center">
-        <p className="professor-mtg-muted text-sm italic">Loading…</p>
-      </div>
+    <ProfessorMtgPageShell identity>
+      <DeckLoading label="Opening your deck…" />
     </ProfessorMtgPageShell>
   );
 }
@@ -41,7 +41,7 @@ function Content() {
   const { slug, deckId } = useParams<{ slug: string; deckId: string }>();
   if (!slug || !deckId) {
     return (
-      <ProfessorMtgPageShell>
+      <ProfessorMtgPageShell identity>
         <div className="flex flex-1 items-center justify-center">
           <p className="text-red-400/90">Deck not found</p>
         </div>
@@ -50,14 +50,28 @@ function Content() {
   }
 
   return (
-    <RequireCustomerForDeckBuild slug={slug} returnPath={`/s/${slug}/decks/${deckId}`}>
-      <DeckOpensAtTop deckId={deckId} />
-      <ProfessorMtgPageShell>
-        <div className="mx-auto w-full flex-1 px-4 pt-3 pb-6 sm:px-6 lg:px-8">
+    <ProfessorMtgPageShell identity>
+      <RequireCustomerForDeckBuild
+        slug={slug}
+        returnPath={`/s/${slug}/decks/${deckId}`}
+        fallback={<DeckLoading label="Opening your deck…" />}
+      >
+        <DeckOpensAtTop deckId={deckId} />
+        <div className="mx-auto w-full flex-1 px-4 pt-1 pb-6 sm:px-6 lg:px-8">
           <div className="deck-chamber-align">
-            <CustomerDeckNavV1 slug={slug} />
+            <CustomerDeckNavV1
+              slug={slug}
+              after={
+                <Link
+                  href={`/s/${encodeURIComponent(slug)}/collection?view=decks`}
+                  className="professor-mtg-link inline-flex min-h-11 items-center text-xs"
+                >
+                  ← Deck list
+                </Link>
+              }
+            />
           </div>
-          <div className="professor-mtg-chamber__inner professor-mtg-chamber__inner--wide professor-mtg-chamber__inner--art mt-4 overflow-hidden">
+          <div className="professor-mtg-chamber__inner professor-mtg-chamber__inner--wide professor-mtg-chamber__inner--art mt-1 overflow-hidden">
             <ProfessorClientErrorBoundary
               fallbackTitle="Could not open the editor"
               fallbackBody="The deck was saved. Refresh to try opening it again."
@@ -66,8 +80,8 @@ function Content() {
             </ProfessorClientErrorBoundary>
           </div>
         </div>
-      </ProfessorMtgPageShell>
-    </RequireCustomerForDeckBuild>
+      </RequireCustomerForDeckBuild>
+    </ProfessorMtgPageShell>
   );
 }
 

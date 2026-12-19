@@ -7,18 +7,31 @@ import { loadDeckResolutionCatalog } from "../../../scripts/lib/load-deck-resolu
 export const PROFESSOR_BREW_CATALOG_RUNTIME_V1_VERSION = "professor-brew-catalog-runtime-v1";
 
 let catalogPromise: Promise<DeckResolutionCatalog> | null = null;
+let catalogReady: DeckResolutionCatalog | null = null;
 
 export async function getDeckResolutionCatalogRuntime(): Promise<DeckResolutionCatalog> {
   if (!catalogPromise) {
-    catalogPromise = loadDeckResolutionCatalog().catch((err) => {
-      catalogPromise = null;
-      throw err;
-    });
+    catalogPromise = loadDeckResolutionCatalog()
+      .then((catalog) => {
+        catalogReady = catalog;
+        return catalog;
+      })
+      .catch((err) => {
+        catalogPromise = null;
+        catalogReady = null;
+        throw err;
+      });
   }
   return catalogPromise;
+}
+
+/** The catalog when a previous load already finished. Does not start a scan. */
+export function peekDeckResolutionCatalogRuntime(): DeckResolutionCatalog | null {
+  return catalogReady;
 }
 
 /** Test helper — reset cached catalog between tests. */
 export function clearDeckResolutionCatalogRuntimeCacheForTest(): void {
   catalogPromise = null;
+  catalogReady = null;
 }

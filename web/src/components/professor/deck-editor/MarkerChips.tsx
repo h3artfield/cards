@@ -231,11 +231,14 @@ export function MarkerChips({
   card,
   markers,
   full = false,
+  spellOut = false,
   showOrigin = true,
 }: {
   card: DeckEditorCard;
   markers: readonly DeckMarkerV1[];
   full?: boolean;
+  /** Spell the role and package names out, as on a raised fan card. */
+  spellOut?: boolean;
   /** False on a hand-built deck, where every card is the player's. */
   showOrigin?: boolean;
 }) {
@@ -244,12 +247,13 @@ export function MarkerChips({
   const chips = markerChipsForCard(card, markers).filter(
     (chip) => chip.kind !== "user_added" && (full || chip.kind !== "need_elsewhere"),
   );
+  const labeled = full || spellOut;
 
   return (
-    <span className={`flex shrink-0 items-center gap-1 ${full ? "flex-wrap" : ""}`}>
+    <span className={`flex shrink-0 items-center gap-1 ${labeled ? "flex-wrap" : ""}`}>
       {showOrigin ? <OriginBadge card={card} /> : null}
       {chips.map((chip) =>
-        full ? (
+        labeled ? (
           <span key={chip.key} className={`professor-mtg-chip ${CHIP_CLASS[chip.kind]}`} title={chip.title}>
             {chip.label}
           </span>

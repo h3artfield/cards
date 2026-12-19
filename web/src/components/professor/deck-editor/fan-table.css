@@ -6,9 +6,9 @@
   --gold: #ffdb9d;
   --muted: #b7cbd0;
   background:
-    radial-gradient(ellipse 100% 560px at 28% 0%, #15434b88, transparent 84%),
-    radial-gradient(ellipse 56% 590px at 97% 38%, #5a346044, transparent),
-    linear-gradient(120deg, #101925, #101321 48%, #0a1821);
+    radial-gradient(ellipse 100% 560px at 28% 0%, var(--deck-ci-1, rgba(78, 90, 112, 0.22)), transparent 84%),
+    radial-gradient(ellipse 56% 590px at 97% 38%, var(--deck-ci-2, rgba(52, 62, 80, 0.18)), transparent),
+    linear-gradient(120deg, #0c1018, #0b0e16 48%, #090d14);
 }
 .vd-sky {
   position: absolute;
@@ -17,17 +17,10 @@
   z-index: -1;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 45% 28%, #9ce4ff59 0.55px, transparent 1.3px) 0 0/137px 131px,
-    radial-gradient(ellipse at 68% 72%, #f5d39450 0.7px, transparent 1.5px) 0 0/173px 149px,
-    radial-gradient(ellipse at 33% 40%, #decaff33 0.45px, transparent 1px) 0 0/63px 77px;
+    radial-gradient(ellipse 80% 50% at 50% 110%, var(--deck-ci-3, rgba(30, 36, 48, 0.28)), transparent 62%);
 }
 .vd-sky:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0.16;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23aaa' filter='url(%23n)' opacity='.5' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
-  background-size: 160px;
+  content: none;
 }
 .vd-top {
   position: relative;
@@ -310,6 +303,9 @@
   visibility: visible;
   opacity: 1;
   transition: opacity 0.16s 0.1s;
+}
+.vd-arc .vd-marks {
+  pointer-events: auto;
 }
 .vd-arc .vd-tile:focus-visible .vd-face {
   outline: 2px solid #ffe0a3;

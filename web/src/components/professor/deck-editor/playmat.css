@@ -43,8 +43,9 @@
   vertical-align: -0.25em;
 }
 .pw .deck-question.vd-ask {
-  background: radial-gradient(ellipse at 0 100%, #28364377, transparent 46%), #111a24;
-  border-bottom: none;
+  background: none;
+  border: 0;
+  box-shadow: none;
   padding: 14px clamp(12px, 1.65cqw, 26px);
 }
 .pw .vd-ask form {

@@ -20,6 +20,7 @@ export type Piece = {
   power?: number;
   manaCost?: string;
   produces?: string[];
+  colorIdentity?: string[];
   quantity: number;
   key: string;
   roles: string[];
