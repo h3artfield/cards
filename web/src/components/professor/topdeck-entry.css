@@ -225,6 +225,15 @@ dialog.td-dialog {
   font-size: 12.5px;
   color: #b8cbd5;
 }
+.td-panel .td-steps {
+  margin: 0;
+  padding-left: 1.2em;
+  color: #d5e6ee;
+  font-size: 13px;
+}
+.td-panel .td-steps li + li {
+  margin-top: 4px;
+}
 @media (max-width: 520px) {
   .td-panel select {
     font-size: 16px;

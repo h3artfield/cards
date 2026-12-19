@@ -124,7 +124,9 @@ export function withTopDeckEvents(
         continue;
       }
     }
-    if(row.startDate*1000<=now)continue;
+    const started = row.startDate * 1000;
+    const ends = hasEnd ? end * 1000 : started + 12 * 3600_000;
+    if (ends <= now) continue;
     const signupCount=Number.isSafeInteger(row.registeredCount)&&row.registeredCount!>=0?row.registeredCount!:0;
     const capacity=Number.isSafeInteger(row.capacity)&&row.capacity!>0?row.capacity!:null;
     events.push({

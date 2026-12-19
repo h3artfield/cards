@@ -20,6 +20,7 @@ export function ProfessorMtgPageShell({
 }) {
   return (
     <div
+      data-singles-root=""
       className={
         "professor-mtg-page flex min-h-screen flex-col" +
         (identity ? " professor-mtg-page--identity" : "")

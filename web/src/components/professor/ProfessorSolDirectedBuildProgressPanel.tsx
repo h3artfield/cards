@@ -15,6 +15,7 @@ import {
   type MtgWaitFactV1,
 } from "@/lib/professor-deck-editor/mtg-wait-facts-v1";
 import { MorphingManaPips } from "./deck-editor/ManaPipMark";
+import { openSinglesPageAtTop } from "@/lib/store-inventory/singles-embed-bridge";
 import "./deck-editor/workshop.css";
 import "./professor-build-wait.css";
 
@@ -50,6 +51,16 @@ export function ProfessorSolDirectedBuildProgressPanel({
     }, MTG_WAIT_FACT_MS_V1);
     return () => window.clearInterval(timer);
   }, [facts.length]);
+
+  useEffect(() => {
+    openSinglesPageAtTop();
+    const frame = window.requestAnimationFrame(openSinglesPageAtTop);
+    const timers = [0, 80, 240].map((ms) => window.setTimeout(openSinglesPageAtTop, ms));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [buildId, commanderName]);
 
   return (
     <div className="build-wait pw" role="status" aria-live="polite">

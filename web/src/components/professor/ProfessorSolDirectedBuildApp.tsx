@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type {
@@ -19,6 +19,16 @@ import { ProfessorDeckEditorPanel } from "./deck-editor/ProfessorDeckEditorPanel
 import { DeckLoading } from "./deck-editor/DeckLoading";
 import { ProfessorMtgPageShell } from "./ProfessorMtgPageShell";
 import { CustomerDeckNavV1 } from "./CustomerDeckNavV1";
+import {
+  isAllowedSinglesParentOrigin,
+  isEmbeddedSinglesFrame,
+  openSinglesPageAtTop,
+  postToSinglesParent,
+  reportSinglesContentHeight,
+  setEmbedViewport,
+  TGL_SINGLES_SOURCE,
+  type TglSinglesInboundMessage,
+} from "@/lib/store-inventory/singles-embed-bridge";
 
 export type BuildView = {
   solDirected: true;
@@ -185,6 +195,36 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
   const failureMessage = view?.result?.failureMessage ?? view?.job.failureMessage ?? null;
   const openingDeck = Boolean(buildId) && !view && !error;
   const showProgress = Boolean(view) && !isComplete && !isFailed;
+
+  useLayoutEffect(() => {
+    openSinglesPageAtTop();
+    const frame = window.requestAnimationFrame(openSinglesPageAtTop);
+    const timers = [0, 80, 240].map((ms) => window.setTimeout(openSinglesPageAtTop, ms));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [buildId, showProgress, startPending]);
+
+  useEffect(() => {
+    if (!isEmbeddedSinglesFrame()) return;
+    function onMessage(event: MessageEvent) {
+      if (!isAllowedSinglesParentOrigin(event.origin)) return;
+      const message = event.data as TglSinglesInboundMessage | null;
+      if (!message || message.source !== TGL_SINGLES_SOURCE || message.type !== "viewport") return;
+      if (Number.isFinite(message.top) && Number.isFinite(message.height)) {
+        setEmbedViewport({ top: message.top, height: message.height });
+      }
+    }
+    window.addEventListener("message", onMessage);
+    postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "ready" });
+    reportSinglesContentHeight(true);
+    const timer = window.setInterval(() => reportSinglesContentHeight(), 500);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearInterval(timer);
+    };
+  }, [showProgress, openingDeck, isComplete]);
 
   if (!buildId && !startPending) {
     return (

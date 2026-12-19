@@ -92,6 +92,20 @@ export function isEmbeddedSinglesFrame(): boolean {
   }
 }
 
+/** Put this page, and the store window around the iframe, back at the top. */
+export function openSinglesPageAtTop(): void {
+  if (typeof window === "undefined") return;
+  try {
+    history.scrollRestoration = "manual";
+  } catch {
+    /* ignore */
+  }
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+  postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "scroll" });
+}
+
 export function postToSinglesParent(message: TglSinglesOutboundMessage): void {
   if (!isEmbeddedSinglesFrame()) return;
   const target = window.parent;

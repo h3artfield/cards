@@ -54,7 +54,7 @@ export default async function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "if(/\\/decks\\/[^/]+\\/?$/.test(location.pathname)){try{history.scrollRestoration='manual'}catch(e){}window.scrollTo(0,0)}",
+              "if(/\\/decks\\/[^/]+\\/?$/.test(location.pathname)||/\\/inventory\\/professor\\/build\\/?$/.test(location.pathname)){try{history.scrollRestoration='manual'}catch(e){}window.scrollTo(0,0)}",
           }}
         />
         <CustomerProvider>

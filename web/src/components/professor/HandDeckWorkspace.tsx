@@ -6,6 +6,7 @@ import type { ReviewProgress } from "@/lib/professor-deck-editor/review-swap-v1"
 import { ProfessorDeckEditorPanel } from "./deck-editor/ProfessorDeckEditorPanel";
 import type { BuildView } from "./ProfessorSolDirectedBuildApp";
 import { ProfessorSolDirectedBuildProgressPanel } from "./ProfessorSolDirectedBuildProgressPanel";
+import { openSinglesPageAtTop } from "@/lib/store-inventory/singles-embed-bridge";
 
 type ReviewState = {
   review: ReviewProgress | null;
@@ -51,6 +52,11 @@ export function HandDeckWorkspace({ slug, deckId }: { slug: string; deckId: stri
 
   const running =
     state?.review?.status === "running" && !["COMPLETE", "FAILED"].includes(state.view?.job.status ?? "");
+
+  useEffect(() => {
+    if (!running) return;
+    openSinglesPageAtTop();
+  }, [running]);
 
   useEffect(() => {
     if (!running) return;

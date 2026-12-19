@@ -60,6 +60,8 @@ async function run(){
  assert.equal(combined[0].signupCount,8);
  assert.equal(withTopDeckEvents([{...row,signupUrl:matches[0].signupUrl},closed],feed,zone,month,t0).length,2);
  assert.equal(withTopDeckEvents(original,feed,zone,month,friday.startDate*1000).length,2);
+ assert.ok(withTopDeckEvents([],feed,zone,null,friday.startDate*1000).some(e=>e.topDeck?.url==="https://topdeck.gg/event/fnm-18"));
+ assert.equal(withTopDeckEvents([],feed,zone,null,friday.startDate*1000+13*3600_000).some(e=>e.topDeck?.url==="https://topdeck.gg/event/fnm-18"),false);
  assert.equal(withTopDeckEvents(original,undefined,zone),original);
  assert.equal((await get(store,"synthetic")),feed);
  assert.equal(calls,2);
