@@ -391,8 +391,28 @@
 
 [data-storefront="light"] .pw .vd-top .vd-tally,
 [data-storefront="light"] .pw .vd .vd-top .vd-tally {
-  background: #f6f1e7;
-  box-shadow: none;
+  background: #efe8db;
+  box-shadow:
+    inset 0 2px 5px #cfc4b088,
+    inset 0 1px #fffdf8,
+    0 1px #fffdf8;
+}
+[data-storefront="light"] .pw .vd-tally button,
+[data-storefront="light"] .pw .vd-top .vd-tally button,
+[data-storefront="light"] .pw .vd-tags button,
+[data-storefront="light"] .pw .vd-card-actions button {
+  background: linear-gradient(#fffdf8, #f3ece0);
+  color: #14110e;
+  border-color: #b3a48c;
+  box-shadow:
+    inset 0 1px #fffdf8,
+    0 2px 0 #d9d0c0,
+    0 5px 10px #6b5a4033;
+}
+[data-storefront="light"] .pw .vd-tags input {
+  background: #fffdf8;
+  color: #14110e;
+  border-color: #b3a48c;
 }
 
 [data-storefront="light"] .pw .pw-nav.dr-tabs {

@@ -96,7 +96,7 @@
 }
 .vd-tally svg {
   grid-row: 1/3;
-  filter: drop-shadow(0 0 5px currentColor);
+  filter: none;
 }
 .vd-tally b {
   font: normal 23px Georgia;

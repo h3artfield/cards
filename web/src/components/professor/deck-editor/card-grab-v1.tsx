@@ -59,8 +59,8 @@ type MarkerBucketIdV1 = `marker:${string}`;
  */
 const NEW_TAG_BUCKET_ID = "new-tag";
 
-/** Where a held card can be dropped: the shop cart, a board, a tag, or a new tag. */
-type BucketIdV1 = "cart" | "commander" | typeof NEW_TAG_BUCKET_ID | DeckBoardV1 | MarkerBucketIdV1;
+/** Where a held card can be dropped: the shop cart, a board, a tag, a type pile, or a new tag. */
+type BucketIdV1 = string;
 
 type BucketV1 = {
   id: BucketIdV1;
@@ -234,6 +234,7 @@ export function CardGrabProviderV1({
   onToggleMarker,
   onCreateTag,
   onMakeCommander,
+  onFileGroup,
   children,
 }: {
   imageUrls: Record<string, string>;
@@ -250,6 +251,8 @@ export function CardGrabProviderV1({
   onCreateTag: (card: DeckEditorCard, label: string) => void;
   /** Promote the held card into the command zone. */
   onMakeCommander?: (card: DeckEditorCard) => void;
+  /** Drop onto a type, subtype, or tag pile on the visual deck. */
+  onFileGroup?: (card: DeckEditorCard, label: string) => void;
   children: React.ReactNode;
 }) {
   const [held, setHeld] = useState<HeldV1 | null>(null);
@@ -277,6 +280,7 @@ export function CardGrabProviderV1({
     onMove,
     onToggleMarker,
     onMakeCommander,
+    onFileGroup,
   });
   /** Set by the effect below, so the press handler can lift on its hold timer. */
   const lift = useRef<(x: number, y: number) => void>(() => {});
@@ -289,6 +293,7 @@ export function CardGrabProviderV1({
       onMove,
       onToggleMarker,
       onMakeCommander,
+      onFileGroup,
     };
   });
 
@@ -412,7 +417,9 @@ export function CardGrabProviderV1({
           markerId,
           !(holding.card.markerIds ?? []).includes(markerId),
         );
-      } else if (bucket !== holding.card.board) actions.current.onMove(holding.card, bucket);
+      } else if (bucket.startsWith("group:")) {
+        actions.current.onFileGroup?.(holding.card, bucket.slice(6));
+      } else if (bucket !== holding.card.board) actions.current.onMove(holding.card, bucket as DeckBoardV1);
     };
 
     // Escape only means "put the card down" while a card is actually up. By the

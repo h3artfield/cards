@@ -319,7 +319,7 @@ export function PlayTable({
         title={card.note || card.piece.name}
         style={
           card.zone === "battlefield"
-            ? { left: (card.x ?? 8) + "%", top: (card.y ?? 8) + "%", zIndex: cards.indexOf(card) + 1 }
+            ? { left: (card.x ?? 8) + "%", top: (card.y ?? 8) + "%", zIndex: Math.min(cards.indexOf(card) + 1, 80) }
             : undefined
         }
         onDragStart={() => setDrag(card.id)}

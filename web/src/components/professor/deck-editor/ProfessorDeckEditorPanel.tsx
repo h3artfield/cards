@@ -64,6 +64,7 @@ import type {
 import type { DeckEditorCard, DeckEditorSearchHit } from "./types";
 import { DeckSynergyBar } from "./DeckSynergyBar";
 import { CardGrabProviderV1 } from "./card-grab-v1";
+import { fileVisualGroup } from "./visual-file-group";
 import { planMarkerCreateV1 } from "./marker-create-v1";
 import { CardRevealOverlay } from "./CardRevealOverlay";
 import { DeckInsightDrawer } from "./DeckInsightDrawer";
@@ -979,6 +980,7 @@ function ProfessorDeckEditorBody({
       // The tray has no room to ask which scope, so a name that already belongs
       // to a tag of either scope reuses that one rather than making a twin.
       onCreateTag={(card, label) => createAndAssignMarker(card, label, "deck", true)}
+      onFileGroup={fileVisualGroup}
     >
       <div className="relative">
         {hideHeroTitle || workshopOpen ? null : (

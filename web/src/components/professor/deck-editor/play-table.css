@@ -135,7 +135,7 @@ dialog.pt::backdrop {
   border: 1px solid #6d88a4;
 }
 .pt-empty { opacity: 0.35; }
-.pt-card[data-tapped] { transform: rotate(45deg); }
+.pt-card[data-tapped] { transform: rotate(90deg); }
 .pt-card b, .pt-card em {
   position: absolute;
   right: 1px;
@@ -152,11 +152,11 @@ dialog.pt::backdrop {
   inset: 0;
   background: transparent;
   border: 0;
-  z-index: 90;
+  z-index: 100000;
 }
 .pt-menu {
   position: fixed;
-  z-index: 91;
+  z-index: 100001;
   min-width: 196px;
   padding: 6px;
   border-radius: 10px;

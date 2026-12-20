@@ -21,7 +21,7 @@ import {
   TGL_SINGLES_SOURCE,
   type TglSinglesInboundMessage,
 } from "@/lib/store-inventory/singles-embed-bridge";
-import { isBasicLandNameV1 } from "@/lib/professor-deck-editor/types-v1";
+import { deckMarkerIdV1, isBasicLandNameV1 } from "@/lib/professor-deck-editor/types-v1";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { DeckEditorState } from "./useDeckEditor";
 import {
@@ -30,9 +30,11 @@ import {
   copies,
   shuffleLibrary,
   fullDeckList,
+  cardTypes,
   type Group,
   type LibrarySort,
 } from "./visual-library";
+import { registerVisualFileGroup } from "./visual-file-group";
 import { MarkerChips, MarkerLegendV1 } from "./MarkerChips";
 import { CardMarkerMenu } from "./CardMarkerMenu";
 import { PrintingPicker } from "./PrintingPicker";
@@ -282,11 +284,22 @@ export function VisualDeck({
   }, []);
   const [rememberedGroup, groupBy] = useViewSetting("professor.group");
   const group: Group =
-    rememberedGroup === "Mana value" || rememberedGroup === "All cards" || rememberedGroup === "Role"
-      ? rememberedGroup
+    rememberedGroup === "Mana value" ||
+    rememberedGroup === "All cards" ||
+    rememberedGroup === "Type and Tag" ||
+    rememberedGroup === "Subtype" ||
+    rememberedGroup === "Role"
+      ? rememberedGroup === "Role"
+        ? "Type and Tag"
+        : rememberedGroup
       : "Type";
   const fileKey = "vd-file:" + deck.deckId;
+  const extraKey = "vd-types:" + deck.deckId;
   const [filed, setFiled] = useState<Record<string, string>>({});
+  const [extraTypes, setExtraTypes] = useState<Record<string, string[]>>({});
+  const [tagDraft, setTagDraft] = useState("");
+  const [tagOpen, setTagOpen] = useState(false);
+  const [tagPick, setTagPick] = useState<"copy" | "move" | null>(null);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(fileKey) || "{}") as Record<string, string>;
@@ -294,7 +307,13 @@ export function VisualDeck({
     } catch {
       setFiled({});
     }
-  }, [fileKey]);
+    try {
+      const saved = JSON.parse(localStorage.getItem(extraKey) || "{}") as Record<string, string[]>;
+      setExtraTypes(saved && typeof saved === "object" ? saved : {});
+    } catch {
+      setExtraTypes({});
+    }
+  }, [fileKey, extraKey]);
   function fileUnder(cardKey: string, category: string) {
     const next = { ...filed, [cardKey]: category };
     setFiled(next);
@@ -370,18 +389,35 @@ export function VisualDeck({
       return facets.some((facet) => ids.has(facet));
     });
   }, [cards, facets, rowsByKey]);
-  const groups = useMemo(
-    () => groupLibrary(visible, group, alpha, query, jobsOf, (card) => filed[card.key], sort),
-    [visible, group, alpha, query, filed, sort],
+  const markerLabels = useMemo(
+    () => new Map((deck.markers ?? []).map((marker) => [marker.id, marker.label])),
+    [deck.markers],
   );
-  const types = useMemo(() => groupLibrary(cards, "Type", false, "", jobsOf), [cards]);
+  const tagsOf = (card: Piece) => {
+    const row = rowsByKey.get(card.key);
+    return (row?.markerIds ?? []).map((id) => markerLabels.get(id)).filter((label): label is string => Boolean(label));
+  };
+  const extras = {
+    tagsOf,
+    extraTypes: (card: Piece) => extraTypes[card.key] ?? [],
+    tagOrder: (deck.markers ?? []).map((marker) => marker.label),
+  };
+  const groups = useMemo(
+    () => groupLibrary(visible, group, alpha, query, jobsOf, (card) => filed[card.key], sort, extras),
+    [visible, group, alpha, query, filed, sort, extraTypes, rowsByKey, markerLabels, deck.markers],
+  );
+  const types = useMemo(
+    () => groupLibrary(cards, "Type", false, "", jobsOf, undefined, undefined, extras),
+    [cards, extraTypes],
+  );
   function jumpTo(label: string) {
     groupBy("Type");
     filter("");
     requestAnimationFrame(() => document.getElementById("vd-" + label)?.scrollIntoView({ block: "start" }));
   }
-  const shown = copies(groups.flatMap(([, rows]) => rows));
-  const sequence = groups.flatMap(([, rows]) => rows);
+  const shownCards = [...new Map(groups.flatMap(([, rows]) => rows).map((card) => [card.key, card])).values()];
+  const shown = copies(shownCards);
+  const sequence = shownCards;
   const position = sequence.findIndex((c) => c.key === key);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const curve = Array<number>(8).fill(0);
@@ -525,6 +561,67 @@ export function VisualDeck({
     if (!plan.ops.length) return;
     editor.applyOps(plan.ops, { undo: plan.undo, message: card.name + " tagged “" + plan.label + "”." });
   }
+  function addTag(label: string) {
+    const name = label.trim();
+    if (!name) return;
+    const existing = (deck.markers ?? []).find((marker) => marker.label.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      setTagDraft("");
+      setTagOpen(false);
+      return;
+    }
+    editor.applyOps([{ op: "createMarker", label: name, scope: "deck" }], {
+      undo: [{ op: "deleteMarker", markerId: deckMarkerIdV1(name, "deck") }],
+      message: "Tag “" + name + "” added.",
+    });
+    setTagDraft("");
+    setTagOpen(false);
+  }
+  function fileOntoGroup(card: DeckEditorCard, label: string) {
+    const marker = (deck.markers ?? []).find((item) => item.label === label);
+    if (marker) {
+      if (!(card.markerIds ?? []).includes(marker.id)) toggleMarker(card, marker.id, true);
+      return;
+    }
+    if (group !== "Type" && group !== "Type and Tag" && group !== "Subtype") return;
+    const piece = cards.find((item) => item.key === card.cardKey);
+    if (piece && (group === "Subtype" ? false : cardTypes(piece).includes(label))) return;
+    const next = { ...extraTypes, [card.cardKey]: [...new Set([...(extraTypes[card.cardKey] ?? []), label])] };
+    setExtraTypes(next);
+    try {
+      localStorage.setItem(extraKey, JSON.stringify(next));
+    } catch {
+      /* The card still shows under its printed types. */
+    }
+  }
+  function copyToTag(card: DeckEditorCard, markerId: string) {
+    if (!(card.markerIds ?? []).includes(markerId)) toggleMarker(card, markerId, true);
+    setTagPick(null);
+  }
+  function moveToTag(card: DeckEditorCard, markerId: string) {
+    const ops = [
+      ...(card.markerIds ?? [])
+        .filter((id) => id !== markerId)
+        .map((id) => ({ op: "unassignMarker" as const, cardKey: card.cardKey, markerId: id })),
+      ...((card.markerIds ?? []).includes(markerId)
+        ? []
+        : [{ op: "assignMarker" as const, cardKey: card.cardKey, markerId }]),
+    ];
+    if (ops.length) {
+      editor.applyOps(ops, {
+        undo: [
+          ...(card.markerIds ?? []).map((id) => ({ op: "assignMarker" as const, cardKey: card.cardKey, markerId: id })),
+          { op: "unassignMarker" as const, cardKey: card.cardKey, markerId },
+        ],
+        message: card.name + " moved to tag.",
+      });
+    }
+    setTagPick(null);
+  }
+  useEffect(() => {
+    registerVisualFileGroup(fileOntoGroup);
+    return () => registerVisualFileGroup(null);
+  });
   function makeCommander(card: DeckEditorCard) {
     if (!card.oracleId) return;
     editor.applyOps(
@@ -965,9 +1062,17 @@ export function VisualDeck({
           value={group}
           onChange={(e) => groupBy(e.target.value as Group)}
         >
-          {["Type", "Mana value", "Role", "All cards"].map((g) => (
+          {(["Type", "Type and Tag", "Mana value", "Subtype", "All cards"] as const).map((g) => (
             <option key={g} value={g}>
-              {g === "Role" ? "By category" : g === "All cards" ? g : "By " + g.toLowerCase()}
+              {g === "All cards"
+                ? g
+                : g === "Type and Tag"
+                  ? "By Type and Tag"
+                  : g === "Mana value"
+                    ? "By mana"
+                    : g === "Subtype"
+                      ? "By Subtype"
+                      : "By type"}
             </option>
           ))}
         </select>
@@ -1043,11 +1148,49 @@ export function VisualDeck({
         <MarkerLegendV1 handBuilt={handBuilt} />
       </div>
       {ask}
-      {group === "Role" && (
-        <p>
-          Each card appears once under its category. A card with more than one job can be filed under another
-          category from its preview.
-        </p>
+      <div className="vd-tags">
+        <button type="button" className="vd-gold" onClick={() => setTagOpen(!tagOpen)}>
+          Add tag
+        </button>
+        {tagOpen && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              addTag(tagDraft);
+            }}
+          >
+            <input
+              value={tagDraft}
+              onChange={(event) => setTagDraft(event.target.value)}
+              placeholder="Tag name"
+              aria-label="New tag name"
+            />
+            <button type="submit">Save tag</button>
+          </form>
+        )}
+        {(deck.markers ?? []).map((marker) => {
+          const count = deck.cards.filter(
+            (card) => card.board === "mainboard" && (card.markerIds ?? []).includes(marker.id),
+          ).length;
+          return (
+            <button
+              type="button"
+              key={marker.id}
+              data-grab-bucket={"marker:" + marker.id}
+              onClick={() => {
+                groupBy("Type and Tag");
+                requestAnimationFrame(() =>
+                  document.getElementById("vd-" + marker.label)?.scrollIntoView({ block: "start" }),
+                );
+              }}
+            >
+              {marker.label} {count}
+            </button>
+          );
+        })}
+      </div>
+      {(group === "Type" || group === "Type and Tag" || group === "Subtype") && (
+        <p>A card that belongs in more than one pile appears in each of them. Drag a card onto a tag or another pile to file it there.</p>
       )}
       {!groups.length && (
         <p>
@@ -1059,7 +1202,7 @@ export function VisualDeck({
       ) : layout === "List" ? (
         <div className="vd-list">
           {groups.map(([label, rows]) => (
-            <section key={label} id={"vd-" + label} className="vd-pile">
+            <section key={label} id={"vd-" + label} className="vd-pile" data-grab-bucket={"group:" + label}>
               <h4>
                 {label} <b>{copies(rows)}</b>
               </h4>
@@ -1084,7 +1227,7 @@ export function VisualDeck({
       ) : (
         <div className={layout === "Stacks" ? "vd-stacks" : "vd-grid"}>
           {groups.map(([label, rows]) => (
-            <section key={label} id={"vd-" + label} className="vd-pile">
+            <section key={label} id={"vd-" + label} className="vd-pile" data-grab-bucket={"group:" + label}>
               <h4>
                 {label} <b>{copies(rows)}</b>
               </h4>
@@ -1310,12 +1453,34 @@ export function VisualDeck({
                       </button>
                     </>
                   )}
-                  <button type="button" disabled={editor.saving} onClick={() => move(key, "considering")}>
-                    Bench{row.copies > 1 ? " all " + row.copies : ""}
-                  </button>
-                  <button type="button" disabled={editor.saving} onClick={() => move(key, "cut")}>
-                    Cut{row.copies > 1 ? " all " + row.copies : ""}
-                  </button>
+                  <div className="vd-card-actions">
+                    <button type="button" disabled={editor.saving} onClick={() => move(key, "considering")}>
+                      Bench{row.copies > 1 ? " all " + row.copies : ""}
+                    </button>
+                    <button type="button" disabled={editor.saving} onClick={() => move(key, "cut")}>
+                      Cut{row.copies > 1 ? " all " + row.copies : ""}
+                    </button>
+                    <button type="button" disabled={editor.saving} onClick={() => setTagPick(tagPick === "copy" ? null : "copy")}>
+                      Copy to tag
+                    </button>
+                    <button type="button" disabled={editor.saving} onClick={() => setTagPick(tagPick === "move" ? null : "move")}>
+                      Move to tag
+                    </button>
+                  </div>
+                  {tagPick && (
+                    <div className="vd-card-actions vd-tag-pick">
+                      {(deck.markers ?? []).length === 0 && <span>Add a tag first.</span>}
+                      {(deck.markers ?? []).map((marker) => (
+                        <button
+                          type="button"
+                          key={marker.id}
+                          onClick={() => (tagPick === "copy" ? copyToTag(row, marker.id) : moveToTag(row, marker.id))}
+                        >
+                          {marker.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {row && printingOpen && (

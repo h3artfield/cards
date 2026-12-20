@@ -13,11 +13,11 @@ const motifs: Record<string, [string, string]> = {
   Planeswalkers: ["#fabd77", "M4 5l8 17 8-17-6 7-2-10-2 10Z"],
 };
 export function Crest({ label }: { label: string }) {
-  const [color, path] = motifs[label] ?? ["#ffd396", "M12 2 22 12 12 22 2 12ZM12 7v10m-5-5h10"];
+  const [, path] = motifs[label] ?? ["#ffd396", "M12 2 22 12 12 22 2 12ZM12 7v10m-5-5h10"];
   return (
     <svg
       aria-hidden="true"
-      style={{ color }}
+      style={{ color: "currentColor" }}
       width="21"
       height="21"
       viewBox="0 0 24 24"
@@ -106,13 +106,31 @@ export function FanTable({
       {groups.map(([label, rows]) => {
         const entries = fanEntries(rows, expand, hand);
         const arcs = Math.ceil(entries.length / cap);
-        const span = Math.min(columns, arcs);
+        const span = Math.min(columns, Math.max(arcs, 1));
+        if (!arcs && !rows.length) {
+          return (
+            <section
+              key={label}
+              id={"vd-" + label}
+              className="vd-bank"
+              data-grab-bucket={"group:" + label}
+              aria-label={label}
+            >
+              <h4>
+                <Crest label={label} />
+                {label}
+                <b>0</b>
+              </h4>
+            </section>
+          );
+        }
         if (!arcs) return null;
         return (
           <section
             key={label}
             id={hand ? undefined : "vd-" + label}
             className="vd-bank"
+            data-grab-bucket={hand ? undefined : "group:" + label}
             aria-label={label + ". Use left and right arrows to browse cards."}
             onFocus={(e) => {
               if (e.target instanceof HTMLButtonElement) {

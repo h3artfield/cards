@@ -5,6 +5,8 @@ import {
   fanEntries,
   livePieces,
   cardType,
+  cardTypes,
+  cardSubtypes,
   groupLibrary,
   copies,
   shuffleLibrary,
@@ -52,11 +54,28 @@ const cards = livePieces(deck, evidence);
 assert.equal(copies(cards), 100);
 assert.equal(cards.filter((c) => c.isCommander).length, 2);
 assert.deepEqual(cards.slice(2).map(cardType), ["Lands", "Creatures", "Sorceries", "Other"]);
-for (const group of ["Type", "Mana value", "Role", "All cards"] as const) {
+assert.deepEqual(cardTypes(cards.find((c) => c.name === "Automaton")!), ["Creatures", "Artifacts"]);
+assert.deepEqual(cardSubtypes(cards.find((c) => c.name === "Automaton")!), ["Construct"]);
+for (const group of ["Type", "Mana value", "Role", "All cards", "Type and Tag", "Subtype"] as const) {
   for (const alphabetical of [true, false]) {
-    const piles = groupLibrary(cards, group, alphabetical, "", jobsOf);
-    assert.equal(copies(piles.flatMap(([, list]) => list)), 98);
-    assert.equal(new Set(piles.flatMap(([, list]) => list.map((c) => c.key))).size, 4);
+    const piles = groupLibrary(cards, group, alphabetical, "", jobsOf, undefined, undefined, {
+      tagsOf: (card) => (card.name === "Modal" ? ["Draw"] : []),
+      tagOrder: ["Draw"],
+    });
+    const unique = new Set(piles.flatMap(([, list]) => list.map((c) => c.key)));
+    assert.equal(unique.size, 4);
+    if (group === "Type" || group === "Type and Tag") {
+      assert.ok(piles.find(([label]) => label === "Creatures")?.[1].some((c) => c.name === "Automaton"));
+      assert.ok(piles.find(([label]) => label === "Artifacts")?.[1].some((c) => c.name === "Automaton"));
+    } else if (group !== "Subtype") {
+      assert.equal(copies(piles.flatMap(([, list]) => list)), 98);
+    }
+    if (group === "Subtype") {
+      assert.ok(piles.find(([label]) => label === "Construct")?.[1].some((c) => c.name === "Automaton"));
+    }
+    if (group === "Type and Tag") {
+      assert.ok(piles.find(([label]) => label === "Draw")?.[1].some((c) => c.name === "Modal"));
+    }
     assert.equal(groupLibrary(cards, group, alphabetical, "draw", jobsOf)[0][1][0].name, "Modal");
   }
 }

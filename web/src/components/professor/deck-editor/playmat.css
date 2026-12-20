@@ -209,10 +209,8 @@
   gap: 7px;
 }
 .pw .vd-top .vd-tally button:hover {
-  color: #fff0d6;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  background: none;
+  color: #f4f7fa;
+  text-decoration: none;
 }
 .pw .vd-top .vd-tally b {
   font-size: 15px;

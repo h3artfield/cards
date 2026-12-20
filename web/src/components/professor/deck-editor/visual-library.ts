@@ -4,6 +4,11 @@ import type { DeckEditorDeck } from "./types";
 
 const COLOR_ORDER = ["W", "U", "B", "R", "G"];
 export type LibrarySort = "mana" | "name" | "type" | "color";
+export type GroupExtras = {
+  tagsOf?: (card: Piece) => string[];
+  extraTypes?: (card: Piece) => string[];
+  tagOrder?: string[];
+};
 
 /** Commanders first, then the mainboard. Bench and cut stay off this paste. */
 export function fullDeckList(deck: DeckEditorDeck): string {
@@ -82,15 +87,43 @@ const order = [
   "Other",
   "Lands",
 ];
-export type Group = "Type" | "Mana value" | "Role" | "All cards";
+export type Group = "Type" | "Mana value" | "Role" | "All cards" | "Type and Tag" | "Subtype";
 export const copies = (cards: Piece[]) => cards.reduce((sum, c) => sum + c.quantity, 0);
-export function cardType(c: Piece) {
-  if (c.land) return "Lands";
-  const front = c.typeLine.split("//")[0].split("—")[0];
-  const type = ["Creature", "Artifact", "Enchantment", "Planeswalker", "Instant", "Sorcery", "Battle"].find(
-    (t) => new RegExp("\\b" + t + "\\b", "i").test(front),
+const TYPE_WORDS = [
+  ["Creature", "Creatures"],
+  ["Artifact", "Artifacts"],
+  ["Enchantment", "Enchantments"],
+  ["Planeswalker", "Planeswalkers"],
+  ["Instant", "Instants"],
+  ["Sorcery", "Sorceries"],
+  ["Battle", "Battles"],
+] as const;
+/** Every printed type on the card. An artifact creature belongs in both piles. */
+export function cardTypes(c: Piece) {
+  if (c.land) return ["Lands"];
+  const front = (c.typeLine || "").split("//")[0].split("—")[0];
+  const found = TYPE_WORDS.filter(([word]) => new RegExp("\\b" + word + "\\b", "i").test(front)).map(
+    ([, label]) => label,
   );
-  return type === "Sorcery" ? "Sorceries" : type ? type + "s" : "Other";
+  return found.length ? found : ["Other"];
+}
+export function cardType(c: Piece) {
+  return cardTypes(c)[0];
+}
+/** Subtypes are the words after the dash: "Creature — Kor Spirit" → Kor, Spirit. */
+export function cardSubtypes(c: Piece) {
+  if (!c.typeLine) return [];
+  const face = c.typeLine.split("//")[0];
+  const dash = face.includes("—") ? "—" : face.includes(" - ") ? " - " : face.includes("-") ? "-" : null;
+  if (!dash) return [];
+  return face
+    .slice(face.indexOf(dash) + dash.length)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+function uniqueLabels(labels: string[]) {
+  return [...new Set(labels.filter(Boolean))];
 }
 
 export function groupLibrary(
@@ -101,32 +134,44 @@ export function groupLibrary(
   roles: (c: Piece) => string[],
   filed?: (c: Piece) => string | undefined,
   sort?: LibrarySort,
+  extras?: GroupExtras,
 ) {
   const orderBy: LibrarySort = sort ?? (alphabetical ? "name" : "mana");
   const buckets = new Map<string, Piece[]>(),
     q = search.trim().toLowerCase();
+  const place = (label: string, card: Piece) => {
+    if (!buckets.has(label)) buckets.set(label, []);
+    const pile = buckets.get(label)!;
+    if (!pile.some((row) => row.key === card.key)) pile.push(card);
+  };
   for (const c of cards) {
     if (c.isCommander) continue;
     const jobs = roles(c);
+    const tags = extras?.tagsOf?.(c) ?? [];
     if (
       q &&
-      ![c.name, c.typeLine, c.oracleText, c.manaCost, ...jobs].some((t) => t?.toLowerCase().includes(q))
+      ![c.name, c.typeLine, c.oracleText, c.manaCost, ...jobs, ...tags].some((t) => t?.toLowerCase().includes(q))
     )
       continue;
-    const label =
+    const extra = extras?.extraTypes?.(c) ?? [];
+    const labels =
       group === "All cards"
-        ? group
+        ? [group]
         : group === "Type"
-          ? cardType(c)
-          : c.land
-            ? "Lands"
-            : group === "Role"
-              ? filed?.(c) || jobs[0] || cardType(c)
-              : c.mv == null
-                ? "Unknown"
-                : "MV " + c.mv;
-    if (!buckets.has(label)) buckets.set(label, []);
-    buckets.get(label)!.push(c);
+          ? uniqueLabels([...cardTypes(c), ...extra])
+          : group === "Type and Tag"
+            ? uniqueLabels([...cardTypes(c), ...extra, ...tags])
+            : group === "Subtype"
+              ? uniqueLabels([...(cardSubtypes(c).length ? cardSubtypes(c) : cardTypes(c)), ...extra])
+              : c.land
+                ? ["Lands"]
+                : group === "Role"
+                  ? [filed?.(c) || jobs[0] || cardType(c)]
+                  : [c.mv == null ? "Unknown" : "MV " + c.mv];
+    for (const label of labels) place(label, c);
+  }
+  if (group === "Type and Tag") {
+    for (const tag of extras?.tagOrder ?? []) if (!buckets.has(tag)) buckets.set(tag, []);
   }
   for (const rows of buckets.values())
     rows.sort((a, b) => {
@@ -135,15 +180,31 @@ export function groupLibrary(
       if (orderBy === "color") return colorKey(a).localeCompare(colorKey(b)) || a.name.localeCompare(b.name);
       return (a.mv ?? Infinity) - (b.mv ?? Infinity) || a.name.localeCompare(b.name);
     });
-  return [...buckets].sort(([a], [b]) =>
-    group === "Type"
-      ? order.indexOf(a) - order.indexOf(b)
-      : a === "Lands"
-        ? 1
-        : b === "Lands"
-          ? -1
-          : a.localeCompare(b, "en", { numeric: true }),
-  );
+  const tagRank = new Map((extras?.tagOrder ?? []).map((label, i) => [label, i]));
+  return [...buckets].sort(([a], [b]) => {
+    if (group === "Type" || group === "Type and Tag") {
+      const ai = order.indexOf(a),
+        bi = order.indexOf(b);
+      if (ai >= 0 || bi >= 0) return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+      if (group === "Type and Tag") {
+        const at = tagRank.get(a),
+          bt = tagRank.get(b);
+        if (at != null || bt != null) return (at ?? 999) - (bt ?? 999);
+      }
+    }
+    if (group === "Subtype") {
+      const ai = order.indexOf(a),
+        bi = order.indexOf(b);
+      if (ai >= 0 && bi >= 0) return ai - bi;
+      if (ai >= 0) return 1;
+      if (bi >= 0) return -1;
+    }
+    return a === "Lands"
+      ? 1
+      : b === "Lands"
+        ? -1
+        : a.localeCompare(b, "en", { numeric: true });
+  });
 }
 
 export function shuffleLibrary(cards: Piece[], random = Math.random) {
