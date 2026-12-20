@@ -31,10 +31,11 @@ import {
   shuffleLibrary,
   fullDeckList,
   cardTypes,
+  cardSubtypes,
   type Group,
   type LibrarySort,
 } from "./visual-library";
-import { registerVisualFileGroup } from "./visual-file-group";
+import { registerVisualExtraPile, registerVisualFileGroup, registerVisualUnfileGroup } from "./visual-file-group";
 import { MarkerChips, MarkerLegendV1 } from "./MarkerChips";
 import { CardMarkerMenu } from "./CardMarkerMenu";
 import { PrintingPicker } from "./PrintingPicker";
@@ -577,6 +578,36 @@ export function VisualDeck({
     setTagDraft("");
     setTagOpen(false);
   }
+  function printedPiles(piece: Piece) {
+    if (group === "Subtype") return cardSubtypes(piece).length ? cardSubtypes(piece) : cardTypes(piece);
+    return cardTypes(piece);
+  }
+  function isExtraPile(card: DeckEditorCard, label: string) {
+    const marker = (deck.markers ?? []).find((item) => item.label === label);
+    if (marker && group === "Type and Tag" && (card.markerIds ?? []).includes(marker.id)) return true;
+    const extras = extraTypes[card.cardKey] ?? [];
+    if (!extras.includes(label)) return false;
+    const piece = cards.find((item) => item.key === card.cardKey);
+    return !piece || !printedPiles(piece).includes(label);
+  }
+  function unfileFromPile(card: DeckEditorCard, label: string) {
+    const marker = (deck.markers ?? []).find((item) => item.label === label);
+    if (marker && group === "Type and Tag" && (card.markerIds ?? []).includes(marker.id)) {
+      toggleMarker(card, marker.id, false);
+      return true;
+    }
+    if (!isExtraPile(card, label)) return false;
+    const nextLabels = (extraTypes[card.cardKey] ?? []).filter((item) => item !== label);
+    const next = { ...extraTypes, [card.cardKey]: nextLabels };
+    if (!nextLabels.length) delete next[card.cardKey];
+    setExtraTypes(next);
+    try {
+      localStorage.setItem(extraKey, JSON.stringify(next));
+    } catch {
+      /* The card still shows under its printed types. */
+    }
+    return true;
+  }
   function fileOntoGroup(card: DeckEditorCard, label: string) {
     const marker = (deck.markers ?? []).find((item) => item.label === label);
     if (marker) {
@@ -585,7 +616,19 @@ export function VisualDeck({
     }
     if (group !== "Type" && group !== "Type and Tag" && group !== "Subtype") return;
     const piece = cards.find((item) => item.key === card.cardKey);
-    if (piece && (group === "Subtype" ? false : cardTypes(piece).includes(label))) return;
+    if (piece && printedPiles(piece).includes(label)) {
+      if ((extraTypes[card.cardKey] ?? []).length) {
+        const next = { ...extraTypes };
+        delete next[card.cardKey];
+        setExtraTypes(next);
+        try {
+          localStorage.setItem(extraKey, JSON.stringify(next));
+        } catch {
+          /* The card still shows under its printed types. */
+        }
+      }
+      return;
+    }
     const next = { ...extraTypes, [card.cardKey]: [...new Set([...(extraTypes[card.cardKey] ?? []), label])] };
     setExtraTypes(next);
     try {
@@ -611,7 +654,9 @@ export function VisualDeck({
       editor.applyOps(ops, {
         undo: [
           ...(card.markerIds ?? []).map((id) => ({ op: "assignMarker" as const, cardKey: card.cardKey, markerId: id })),
-          { op: "unassignMarker" as const, cardKey: card.cardKey, markerId },
+          ...((card.markerIds ?? []).includes(markerId)
+            ? []
+            : [{ op: "unassignMarker" as const, cardKey: card.cardKey, markerId }]),
         ],
         message: card.name + " moved to tag.",
       });
@@ -620,7 +665,13 @@ export function VisualDeck({
   }
   useEffect(() => {
     registerVisualFileGroup(fileOntoGroup);
-    return () => registerVisualFileGroup(null);
+    registerVisualUnfileGroup(unfileFromPile);
+    registerVisualExtraPile(isExtraPile);
+    return () => {
+      registerVisualFileGroup(null);
+      registerVisualUnfileGroup(null);
+      registerVisualExtraPile(null);
+    };
   });
   function makeCommander(card: DeckEditorCard) {
     if (!card.oracleId) return;
@@ -686,11 +737,13 @@ export function VisualDeck({
   const [failedPrint, failPrint] = useState<string>();
   const modal = cards.filter((c) => c.flexLand && !c.land && !c.isCommander);
   const owe = Math.max(0, (hand?.mulligans ?? 0) - 1);
-  function tile(c: Piece, i = 0, single = false, fan = false, stop = true) {
+  function tile(c: Piece, i = 0, single = false, fan = false, stop = true, pile?: string) {
+    const rowCard = rowsByKey.get(c.key);
     return (
       <VisualTile
-        key={c.key + ":" + i}
+        key={c.key + ":" + i + ":" + (pile ?? "")}
         card={c}
+              alsoHere={Boolean(pile && rowCard && isExtraPile(rowCard, pile))}
         index={i}
         single={single}
         fan={fan}
@@ -798,14 +851,25 @@ export function VisualDeck({
             <button type="button" onClick={() => void copyList()}>
               {copied || "Copy list"}
             </button>
-            <button type="button" disabled={!editor.canUndo || editor.saving} onClick={editor.undo}>
-              ↶ Undo
+            <button
+              className="vd-history"
+              type="button"
+              disabled={!editor.canUndo || editor.saving}
+              onClick={editor.undo}
+            >
+              Undo
             </button>
-            {editor.canRedo && (
-              <button type="button" disabled={editor.saving} onClick={editor.redo}>
-                Redo ↷
-              </button>
-            )}
+            <button
+              className="vd-history"
+              type="button"
+              disabled={!editor.canRedo || editor.saving}
+              onClick={editor.redo}
+            >
+              Redo
+            </button>
+            <button type="button" aria-pressed={logOpen} onClick={() => setLogOpen(!logOpen)}>
+              Change log
+            </button>
           </div>
           {editor.notice && <div role="status">{editor.notice.message}</div>}
           {listDraft && (
@@ -854,10 +918,9 @@ export function VisualDeck({
         slug={deck.storeSlug}
         deckId={deck.deckId}
         error={
-          (deck.editedByUser && (deck.baselineCards ?? []).length > 0) ||
-          legality.violations.length > 0 ? (
+          legality.violations.some((v) => v.severity === "illegal") ? (
             <div className="vd-status vd-status--drawer">
-              {legality.violations.map((v) => {
+              {legality.violations.filter((v) => v.severity === "illegal").map((v) => {
                 const bad = cards.find((c) => c.key === v.cardKey || c.name === v.cardName);
                 return (
                   <p key={v.kind + (v.cardKey ?? v.message)}>
@@ -870,34 +933,36 @@ export function VisualDeck({
                   </p>
                 );
               })}
-              {deck.editedByUser && (deck.baselineCards ?? []).length > 0 && (
-                <div className="vd-tools">
-                  <span>This is no longer the list the Professor graded.</span>
-                  {onRegrade && (
-                    <button type="button" onClick={onRegrade}>
-                      Regrade deck
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={editor.saving}
-                    onClick={() => {
-                      if (!confirmRevert) {
-                        setConfirmRevert(true);
-                        return;
-                      }
-                      setConfirmRevert(false);
-                      editor.applyOps([{ op: "revertToBaseline" }]);
-                    }}
-                  >
-                    {confirmRevert ? "Confirm — this discards your edits" : "Restore the Professor’s deck"}
-                  </button>
-                </div>
-              )}
             </div>
           ) : undefined
         }
       />
+      {(deck.baselineCards ?? []).length > 0 && deck.buildId && !legality.professorEndorsed && (
+        <div className="vd-status vd-grade-note">
+          <span>The cards in this deck changed, so the Professor’s grade describes the original list.</span>
+          <div className="vd-tools">
+            {onRegrade && (
+              <button type="button" onClick={onRegrade}>
+                Regrade deck
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={editor.saving}
+              onClick={() => {
+                if (!confirmRevert) {
+                  setConfirmRevert(true);
+                  return;
+                }
+                setConfirmRevert(false);
+                editor.applyOps([{ op: "revertToBaseline" }]);
+              }}
+            >
+              {confirmRevert ? "Confirm — this discards your edits" : "Restore the Professor’s deck"}
+            </button>
+          </div>
+        </div>
+      )}
       {bridge?.selection}
       {bench.length > 0 && (
         <section className="vd-bench">
@@ -1190,7 +1255,9 @@ export function VisualDeck({
         })}
       </div>
       {(group === "Type" || group === "Type and Tag" || group === "Subtype") && (
-        <p>A card that belongs in more than one pile appears in each of them. Drag a card onto a tag or another pile to file it there.</p>
+        <p>
+          Type is the printed card type, such as Creature or Instant. Category used to mean the Professor’s job for a card, like ramp or removal. The library now groups by type, and tags are the labels you add. A card that belongs in more than one pile appears in each of them, and it is still one card. Drag a card onto a tag or another pile to show it there too. Drop it back on a printed pile to stop showing the extra copy.
+        </p>
       )}
       {!groups.length && (
         <p>
@@ -1234,8 +1301,8 @@ export function VisualDeck({
               <div>
                 {rows.flatMap((c, index) =>
                   expand
-                    ? Array.from({ length: c.quantity }, (_, i) => tile(c, index * 1000 + i, true))
-                    : [tile(c, index)],
+                    ? Array.from({ length: c.quantity }, (_, i) => tile(c, index * 1000 + i, true, false, true, label))
+                    : [tile(c, index, false, false, true, label)],
                 )}
               </div>
             </section>
@@ -1344,7 +1411,7 @@ export function VisualDeck({
               {jobsOf(active).length > 0 && <p>{jobsOf(active).join(" · ")}</p>}
               {jobsOf(active).length > 1 && (
                 <label>
-                  Category
+                  Job
                   <select
                     value={filed[active.key] || jobsOf(active)[0]}
                     onChange={(event) => fileUnder(active.key, event.target.value)}
@@ -1458,8 +1525,25 @@ export function VisualDeck({
                       Bench{row.copies > 1 ? " all " + row.copies : ""}
                     </button>
                     <button type="button" disabled={editor.saving} onClick={() => move(key, "cut")}>
-                      Cut{row.copies > 1 ? " all " + row.copies : ""}
+                      Cut from deck{row.copies > 1 ? " · all " + row.copies : ""}
                     </button>
+                    {(extraTypes[key] ?? []).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...extraTypes };
+                          delete next[key];
+                          setExtraTypes(next);
+                          try {
+                            localStorage.setItem(extraKey, JSON.stringify(next));
+                          } catch {
+                            /* The card still shows under its printed types. */
+                          }
+                        }}
+                      >
+                        Show only printed piles
+                      </button>
+                    )}
                     <button type="button" disabled={editor.saving} onClick={() => setTagPick(tagPick === "copy" ? null : "copy")}>
                       Copy to tag
                     </button>
@@ -1548,6 +1632,7 @@ export function VisualDeck({
 
 function VisualTile({
   card,
+  alsoHere,
   single,
   fan,
   stop,
@@ -1570,6 +1655,7 @@ function VisualTile({
   onPick,
 }: {
   card: Piece;
+  alsoHere?: boolean;
   index: number;
   single: boolean;
   fan: boolean;
@@ -1633,6 +1719,7 @@ function VisualTile({
           </span>
         )}
         {count > 1 && <b className="vd-count">×{count}</b>}
+        {alsoHere && <b className="vd-also">also here</b>}
       </span>
       <span className="vd-name">
         {pinned && <em>✦ </em>}

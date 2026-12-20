@@ -358,7 +358,7 @@
     object-position: 50% 50%;
   }
 }
-.pw .vd .vd-top .vd-intro .vd-tools button:disabled {
+.pw .vd .vd-top .vd-intro .vd-tools button:disabled:not(.vd-history) {
   display: none;
 }
 .pw .vd-legality:before {

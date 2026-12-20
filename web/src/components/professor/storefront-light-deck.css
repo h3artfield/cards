@@ -243,15 +243,16 @@
   --muted: #3a3128;
   color: #241c16;
   background:
-    radial-gradient(ellipse 85% 820px at 15% 15%, rgba(196, 184, 150, 0.18), transparent 85%),
-    radial-gradient(ellipse 64% 820px at 95% 42%, rgba(90, 120, 150, 0.1), transparent),
+    radial-gradient(ellipse 100% 560px at 28% 0%, var(--deck-ci-1, rgba(196, 184, 150, 0.22)), transparent 84%),
+    radial-gradient(ellipse 56% 590px at 97% 38%, var(--deck-ci-2, rgba(90, 120, 150, 0.16)), transparent),
+    radial-gradient(ellipse 80% 50% at 50% 110%, var(--deck-ci-3, rgba(196, 184, 150, 0.18)), transparent 62%),
     #fffdf8;
 }
 
 [data-storefront="light"] .vd-mural {
   background:
-    radial-gradient(ellipse at 62% 44%, rgba(90, 120, 150, 0.12) 0, transparent 46%),
-    radial-gradient(ellipse at 28% 30%, rgba(196, 184, 150, 0.16) 0, #f6f1e7 78%);
+    radial-gradient(ellipse at 62% 44%, var(--deck-ci-2, rgba(90, 120, 150, 0.16)) 0, transparent 46%),
+    radial-gradient(ellipse at 28% 30%, var(--deck-ci-1, rgba(196, 184, 150, 0.22)) 0, #f6f1e7 78%);
 }
 
 [data-storefront="light"] .vd-mural:after {
@@ -1060,4 +1061,41 @@
   background: #fffdf8;
   color: #241c16;
   border-color: #cfc4b0;
+}
+
+[data-storefront="light"] .professor-mtg-grab-dock {
+  background: rgba(255, 253, 248, 0.96);
+  border-color: #cfc4b0;
+  box-shadow: 0 18px 40px rgba(58, 49, 40, 0.18);
+}
+
+[data-storefront="light"] .professor-mtg-grab-dock-title {
+  background: #fff3e5;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .professor-mtg-grab-bucket {
+  background: #fffdf8;
+  border-color: #cfc4b0;
+  box-shadow: 0 8px 18px rgba(58, 49, 40, 0.12);
+}
+
+[data-storefront="light"] .professor-mtg-grab-bucket-label {
+  color: #241c16;
+}
+
+[data-storefront="light"] .professor-mtg-grab-bucket-hint,
+[data-storefront="light"] .professor-mtg-grab-dock-note,
+[data-storefront="light"] .professor-mtg-grab-dock-escape,
+[data-storefront="light"] .professor-mtg-grab-dock-section {
+  color: #3a3128;
+}
+
+[data-storefront="light"] .pw .vd-also {
+  background: #fff3e5;
+  color: #6b3410;
+}
+
+[data-storefront="light"] .pw .vd-grade-note {
+  color: #241c16;
 }

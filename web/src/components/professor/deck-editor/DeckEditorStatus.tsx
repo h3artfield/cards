@@ -15,7 +15,7 @@ import type { DeckEditorLegalityReportV1 } from "@/lib/professor-deck-editor/leg
  */
 export function DeckEditorStatus({
   legality,
-  editedByUser,
+  editedByUser: _editedByUser,
   hasBaseline,
   stale,
   onRevert,
@@ -49,7 +49,7 @@ export function DeckEditorStatus({
   // A deck built by hand has no Professor list to have drifted from, so the
   // whole notice is meaningless there — it would be telling someone their
   // grade is stale for a deck that was never graded.
-  const driftedFromProfessor = editedByUser && hasBaseline;
+  const driftedFromProfessor = hasBaseline && !legality.professorEndorsed;
 
   const nothingToSay =
     illegal.length === 0 && !sizeNote && !driftedFromProfessor && unresolved.length === 0;

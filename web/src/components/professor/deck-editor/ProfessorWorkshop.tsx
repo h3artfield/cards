@@ -69,11 +69,11 @@ const unanalyzedTabs = ["Deck", "Analyze", "Table fit"] as const;
 const goals: Goal[] = ["Balance", "Bracket", "Connections", ...jobs];
 type Tab = (typeof tabs)[number] | "Experiments" | "TopDeck" | "Analyze";
 const IDENTITY_WASH: Record<string, string> = {
-  W: "rgba(196, 184, 150, 0.16)",
-  U: "rgba(52, 96, 148, 0.22)",
-  B: "rgba(78, 64, 98, 0.24)",
-  R: "rgba(138, 62, 52, 0.20)",
-  G: "rgba(52, 102, 70, 0.22)",
+  W: "rgba(214, 196, 140, 0.34)",
+  U: "rgba(52, 96, 148, 0.38)",
+  B: "rgba(88, 70, 112, 0.40)",
+  R: "rgba(168, 72, 58, 0.38)",
+  G: "rgba(52, 122, 78, 0.38)",
 };
 function identityWashes(colors: string[]) {
   if (!colors.length) return ["rgba(78, 90, 112, 0.14)", "rgba(52, 62, 80, 0.12)", "rgba(30, 36, 48, 0.20)"];
@@ -2381,13 +2381,14 @@ function Session({
               )}
             </>
           )}
-          {!awaitingAnalysis && (editor.canUndo || editor.notice) && (
+          {!awaitingAnalysis && (
             <div className="dr-actions">
-              {editor.canUndo && (
-                <button className="pw-chip" disabled={editor.saving} onClick={editor.undo}>
-                  ↶ Undo last edit
-                </button>
-              )}
+              <button className="pw-chip" disabled={!editor.canUndo || editor.saving} onClick={editor.undo}>
+                Undo
+              </button>
+              <button className="pw-chip" disabled={!editor.canRedo || editor.saving} onClick={editor.redo}>
+                Redo
+              </button>
               {editor.notice && <span role="status">{editor.notice.message}</span>}
             </div>
           )}
@@ -2446,7 +2447,7 @@ function Session({
           )}
           {tab === "Report" && (
             <>
-              <ProfessorReading deck={deck} slug={slug} read={written?.revision===deck.revision?written.body:originalNotes} ask={q=>void converse(q,true)} disabled={!resultsMemory.ready||!pinsReady||waiting||stale}/>
+              <ProfessorReading deck={deck} slug={slug} read={written && (written.revision===deck.revision || !deck.editedByUser)?written.body:originalNotes} ask={q=>void converse(q,true)} disabled={!resultsMemory.ready||!pinsReady||waiting||stale}/>
               <button type="button" className="ex-open" onClick={experiment}><small>Deck experiments</small><b>Compare three upgrades</b><i aria-hidden>→</i></button>
               <section className="pw-bracket-seal">
                 <div>

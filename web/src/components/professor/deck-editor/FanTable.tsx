@@ -32,9 +32,9 @@ export function Crest({ label }: { label: string }) {
   );
 }
 
-type Tile = (card: Piece, i: number, single: boolean, fan: true, stop: boolean) => ReactNode;
+type Tile = (card: Piece, i: number, single: boolean, fan: true, stop: boolean, pile?: string) => ReactNode;
 type Entry = { card: Piece; index: number; single: boolean };
-function Arc({ entries, tile, first }: { entries: Entry[]; tile: Tile; first: boolean }) {
+function Arc({ entries, tile, first, pile }: { entries: Entry[]; tile: Tile; first: boolean; pile?: string }) {
   const n = entries.length;
   return (
     <div
@@ -68,7 +68,7 @@ function Arc({ entries, tile, first }: { entries: Entry[]; tile: Tile; first: bo
               } as CSSProperties
             }
           >
-            {tile(card, index, single, true, first && i === 0)}
+            {tile(card, index, single, true, first && i === 0, pile)}
           </div>
         );
       })}
@@ -164,6 +164,7 @@ export function FanTable({
                 <Arc
                   key={i}
                   tile={tile}
+                  pile={label}
                   first={i === 0}
                   entries={entries.slice(
                     Math.floor((i * entries.length) / arcs),

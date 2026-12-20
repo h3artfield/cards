@@ -144,8 +144,9 @@
   --gutter: clamp(14px, 2cqw, 30px);
   padding: 0 var(--gutter) 32px;
   background:
-    radial-gradient(ellipse 85% 820px at 15% 15%, #163439a6, transparent 85%),
-    radial-gradient(ellipse 64% 820px at 95% 42%, #3426387a, transparent),
+    radial-gradient(ellipse 100% 560px at 28% 0%, var(--deck-ci-1, rgba(78, 90, 112, 0.22)), transparent 84%),
+    radial-gradient(ellipse 56% 590px at 97% 38%, var(--deck-ci-2, rgba(52, 62, 80, 0.18)), transparent),
+    radial-gradient(ellipse 80% 50% at 50% 110%, var(--deck-ci-3, rgba(30, 36, 48, 0.28)), transparent 62%),
     linear-gradient(138deg, #0a121b, #0c111b 45%, #0c1a23);
 }
 .pw .vd .vd-top {

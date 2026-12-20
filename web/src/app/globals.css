@@ -2543,14 +2543,14 @@ body.professor-mtg-grabbing {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.3rem;
-  width: 8.5rem;
+  gap: 0.4rem;
+  width: 16.5rem;
   /* Deliberately unbounded and unclipped: the tray is measured to be placed, so
      a max-height would have to come with `overflow`, and that clips the glow off
      every hovered bucket. The bucket count is capped in the component instead. */
-  padding: 0.35rem;
+  padding: 0.55rem;
   border: 1px solid var(--mtg-stone-border);
-  border-radius: 10px;
+  border-radius: 14px;
   /* Its own tray, because it now sits over card art rather than over the page
      background — the small print in it has to stay legible. */
   background: rgba(10, 13, 17, 0.86);
@@ -2578,7 +2578,7 @@ body.professor-mtg-grabbing {
   background: rgba(18, 22, 28, 0.92);
   color: var(--accent-hi);
   font-family: var(--font-display), Georgia, serif;
-  font-size: 10px;
+  font-size: 13px;
   letter-spacing: 0.03em;
   text-align: center;
   text-overflow: ellipsis;
@@ -2597,8 +2597,8 @@ body.professor-mtg-grabbing {
   flex-direction: column;
   justify-content: center;
   gap: 0;
-  min-height: 2.6rem;
-  padding: 0.3rem 0.55rem;
+  min-height: 3.15rem;
+  padding: 0.45rem 0.7rem;
   border: 1px dashed var(--line-strong);
   border-radius: 8px;
   background: rgba(24, 29, 36, 0.96);
@@ -2621,13 +2621,13 @@ body.professor-mtg-grabbing {
 .professor-mtg-grab-bucket-label {
   color: var(--text-hi);
   font-family: var(--font-display), Georgia, serif;
-  font-size: 12px;
-  letter-spacing: 0.05em;
+  font-size: 14px;
+  letter-spacing: 0.03em;
 }
 
 .professor-mtg-grab-bucket-hint {
   color: var(--text-lo);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 /* The hovered bucket grows and turns solid: at this point the card is over it
@@ -2729,7 +2729,7 @@ body.professor-mtg-grabbing {
   gap: 0.35rem;
   margin-top: 0.1rem;
   color: var(--text-lo);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -2745,11 +2745,12 @@ body.professor-mtg-grabbing {
 .professor-mtg-grab-dock-escape {
   overflow: hidden;
   color: var(--text-lo);
-  font-size: 9px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  letter-spacing: 0.02em;
   text-align: center;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.3;
 }
 
 /* The card left behind while its copy is in hand. */

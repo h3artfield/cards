@@ -18,14 +18,10 @@ import type { DeckEditorCard } from "./types";
  * direction is unpleasant: a click that grabs makes the deck feel sticky, and
  * a grab that clicks throws a modal in your face mid-drag.
  *
- * Mouse and pen only lift once the pointer actually moves. A still press that
- * lasts a beat used to lift on a timer, which meant an ordinary click also
- * spawned the grab ghost — a filtered, will-changed layer on top of a
- * ninety-nine-image board — and then opened the reveal. Chrome on Windows
- * kills that tab.
- *
- * Touch still lifts on a hold: a finger that moves is scrolling, so movement
- * cannot be the grab signal there.
+ * A still press lifts after a short hold, which is the click-and-hold gesture.
+ * A quick click still opens the card. Mouse and pen also lift as soon as the
+ * pointer moves, so a drag does not have to wait. Touch only lifts on a hold:
+ * a finger that moves is scrolling.
  */
 
 /** How long a still finger-press has to be held before the card comes up. */
@@ -76,11 +72,17 @@ function isMarkerBucketV1(id: BucketIdV1): id is MarkerBucketIdV1 {
 }
 
 const BOARD_BUCKETS: Record<DeckBoardV1, BucketV1> = {
-  mainboard: { id: "mainboard", label: "Deck", hint: "play it" },
+  mainboard: { id: "mainboard", label: "Put back in the deck", hint: "play this card again" },
   // "Bench" rather than Considering: during a drag you read the label in
   // peripheral vision, and a bench is a place you can picture putting a card.
-  considering: { id: "considering", label: "Bench", hint: "decide later" },
-  cut: { id: "cut", label: "Cut", hint: "take it out", tone: "cut" },
+  considering: { id: "considering", label: "Bench", hint: "keep it, decide later" },
+  cut: { id: "cut", label: "Cut from deck", hint: "remove this card from the list", tone: "cut" },
+};
+
+const UNFILE_BUCKET: BucketV1 = {
+  id: "unfile",
+  label: "Remove from this pile",
+  hint: "the card stays in the deck",
 };
 
 const CART_BUCKET: BucketV1 = { id: "cart", label: "Cart", hint: "buy it here", tone: "cart" };
@@ -95,7 +97,7 @@ const COMMANDER_BUCKET: BucketV1 = {
 const NEW_TAG_BUCKET: BucketV1 = {
   id: NEW_TAG_BUCKET_ID,
   label: "+ New tag",
-  hint: "name it, tag it",
+  hint: "name it and put it on this card",
   tone: "new-tag",
 };
 
@@ -106,7 +108,7 @@ const NEW_TAG_BUCKET: BucketV1 = {
  * the Mark menu on the row is the way in. Three boards plus this many tags is
  * a column that still fits a laptop window.
  */
-const MARKER_BUCKET_LIMIT = 6;
+const MARKER_BUCKET_LIMIT = 8;
 
 /** The two boards a card is not currently on — always exactly two. */
 function boardDestinations(board: DeckBoardV1): DeckBoardV1[] {
@@ -136,7 +138,7 @@ function markerBucketsV1(card: DeckEditorCard, markers: readonly DeckMarkerV1[])
     return {
       id: `${MARKER_BUCKET_PREFIX}${marker.id}` as MarkerBucketIdV1,
       label: marker.label,
-      hint: applied ? "drop to untag" : "tag it",
+      hint: applied ? "take this tag off" : "add this tag, keep the others",
       tone: "marker" as const,
       applied,
     };
@@ -190,6 +192,8 @@ type PressV1 = {
   originY: number;
   /** The card's own box, so the buckets can be put beside it if this is a grab. */
   anchor: AnchorV1;
+  /** The pile this copy was lifted from, if it came from a grouped visual deck. */
+  sourcePile: string | null;
   /**
    * Touch presses can only be held, never dragged into a grab: a finger that
    * moves is scrolling the board, and stealing that gesture would make a
@@ -199,7 +203,14 @@ type PressV1 = {
   timer: number | null;
 };
 
-type HeldV1 = { card: DeckEditorCard; x: number; y: number; anchor: AnchorV1 };
+type HeldV1 = {
+  card: DeckEditorCard;
+  x: number;
+  y: number;
+  anchor: AnchorV1;
+  sourcePile: string | null;
+  extraPile: boolean;
+};
 
 /**
  * A card that has been dropped on New tag and is waiting for the tag's name.
@@ -235,6 +246,8 @@ export function CardGrabProviderV1({
   onCreateTag,
   onMakeCommander,
   onFileGroup,
+  onUnfileGroup,
+  isExtraPile,
   children,
 }: {
   imageUrls: Record<string, string>;
@@ -253,6 +266,9 @@ export function CardGrabProviderV1({
   onMakeCommander?: (card: DeckEditorCard) => void;
   /** Drop onto a type, subtype, or tag pile on the visual deck. */
   onFileGroup?: (card: DeckEditorCard, label: string) => void;
+  /** Take a card off an extra pile or tag without cutting it from the deck. */
+  onUnfileGroup?: (card: DeckEditorCard, label: string) => boolean;
+  isExtraPile?: (card: DeckEditorCard, label: string) => boolean;
   children: React.ReactNode;
 }) {
   const [held, setHeld] = useState<HeldV1 | null>(null);
@@ -281,6 +297,8 @@ export function CardGrabProviderV1({
     onToggleMarker,
     onMakeCommander,
     onFileGroup,
+    onUnfileGroup,
+    isExtraPile,
   });
   /** Set by the effect below, so the press handler can lift on its hold timer. */
   const lift = useRef<(x: number, y: number) => void>(() => {});
@@ -294,6 +312,8 @@ export function CardGrabProviderV1({
       onToggleMarker,
       onMakeCommander,
       onFileGroup,
+      onUnfileGroup,
+      isExtraPile,
     };
   });
 
@@ -308,7 +328,16 @@ export function CardGrabProviderV1({
       if (!current) return;
       if (current.timer != null) window.clearTimeout(current.timer);
       current.timer = null;
-      const next = { card: current.card, x, y, anchor: current.anchor };
+      const next = {
+        card: current.card,
+        x,
+        y,
+        anchor: current.anchor,
+        sourcePile: current.sourcePile,
+        extraPile: Boolean(
+          current.sourcePile && actions.current.isExtraPile?.(current.card, current.sourcePile),
+        ),
+      };
       heldRef.current = next;
       hoverRef.current = null;
       setHeld(next);
@@ -400,7 +429,9 @@ export function CardGrabProviderV1({
       swallowNextClick();
       if (!bucket) return;
       if (bucket === "cart") actions.current.onCart(holding.card);
-      else if (bucket === "commander") actions.current.onMakeCommander?.(holding.card);
+      else if (bucket === "unfile") {
+        if (holding.sourcePile) actions.current.onUnfileGroup?.(holding.card, holding.sourcePile);
+      } else if (bucket === "commander") actions.current.onMakeCommander?.(holding.card);
       else if (bucket === NEW_TAG_BUCKET_ID) {
         // The drop is the end of the gesture, so the name has to be asked for
         // after it. Nothing is created until it is answered, and the card is
@@ -419,7 +450,11 @@ export function CardGrabProviderV1({
         );
       } else if (bucket.startsWith("group:")) {
         actions.current.onFileGroup?.(holding.card, bucket.slice(6));
-      } else if (bucket !== holding.card.board) actions.current.onMove(holding.card, bucket as DeckBoardV1);
+      } else if (
+        (bucket === "mainboard" || bucket === "considering" || bucket === "cut") &&
+        bucket !== holding.card.board
+      )
+        actions.current.onMove(holding.card, bucket);
     };
 
     // Escape only means "put the card down" while a card is actually up. By the
@@ -457,6 +492,11 @@ export function CardGrabProviderV1({
       // currentTarget is only the card's root element for the length of this
       // handler.
       const box = event.currentTarget.getBoundingClientRect();
+      const sourcePile =
+        event.currentTarget
+          .closest("[data-grab-bucket^='group:']")
+          ?.getAttribute("data-grab-bucket")
+          ?.slice(6) ?? null;
 
       pointer.current = { x: event.clientX, y: event.clientY };
       const holdOnly = event.pointerType === "touch";
@@ -465,15 +505,12 @@ export function CardGrabProviderV1({
         originX: event.clientX,
         originY: event.clientY,
         anchor: { left: box.left, right: box.right, top: box.top, height: box.height },
+        sourcePile,
         holdOnly,
-        // Mouse and pen lift on movement, not on a timer. A 180ms timer was
-        // short enough that a normal click became a grab.
-        timer: holdOnly
-          ? window.setTimeout(
-              () => lift.current(pointer.current.x, pointer.current.y),
-              HOLD_MS,
-            )
-          : null,
+        timer: window.setTimeout(
+          () => lift.current(pointer.current.x, pointer.current.y),
+          HOLD_MS,
+        ),
       };
     },
     [],
@@ -537,7 +574,12 @@ export function CardGrabProviderV1({
     ? [
         ...(cartEligible(held.card) ? [CART_BUCKET] : []),
         ...(canBeCommander?.(held.card) && onMakeCommander ? [COMMANDER_BUCKET] : []),
-        ...boardDestinations(held.card.board).map((board) => BOARD_BUCKETS[board]),
+        ...(held.extraPile ? [UNFILE_BUCKET] : []),
+        ...boardDestinations(held.card.board).map((board) =>
+          board === "cut" && held.extraPile
+            ? { ...BOARD_BUCKETS.cut, hint: "removes this one card from every pile" }
+            : BOARD_BUCKETS[board],
+        ),
       ]
     : [];
   const tagBuckets: BucketV1[] = held ? markerBucketsV1(held.card, markers) : [];
@@ -600,6 +642,14 @@ export function CardGrabProviderV1({
                   {held.card.name}
                   {held.card.copies > 1 ? ` ×${held.card.copies}` : ""}
                 </span>
+                {held.extraPile && held.sourcePile ? (
+                  <span className="professor-mtg-grab-dock-note">
+                    Also shown under {held.sourcePile}. This is still one card.
+                  </span>
+                ) : (
+                  <span className="professor-mtg-grab-dock-note">Hold and drop onto a choice</span>
+                )}
+                <span className="professor-mtg-grab-dock-section">this card</span>
                 <span className="professor-mtg-grab-dock-buckets">
                   {moveBuckets.map((bucket) => (
                     <GrabBucketV1 key={bucket.id} bucket={bucket} over={hover === bucket.id} />

@@ -164,8 +164,21 @@ function testRevisionAdvancesOnlyOnRealChange() {
   const real = apply(deck, [{ op: "renameDeck", deckName: "Fynn Poison v2" }]);
   assert.equal(real.deck.revision, 1);
   assert.equal(real.deck.updatedAt, LATER);
-  assert.equal(real.deck.editedByUser, true);
+  assert.equal(real.deck.editedByUser, false, "renaming annotates the list without changing it");
+  const moved = apply(real.deck, [{ op: "moveCard", cardKey: deck.cards[0]!.cardKey, board: "considering" }]);
+  assert.equal(moved.deck.editedByUser, true);
   console.log("PASS  revision advances only on an accepted change");
+}
+
+function testTagsDoNotMarkTheDeckEdited() {
+  const deck = fynnDeck();
+  const tagged = apply(deck, [
+    { op: "createMarker", label: "Need to buy", scope: "deck" },
+    { op: "assignMarker", cardKey: deck.cards[0]!.cardKey, markerId: "d:need-to-buy" },
+  ]);
+  assert.equal(tagged.deck.editedByUser, false, "sorting a card into a tag is not a list change");
+  assert.equal(isProfessorEndorsedV1(tagged.deck), true);
+  console.log("PASS  tags leave the Professor's list endorsed");
 }
 
 function testPartialBatchKeepsTheGoodOps() {
@@ -604,6 +617,7 @@ const tests = [
   testMissingCommanderColorsDoNotCrashLegality,
   testUnknownCardIsUnresolvedRatherThanLegal,
   testMarkersAndRenameDoNotBreakEndorsement,
+  testTagsDoNotMarkTheDeckEdited,
   testSetCommanderPromotesAndDemotes,
   testSetCommanderFromOutsideTheDeck,
   testHandoffCarriesRationaleAndSeedsTheBaseline,

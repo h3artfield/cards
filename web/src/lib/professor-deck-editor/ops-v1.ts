@@ -399,6 +399,7 @@ export function applyDeckEditOpsV1(args: {
   let deck = args.deck;
   let applied = 0;
   const rejected: DeckEditRejectionV1[] = [];
+  const appliedOps: DeckEditOpV1[] = [];
   const changeLog: DeckChangeLogEntryV1[] = [...(args.deck.changeLog ?? [])];
 
   args.ops.forEach((op, index) => {
@@ -407,6 +408,7 @@ export function applyDeckEditOpsV1(args: {
       rejected.push({ index, op: op.op, reason: result.reason });
       return;
     }
+    appliedOps.push(op);
     if (args.recordChangeLog !== false) {
       const described = describeDeckChangeV1(deck, op);
       changeLog.push({
@@ -427,12 +429,24 @@ export function applyDeckEditOpsV1(args: {
 
   // A revert restores the Professor's list, so the deck stops counting as
   // edited and the "grade no longer describes this deck" notice goes away.
-  const onlyReverted = args.ops.every((op) => op.op === "revertToBaseline");
+  const onlyReverted = appliedOps.every((op) => op.op === "revertToBaseline");
+  // Tags, the deck name, and printings annotate the list. They do not change
+  // the cards the Professor graded, so they must not mark the deck edited.
+  const annotationOnly = appliedOps.every(
+    (op) =>
+      op.op === "createMarker" ||
+      op.op === "deleteMarker" ||
+      op.op === "assignMarker" ||
+      op.op === "unassignMarker" ||
+      op.op === "setPrimaryMarker" ||
+      op.op === "renameDeck" ||
+      op.op === "setPrinting",
+  );
 
   return {
     deck: {
       ...deck,
-      editedByUser: !onlyReverted,
+      editedByUser: onlyReverted ? false : annotationOnly ? args.deck.editedByUser : true,
       revision: deck.revision + 1,
       updatedAt: args.now,
       changeLog: changeLog.slice(-200),

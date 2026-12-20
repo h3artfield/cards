@@ -922,3 +922,16 @@ body:has(.vd-dialog[open]) {
 .pw .vd-bank {
   position: relative;
 }
+.pw .vd-also {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #10202bcc;
+  color: #f3e2b8;
+  font: 600 10px/1.2 system-ui;
+}
+.pw .vd-grade-note {
+  margin: 8px 0 12px;
+}

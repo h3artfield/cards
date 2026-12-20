@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { isProfessorEndorsedV1 } from "@/lib/professor-deck-editor/legality-v1";
 import type { EditableDeckV1 } from "@/lib/professor-deck-editor/types-v1";
 import type { SolDirectedBuildResultV111 } from "@/lib/deck-synthesis/professor-sol-directed-build-types-v1-1-1";
 import "./professor-reading.css";
@@ -74,7 +75,11 @@ export function ProfessorReading({
     .map(([title, value]) => [String(title), text(value)])
     .filter(([, value]) => value);
   const original = review ? "Saved review · revision " + review.atRevision : "Original build";
-  const changed = review ? review.atRevision !== deck.revision : deck.editedByUser;
+  const changed = review
+    ? deck.buildId
+      ? !isProfessorEndorsedV1(deck)
+      : review.atRevision !== deck.revision
+    : deck.editedByUser;
   const reasons = (
     list?.nonlands ??
     deck.cards
