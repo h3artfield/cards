@@ -1256,9 +1256,11 @@ button {
 
 /* Deck pages: dark field with diffused commander-color washes. */
 .professor-mtg-page--identity {
-  --deck-ci-1: rgba(78, 90, 112, 0.14);
-  --deck-ci-2: rgba(52, 62, 80, 0.12);
-  --deck-ci-3: rgba(30, 36, 48, 0.20);
+  --deck-ci-1: rgba(78, 90, 112, 0.22);
+  --deck-ci-2: rgba(52, 62, 80, 0.18);
+  --deck-ci-3: rgba(30, 36, 48, 0.24);
+  --deck-ci-4: transparent;
+  --deck-ci-5: transparent;
   background-color: #07080c;
 }
 
@@ -1281,6 +1283,8 @@ button {
 
 .professor-mtg-page--identity .professor-mtg-backdrop__floor {
   background:
+    radial-gradient(ellipse 70% 50% at 18% 88%, var(--deck-ci-4) 0%, transparent 58%),
+    radial-gradient(ellipse 70% 50% at 82% 88%, var(--deck-ci-5) 0%, transparent 58%),
     radial-gradient(ellipse 90% 55% at 50% 108%, var(--deck-ci-3) 0%, transparent 58%),
     linear-gradient(180deg, transparent 0%, transparent 42%, rgba(4, 5, 8, 0.78) 100%);
 }
@@ -1291,11 +1295,24 @@ button {
 
 [data-storefront="light"] .professor-mtg-page--identity {
   background-color: #f6f1e7;
+  background-image:
+    radial-gradient(ellipse 70% 55% at 8% 0%, var(--deck-ci-1) 0%, transparent 62%),
+    radial-gradient(ellipse 65% 50% at 92% 8%, var(--deck-ci-2) 0%, transparent 60%),
+    radial-gradient(ellipse 70% 50% at 50% 100%, var(--deck-ci-3) 0%, transparent 58%),
+    radial-gradient(ellipse 55% 45% at 12% 78%, var(--deck-ci-4) 0%, transparent 56%),
+    radial-gradient(ellipse 55% 45% at 88% 78%, var(--deck-ci-5) 0%, transparent 56%);
   color: #241c16;
 }
 
 [data-storefront="light"] .professor-mtg-page--identity .professor-mtg-backdrop {
-  display: none;
+  display: block;
+}
+
+[data-storefront="light"] .professor-mtg-page--identity .professor-mtg-backdrop__floor {
+  background:
+    radial-gradient(ellipse 70% 50% at 18% 88%, var(--deck-ci-4) 0%, transparent 58%),
+    radial-gradient(ellipse 70% 50% at 82% 88%, var(--deck-ci-5) 0%, transparent 58%),
+    radial-gradient(ellipse 90% 55% at 50% 108%, var(--deck-ci-3) 0%, transparent 58%);
 }
 
 [data-storefront="light"] .professor-mtg-chamber__inner {

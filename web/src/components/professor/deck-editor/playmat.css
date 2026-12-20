@@ -4,7 +4,13 @@
   --mist: #a1ddd9;
   --b: #374047;
   --a: #a6ddd6;
-  background: #0b121b;
+  background:
+    radial-gradient(ellipse 80% 50% at 8% 0%, var(--deck-ci-1, rgba(78, 90, 112, 0.28)), transparent 68%),
+    radial-gradient(ellipse 70% 48% at 94% 6%, var(--deck-ci-2, rgba(52, 62, 80, 0.24)), transparent 66%),
+    radial-gradient(ellipse 70% 46% at 50% 100%, var(--deck-ci-3, rgba(30, 36, 48, 0.32)), transparent 64%),
+    radial-gradient(ellipse 50% 40% at 10% 78%, var(--deck-ci-4, transparent), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 90% 78%, var(--deck-ci-5, transparent), transparent 60%),
+    #0b121b;
   border-color: #485058;
   border-radius: 14px;
 }
@@ -144,9 +150,11 @@
   --gutter: clamp(14px, 2cqw, 30px);
   padding: 0 var(--gutter) 32px;
   background:
-    radial-gradient(ellipse 100% 560px at 28% 0%, var(--deck-ci-1, rgba(78, 90, 112, 0.22)), transparent 84%),
-    radial-gradient(ellipse 56% 590px at 97% 38%, var(--deck-ci-2, rgba(52, 62, 80, 0.18)), transparent),
-    radial-gradient(ellipse 80% 50% at 50% 110%, var(--deck-ci-3, rgba(30, 36, 48, 0.28)), transparent 62%),
+    radial-gradient(ellipse 90% 520px at 12% 0%, var(--deck-ci-1, rgba(78, 90, 112, 0.28)), transparent 72%),
+    radial-gradient(ellipse 70% 540px at 92% 18%, var(--deck-ci-2, rgba(52, 62, 80, 0.24)), transparent 70%),
+    radial-gradient(ellipse 80% 50% at 50% 110%, var(--deck-ci-3, rgba(30, 36, 48, 0.32)), transparent 62%),
+    radial-gradient(ellipse 55% 42% at 8% 78%, var(--deck-ci-4, transparent), transparent 62%),
+    radial-gradient(ellipse 55% 42% at 92% 78%, var(--deck-ci-5, transparent), transparent 62%),
     linear-gradient(138deg, #0a121b, #0c111b 45%, #0c1a23);
 }
 .pw .vd .vd-top {

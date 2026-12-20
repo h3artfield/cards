@@ -69,17 +69,25 @@ const unanalyzedTabs = ["Deck", "Analyze", "Table fit"] as const;
 const goals: Goal[] = ["Balance", "Bracket", "Connections", ...jobs];
 type Tab = (typeof tabs)[number] | "Experiments" | "TopDeck" | "Analyze";
 const IDENTITY_WASH: Record<string, string> = {
-  W: "rgba(214, 196, 140, 0.34)",
-  U: "rgba(52, 96, 148, 0.38)",
-  B: "rgba(88, 70, 112, 0.40)",
-  R: "rgba(168, 72, 58, 0.38)",
-  G: "rgba(52, 122, 78, 0.38)",
+  W: "rgba(212, 164, 48, 0.58)",
+  U: "rgba(36, 108, 186, 0.52)",
+  B: "rgba(78, 52, 104, 0.50)",
+  R: "rgba(196, 58, 46, 0.52)",
+  G: "rgba(36, 132, 72, 0.52)",
 };
 function identityWashes(colors: string[]) {
-  if (!colors.length) return ["rgba(78, 90, 112, 0.14)", "rgba(52, 62, 80, 0.12)", "rgba(30, 36, 48, 0.20)"];
-  const washes = colors.map((color) => IDENTITY_WASH[color] ?? "rgba(78, 90, 112, 0.22)");
-  while (washes.length < 3) washes.push(washes[washes.length - 1]!);
-  return washes.slice(0, 3);
+  if (!colors.length) {
+    return [
+      "rgba(78, 90, 112, 0.22)",
+      "rgba(52, 62, 80, 0.18)",
+      "rgba(30, 36, 48, 0.24)",
+      "transparent",
+      "transparent",
+    ];
+  }
+  const washes = colors.map((color) => IDENTITY_WASH[color] ?? "rgba(78, 90, 112, 0.28)");
+  while (washes.length < 5) washes.push("transparent");
+  return washes.slice(0, 5);
 }
 function tabLabel(tab: Tab) {
   return tab === "Table fit" ? "Bracket" : tab;
@@ -300,14 +308,18 @@ function Session({
   useEffect(() => {
     const page = document.querySelector(".professor-mtg-page");
     if (!(page instanceof HTMLElement)) return;
-    const [first, second, third] = identityWashes(deckColorIdentityV1(deck));
+    const [first, second, third, fourth, fifth] = identityWashes(deckColorIdentityV1(deck));
     page.style.setProperty("--deck-ci-1", first);
     page.style.setProperty("--deck-ci-2", second);
     page.style.setProperty("--deck-ci-3", third);
+    page.style.setProperty("--deck-ci-4", fourth);
+    page.style.setProperty("--deck-ci-5", fifth);
     return () => {
       page.style.removeProperty("--deck-ci-1");
       page.style.removeProperty("--deck-ci-2");
       page.style.removeProperty("--deck-ci-3");
+      page.style.removeProperty("--deck-ci-4");
+      page.style.removeProperty("--deck-ci-5");
     };
   }, [deck]);
   useEffect(() => {

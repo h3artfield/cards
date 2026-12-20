@@ -11,8 +11,9 @@
   z-index: -2;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 62% 44%, var(--deck-ci-2, rgba(70, 90, 110, 0.28)) 0, transparent 46%),
-    radial-gradient(ellipse at 28% 30%, var(--deck-ci-1, rgba(78, 90, 112, 0.22)) 0, #0a0e16 78%);
+    radial-gradient(ellipse at 62% 44%, var(--deck-ci-2, rgba(70, 90, 110, 0.36)) 0, transparent 52%),
+    radial-gradient(ellipse at 78% 70%, var(--deck-ci-4, transparent) 0, transparent 46%),
+    radial-gradient(ellipse at 28% 30%, var(--deck-ci-1, rgba(78, 90, 112, 0.32)) 0, #0a0e16 78%);
 }
 .vd-mural > img,
 .vd-mural > svg {

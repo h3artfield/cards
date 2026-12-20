@@ -22,6 +22,13 @@ assert(
   "Light mode identity pages should use the cream ground.",
 );
 assert(
+  /\[data-storefront="light"\] \.professor-mtg-page--identity \.professor-mtg-backdrop \{\s*display: block;/.test(globals) &&
+    /--deck-ci-5/.test(globals) &&
+    /--deck-ci-1/.test(lightDeck) &&
+    /--deck-ci-5/.test(lightDeck),
+  "Light mode identity pages should show the commander-color gradient.",
+);
+assert(
   /\[data-storefront="light"\] \.pw/.test(lightDeck) && /color: #241c16/.test(lightDeck),
   "Deck workshop light rules should set dark readable text.",
 );
