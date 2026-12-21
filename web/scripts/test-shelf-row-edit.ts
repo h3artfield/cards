@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { ScryfallBulkIndex } from "../src/lib/deck-builder/scryfall-bulk-index";
 import type { CatalogCard } from "../src/lib/deck-builder/types";
 import { normalizeCardNameForMatch } from "../src/lib/store-inventory/clerk-tools/magic-commander-inventory";
-import { proposeShelfLocation } from "../src/lib/inventory/sheet-bulk";
+import { planShelfRemoval, proposeShelfLocation } from "../src/lib/inventory/sheet-bulk";
 import { browseInventoryItems } from "../src/lib/inventory/search";
 import {
   applyShelfRowEdit,
@@ -238,5 +238,30 @@ const fromRules = proposeShelfLocation(
   null,
 );
 assert.equal(fromRules.to, "3-1");
+
+const falseSale = row({
+  saleLog: [{ at: "2026-12-21T21:50:00.000Z", quantity: 1, unitPrice: 8.53, channel: "shopify" }],
+  shopifyListing: {
+    sku: "x",
+    productId: "p",
+    variantId: "v",
+    inventoryItemId: "i",
+    exportPrice: 8.53,
+    exportedAt: "2026-01-01T00:00:00.000Z",
+  },
+});
+assert.equal(planShelfRemoval(falseSale, [], "2026-12-21T21:51:00.000Z").action, "delete");
+const kept = planShelfRemoval(
+  falseSale,
+  [{ origin: "shopify_order", inferred: false, shopifyOrderId: "1001", at: "2026-12-21T15:00:00.000Z" }],
+  "2026-12-21T21:51:00.000Z",
+);
+assert.equal(kept.action, "keep");
+if (kept.action === "keep") {
+  assert.equal(kept.item.status, "withdrawn");
+  assert.equal(kept.item.shopifyListing, undefined);
+  assert.equal(kept.item.saleLog?.length ?? 0, 0);
+  assert.equal(kept.item.quantity, 0);
+}
 
 console.log("shelf row edit: ok");

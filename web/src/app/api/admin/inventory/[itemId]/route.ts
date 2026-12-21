@@ -5,7 +5,7 @@ import { invalidateStoreInventoryCache } from "@/lib/deck-builder/store-inventor
 import { inventoryChangeAuthor } from "@/lib/inventory/change-author";
 import { quoteManualAddShelfPriceV1 } from "@/lib/inventory/manual-add-price";
 import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "@/lib/inventory/status";
-import { applyShelfRowEdit, SHELF_FINISHES, shelfConditionLabel, type ShelfFinish, type ShelfRowEdit } from "@/lib/inventory/shelf-row-edit";
+import { applyShelfRowEdit, noteStaffShopifyQuantity, SHELF_FINISHES, shelfConditionLabel, type ShelfFinish, type ShelfRowEdit } from "@/lib/inventory/shelf-row-edit";
 import { pushShopifyLevelsAfterImport } from "@/lib/shopify/sync-inventory-levels";
 import { dataStore } from "@/lib/storage/data-store";
 
@@ -70,15 +70,16 @@ export async function PATCH(
 
     const result = applyShelfRowEdit(item, edit, now, by);
     if (!result.ok) return jsonError(result.error);
-    const saved =
+    let saved =
       marketPrice != null && marketPrice > 0
         ? { ...result.item, tcgMarketPrice: marketPrice, marketPrice }
         : result.item;
-
-    await dataStore.saveInventoryItem(saved);
     const stockChanged =
       inventoryEffectiveQuantity(saved) !== inventoryEffectiveQuantity(item) ||
       inventoryOnlineQuantity(saved) !== inventoryOnlineQuantity(item);
+    if (stockChanged) saved = noteStaffShopifyQuantity(saved, now);
+
+    await dataStore.replaceInventoryItem(saved);
     if (saved.shopifyListing && (stockChanged || saved.listPrice !== item.listPrice)) {
       await pushShopifyLevelsAfterImport(scope.storeId, [saved]);
     }

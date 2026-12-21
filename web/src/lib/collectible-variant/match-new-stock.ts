@@ -1,3 +1,4 @@
+import { inventoryEffectiveQuantity } from "../inventory/status";
 import type { InventoryItem } from "../types";
 
 export type NewStockDecision =
@@ -21,6 +22,8 @@ type StockRow = {
   displayName?: string;
   finish?: "nonfoil" | "foil" | "unknown";
   treatment?: string;
+  /** Sellable copies. Missing means the row can still take stock. Zero, and not sold, is an empty row. */
+  quantity?: number;
 };
 
 export type NewStockEvidence = {
@@ -122,7 +125,10 @@ export function decideNewInventoryMatch(input: NewStockEvidence): NewStockDecisi
     (row) =>
       row.storeId === input.storeId &&
       row.cardLinkKey === key &&
-      row.status !== "withdrawn",
+      row.status !== "withdrawn" &&
+      // A zero row that was never sold is a leftover. A new copy starts its own row
+      // instead of disappearing onto that empty line. A sold row still restocks.
+      !(row.status !== "sold" && row.quantity === 0),
   );
   if (candidates.length > 1) {
     return {
@@ -247,5 +253,6 @@ export function stockRowFromInventory(row: InventoryItem): StockRow {
     displayName: `${row.displayName ?? ""} ${row.productName ?? ""} ${row.tcgplayerCondition ?? ""}`,
     finish: parsed.finish,
     treatment: parsed.treatment,
+    quantity: inventoryEffectiveQuantity(row),
   };
 }

@@ -1076,6 +1076,45 @@ export const dataStore = {
     });
   },
 
+  /** Replace the whole row. A shelf edit uses this so a Shopify echo cannot leave a sale on top of the edit. */
+  async replaceInventoryItem(item: InventoryItem): Promise<void> {
+    const db = dbOrMemory();
+    if (db) {
+      await db.collection(COLLECTIONS.inventory).doc(item.id).set(forFirestore(item));
+      return;
+    }
+    await this.saveInventoryItem(item);
+  },
+
+  async deleteInventoryItem(itemId: string): Promise<void> {
+    const db = dbOrMemory();
+    if (db) {
+      await db.collection(COLLECTIONS.inventory).doc(itemId).delete();
+      return;
+    }
+    await mutateDevMemory((state) => {
+      state.inventory = (state.inventory ?? []).filter((item) => item.id !== itemId);
+    });
+  },
+
+  /** The clerk's quantity echo has been seen, so the next real drop can count as a sale. */
+  async clearInventoryStaffQuantity(itemId: string): Promise<void> {
+    const db = dbOrMemory();
+    if (!db) {
+      await mutateDevMemory((state) => {
+        const item = state.inventory?.find((row) => row.id === itemId);
+        if (!item?.shopifyListing) return;
+        delete item.shopifyListing.staffReportedQuantity;
+        delete item.shopifyListing.staffReportedAt;
+      });
+      return;
+    }
+    await db.collection(COLLECTIONS.inventory).doc(itemId).update({
+      "shopifyListing.staffReportedQuantity": FieldValue.delete(),
+      "shopifyListing.staffReportedAt": FieldValue.delete(),
+    });
+  },
+
   async clearInventoryImageCacheFailures(itemIds: string[]): Promise<number> {
     const db = dbOrMemory();
     if (!db) {

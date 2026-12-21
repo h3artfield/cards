@@ -11,6 +11,32 @@ function claimId(storeId: string, cardLinkKey: string): string {
 }
 
 /**
+ * An empty or withdrawn row does not keep the barcode. A sold row does, so the
+ * next copy restocks it. A missing row does not block a new one.
+ */
+export function claimedRowBlocksNewStock(row: InventoryItem | null): boolean {
+  if (!row) return false;
+  const status = row.status ?? "on_hand";
+  if (status === "withdrawn") return false;
+  if (status === "sold") return true;
+  const qty = row.quantityAvailable ?? row.quantityOnHand ?? row.quantity ?? 0;
+  return qty > 0;
+}
+
+/** Drop the barcode claim when it still points at this row. */
+export async function releaseStockClaim(storeId: string, cardLinkKey: string, inventoryId: string): Promise<void> {
+  const key = cardLinkKey.trim();
+  if (!key) return;
+  if (!isAdminConfigured()) return;
+  const db = requireFirestore();
+  const ref = db.collection(COLLECTIONS.inventoryStockClaims).doc(claimId(storeId, key));
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  if (String(snap.data()?.inventoryId ?? "") !== inventoryId) return;
+  await ref.delete();
+}
+
+/**
  * Adds copies to one row, or creates the row, inside one transaction.
  * A second attempt that wants a different row for the same barcode fails
  * instead of creating a duplicate sticker.
@@ -35,7 +61,11 @@ export async function commitNewStockQuantity(input: {
     const claim = await tx.get(claimRef);
     const claimedId = claim.exists ? String(claim.data()?.inventoryId ?? "") : "";
     if (claimedId && claimedId !== input.inventoryId) {
-      throw new Error("This barcode was claimed by another row while the card was being added.");
+      const other = await tx.get(db.collection(COLLECTIONS.inventory).doc(claimedId));
+      const claimed = other.exists ? (other.data() as InventoryItem) : null;
+      if (claimedRowBlocksNewStock(claimed)) {
+        throw new Error("This barcode was claimed by another row while the card was being added.");
+      }
     }
     if (input.mode === "create") {
       if (!input.item) throw new Error("Missing inventory row");
@@ -83,7 +113,7 @@ async function memoryCommit(input: {
   if (input.mode === "create") {
     if (!input.item) throw new Error("Missing inventory row");
     const existing = (await dataStore.getInventory(input.storeId)).find(
-      (row) => row.cardLinkKey === input.cardLinkKey && row.id !== input.inventoryId && row.status !== "withdrawn",
+      (row) => row.cardLinkKey === input.cardLinkKey && row.id !== input.inventoryId && claimedRowBlocksNewStock(row),
     );
     if (existing) throw new Error("This barcode was claimed by another row while the card was being added.");
     await dataStore.saveInventoryItem(input.item);

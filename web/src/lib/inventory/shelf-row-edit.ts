@@ -1,3 +1,4 @@
+import { catalogExportQuantity } from "../shopify/inventory-listing";
 import { inferInventoryFinish, inventoryFinishBadgeLabel } from "./inventory-finish-v1";
 import { shelfLocationV1 } from "./shelf-location";
 import { inventoryEffectiveQuantity, inventoryInStoreQuantity, inventoryOnlineQuantity } from "./status";
@@ -162,6 +163,19 @@ function withSellableQuantity(item: InventoryItem, quantity: number): InventoryI
 
 function withOnlineSplit(item: InventoryItem, online: number, total: number): InventoryItem {
   return { ...item, quantityOnline: online, quantityInStore: Math.max(0, total - online) };
+}
+
+/** Remember the quantity we are about to tell Shopify, so its echo is not recorded as a sale. */
+export function noteStaffShopifyQuantity(item: InventoryItem, now: string): InventoryItem {
+  if (!item.shopifyListing?.productId) return item;
+  return {
+    ...item,
+    shopifyListing: {
+      ...item.shopifyListing,
+      staffReportedQuantity: catalogExportQuantity(item),
+      staffReportedAt: now,
+    },
+  };
 }
 
 /** Apply one spreadsheet edit. Set, collector number, and catalog links stay as they are. */

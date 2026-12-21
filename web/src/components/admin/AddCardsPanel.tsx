@@ -15,6 +15,12 @@ import {
 import { resolveMagicPrinting, staffCandidateView } from "@/lib/collectible-variant/resolve";
 import type { ConditionEstimate } from "@/lib/types";
 
+function nameHoldsPhrase(name: string, query: string): boolean {
+  const typed = query.trim().toLowerCase().replace(/\s+/g, " ");
+  if (typed.length < 2) return false;
+  return name.toLowerCase().replace(/\s+/g, " ").includes(typed);
+}
+
 type PrintingHit = {
   scryfallId: string;
   name: string;
@@ -232,7 +238,7 @@ export function AddCardsPanel({
   const [printNote, setPrintNote] = useState<string | null>(null);
   const addCount = useRef(0);
   const suggestListId = useId();
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<Array<{ name: string; printedName?: string }>>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(0);
   const suggestRoot = useRef<HTMLDivElement>(null);
@@ -312,9 +318,17 @@ export function AddCardsPanel({
         { signal: controller.signal },
       )
         .then(async (res) => {
-          const data = (await res.json()) as { names?: string[] };
+          const data = (await res.json()) as {
+            names?: string[];
+            suggestions?: Array<{ name?: string; printedName?: string }>;
+          };
           if (!res.ok) return;
-          const names = (data.names ?? []).filter((name) => typeof name === "string");
+          const rows = (data.suggestions ?? [])
+            .filter((row): row is { name: string; printedName?: string } => typeof row?.name === "string" && row.name.trim().length > 0)
+            .map((row) => ({ name: row.name.trim(), printedName: row.printedName?.trim() || undefined }));
+          const names = rows.length
+            ? rows
+            : (data.names ?? []).filter((name): name is string => typeof name === "string").map((name) => ({ name }));
           setSuggestions(names);
           setSuggestIndex(0);
           setSuggestOpen(names.length > 0);
@@ -680,7 +694,7 @@ export function AddCardsPanel({
               if (e.key === "Enter") {
                 e.preventDefault();
                 if (suggestOpen && suggestions[suggestIndex]) {
-                  pickSuggestedName(suggestions[suggestIndex]);
+                  pickSuggestedName(suggestions[suggestIndex].name);
                   return;
                 }
                 void runSearch();
@@ -696,17 +710,20 @@ export function AddCardsPanel({
               role="listbox"
               className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl"
             >
-              {suggestions.map((name, index) => (
-                <li key={name} id={`${suggestListId}-${index}`} role="option" aria-selected={index === suggestIndex}>
+              {suggestions.map((suggestion, index) => (
+                <li key={`${suggestion.name}-${suggestion.printedName ?? ""}`} id={`${suggestListId}-${index}`} role="option" aria-selected={index === suggestIndex}>
                   <button
                     type="button"
                     className={`block w-full px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 ${
                       index === suggestIndex ? "bg-slate-100" : ""
                     }`}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => pickSuggestedName(name)}
+                    onClick={() => pickSuggestedName(suggestion.name)}
                   >
-                    {name}
+                    <span className="block">{suggestion.printedName ?? suggestion.name}</span>
+                    {suggestion.printedName ? (
+                      <span className="block text-xs text-slate-600">{suggestion.name}</span>
+                    ) : null}
                   </button>
                 </li>
               ))}
@@ -734,10 +751,18 @@ export function AddCardsPanel({
                   className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left hover:bg-slate-50"
                 >
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-slate-900">{hit.name}</span>
+                    <span className="block text-sm font-medium text-slate-900">
+                      {hit.viaOtherName && hit.otherName && nameHoldsPhrase(hit.otherName, query) && !nameHoldsPhrase(hit.name, query)
+                        ? hit.otherName
+                        : hit.name}
+                    </span>
                     {hit.viaOtherName ? (
                       <span className="block text-xs text-slate-600">
-                        {hit.otherName ? `Also printed as ${hit.otherName}` : "Found under another name it was printed with"}
+                        {hit.otherName && nameHoldsPhrase(hit.otherName, query) && !nameHoldsPhrase(hit.name, query)
+                          ? hit.name
+                          : hit.otherName
+                            ? `Also printed as ${hit.otherName}`
+                            : "Found under another name it was printed with"}
                       </span>
                     ) : null}
                   </span>

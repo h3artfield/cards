@@ -233,6 +233,45 @@ const soldCopy = decideNewInventoryMatch({
 });
 assert.equal(soldCopy.action, "increase", "a sold row still owns the barcode, so another copy restocks it");
 if (soldCopy.action === "increase") assert.equal(soldCopy.inventoryId, "sold-immunity");
+const emptyCopy = decideNewInventoryMatch({
+  storeId: store,
+  cardLinkKey: "553174-nm",
+  condition: "NM",
+  providerProductId: "553174",
+  setCode: "Modern Horizons 3 Commander",
+  collectorNumber: "33",
+  displayName: "Eldritch Immunity Near Mint",
+  finish: "nonfoil",
+  treatment: "none",
+  rows: [{
+    id: "empty-immunity",
+    storeId: store,
+    cardLinkKey: "553174-nm",
+    condition: "NM",
+    status: "on_hand",
+    quantity: 0,
+    providerProductId: "553174",
+    setCode: "Modern Horizons 3 Commander",
+    collectorNumber: "33",
+    displayName: "Eldritch Immunity Near Mint",
+    finish: "nonfoil",
+    treatment: "none",
+  }, {
+    id: "empty-immunity-2",
+    storeId: store,
+    cardLinkKey: "553174-nm",
+    condition: "NM",
+    status: "on_hand",
+    quantity: 0,
+    providerProductId: "553174",
+    setCode: "Modern Horizons 3 Commander",
+    collectorNumber: "33",
+    displayName: "Eldritch Immunity Near Mint",
+    finish: "nonfoil",
+    treatment: "none",
+  }],
+});
+assert.equal(emptyCopy.action, "create", "empty unsold rows do not swallow a new copy");
 const differentWear = decideNewInventoryMatch({
   storeId: store,
   cardLinkKey: "171438-nm",

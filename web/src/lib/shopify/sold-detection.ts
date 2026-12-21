@@ -196,6 +196,26 @@ export type ShopifyInventoryLevelPayload = {
   updated_at?: string;
 };
 
+/** How long a clerk's own Shopify quantity write is not treated as a sale. */
+export const STAFF_QUANTITY_ECHO_MS = 90_000;
+
+/**
+ * True when Shopify is reporting the quantity a clerk just saved.
+ * That echo is the edit coming back, not a customer purchase.
+ */
+export function staffShopifyQuantityEcho(
+  item: InventoryItem,
+  available: number,
+  nowMs: number = Date.now(),
+): boolean {
+  const listing = item.shopifyListing;
+  if (!listing || listing.staffReportedQuantity == null || !listing.staffReportedAt) return false;
+  const reported = Math.max(0, Math.trunc(available));
+  if (listing.staffReportedQuantity !== reported) return false;
+  const at = Date.parse(listing.staffReportedAt);
+  return Number.isFinite(at) && nowMs >= at && nowMs - at <= STAFF_QUANTITY_ECHO_MS;
+}
+
 export type CatalogShopifyQuantityPlan =
   | { action: "ignore" }
   | { action: "unchanged" }
@@ -219,11 +239,13 @@ export type CatalogShopifyQuantityPlan =
 export function planCatalogQuantityFromShopify(
   item: InventoryItem,
   available: number,
+  nowMs: number = Date.now(),
 ): CatalogShopifyQuantityPlan {
   if (!isCatalogImportItem(item)) return { action: "ignore" };
   if (inventoryEffectiveStatus(item) === "withdrawn") return { action: "ignore" };
 
   const reported = Math.max(0, Math.trunc(available));
+  if (staffShopifyQuantityEcho(item, reported, nowMs)) return { action: "ignore" };
   const sold = isInventorySold(item);
   const split = inventoryChannelSplit(item);
   const total = sold ? 0 : inventoryEffectiveQuantity(item);
@@ -234,11 +256,12 @@ export function planCatalogQuantityFromShopify(
   };
 
   if (!split) {
+    // Already at this count, including already empty. Repeating it is not a sale.
+    if (!sold && total === reported) return { action: "unchanged" };
     if (reported === 0) {
       if (sold) return { action: "unchanged" };
       return { action: "sync", quantity: 0, status: "sold", sellOut: true, restore: false };
     }
-    if (!sold && total === reported) return { action: "unchanged" };
     return { action: "sync", quantity: reported, ...resume };
   }
 
@@ -457,7 +480,14 @@ export async function processShopifyInventoryLevelUpdate(input: {
   );
   if (!match) return null;
 
-  const { item, card } = match;
+  const { card } = match;
+  const item = (await dataStore.getInventoryItem(match.item.id)) ?? match.item;
+  // A clerk's save tells Shopify the new count, and Shopify reports it back.
+  // That report is not a sale. Forget the marker once the echo has arrived.
+  if (staffShopifyQuantityEcho(item, available)) {
+    await dataStore.clearInventoryStaffQuantity(item.id);
+    return null;
+  }
 
   // A pickup draft's reservation also lowers "available"; that card is held,
   // not sold. The sale is recorded when the draft is paid.

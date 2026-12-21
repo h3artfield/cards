@@ -1,6 +1,8 @@
 import { resolveCatalogFromBulkIndex, type ScryfallBulkIndex } from "../deck-builder/scryfall-bulk-index";
 import type { InventoryItem } from "../types";
+import { isRealOrder } from "./duplicate-stock-drops";
 import { marketForShelfV1 } from "./refile-bulk";
+import type { SaleRecord } from "./sale-records";
 import { applyShelfRowEdit, shelfCustomerName, type ShelfRowEdit } from "./shelf-row-edit";
 import { shelfLocationV1 } from "./shelf-location";
 
@@ -52,6 +54,37 @@ export function proposeShelfLocation(
     name: shelfCustomerName(item),
     from: item.shelfLocation?.trim() ?? "",
     to,
+  };
+}
+
+/**
+ * Remove one shelf row.
+ * No paid sale: the row itself is deleted, and its sale history goes with it,
+ * so a quantity edit that was written down as a sale leaves the daily report.
+ * A paid sale: the row stays withdrawn, with only those paid sales, so the
+ * daily report still has them. The caller deletes the Shopify product either way.
+ */
+export function planShelfRemoval(
+  item: InventoryItem,
+  records: ReadonlyArray<Pick<SaleRecord, "origin" | "inferred" | "shopifyOrderId" | "at">>,
+  now: string,
+  by?: string,
+): { action: "delete" } | { action: "keep"; item: InventoryItem } {
+  const paid = records.filter((record) => isRealOrder(record as SaleRecord));
+  if (paid.length === 0) return { action: "delete" };
+  const paidAt = new Set(paid.map((record) => record.at));
+  const edited = applyShelfRowEdit(item, { quantity: 0 }, now, by);
+  if (!edited.ok) return { action: "delete" };
+  const { shopifyListing: _removed, ...withoutListing } = edited.item;
+  return {
+    action: "keep",
+    item: {
+      ...withoutListing,
+      status: "withdrawn",
+      quantityOnline: 0,
+      quantityInStore: 0,
+      saleLog: (item.saleLog ?? []).filter((entry) => paidAt.has(entry.at)),
+    },
   };
 }
 

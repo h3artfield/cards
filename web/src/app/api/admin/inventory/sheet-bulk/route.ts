@@ -4,13 +4,17 @@ import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { invalidateStoreInventoryCache } from "@/lib/deck-builder/store-inventory-cache";
 import { getScryfallBulkIndex } from "@/lib/deck-builder/scryfall-bulk-index";
 import { inventoryChangeAuthor } from "@/lib/inventory/change-author";
-import { applyShelfEdit, proposeShelfLocation, shelfProposalNeedsCatalog, withdrawShelfRow } from "@/lib/inventory/sheet-bulk";
+import { releaseStockClaim } from "@/lib/inventory/new-stock-commit";
+import { createSaleRecordStore } from "@/lib/inventory/sale-records";
+import { applyShelfEdit, planShelfRemoval, proposeShelfLocation, shelfProposalNeedsCatalog } from "@/lib/inventory/sheet-bulk";
 import {
+  noteStaffShopifyQuantity,
   SHELF_FINISHES,
   type ShelfFinish,
   type ShelfRowEdit,
 } from "@/lib/inventory/shelf-row-edit";
 import { inventoryEffectiveQuantity, inventoryOnlineQuantity } from "@/lib/inventory/status";
+import { deleteInventoryShopifyProduct } from "@/lib/shopify/delete-listing";
 import { pushShopifyLevelsAfterImport } from "@/lib/shopify/sync-inventory-levels";
 import { dataStore } from "@/lib/storage/data-store";
 import type { InventoryItem } from "@/lib/types";
@@ -79,7 +83,24 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "remove") {
-      return jsonOk(await saveAll(scope.storeId, inventory, (item) => withdrawShelfRow(item, now, by)));
+      const sales = createSaleRecordStore();
+      const errors: { id: string; error: string }[] = [];
+      let removed = 0;
+      for (const item of inventory) {
+        try {
+          await deleteInventoryShopifyProduct(scope.storeId, item);
+          const records = await sales.listForItem(scope.storeId, item.id);
+          const plan = planShelfRemoval(item, records, now, by);
+          if (plan.action === "delete") await dataStore.deleteInventoryItem(item.id);
+          else await dataStore.replaceInventoryItem(plan.item);
+          if (item.cardLinkKey) await releaseStockClaim(scope.storeId, item.cardLinkKey, item.id);
+          removed += 1;
+        } catch (err) {
+          errors.push({ id: item.id, error: err instanceof Error ? err.message : "Could not remove this card" });
+        }
+      }
+      invalidateStoreInventoryCache(scope.storeId);
+      return jsonOk({ saved: removed, errors });
     }
 
     if (action === "assign") {
@@ -128,12 +149,13 @@ async function saveAll(
       errors.push({ id: item.id, error: result.error });
       continue;
     }
-    await dataStore.saveInventoryItem(result.item);
-    saved.push(result.item);
     const stockChanged =
       inventoryEffectiveQuantity(result.item) !== inventoryEffectiveQuantity(item) ||
       inventoryOnlineQuantity(result.item) !== inventoryOnlineQuantity(item);
-    if (result.item.shopifyListing && stockChanged) shopify.push(result.item);
+    const next = stockChanged ? noteStaffShopifyQuantity(result.item, new Date().toISOString()) : result.item;
+    await dataStore.replaceInventoryItem(next);
+    saved.push(next);
+    if (next.shopifyListing && stockChanged) shopify.push(next);
   }
   if (shopify.length) await pushShopifyLevelsAfterImport(storeId, shopify);
   invalidateStoreInventoryCache(storeId);

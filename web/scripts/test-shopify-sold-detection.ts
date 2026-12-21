@@ -18,6 +18,7 @@ import { evaluateShopifyExportScopes } from "../src/lib/shopify/shop-domain";
 import {
   normalizeShopifyResourceId,
   planCatalogQuantityFromShopify,
+  staffShopifyQuantityEcho,
 } from "../src/lib/shopify/sold-detection";
 import type { InventoryItem, ScannedCard } from "../src/lib/types";
 import type { ShopifyIntegration } from "../src/lib/shopify/types";
@@ -148,6 +149,39 @@ const mixedDrop = planCatalogQuantityFromShopify(mixed, 0);
 assert(mixedDrop.action === "sync" && mixedDrop.quantity === 3 && !mixedDrop.sellOut, "an online copy can sell without selling the shelf copies");
 const mixedSame = planCatalogQuantityFromShopify(mixed, 1);
 assert(mixedSame.action === "unchanged", "Shopify available matching the online count is a no-op");
+const staffNow = Date.parse("2026-12-21T21:50:00.000Z");
+const staffPending: InventoryItem = {
+  ...shelfCard,
+  shopifyListing: {
+    ...shelfCard.shopifyListing!,
+    staffReportedQuantity: 0,
+    staffReportedAt: new Date(staffNow).toISOString(),
+  },
+};
+const staffEcho = planCatalogQuantityFromShopify(staffPending, 0, staffNow + 5_000);
+assert(staffEcho.action === "ignore", "a clerk zeroing Shopify is not a sale while the old count is still on the row");
+assert(staffShopifyQuantityEcho(staffPending, 0, staffNow + 5_000), "the staff echo is recognized");
+const staffLate = planCatalogQuantityFromShopify(staffPending, 0, staffNow + 10 * 60 * 1000);
+assert(staffLate.action === "sync" && staffLate.sellOut, "after the echo window a real drop to zero is a sale again");
+const alreadyZero = planCatalogQuantityFromShopify(
+  { ...staffPending, quantity: 0, quantityOnHand: 0, quantityAvailable: 0 },
+  0,
+  staffNow + 10 * 60 * 1000,
+);
+assert(alreadyZero.action === "unchanged", "Shopify repeating an empty count is not another sale");
+const realDrop = planCatalogQuantityFromShopify(
+  {
+    ...shelfCard,
+    shopifyListing: {
+      ...shelfCard.shopifyListing!,
+      staffReportedQuantity: 4,
+      staffReportedAt: new Date(staffNow).toISOString(),
+    },
+  },
+  3,
+  staffNow + 5_000,
+);
+assert(realDrop.action === "sync" && realDrop.quantity === 3, "a different quantity is still a sale during the echo window");
 
 console.log("\nInventory status");
 assert(isInventoryAvailable(inventoryItem), "on_hand is available");

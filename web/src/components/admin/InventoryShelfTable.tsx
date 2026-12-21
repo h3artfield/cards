@@ -349,7 +349,7 @@ export function InventoryShelfTable({
   async function removeSelected() {
     if (!selectedList.length) return;
     const ok = window.confirm(
-      `Remove ${selectedList.length} ${selectedList.length === 1 ? "card" : "cards"} from inventory? Their quantities go to zero and Shopify is updated for listed rows.`,
+      `Remove ${selectedList.length} ${selectedList.length === 1 ? "card" : "cards"} from inventory and Shopify? A card with no real sale is deleted. A card that was actually sold stays in the sales report and leaves the shelf.`,
     );
     if (!ok) return;
     try {
@@ -415,8 +415,9 @@ export function InventoryShelfTable({
         checked and moves to the top when you search another name, so Print QR, Remove, and the
         other buttons apply to the whole group. Print QR follows the order the cards were checked.
         Shopify checkout still charges the last exported
-        price. Edit fixes copies that were entered as the wrong card. QR reprints that card&apos;s
-        stickers for the LabelWriter (one per copy on hand).
+        price. This list starts with cards that are in stock. Empty rows stay out of it until
+        the stock filter is set to empty rows. Edit fixes copies that were entered as the wrong
+        card. QR reprints that card&apos;s stickers for the LabelWriter (one per copy on hand).
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="font-medium text-slate-700">{selectedList.length.toLocaleString()} selected</span>

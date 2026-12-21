@@ -2,8 +2,8 @@ import { NextRequest } from "next/server";
 import { requireAdminSession } from "@/lib/admin-auth";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
 import {
-  autocompleteScryfallCardNames,
   listScryfallPrintingsByName,
+  suggestScryfallCardNames,
   lookupScryfallPrintingById,
   searchScryfallCardNames,
   searchScryfallPrintings,
@@ -36,7 +36,11 @@ export async function GET(req: NextRequest) {
 
     // Add cards, as they type: official names, including ones whose accent they have not typed.
     if (params.get("suggest") === "1") {
-      return jsonOk({ names: await autocompleteScryfallCardNames(q.slice(0, 80), clerk(1)) });
+      const suggestions = await suggestScryfallCardNames(q.slice(0, 80), clerk(1));
+      return jsonOk({
+        names: suggestions.map((row) => row.name),
+        suggestions,
+      });
     }
 
     // Add cards, step one: every card with the typed words in its name, one row per name.

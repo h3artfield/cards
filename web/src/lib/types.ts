@@ -571,6 +571,13 @@ export interface InventoryShopifyListing {
   /** Units last pushed to Shopify — compared against CSV quantity on re-import. */
   syncedQuantity?: number;
   /**
+   * The quantity a clerk just told Shopify to hold. The inventory webhook
+   * echoes that number back; matching it is our own edit, not a sale.
+   * Cleared when that echo arrives.
+   */
+  staffReportedQuantity?: number;
+  staffReportedAt?: string;
+  /**
    * Product status last pushed to Shopify. Sold-out rows go to DRAFT so they
    * leave the storefront, and return to ACTIVE if a later CSV restocks the SKU.
    */

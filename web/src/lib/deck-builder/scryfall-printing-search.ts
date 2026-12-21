@@ -244,6 +244,47 @@ export function orderCardNames<T extends { name: string }>(hits: T[], query: str
  * Scryfall's typeahead. A quoted name search misses Séance when the clerk types "seance";
  * this catalog does not.
  */
+export type CardNameSuggestion = { name: string; printedName?: string };
+
+/**
+ * Names for the add-card box as someone types. Official names come from
+ * Scryfall's typeahead. A Secret Lair name that is only printed on the card,
+ * such as Dogmeat for Yoshimaru, is added from the name search and listed
+ * by that printed name.
+ */
+export async function suggestScryfallCardNames(query: string, fetcher?: Fetcher): Promise<CardNameSuggestion[]> {
+  const official = await autocompleteScryfallCardNames(query, fetcher);
+  const suggestions: CardNameSuggestion[] = official.map((name) => ({ name }));
+  const q = cardNameQuery(query);
+  if (!q) return suggestions;
+  try {
+    const res = await (fetcher ?? scryfallFetch)(
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards&order=name`,
+    );
+    if (res.status === 404 || !res.ok) return orderSuggestions(suggestions, query);
+    const body = (await res.json()) as { data?: Record<string, unknown>[] };
+    for (const raw of body.data ?? []) {
+      const name = typeof raw.name === "string" ? raw.name.trim() : "";
+      const note = cardNameMatchNote(raw, query);
+      if (!name || !note.viaOtherName) continue;
+      const existing = suggestions.find((row) => row.name === name);
+      if (existing) {
+        if (note.otherName && !existing.printedName) existing.printedName = note.otherName;
+        continue;
+      }
+      suggestions.push({ name, printedName: note.otherName });
+    }
+  } catch {
+    return orderSuggestions(suggestions, query);
+  }
+  return orderSuggestions(suggestions, query);
+}
+
+function orderSuggestions(suggestions: CardNameSuggestion[], query: string): CardNameSuggestion[] {
+  const printed = (row: CardNameSuggestion) => (row.printedName && cardNameHoldsPhrase(row.printedName, query) ? 0 : 1);
+  return [...suggestions].sort((a, b) => printed(a) - printed(b) || (a.printedName ?? a.name).localeCompare(b.printedName ?? b.name));
+}
+
 export async function autocompleteScryfallCardNames(query: string, fetcher?: Fetcher): Promise<string[]> {
   const q = query.trim();
   if (q.length < CARD_NAME_MIN_CHARS) return [];

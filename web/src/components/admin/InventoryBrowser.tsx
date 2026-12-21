@@ -57,7 +57,7 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
   const storeSlug = activeStore?.storeSlug;
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [stock, setStock] = useState<StockFilter>("all");
+  const [stock, setStock] = useState<StockFilter>("in_stock");
   const [listed, setListed] = useState<ListedFilter>("all");
   const [finish, setFinish] = useState<InventoryFinishFilter>("all");
   const [channel, setChannel] = useState<InventoryChannelFilter>("all");
@@ -362,9 +362,9 @@ export function InventoryBrowser({ refreshKey }: { refreshKey: number }) {
           onChange={(e) => setStock(e.target.value as StockFilter)}
           className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
         >
-          <option value="all">All stock</option>
-          <option value="in_stock">In stock only</option>
-          <option value="catalog">Catalog @ 0 qty</option>
+          <option value="in_stock">In stock</option>
+          <option value="all">All rows, including empty</option>
+          <option value="catalog">Empty rows</option>
         </select>
         <select
           value={listed}
