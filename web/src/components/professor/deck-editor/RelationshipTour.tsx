@@ -1,15 +1,15 @@
 "use client";
 import { OracleExplain } from "../OracleExplain";
-import { useEffect, useState, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
-import { scryfallNamedArtCropUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
-import { branches, dragonOutcomes, fallbackPlays, hellkite, scourge } from "@/lib/semantic-visualization/relationship-tour";
+import { useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
+import { branches, dragonOutcomes, fallbackPlays, hellkite, playLineCopy, scourge } from "@/lib/semantic-visualization/relationship-tour";
 import { deckLinks, type DeckLink, type DeckMapCard } from "@/lib/semantic-visualization/deck-links";
 import {evidencePairs} from "@/lib/semantic-visualization/pair-evidence";
 import type { Plan, Evidence } from "@/lib/professor-deck-editor/workshop";
 import type { Story } from "@/lib/semantic-visualization/compositions";
 import "./relationship-tour.css";
 
-const tabs=["Sequence","Branches","Disrupt","Orbit","Swaps"];
+const tabs=["The play","Other links","If removed","Map","Swaps"];
 const hits=["Brago · 8 → −2 life","Wayward Swordtooth · 11 to a creature","Azusa · 22 → 10 life","Azusa · 10 → −3 life"];
 type Tile = {name:string;x:number;y:number;label:string;small?:boolean;hot?:boolean;gone?:boolean;incoming?:boolean};
 const brief=(s:string)=>s.split(" // ")[0];
@@ -18,7 +18,7 @@ export function RelationshipTour({slug,cards,links,story,routes,focus,choose,pin
  slug:string;cards:DeckMapCard[];links:DeckLink[];story?:Story;routes:Story[];focus:string;choose:(index:number)=>void;pin:(name:string)=>void;children:ReactNode;pauseId:number;stage:(i:number)=>void;
 }) {
  const wrap=useRef<HTMLDivElement>(null);
- const [view,setView]=useState(0), [frame,setFrame]=useState(0), [playing,run]=useState(false);
+ const [view,setView]=useState(0), [frame,setFrame]=useState(0), [playing,run]=useState(false), [more,setMore]=useState(false);
  const [visible,show]=useState(false),[n,attacks]=useState(4),[missing,remove]=useState("");
  const names=story?.names??[focus];
  const dragon=names.includes(hellkite)&&names.includes(scourge);
@@ -51,7 +51,7 @@ export function RelationshipTour({slug,cards,links,story,routes,focus,choose,pin
      return {p,contacts,witness,partner,lost};
    }).sort((a,b)=>Number(b.partner===focus)-Number(a.partner===focus)||Number(!!b.partner)-Number(!!a.partner));
  },[cards,all,focus,proposals,links,archive]);
- const count=view===4?Math.max(1,options.length):view===0?entries:view===1?Math.max(1,fans.length):view===2?Math.max(1,dragon&&selected===scourge?fans.length-1:alternatives.length):1;
+ const count=view===4?Math.max(1,options.length):view===0?(dragon?entries:1):view===1?Math.max(1,fans.length):view===2?Math.max(1,dragon&&selected===scourge?fans.length-1:alternatives.length):1;
  const f=frame%count;
  const prior=useRef(pauseId);
  useEffect(()=>{
@@ -63,7 +63,7 @@ export function RelationshipTour({slug,cards,links,story,routes,focus,choose,pin
  const paused=!playing||!visible;
  useEffect(()=>{
    const media=matchMedia("(prefers-reduced-motion: reduce)");
-   const update=()=>run(!media.matches);
+   const update=()=>run(false);
    const io=new IntersectionObserver(([entry])=>show(entry.isIntersecting),{threshold:0.2});
    io.observe(wrap.current!);
    const id=requestAnimationFrame(update);
@@ -74,8 +74,8 @@ export function RelationshipTour({slug,cards,links,story,routes,focus,choose,pin
    if(paused||view===4)return;
    const id=setTimeout(()=>{
      if(document.hidden)return;
-     if(f+1<Math.min(count,view===0?6:view===1?5:2))setFrame(f+1);
-     else{setFrame(0);setView((view+1)%4)}
+     if(f+1<count)setFrame(f+1);
+     else setFrame(0);
    },view===3?7900:dragon&&view===0?2500:view===0?5100:3900);
    const hide=()=>{if(document.hidden)run(false)};
    document.addEventListener("visibilitychange",hide);
@@ -94,8 +94,6 @@ export function RelationshipTour({slug,cards,links,story,routes,focus,choose,pin
  const cardsOnStage:Tile[]=[];
  let headline="",body="",tag="",pivot:Story|undefined;
  const separate=story?.title.startsWith("Two uses for ");
- const source=separate?1:Math.max(0,Math.min(part-1,names.length-2));
- const dest=separate?(part===0?0:2):Math.min(source+1,names.length-1);
  const shownHit=Math.min(f,n-1);
  const amount=10+shownHit;
  const total=(shownHit+1)*(10+amount)/2;
@@ -106,12 +104,19 @@ export function RelationshipTour({slug,cards,links,story,routes,focus,choose,pin
    body="Start with nine Dragons. Dragon "+amount+" enters as a 6/6. Scourge counts "+amount+" Dragons on resolution, so the token deals "+amount+" damage. "+(shownHit===3&&n===4?"35 hit players and 11 hit a creature.":total+" damage so far, before blockers.");
  }else if(mode===0){
    if(names.length>1){
-     cardsOnStage.push({name:names[source],x:19,y:50,label:separate?"Shared piece":"Step "+(source+1),hot:part===source},
-       {name:names[dest],x:81,y:50,label:separate?"Option":"Step "+(dest+1),hot:part===dest});
-   }else cardsOnStage.push({name:origin,x:50,y:50,label:"Focus",hot:true});
-   tag=story?story.source+" · "+(part+1)+" / "+names.length:"Selected permanent";
-   headline=names[part]??focus;
-   body=story?.steps[part]??cards.find(c=>c.name===origin)?.oracleText??"Select a card to explore its links.";
+     names.forEach((name,i)=>cardsOnStage.push({
+       name,
+       x: names.length===2?(i===0?22:78):12+76*i/Math.max(1,names.length-1),
+       y:50,
+       label:separate?(i===1?"Shared card":"Option"):"",
+       hot:i===part||!dragon,
+     }));
+   }else cardsOnStage.push({name:origin,x:50,y:50,label:"This card",hot:true});
+   tag=story?story.source:"Selected card";
+   headline=story?playLineCopy(story,cards):focus;
+   body=story
+     ? ""
+     : cards.find(c=>c.name===origin)?.oracleText??"Select a card to see how it works with the rest of the deck.";
  }else if(mode===1){
    const fan=fans[f];
    const batch=fans.slice(Math.floor(f/4)*4,Math.floor(f/4)*4+4);
@@ -159,56 +164,43 @@ export function RelationshipTour({slug,cards,links,story,routes,focus,choose,pin
      body="The automatic pass found no supported change under the current constraints. Check a specific cut to explore its trade-offs.";
    }
  }
- const edge=links.find(l=>l.from===names[source]&&l.to===names[dest]);
  const active=cardsOnStage.find(t=>t.hot);
  const detail=active?.name??origin;
  return <div className="rt" ref={wrap} data-paused={paused} data-view={mode}>
    <nav aria-label="Relationship views">
-    {tabs.map((t,i)=><button type="button" key={t} aria-pressed={mode===i} onClick={()=>switchTo(i)}>{t}{i===4?" · "+options.length:""}</button>)}
-    {mode!==4&&<button type="button" className="rt-auto" onClick={()=>run(!playing)}>{playing?"Ⅱ Pause tour":"▶ Play tour"}</button>}
+    <button type="button" aria-pressed={mode===0} onClick={()=>switchTo(0)}>The play</button>
+    {more&&tabs.slice(1).map((t,i)=><button type="button" key={t} aria-pressed={mode===i+1} onClick={()=>switchTo(i+1)}>{t}{i===3?" · "+options.length:""}</button>)}
+    <button type="button" aria-pressed={more} onClick={()=>{setMore(v=>!v);if(more)switchTo(0)}}>{more?"Fewer views":"More views"}</button>
+    {mode!==4&&count>1&&<button type="button" className="rt-auto" onClick={()=>run(!playing)}>{playing?"Ⅱ Pause":"▶ Play"}</button>}
    </nav>
    {mode===3?<div onPointerDown={()=>run(false)}>{children}<div className="rt-note rt-orbit-note"><small>Selected · {focus}</small><p>{fans.length ? "Follow the arrows. "+fans[0].reason : "Select a point to inspect its incoming and outgoing effects."}</p></div></div>:<>
-    <div className="rt-world" data-dragons={dragon&&mode===0}>
-     <div className="rt-floor"/>
-     <div className="rt-axis"/>
-     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-       {cardsOnStage.slice(1).map((tile,j)=>{
-         const base=cardsOnStage[mode===1?0:j];
-         const [a,b]=tile.incoming?[tile,base]:[base,tile];
-         const off=a.gone||b.gone;
-         const path="M"+a.x+" "+a.y+" C"+(a.x*.58+b.x*.42)+" "+a.y+" "+(a.x*.42+b.x*.58)+" "+b.y+" "+b.x+" "+b.y;
-         return <g key={tile.name} className={off?"rt-cut":mode===1&&!tile.hot?"rt-faint":"rt-live"}>
-           <path d={path}/>{!off&&<path d={path} className="rt-flow" pathLength={100}/>}
-         </g>
-       })}
-     </svg>
-     {cardsOnStage.map(tile=><button type="button" key={tile.name} className="rt-piece" data-small={tile.small} data-hot={tile.hot} data-gone={tile.gone}
-       style={{"--x":tile.x+"%","--y":tile.y+"%","--spin":(50-tile.x)*.47+"deg"} as CSSProperties}
+    <div className="rt-world rt-stage" data-dragons={dragon&&mode===0} data-count={cardsOnStage.length}>
+     {cardsOnStage.map((tile,index)=><span className="rt-slot" key={tile.name+index}>
+       {index>0&&mode===0&&<span className="rt-arrow" aria-hidden="true">→</span>}
+       <button type="button" className="rt-piece" data-small={tile.small} data-hot={tile.hot} data-gone={tile.gone}
        onClick={()=>{
          if(mode===4&&options[f]?.p.add.name===tile.name){review?.(options[f].p);return}
          const branch=fans.findIndex(b=>b.name===tile.name);
          if(mode===1&&branch>=0&&!tile.hot)return seek(branch);
          run(false);pin(tile.name)
        }}>
-       <span className="rt-visual"><i aria-hidden="true">✧</i>
-       <img key={tile.name} loading="lazy" alt="" src={scryfallNamedArtCropUrl(tile.name)} onError={e=>{e.currentTarget.hidden=true}}/>
-       <strong>{brief(tile.name)}</strong></span>
+       <span className="rt-visual">
+       <img key={tile.name} loading="lazy" alt={brief(tile.name)} src={scryfallNamedImageUrl(tile.name)} referrerPolicy="no-referrer" onError={e=>{e.currentTarget.hidden=true}}/>
+       </span>
+       <strong>{brief(tile.name)}</strong>
        <span className="rt-label">{tile.label}</span>
-     </button>)}
-     {mode===0&&names.length>1&&<div className="rt-center" key={part}>
-       {dragon?<><small>6/6 token</small><b>{amount}</b><span>Dragons in play</span></>:<><small>{separate?"Alternative":story?.source==="Interaction"?"Interaction":"Sequence"}</small><b>→</b></>}
-     </div>}
-     {mode===0&&dragon&&<>
-       <div className="rt-flight" key={f+"-token"} aria-hidden="true"><span>6/6</span></div>
-       <div className="rt-history">{Array.from({length:n},(_,i)=><button type="button" aria-label={"Resolve Dragon "+(10+i)} key={i} data-active={i===f} data-done={i<f} onClick={()=>seek(i)}>{10+i}<span>{n===4?["Brago","Creature","Azusa","Azusa"][i]:"Hit "+(i+1)}</span></button>)}</div>
-     </>}
-     {(mode===2||mode===4&&options[f]?.p.out)&&<div className="rt-x">×</div>}
+     </button>
+     </span>)}
+     {mode===0&&dragon&&<div className="rt-history">{Array.from({length:n},(_,i)=><button type="button" aria-label={"Resolve Dragon "+(10+i)} key={i} data-active={i===f} data-done={i<f} onClick={()=>seek(i)}>{10+i}<span>{n===4?["Brago","Creature","Azusa","Azusa"][i]:"Hit "+(i+1)}</span></button>)}</div>}
     </div>
     <div className="rt-note">
       <div className="rt-row"><small>{tag}</small>
       {count>1&&<div><button type="button" aria-label="Previous event" onClick={()=>seek(f-1)}>‹</button> {f+1} / {count} <button type="button" aria-label="Next event" onClick={()=>seek(f+1)}>›</button></div>}</div>
-      <h4>{headline}</h4>{mode===0&&!dragon&&!story?.steps[part]&&body===cards.find(c=>c.name===origin)?.oracleText?<OracleExplain slug={slug} name={origin} text={body}/>:<p>{body}</p>}
-      {mode===0&&!dragon&&edge&&!story?.steps[part]?.includes(edge.reason)&&<p className="rt-reason">{edge.reason}</p>}
+      <h4>{headline}</h4>{mode===0&&!dragon&&!story&&body===cards.find(c=>c.name===origin)?.oracleText?<OracleExplain slug={slug} name={origin} text={body}/>:body?<p>{body}</p>:null}
+      {mode===0&&!dragon&&story&&<details><summary>Read the card text</summary>{story.names.map(name=>{
+        const card=cards.find(c=>c.name===name);
+        return <OracleExplain key={name} slug={slug} name={name} text={card?.oracleText||name}/>;
+      })}</details>}
       {mode===1&&dragon&&all.has("Miirym, Sentinel Wyrm")&&all.has("Lathliss, Dragon Queen")&&<p className="rt-reason">Miirym and Lathliss require nontoken Dragons. Utvara’s tokens skip both triggers.</p>}
       {mode===1&&active&&<button type="button" onClick={()=>{run(false);pin(detail)}}>Explore {brief(detail)} ↗</button>}
       {mode===2&&pivot&&<button type="button" onClick={()=>choose(routes.indexOf(pivot!))}>Try {pivot.title} →</button>}

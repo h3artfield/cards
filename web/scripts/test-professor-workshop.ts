@@ -184,6 +184,26 @@ const routeCards = ["Agate Instigator", "Zinnia, Valley's Voice", "Siege-Gang Co
 );
 assert.equal(stories(routeCards, [], null)[0].names.length, 3);
 assert.equal(stories(routeCards.slice(1), [], null).length, 0);
+import { deckLinks } from "../src/lib/semantic-visualization/deck-links";
+import { playLineCopy } from "../src/lib/semantic-visualization/relationship-tour";
+const lotho = spell(
+  "Lotho, Corrupt Shirriff",
+  "Whenever a player casts their second spell each turn, you lose 1 life and create a Treasure token.",
+);
+const station = spell(
+  "Grinding Station",
+  "{T}, Sacrifice an artifact: Target player mills three cards.\nWhenever an artifact enters, you may untap this artifact.",
+);
+const tokenLinks = deckLinks([lotho, station]);
+assert.ok(tokenLinks.some((link) => link.from === lotho.name && link.to === station.name));
+assert.equal(
+  playLineCopy(
+    { names: [lotho.name, station.name], title: "Artifact tokens can pay an artifact sacrifice cost", steps: [], caveat: "", source: "Interaction" },
+    [lotho, station],
+  ),
+  "Lotho, Corrupt Shirriff makes Treasure tokens. Sacrifice one to Grinding Station to mill three cards. An artifact entering also untaps Grinding Station.",
+);
+assert.ok(!stories([lotho, station], tokenLinks, null).some((story) => story.steps.some((step) => /Find the relevant action|Check the timing and restrictions/.test(step))));
 console.log("Paired hands, tactical preservation, conditional chains and deck-specific plays passed");
 
 import { blueprint } from "../src/lib/professor-deck-editor/blueprint";

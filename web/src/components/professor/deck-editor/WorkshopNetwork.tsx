@@ -1,5 +1,4 @@
 "use client";
-import { OracleExplain } from "../OracleExplain";
 import { RelationshipTour } from "./RelationshipTour";
 import { landSupply, accessReport } from "@/lib/semantic-visualization/access";
 import { profile, type Signal } from "@/lib/semantic-visualization/compositions";
@@ -11,7 +10,6 @@ import type { DeckLink } from "@/lib/semantic-visualization/deck-links";
 import type { Story } from "@/lib/semantic-visualization/compositions";
 import { routeAccess } from "@/lib/semantic-visualization/route-access";
 import { DeckSky } from "./DeckSky";
-import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import "./sky.css";
 
 export function WorkshopNetwork({
@@ -133,7 +131,6 @@ export function WorkshopNetwork({
     setStage(bookmark.step);
     select(s.names[bookmark.step] ?? s.names[0]);
   };
-  const pinned = cards.find((c) => c.name === focus) ?? chosen;
   const related = useMemo(() => links.filter((l) => l.from === focus || l.to === focus), [links, focus]);
   const fork = story?.title.startsWith("Two uses for ");
   const keep = names.filter((n) => cards.some((c) => c.name === n && !c.isCommander) && !locked.includes(n));
@@ -197,9 +194,9 @@ export function WorkshopNetwork({
       <div className="sky-title">
         <div>
           <small>
-            {story ? story.source + "  /  " + (position + 1) + " of " + group.length : "Explore your deck"}
+            {story ? "Play " + (position + 1) + " of " + group.length : "Explore your deck"}
           </small>
-          <h3>{story?.title.replace(/(\d)-(\w)/g, "$1‑$2") ?? focus}</h3>
+          <h3>{story ? "How these cards work together" : focus}</h3>
         </div>
         <div className="sky-pager">
           {story && group.length > 1 && (
@@ -218,6 +215,7 @@ export function WorkshopNetwork({
         </div>
       </div>
 
+      {!story && (
       <div className="sky-controls">
         <select value={role} onChange={(e) => filter(e.target.value)} aria-label="Card role">
           {["All cards", "Linked to focus", ...(lens ? ["Event only"] : []), ...jobs, "Lands"].map((v) => (
@@ -233,6 +231,7 @@ export function WorkshopNetwork({
           {visible.length} / {cards.length} unique names · focus kept
         </span>
       </div>
+      )}
       <RelationshipTour slug={slug} compareCut={compareCut} flexible={cards.filter(c=>!c.land&&!c.isCommander&&c.quantity===1&&!locked.includes(c.name)&&!routes.some(r=>r.source==="Win line"&&r.names.includes(c.name))).map(c=>c.name).sort()} archive={archive} proposals={proposals} review={review} key={story?.title ?? focus} cards={visible} links={links} story={story} routes={routes} focus={focus} choose={choose} pin={pin} pauseId={pauseId} stage={setStage}>
       <DeckSky
         stories={routes}
@@ -247,54 +246,6 @@ export function WorkshopNetwork({
       </RelationshipTour>
       {story ? (
         <>
-          <div
-            className="sky-rail"
-            data-count={names.length}
-          >
-            {names.map((n, k) => (
-              <button type="button" aria-pressed={i === k} data-done={k < i} key={n + k} onClick={() => jump(k)}>
-                <span>{k + 1}</span>
-                <b>{n.split(" // ")[0]}</b>
-              </button>
-            ))}
-          </div>
-          <article className="sky-step" aria-live="polite" aria-atomic="true">
-            <div className="sky-card" key={focus}>
-              <span>
-                {focus
-                  .split(/[ ,]+/)
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .map((w) => w[0])
-                  .join("")}
-                <small>{pinned.manaCost}</small>
-              </span>
-              <img
-                alt=""
-                key={focus}
-                src={scryfallNamedImageUrl(focus)}
-                onError={(e) => {
-                  e.currentTarget.hidden = true;
-                }}
-              />
-              <OracleExplain slug={slug} name={pinned.name} oracleId={pinned.oracleId} image />
-            </div>
-            <div>
-              <small>
-                {fork ? "Connection" : "Step"} {i + 1} / {names.length} · {pinned.manaCost || pinned.typeLine}
-              </small>
-              <strong>{focus}</strong>
-              <p className="sky-instruction" key={focus + i}>{story.steps[i]}</p>
-              {i > 0 && <button className="pw-chip" onClick={() => jump(i - 1)}>← Back</button>}
-              <button className="pw-chip" onClick={() => jump((i + 1) % names.length)}>
-                {i === names.length - 1 ? "Replay ↺" : "Next step →"}
-              </button>
-              <details key={focus}>
-                <summary onClick={() => pauseTour(v=>v+1)}>Read card text</summary>
-                <OracleExplain slug={slug} name={pinned.name} oracleId={pinned.oracleId} text={pinned.oracleText || pinned.typeLine} />
-              </details>
-            </div>
-          </article>
           <p className="sky-condition">{isWin && <b>What to check · </b>}{story.caveat}</p>
           {odds && <div className="sky-odds">
             <div>

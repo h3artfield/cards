@@ -40,3 +40,50 @@ export function branches(cards:DeckMapCard[],links:DeckLink[],origin:string):Bra
 export function fallbackPlays(routes: Story[], unavailable: string){
   return routes.filter(s=>!s.names.includes(unavailable) && ["Win line","Table line","Forge replay","Inferred"].includes(s.source));
 }
+
+const briefName = (name: string) => name.split(" // ")[0];
+function firstLine(text: string) {
+  return text.split("\n")[0].replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+}
+function relevantLine(text: string, title: string) {
+  const lines = text.split("\n").map((line) => line.replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const keys = title.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 4);
+  return lines.find((line) => keys.some((key) => line.toLowerCase().includes(key))) ?? lines[0] ?? "";
+}
+function madeToken(text: string) {
+  const lower = text.toLowerCase();
+  for (const name of ["treasure", "food", "clue", "blood", "map", "powerstone"]) {
+    if (/\bcreate/.test(lower) && lower.includes(name + " token")) return name[0].toUpperCase() + name.slice(1);
+  }
+  if (/\bcreate[s]? [^.\n]*artifact tokens?\b/.test(lower) || /\binvestigate\b/.test(lower)) return "artifact";
+  return "";
+}
+export function playLineCopy(story: Story, cards: DeckMapCard[]) {
+  const names = story.names;
+  if (names.length < 2) return story.title;
+  const from = cards.find((card) => card.name === names[0]);
+  const to = cards.find((card) => card.name === names[names.length - 1]);
+  const a = briefName(names[0]);
+  const b = briefName(names[names.length - 1]);
+  const token = from ? madeToken(from.oracleText) : "";
+  if (token && to && /\bsacrifice (?:another |an |a )?artifact\b/i.test(to.oracleText)) {
+    const mill = to.oracleText.match(/\bmills? (three|two|four|five|\d+|X) cards?/i);
+    const untap = /\bwhenever an artifact enters[\s\S]*untap/i.test(to.oracleText);
+    return (
+      a +
+      " makes " +
+      token +
+      " tokens. Sacrifice one to " +
+      b +
+      (mill ? " to mill " + mill[1].toLowerCase() + " cards." : ".") +
+      (untap ? " An artifact entering also untaps " + b + "." : "")
+    );
+  }
+  if (token && to && /whenever (?:another |an |one or more )?artifacts?(?: you control)? enters?/i.test(to.oracleText)) {
+    return a + " makes " + token + " tokens. " + b + " triggers when an artifact enters.";
+  }
+  if (from?.oracleText && to?.oracleText) {
+    return a + ": " + relevantLine(from.oracleText, story.title) + " " + b + ": " + relevantLine(to.oracleText, story.title) + " " + story.title + ".";
+  }
+  return a + " and " + b + ". " + story.title + ".";
+}

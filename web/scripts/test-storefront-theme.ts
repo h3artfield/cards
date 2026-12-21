@@ -24,9 +24,14 @@ assert(
 assert(
   /\[data-storefront="light"\] \.professor-mtg-page--identity \.professor-mtg-backdrop \{\s*display: block;/.test(globals) &&
     /--deck-ci-5/.test(globals) &&
-    /--deck-ci-1/.test(lightDeck) &&
-    /--deck-ci-5/.test(lightDeck),
-  "Light mode identity pages should show the commander-color gradient.",
+    /\[data-storefront="light"\] \.professor-mtg-page--identity \{[\s\S]*--deck-ci-1/.test(globals),
+  "Light mode identity pages should show the commander-color gradient in the page background.",
+);
+assert(
+  /\[data-storefront="light"\] \.pw:has\(\.vd\) \{\s*background: #fffdf8;/.test(lightDeck) &&
+    /\[data-storefront="light"\] \.pw \.vd,[\s\S]*background: #fffdf8;/.test(lightDeck) &&
+    !/\[data-storefront="light"\] \.pw \.vd,[\s\S]{0,280}--deck-ci-1/.test(lightDeck),
+  "The deck writing panel should stay a solid cream surface.",
 );
 assert(
   /\[data-storefront="light"\] \.pw/.test(lightDeck) && /color: #241c16/.test(lightDeck),

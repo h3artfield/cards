@@ -3,6 +3,7 @@ import { observed } from "./observed";
 import { bridges, profile, relayStories, type Story } from "./compositions";
 import { expertLines } from "./expert-lines";
 import type { DeckLink, DeckMapCard } from "./deck-links";
+import { playLineCopy } from "./relationship-tour";
 export function stories(
   cards: DeckMapCard[],
   links: DeckLink[],
@@ -97,10 +98,10 @@ export function stories(
       names: [l.from, l.to],
       title: l.reason,
       steps: [
-        "Find the relevant action on " + l.from + ".",
-        "Check the timing and restrictions on " + l.to + " before taking that action.",
+        playLineCopy({ names: [l.from, l.to], title: l.reason, steps: [], caveat: "", source: "Interaction" }, cards),
+        l.to + " is the card that uses what " + l.from + " makes.",
       ],
-      caveat: "Inferred from card text. Check costs and target restrictions.",
+      caveat: "Inferred from the card text. Check costs, timing, and targets.",
     }));
   return [
     ...winningLines(cards, leaders),

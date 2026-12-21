@@ -5,12 +5,7 @@
   --edge: #465262;
   --gold: #ffdb9d;
   --muted: #b7cbd0;
-  background:
-    radial-gradient(ellipse 90% 520px at 12% 0%, var(--deck-ci-1, rgba(78, 90, 112, 0.28)), transparent 72%),
-    radial-gradient(ellipse 70% 540px at 92% 18%, var(--deck-ci-2, rgba(52, 62, 80, 0.24)), transparent 70%),
-    radial-gradient(ellipse 55% 42% at 8% 78%, var(--deck-ci-4, transparent), transparent 62%),
-    radial-gradient(ellipse 55% 42% at 92% 78%, var(--deck-ci-5, transparent), transparent 62%),
-    linear-gradient(120deg, #0c1018, #0b0e16 48%, #090d14);
+  background: linear-gradient(120deg, #0c1018, #0b0e16 48%, #090d14);
 }
 .vd-sky {
   position: absolute;
@@ -18,8 +13,7 @@
   pointer-events: none;
   z-index: -1;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 80% 50% at 50% 110%, var(--deck-ci-3, rgba(30, 36, 48, 0.32)), transparent 62%);
+  background: none;
 }
 .vd-sky:after {
   content: none;

@@ -19,13 +19,7 @@
 }
 
 [data-storefront="light"] .pw:has(.vd) {
-  background:
-    radial-gradient(ellipse 80% 50% at 8% 0%, var(--deck-ci-1, transparent) 0%, transparent 68%),
-    radial-gradient(ellipse 70% 48% at 94% 6%, var(--deck-ci-2, transparent) 0%, transparent 66%),
-    radial-gradient(ellipse 70% 46% at 50% 100%, var(--deck-ci-3, transparent) 0%, transparent 64%),
-    radial-gradient(ellipse 50% 40% at 10% 78%, var(--deck-ci-4, transparent) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 40% at 90% 78%, var(--deck-ci-5, transparent) 0%, transparent 60%),
-    #fffdf8;
+  background: #fffdf8;
 }
 
 [data-storefront="light"] .pw button:not(:disabled, :where(.oracle-hotspot, .oracle-copy, .oracle-inline)):hover,
@@ -252,19 +246,11 @@
   --gold: #7a4a10;
   --muted: #3a3128;
   color: #241c16;
-  background:
-    radial-gradient(ellipse 90% 520px at 12% 0%, var(--deck-ci-1, rgba(212, 164, 48, 0.42)), transparent 72%),
-    radial-gradient(ellipse 70% 540px at 92% 18%, var(--deck-ci-2, rgba(36, 108, 186, 0.36)), transparent 70%),
-    radial-gradient(ellipse 80% 50% at 50% 110%, var(--deck-ci-3, rgba(196, 58, 46, 0.32)), transparent 62%),
-    radial-gradient(ellipse 55% 42% at 8% 78%, var(--deck-ci-4, transparent), transparent 62%),
-    radial-gradient(ellipse 55% 42% at 92% 78%, var(--deck-ci-5, transparent), transparent 62%),
-    #fffdf8;
+  background: #fffdf8;
 }
 
 [data-storefront="light"] .vd-mural {
-  background:
-    radial-gradient(ellipse at 62% 44%, var(--deck-ci-2, rgba(36, 108, 186, 0.36)) 0, transparent 52%),
-    radial-gradient(ellipse at 28% 30%, var(--deck-ci-1, rgba(212, 164, 48, 0.42)) 0, #f6f1e7 78%);
+  background: #f6f1e7;
 }
 
 [data-storefront="light"] .vd-mural:after {
