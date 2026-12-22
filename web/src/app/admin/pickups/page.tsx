@@ -9,7 +9,7 @@ import { PickupPullSheet } from "@/components/admin/PickupPullSheet";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { pickupLineKey, type SoldElsewhere } from "@/lib/pickup/shelf-locations";
-import { shopifyKioskScanText } from "@/lib/pickup/kiosk-scan";
+import { pickupCardQr } from "@/lib/pickup/pickup-card-qr";
 import { pickupPullCards, pickupPullDetailLine, type PickupPullDetail } from "@/lib/pickup/pull-list";
 import type { PickupMissingNote, PickupReservation, PickupReservationStatus } from "@/lib/types";
 
@@ -322,7 +322,7 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
             <p className="mt-1 text-sm text-gray-700">
               {loading ? "Loading pickup options…" : counterPickup
                 ? "Find the pickup by name, phone, email or number. Pull the cards, then press Needing to be pulled. Collect payment on your register, then confirm handoff here. This updates local stock only. Holds expire after 7 days."
-                : "Look up a hold by name, phone, email or number. Pull the cards, then press Needing to be pulled to email the customer. On the Shopify kiosk, tap Orders, tap search, and scan the left QR. If the order is missing, set Channel to Online or clear the filters. For paid online orders, hand over the cards and mark picked up."}
+                : "Look up a hold by name, phone, email or number. Scan the left QR with a phone to pull the cards, then press Needing to be pulled to email the customer. After Order pulled, tap Orders on the Shopify kiosk, tap search, and scan the left QR. If the order is missing, set Channel to Online or clear the filters. For paid online orders, hand over the cards and mark picked up."}
             </p>
           </div>
           <Button variant="secondary" onClick={() => void refresh()} disabled={syncing}>
@@ -368,6 +368,12 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
               const url = shopifyAdminUrl(shopDomain, r);
               const waitingOrder = isWaiting(r);
               const pullUrl = waitingOrder ? pullUrls[r.id] : undefined;
+              const cardQr = pickupCardQr({
+                pulled: orderPulled(r),
+                pullUrl,
+                shopifyUrl: url,
+                reservation: r,
+              });
               const orderCards = waitingOrder ? pickupPullCards([r], locations, soldElsewhere, details) : [];
               const gone = r.lines.filter((l) => soldElsewhere[pickupLineKey(r.id, l.inventoryItemId)]);
               const goneTotal = gone.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
@@ -379,12 +385,12 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                   className="overflow-hidden rounded-2xl border border-gray-200 bg-white"
                 >
                   <div className="flex items-start gap-6 px-4 pt-4">
-                    {url ? (
+                    {cardQr ? (
                       <PickupPullQr
-                        url={url}
-                        payload={shopifyKioskScanText(r)}
-                        caption="Scan in Orders search"
-                        title="Tap Orders on the Shopify kiosk, tap search, then scan to find this order"
+                        url={cardQr.url}
+                        payload={cardQr.payload}
+                        caption={cardQr.caption}
+                        title={cardQr.title}
                       />
                     ) : null}
                     <div className="min-w-0 flex-1">
@@ -425,7 +431,6 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                         )}
                       </span>
                     </div>
-                    {pullUrl ? <PickupPullQr url={pullUrl} caption="Pull list" title="Scan to open this order's cards on a phone" /> : null}
                   </div>
 
                   {gone.length ? (
