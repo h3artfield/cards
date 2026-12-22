@@ -322,7 +322,7 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
             <p className="mt-1 text-sm text-gray-700">
               {loading ? "Loading pickup options…" : counterPickup
                 ? "Find the pickup by name, phone, email or number. Pull the cards, then press Needing to be pulled. Collect payment on your register, then confirm handoff here. This updates local stock only. Holds expire after 7 days."
-                : "Look up a hold by name, phone, email or number. Pull the cards, then press Needing to be pulled to email the customer. On the Shopify kiosk, tap search and scan the left QR to type the customer name. For paid online orders, hand over the cards and mark picked up."}
+                : "Look up a hold by name, phone, email or number. Pull the cards, then press Needing to be pulled to email the customer. On the Shopify kiosk, tap Orders, tap search, and scan the left QR. If the order is missing, set Channel to Online or clear the filters. For paid online orders, hand over the cards and mark picked up."}
             </p>
           </div>
           <Button variant="secondary" onClick={() => void refresh()} disabled={syncing}>
@@ -383,8 +383,8 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                       <PickupPullQr
                         url={url}
                         payload={shopifyKioskScanText(r)}
-                        caption="Scan in kiosk search"
-                        title="Tap the Shopify kiosk search, then scan to type this customer's name"
+                        caption="Scan in Orders search"
+                        title="Tap Orders on the Shopify kiosk, tap search, then scan to find this order"
                       />
                     ) : null}
                     <div className="min-w-0 flex-1">
