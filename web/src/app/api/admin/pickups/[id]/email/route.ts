@@ -47,27 +47,40 @@ export async function POST(
     }
 
     if (body.kind !== "ready") return jsonError("Choose the ready email or a note.", 400);
+    if (reservation.orderPulledAt || reservation.readyEmailSentAt) {
+      return jsonOk({ reservation });
+    }
 
     const [notes, inventory] = await Promise.all([
       dataStore.listPickupMissingNotes(scope.storeId),
       dataStore.getInventory(scope.storeId),
     ]);
     const leftOff = pickupCardsLeftOff(reservation, notes, inventory);
-    try {
-      await sendPickupCustomerMail(
-        store,
-        reservation,
-        pickupReadyEmail({ reservation, storeName: name, leftOff }),
-      );
-    } catch (err) {
-      return jsonError(err instanceof Error ? err.message : "The email was not sent.", 502);
+    const now = new Date().toISOString();
+    let emailed = false;
+    if (reservation.customerEmail?.trim()) {
+      try {
+        await sendPickupCustomerMail(
+          store,
+          reservation,
+          pickupReadyEmail({ reservation, storeName: name, leftOff }),
+        );
+        emailed = true;
+      } catch (err) {
+        return jsonError(err instanceof Error ? err.message : "The email was not sent.", 502);
+      }
     }
     const updated = await dataStore.savePickupReservation({
       ...reservation,
-      readyEmailSentAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      orderPulledAt: now,
+      ...(emailed ? { readyEmailSentAt: now } : {}),
+      updatedAt: now,
     });
-    return jsonOk({ reservation: updated, leftOff });
+    return jsonOk({
+      reservation: updated,
+      leftOff,
+      ...(emailed ? {} : { warning: "Marked pulled. This order has no customer email, so nothing was sent." }),
+    });
   } catch (err) {
     return handleRouteError(err);
   }

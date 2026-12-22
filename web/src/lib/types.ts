@@ -502,6 +502,8 @@ export interface PickupReservation {
   pickedUpAt?: string;
   /** Staff emailed the customer that this pickup is ready. */
   readyEmailSentAt?: string;
+  /** Staff pulled the cards for this pickup. */
+  orderPulledAt?: string;
   lines: PickupReservationLine[];
   subtotal: number;
   reserveUntil: string;

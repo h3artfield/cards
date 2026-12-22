@@ -9,7 +9,7 @@ import { PickupPullSheet } from "@/components/admin/PickupPullSheet";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { pickupLineKey, type SoldElsewhere } from "@/lib/pickup/shelf-locations";
-import { pickupPullCards, type PickupPullDetail } from "@/lib/pickup/pull-list";
+import { pickupPullCards, pickupPullDetailLine, type PickupPullDetail } from "@/lib/pickup/pull-list";
 import type { PickupMissingNote, PickupReservation, PickupReservationStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<PickupReservationStatus, string> = {
@@ -31,12 +31,20 @@ function readyForPickup(r: PickupReservation): boolean {
   return r.payOnline === true && r.status === "completed" && !r.pickedUpAt;
 }
 
+function orderPulled(r: PickupReservation): boolean {
+  return Boolean(r.orderPulledAt || r.readyEmailSentAt);
+}
+
 function statusLabel(r: PickupReservation): string {
   if (r.payOnline) {
     if (r.status === "active") return "Checking out online";
-    if (r.status === "completed") return r.pickedUpAt ? "Paid online · picked up" : "Paid online — ready for pickup";
+    if (r.status === "completed") {
+      if (r.pickedUpAt) return "Paid online · picked up";
+      return orderPulled(r) ? "Order pulled" : "Needing to be pulled";
+    }
     if (r.status === "expired") return "Checkout abandoned";
   }
+  if (r.status === "active") return orderPulled(r) ? "Order pulled" : "Needing to be pulled";
   return STATUS_LABEL[r.status];
 }
 
@@ -253,12 +261,12 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
         method: "POST",
         body: JSON.stringify(kind === "note" ? { kind, message } : { kind }),
       });
-      const data = (await res.json()) as { reservation?: PickupReservation; error?: string };
+      const data = (await res.json()) as { reservation?: PickupReservation; error?: string; warning?: string };
       if (!res.ok || !data.reservation) throw new Error(data.error ?? "Could not send the email");
       setReservations((prev) => prev.map((r) => (r.id === reservation.id ? data.reservation! : r)));
       setMailNote(
         kind === "ready"
-          ? `Ready email sent to ${reservation.customerEmail}.`
+          ? data.warning ?? `Order pulled. Email sent to ${reservation.customerEmail}.`
           : `Note sent to ${reservation.customerEmail}.`,
       );
       if (kind === "note") {
@@ -306,14 +314,14 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-gray-900">Pickups</h1>
             <p className="mt-1 text-sm text-gray-700">
               {loading ? "Loading pickup options…" : counterPickup
-                ? "Find the pickup by name, phone, email or number. Collect payment on your register, then confirm handoff here. This updates local stock only. Holds expire after 7 days."
-                : "Look up a hold by name, phone, email or number. Open the Shopify order to take payment. For paid online orders, hand over the cards and mark picked up."}
+                ? "Find the pickup by name, phone, email or number. Pull the cards, then press Needing to be pulled. Collect payment on your register, then confirm handoff here. This updates local stock only. Holds expire after 7 days."
+                : "Look up a hold by name, phone, email or number. Pull the cards, then press Needing to be pulled to email the customer. Open the Shopify order to take payment. For paid online orders, hand over the cards and mark picked up."}
             </p>
           </div>
           <Button variant="secondary" onClick={() => void refresh()} disabled={syncing}>
@@ -363,75 +371,66 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
               const gone = r.lines.filter((l) => soldElsewhere[pickupLineKey(r.id, l.inventoryItemId)]);
               const goneTotal = gone.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
               const stillDue = Math.round((r.subtotal - goneTotal) * 100) / 100;
+              const pullCount = r.lines.length - gone.length;
               return (
                 <li
                   key={r.id}
-                  className="rounded-xl border border-gray-200 bg-white p-4"
+                  className="overflow-hidden rounded-2xl border border-gray-200 bg-white"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      {pullUrl ? <PickupPullQr url={pullUrl} /> : null}
-                      <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-2 text-lg font-bold text-gray-900">
-                        <span>
-                          {r.draftOrderName} · {r.customerName || "Online customer"}
-                        </span>
-                        {waitingOrder ? (
-                          <button
-                            type="button"
-                            onClick={() => setOpenListId((id) => (id === r.id ? null : r.id))}
-                            className="rounded-md border border-gray-300 px-2 py-0.5 text-xs font-semibold text-gray-800 hover:border-indigo-400"
-                          >
-                            {openListId === r.id ? "Hide list" : "Show list"}
-                          </button>
-                        ) : null}
+                  <div className="flex flex-wrap items-start justify-between gap-4 px-4 pt-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">
+                        {r.draftOrderName}
                       </p>
-                      <p className="text-sm text-gray-700">
+                      <p className="mt-0.5 text-xl font-bold text-gray-900">
+                        {r.customerName || "Online customer"}
+                      </p>
+                      <p className="mt-1 text-sm text-gray-700">
                         {[r.customerEmail, r.customerPhone].filter(Boolean).join(" · ") ||
                           "No contact on file"}
                       </p>
-                      <p className="mt-1 text-sm text-gray-700">
+                      <p className="mt-1 text-sm text-gray-600">
                         Reserved {shortDate(r.createdAt)}
                         {r.status === "active"
                           ? ` · held until ${shortDate(r.reserveUntil)}`
                           : ""}
                       </p>
-                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-start gap-3">
+                      {pullUrl ? <PickupPullQr url={pullUrl} caption="Pull list" title="Scan to open this order's cards on a phone" /> : null}
                       {url ? (
                         <PickupPullQr
                           url={url}
                           payload={r.draftOrderName}
-                          caption="Click for full order on Shopify"
+                          caption="Shopify order"
                           title="Scan to open this order on the Shopify kiosk"
                         />
                       ) : null}
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-2">
-                      <span
-                        className={`rounded-md border px-2 py-1 text-xs font-semibold ${STATUS_CLASS[r.status]}`}
-                      >
-                        {statusLabel(r)}
-                      </span>
-                      <span className="text-base font-semibold tabular-nums text-gray-900">
-                        {gone.length ? (
-                          <>
-                            <s className="mr-2 font-normal text-gray-600">${r.subtotal.toFixed(2)}</s>${stillDue.toFixed(2)}
-                          </>
-                        ) : (
-                          `$${r.subtotal.toFixed(2)}`
-                        )}
-                      </span>
+                      <div className="flex min-w-[7.5rem] flex-col items-end gap-2 pt-0.5">
+                        <span
+                          className={`rounded-md border px-2 py-1 text-xs font-semibold ${
+                            orderPulled(r) && waitingOrder
+                              ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-200"
+                              : STATUS_CLASS[r.status]
+                          }`}
+                        >
+                          {statusLabel(r)}
+                        </span>
+                        <span className="text-xl font-semibold tabular-nums text-gray-900">
+                          {gone.length ? (
+                            <>
+                              <s className="mr-2 font-normal text-gray-600">${r.subtotal.toFixed(2)}</s>${stillDue.toFixed(2)}
+                            </>
+                          ) : (
+                            `$${r.subtotal.toFixed(2)}`
+                          )}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {openListId === r.id ? (
-                    <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                      <PickupPullSheet cards={orderCards} />
-                    </div>
-                  ) : null}
-
                   {gone.length ? (
-                    <p className="mt-3 rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+                    <p className="mx-4 mt-3 rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
                       {gone.length === 1
                         ? `${gone[0]!.displayName} sold on another order after this hold was placed, so it is not in this pickup.`
                         : `${gone.length} cards sold on other orders after this hold was placed, so they are not in this pickup.`}{" "}
@@ -439,14 +438,37 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                     </p>
                   ) : null}
 
-                  <ul className="mt-3 divide-y divide-gray-200 rounded-lg border border-gray-200 text-sm">
+                  <div className="mt-4 px-4">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">
+                        {waitingOrder
+                          ? `${pullCount} card${pullCount === 1 ? "" : "s"} to pull`
+                          : `${r.lines.length} card${r.lines.length === 1 ? "" : "s"}`}
+                      </p>
+                      {waitingOrder ? (
+                        <button
+                          type="button"
+                          onClick={() => setOpenListId((id) => (id === r.id ? null : r.id))}
+                          className="rounded-md border border-gray-300 px-2 py-0.5 text-xs font-semibold text-gray-800 hover:border-indigo-400"
+                        >
+                          {openListId === r.id ? "Hide pull list" : "Pull list by shelf"}
+                        </button>
+                      ) : null}
+                    </div>
+                    {openListId === r.id ? (
+                      <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                        <PickupPullSheet cards={orderCards} />
+                      </div>
+                    ) : null}
+                    <ul className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 text-sm">
                     {r.lines.map((line) => {
                       const showing = cards.isShowing(line.inventoryItemId);
                       const sold = soldElsewhere[pickupLineKey(r.id, line.inventoryItemId)];
+                      const detail = details[line.inventoryItemId];
                       return (
                       <li
                         key={line.inventoryItemId}
-                        className={`flex items-center justify-between gap-3 px-3 py-2 ${showing ? "bg-gray-100" : ""}`}
+                        className={`flex items-start justify-between gap-3 px-3 py-3 ${showing ? "bg-gray-100" : ""}`}
                         onMouseEnter={(e) => cards.hover(line.inventoryItemId, e.currentTarget, listRef.current)}
                         onMouseLeave={cards.leave}
                       >
@@ -458,12 +480,17 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                           besideOf={() => listRef.current}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className={`block truncate ${sold ? "text-gray-600 line-through" : "text-gray-900"}`}>
+                          <span className={`block font-semibold ${sold ? "text-gray-600 line-through" : "text-gray-900"}`}>
                             {line.quantity > 1 ? `${line.quantity}× ` : ""}
                             {line.displayName}
                           </span>
+                          {detail ? (
+                            <span className="mt-0.5 block text-xs text-gray-600">
+                              {pickupPullDetailLine(detail)}
+                            </span>
+                          ) : null}
                           {sold ? (
-                            <span className="block text-xs text-amber-200">
+                            <span className="mt-1 block text-xs text-amber-200">
                               Sold on another order {shortDate(sold.soldAt)}
                               {sold.orderId && sold.channel === "shopify" && shopDomain ? (
                                 <>
@@ -481,49 +508,91 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                               {" · not in this pickup"}
                             </span>
                           ) : r.status === "active" || readyForPickup(r) ? (
-                            // Only for orders still to be pulled: where the clerk finds the card.
-                            <span className="block text-xs text-gray-600">
-                              {locations[line.inventoryItemId] ? `Shelf ${locations[line.inventoryItemId]}` : "No shelf location on file"}
+                            <span className="mt-1.5 inline-block rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-800">
+                              {locations[line.inventoryItemId] ? `Shelf ${locations[line.inventoryItemId]}` : "No shelf location"}
                             </span>
                           ) : null}
                         </span>
-                        <span className={`shrink-0 tabular-nums ${sold ? "text-gray-600 line-through" : "text-gray-700"}`}>
-                          ${(line.unitPrice * line.quantity).toFixed(2)}
+                        <span className="flex shrink-0 flex-col items-end gap-2">
+                          <span className={`tabular-nums ${sold ? "text-gray-600 line-through" : "text-gray-700"}`}>
+                            ${(line.unitPrice * line.quantity).toFixed(2)}
+                          </span>
+                          {r.fulfillment !== "counter" && (r.status === "active" || readyForPickup(r)) ? (
+                            <button
+                              type="button"
+                              disabled={busyId != null}
+                              onClick={() =>
+                                setRemoveAsk({
+                                  reservation: r,
+                                  inventoryItemId: line.inventoryItemId,
+                                  name: line.displayName,
+                                })
+                              }
+                              className="rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-800 hover:border-red-400 hover:text-red-700 disabled:opacity-50"
+                            >
+                              {busyId === `${r.id}:${line.inventoryItemId}` ? "Removing…" : "Missing"}
+                            </button>
+                          ) : null}
                         </span>
-                        {r.fulfillment !== "counter" && (r.status === "active" || readyForPickup(r)) ? (
-                          <button
-                            type="button"
-                            disabled={busyId != null}
-                            onClick={() =>
-                              setRemoveAsk({
-                                reservation: r,
-                                inventoryItemId: line.inventoryItemId,
-                                name: line.displayName,
-                              })
-                            }
-                            className="shrink-0 rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-800 hover:border-red-400 hover:text-red-700 disabled:opacity-50"
-                          >
-                            {busyId === `${r.id}:${line.inventoryItemId}` ? "Removing…" : "Missing"}
-                          </button>
-                        ) : null}
                       </li>
                       );
                     })}
-                  </ul>
+                    </ul>
+                  </div>
 
                   {r.lastError ? (
-                    <p className="mt-2 text-xs text-amber-200">
+                    <p className="mx-4 mt-2 text-xs text-amber-200">
                       Last Shopify check failed: {r.lastError}
                     </p>
                   ) : null}
 
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-4 border-t border-gray-200 bg-gray-50 px-4 py-3">
+                    {waitingOrder ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === r.id || orderPulled(r)}
+                          onClick={() => void emailCustomer(r, "ready")}
+                          className={`min-h-12 w-full rounded-xl px-4 text-sm font-semibold disabled:cursor-default ${
+                            orderPulled(r)
+                              ? "bg-emerald-600 text-white"
+                              : "bg-amber-400 text-gray-950 hover:bg-amber-300 disabled:opacity-60"
+                          }`}
+                        >
+                          {busyId === r.id && !orderPulled(r)
+                            ? "Saving…"
+                            : orderPulled(r)
+                              ? "Order pulled"
+                              : "Needing to be pulled"}
+                        </button>
+                        <p className="mt-1.5 text-xs text-gray-600">
+                          {orderPulled(r)
+                            ? r.readyEmailSentAt
+                              ? "The customer was emailed that this order is ready."
+                              : "Cards are pulled. This order has no customer email."
+                            : "Press this after the cards are pulled. The customer gets an email that the order is ready."}
+                        </p>
+                      </>
+                    ) : null}
+                    <div className={`flex flex-wrap items-center gap-2 ${waitingOrder ? "mt-3" : ""}`}>
+                    {r.customerEmail && r.status !== "cancelled" && r.status !== "expired" ? (
+                      <Button
+                        variant="secondary"
+                        disabled={busyId === r.id}
+                        onClick={() => {
+                          setNoteFor((id) => (id === r.id ? null : r.id));
+                          setNoteText("");
+                        }}
+                      >
+                        Email a note
+                      </Button>
+                    ) : null}
                     {url ? (
                       <a
                         href={url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-9 items-center rounded-md border border-gray-300 bg-gray-200 px-3 text-sm font-semibold text-gray-900 hover:border-indigo-400 hover:text-indigo-300"
+                        className="inline-flex min-h-10 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 hover:border-indigo-400"
                       >
                         Open in Shopify
                       </a>
@@ -542,30 +611,10 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                         {busyId === r.id ? "Cancelling…" : "Cancel & release cards"}
                       </Button>
                     ) : null}
-                    {waitingOrder && r.customerEmail ? (
-                      <Button
-                        variant="secondary"
-                        disabled={busyId === r.id}
-                        onClick={() => void emailCustomer(r, "ready")}
-                      >
-                        {r.readyEmailSentAt ? "Email again: order is ready" : "Email: order is ready"}
-                      </Button>
-                    ) : null}
-                    {r.customerEmail && r.status !== "cancelled" && r.status !== "expired" ? (
-                      <Button
-                        variant="secondary"
-                        disabled={busyId === r.id}
-                        onClick={() => {
-                          setNoteFor((id) => (id === r.id ? null : r.id));
-                          setNoteText("");
-                        }}
-                      >
-                        Email a note
-                      </Button>
-                    ) : null}
+                    </div>
                   </div>
                   {noteFor === r.id ? (
-                    <div className="mt-3">
+                    <div className="px-4 pb-4">
                       <label className="block text-sm font-semibold text-gray-900" htmlFor={`pickup-note-${r.id}`}>
                         Note to {r.customerName || "the customer"}
                       </label>
