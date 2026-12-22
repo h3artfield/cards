@@ -369,16 +369,8 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                   className="rounded-xl border border-gray-200 bg-white p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-3">
                       {pullUrl ? <PickupPullQr url={pullUrl} /> : null}
-                      {url ? (
-                        <PickupPullQr
-                          url={url}
-                          payload={r.draftOrderName}
-                          caption="Click for full order on Shopify"
-                          title="Scan to open this order on the Shopify kiosk"
-                        />
-                      ) : null}
                       <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 text-lg font-bold text-gray-900">
                         <span>
@@ -405,6 +397,14 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                           : ""}
                       </p>
                       </div>
+                      {url ? (
+                        <PickupPullQr
+                          url={url}
+                          payload={r.draftOrderName}
+                          caption="Click for full order on Shopify"
+                          title="Scan to open this order on the Shopify kiosk"
+                        />
+                      ) : null}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-2">
                       <span

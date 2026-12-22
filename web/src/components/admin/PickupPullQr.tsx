@@ -48,7 +48,7 @@ export function PickupPullQr({
         aria-label={title}
       />
       {caption ? (
-        <span className="block max-w-[7.5rem] px-1 py-0.5 text-[10px] font-semibold leading-tight text-gray-800">
+        <span className="block max-w-[9.5rem] px-1 py-0.5 text-[10px] font-semibold leading-tight text-gray-800">
           {caption}
         </span>
       ) : null}
