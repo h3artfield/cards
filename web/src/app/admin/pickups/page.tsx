@@ -115,6 +115,9 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
     inventoryItemId: string;
     name: string;
   } | null>(null);
+  const [noteFor, setNoteFor] = useState<string | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [mailNote, setMailNote] = useState<string | null>(null);
   /** The large card shown in the left margin for the row under the pointer (or the one tapped). */
   const listRef = useRef<HTMLDivElement>(null);
   const cards = useCardPreview(storeSlug);
@@ -233,6 +236,39 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
     }
   }
 
+  async function emailCustomer(reservation: PickupReservation, kind: "ready" | "note") {
+    const message = noteText.trim();
+    if (kind === "note" && !message) {
+      setError("Write the note before sending it.");
+      return;
+    }
+    setBusyId(reservation.id);
+    setError(null);
+    setMailNote(null);
+    try {
+      const res = await adminFetch(`/api/admin/pickups/${encodeURIComponent(reservation.id)}/email`, {
+        method: "POST",
+        body: JSON.stringify(kind === "note" ? { kind, message } : { kind }),
+      });
+      const data = (await res.json()) as { reservation?: PickupReservation; error?: string };
+      if (!res.ok || !data.reservation) throw new Error(data.error ?? "Could not send the email");
+      setReservations((prev) => prev.map((r) => (r.id === reservation.id ? data.reservation! : r)));
+      setMailNote(
+        kind === "ready"
+          ? `Ready email sent to ${reservation.customerEmail}.`
+          : `Note sent to ${reservation.customerEmail}.`,
+      );
+      if (kind === "note") {
+        setNoteFor(null);
+        setNoteText("");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the email");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function markPickedUp(reservation: PickupReservation) {
     const counter = reservation.fulfillment === "counter";
     if (counter && !window.confirm(
@@ -299,6 +335,11 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
             {error}
           </p>
         ) : null}
+        {mailNote ? (
+          <p className="mt-4 rounded-lg border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm text-emerald-900">
+            {mailNote}
+          </p>
+        ) : null}
 
         {loading ? (
           <p className="mt-6 text-sm text-gray-600">Loading…</p>
@@ -327,6 +368,14 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2">
                       {pullUrl ? <PickupPullQr url={pullUrl} /> : null}
+                      {url ? (
+                        <PickupPullQr
+                          url={url}
+                          payload={r.draftOrderName}
+                          caption="Click for full order on Shopify"
+                          title="Scan to open this order on the Shopify kiosk"
+                        />
+                      ) : null}
                       <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 text-lg font-bold text-gray-900">
                         <span>
@@ -490,7 +539,48 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                         {busyId === r.id ? "Cancelling…" : "Cancel & release cards"}
                       </Button>
                     ) : null}
+                    {waitingOrder && r.customerEmail ? (
+                      <Button
+                        variant="secondary"
+                        disabled={busyId === r.id}
+                        onClick={() => void emailCustomer(r, "ready")}
+                      >
+                        {r.readyEmailSentAt ? "Email again: order is ready" : "Email: order is ready"}
+                      </Button>
+                    ) : null}
+                    {r.customerEmail && r.status !== "cancelled" && r.status !== "expired" ? (
+                      <Button
+                        variant="secondary"
+                        disabled={busyId === r.id}
+                        onClick={() => {
+                          setNoteFor((id) => (id === r.id ? null : r.id));
+                          setNoteText("");
+                        }}
+                      >
+                        Email a note
+                      </Button>
+                    ) : null}
                   </div>
+                  {noteFor === r.id ? (
+                    <div className="mt-3">
+                      <label className="block text-sm font-semibold text-gray-900" htmlFor={`pickup-note-${r.id}`}>
+                        Note to {r.customerName || "the customer"}
+                      </label>
+                      <textarea
+                        id={`pickup-note-${r.id}`}
+                        value={noteText}
+                        onChange={(e) => setNoteText(e.target.value)}
+                        rows={3}
+                        maxLength={2000}
+                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900"
+                      />
+                      <div className="mt-2">
+                        <Button disabled={busyId === r.id} onClick={() => void emailCustomer(r, "note")}>
+                          Send note
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

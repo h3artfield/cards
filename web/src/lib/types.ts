@@ -500,6 +500,8 @@ export interface PickupReservation {
   invoiceUrl?: string;
   /** Staff handed a paid-online order over at the counter. */
   pickedUpAt?: string;
+  /** Staff emailed the customer that this pickup is ready. */
+  readyEmailSentAt?: string;
   lines: PickupReservationLine[];
   subtotal: number;
   reserveUntil: string;
