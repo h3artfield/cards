@@ -7,7 +7,7 @@ import QRCode from "qrcode";
 export function PickupPullQr({
   url,
   payload,
-  size = 72,
+  size = 88,
   caption,
   title = "Scan to open this order's cards on a phone",
 }: {

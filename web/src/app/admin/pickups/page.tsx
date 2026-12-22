@@ -9,6 +9,7 @@ import { PickupPullSheet } from "@/components/admin/PickupPullSheet";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { pickupLineKey, type SoldElsewhere } from "@/lib/pickup/shelf-locations";
+import { shopifyKioskScanText } from "@/lib/pickup/kiosk-scan";
 import { pickupPullCards, pickupPullDetailLine, type PickupPullDetail } from "@/lib/pickup/pull-list";
 import type { PickupMissingNote, PickupReservation, PickupReservationStatus } from "@/lib/types";
 
@@ -321,7 +322,7 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
             <p className="mt-1 text-sm text-gray-700">
               {loading ? "Loading pickup options…" : counterPickup
                 ? "Find the pickup by name, phone, email or number. Pull the cards, then press Needing to be pulled. Collect payment on your register, then confirm handoff here. This updates local stock only. Holds expire after 7 days."
-                : "Look up a hold by name, phone, email or number. Pull the cards, then press Needing to be pulled to email the customer. Open the Shopify order to take payment. For paid online orders, hand over the cards and mark picked up."}
+                : "Look up a hold by name, phone, email or number. Pull the cards, then press Needing to be pulled to email the customer. On the Shopify kiosk, tap search and scan the left QR to type the customer name. For paid online orders, hand over the cards and mark picked up."}
             </p>
           </div>
           <Button variant="secondary" onClick={() => void refresh()} disabled={syncing}>
@@ -381,9 +382,9 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                     {url ? (
                       <PickupPullQr
                         url={url}
-                        payload={r.draftOrderName}
-                        caption="Shopify order"
-                        title="Scan to open this order on the Shopify kiosk"
+                        payload={shopifyKioskScanText(r)}
+                        caption="Scan in kiosk search"
+                        title="Tap the Shopify kiosk search, then scan to type this customer's name"
                       />
                     ) : null}
                     <div className="min-w-0 flex-1">
