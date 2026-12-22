@@ -1,4 +1,4 @@
-import type { PickupPullCard } from "@/lib/pickup/pull-list";
+import { pickupPullDetailLine, type PickupPullCard } from "@/lib/pickup/pull-list";
 
 /** One order's cards, grouped by shelf. */
 export function PickupPullSheet({ cards, roomy = false }: { cards: PickupPullCard[]; roomy?: boolean }) {
@@ -25,6 +25,11 @@ export function PickupPullSheet({ cards, roomy = false }: { cards: PickupPullCar
                   {card.quantity > 1 ? `${card.quantity}× ` : ""}
                   {card.cardName}
                 </p>
+                {pickupPullDetailLine(card) ? (
+                  <p className={roomy ? "mt-0.5 text-base text-gray-700" : "text-xs text-gray-600"}>
+                    {pickupPullDetailLine(card)}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

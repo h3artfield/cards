@@ -1,7 +1,7 @@
 /** Where reserved cards are on the shelf. No network.  npx tsx scripts/test-pickup-shelf-locations.ts */
 import assert from "node:assert/strict";
 import { pickupLineKey, pickupLinesSoldElsewhere, pickupShelfLocations } from "../src/lib/pickup/shelf-locations";
-import { pickupPullCards } from "../src/lib/pickup/pull-list";
+import { pickupPullCards, pickupPullDetailLine, pickupPullDetails } from "../src/lib/pickup/pull-list";
 import { pickupPullToken, pickupPullTokenReservation } from "../src/lib/pickup/pull-link";
 import type { PickupReservation } from "../src/lib/types";
 
@@ -77,6 +77,33 @@ const oneOrder = pickupPullCards(
   {},
 );
 assert.deepEqual(oneOrder.map((card) => card.orderName), ["#D2"]);
+const printing = pickupPullDetails(
+  [r("1", "active", ["foil"], { lines: [{ inventoryItemId: "foil", displayName: "Yoshimaru, Ever Faithful", variantId: "v", quantity: 1, unitPrice: 8 }] })],
+  [{
+    id: "foil",
+    storeId: "s",
+    displayName: "Yoshimaru, Ever Faithful",
+    productName: "Dogmeat, Constant Companion",
+    setName: "Secret Lair Drop",
+    cardNumber: "2463",
+    tcgplayerCondition: "Near Mint Foil - Japanese",
+    rarity: "Rare",
+  }],
+  "s",
+);
+assert.equal(
+  pickupPullDetailLine({ ...printing.foil!, condition: printing.foil!.condition, finish: printing.foil!.finish, setName: printing.foil!.setName, cardNumber: printing.foil!.cardNumber, language: printing.foil!.language, rarity: printing.foil!.rarity }),
+  "Near Mint · Foil · Secret Lair Drop · #2463 · Japanese · Rare",
+);
+const printed = pickupPullCards(
+  [r("1", "active", ["foil"], { lines: [{ inventoryItemId: "foil", displayName: "Yoshimaru, Ever Faithful", variantId: "v", quantity: 1, unitPrice: 8 }] })],
+  { foil: "1-1" },
+  {},
+  printing,
+);
+assert.equal(printed[0]?.setName, "Secret Lair Drop");
+assert.equal(printed[0]?.cardNumber, "2463");
+assert.equal(printed[0]?.finish, "Foil");
 const now = 1_700_000_000_000;
 const token = pickupPullToken("order-1", now);
 assert.equal(pickupPullTokenReservation(token, now + 1000), "order-1");

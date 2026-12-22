@@ -44,7 +44,7 @@ export default function PickupPullPage() {
   return (
     <main className="min-h-screen bg-white px-4 py-6 text-gray-900">
       <h1 className="text-xl font-semibold">{heading || "Cards to pull"}</h1>
-      <p className="mt-1 text-sm text-gray-600">Shelf, then the card.</p>
+      <p className="mt-1 text-sm text-gray-600">Shelf, then the card, with the printing to grab.</p>
       {error ? <p className="mt-6 text-base text-red-700">{error}</p> : null}
       {cards ? (
         <div className="mt-6">

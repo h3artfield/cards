@@ -9,7 +9,7 @@ import { PickupPullSheet } from "@/components/admin/PickupPullSheet";
 import { useAdmin } from "@/context/AdminContext";
 import { adminFetch } from "@/lib/api-client";
 import { pickupLineKey, type SoldElsewhere } from "@/lib/pickup/shelf-locations";
-import { pickupPullCards } from "@/lib/pickup/pull-list";
+import { pickupPullCards, type PickupPullDetail } from "@/lib/pickup/pull-list";
 import type { PickupMissingNote, PickupReservation, PickupReservationStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<PickupReservationStatus, string> = {
@@ -107,6 +107,7 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
   const [shopDomain, setShopDomain] = useState<string | undefined>();
   /** Where each reserved card is on the shelf, by inventory row. */
   const [locations, setLocations] = useState<Record<string, string>>({});
+  const [details, setDetails] = useState<Record<string, PickupPullDetail>>({});
   /** Reserved cards that sold on another order since the hold, by reservation and row. */
   const [soldElsewhere, setSoldElsewhere] = useState<Record<string, SoldElsewhere>>({});
   const [missingNotes, setMissingNotes] = useState<PickupMissingNote[]>([]);
@@ -129,6 +130,7 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
       shopDomain?: string | null;
       counterPickup?: boolean;
       locations?: Record<string, string>;
+      details?: Record<string, PickupPullDetail>;
       soldElsewhere?: Record<string, SoldElsewhere>;
       missingNotes?: PickupMissingNote[];
       error?: string;
@@ -145,6 +147,7 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
     setShopDomain(data.shopDomain ?? undefined);
     setCounterPickup(data.counterPickup === true);
     setLocations(data.locations ?? {});
+    setDetails(data.details ?? {});
     setSoldElsewhere(data.soldElsewhere ?? {});
     setMissingNotes(data.missingNotes ?? []);
     setPullUrls(urls);
@@ -356,7 +359,7 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
               const url = shopifyAdminUrl(shopDomain, r);
               const waitingOrder = isWaiting(r);
               const pullUrl = waitingOrder ? pullUrls[r.id] : undefined;
-              const orderCards = waitingOrder ? pickupPullCards([r], locations, soldElsewhere) : [];
+              const orderCards = waitingOrder ? pickupPullCards([r], locations, soldElsewhere, details) : [];
               const gone = r.lines.filter((l) => soldElsewhere[pickupLineKey(r.id, l.inventoryItemId)]);
               const goneTotal = gone.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
               const stillDue = Math.round((r.subtotal - goneTotal) * 100) / 100;

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { handleRouteError, jsonError, jsonOk } from "@/lib/api-utils";
 import { pickupLinesSoldElsewhere, pickupShelfLocations } from "@/lib/pickup/shelf-locations";
-import { pickupPullCards, pickupStillToPull } from "@/lib/pickup/pull-list";
+import { pickupPullCards, pickupPullDetails, pickupStillToPull } from "@/lib/pickup/pull-list";
 import { pickupPullTokenReservation } from "@/lib/pickup/pull-link";
 import { dataStore } from "@/lib/storage/data-store";
 
@@ -24,7 +24,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
     return jsonOk({
       orderName: reservation.draftOrderName,
       customerName: reservation.customerName?.trim() || "Online customer",
-      cards: waiting ? pickupPullCards([reservation], locations, soldElsewhere) : [],
+      cards: waiting
+        ? pickupPullCards([reservation], locations, soldElsewhere, pickupPullDetails([reservation], inventory, store.id))
+        : [],
     });
   } catch (err) {
     return handleRouteError(err);

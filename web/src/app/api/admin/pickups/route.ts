@@ -5,6 +5,7 @@ import {
   syncPickupReservations,
   syncPickupReservationsIfStale,
 } from "@/lib/pickup/reservations";
+import { pickupPullDetails } from "@/lib/pickup/pull-list";
 import { pickupLinesSoldElsewhere, pickupShelfLocations } from "@/lib/pickup/shelf-locations";
 import { supportsCounterPickup } from "@/lib/pickup/counter";
 import { dataStore } from "@/lib/storage/data-store";
@@ -34,10 +35,12 @@ export async function GET(req: NextRequest) {
     const inventory = waiting ? await dataStore.getInventory(scope.storeId) : [];
     const locations = waiting ? pickupShelfLocations(reservations, inventory, scope.storeId) : {};
     const soldElsewhere = waiting ? pickupLinesSoldElsewhere(reservations, inventory, scope.storeId) : {};
+    const details = waiting ? pickupPullDetails(reservations, inventory, scope.storeId) : {};
     return jsonOk({
       reservations,
       locations,
       soldElsewhere,
+      details,
       sync,
       counterPickup: supportsCounterPickup(settings),
       shopDomain: settings.shopifyIntegration?.shopDomain ?? null,
