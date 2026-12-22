@@ -377,7 +377,15 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                   key={r.id}
                   className="overflow-hidden rounded-2xl border border-gray-200 bg-white"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-4 px-4 pt-4">
+                  <div className="flex items-start gap-6 px-4 pt-4">
+                    {url ? (
+                      <PickupPullQr
+                        url={url}
+                        payload={r.draftOrderName}
+                        caption="Shopify order"
+                        title="Scan to open this order on the Shopify kiosk"
+                      />
+                    ) : null}
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">
                         {r.draftOrderName}
@@ -396,37 +404,27 @@ function StorePickups({ storeSlug }: { storeSlug?: string }) {
                           : ""}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-start gap-3">
-                      {pullUrl ? <PickupPullQr url={pullUrl} caption="Pull list" title="Scan to open this order's cards on a phone" /> : null}
-                      {url ? (
-                        <PickupPullQr
-                          url={url}
-                          payload={r.draftOrderName}
-                          caption="Shopify order"
-                          title="Scan to open this order on the Shopify kiosk"
-                        />
-                      ) : null}
-                      <div className="flex min-w-[7.5rem] flex-col items-end gap-2 pt-0.5">
-                        <span
-                          className={`rounded-md border px-2 py-1 text-xs font-semibold ${
-                            orderPulled(r) && waitingOrder
-                              ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-200"
-                              : STATUS_CLASS[r.status]
-                          }`}
-                        >
-                          {statusLabel(r)}
-                        </span>
-                        <span className="text-xl font-semibold tabular-nums text-gray-900">
-                          {gone.length ? (
-                            <>
-                              <s className="mr-2 font-normal text-gray-600">${r.subtotal.toFixed(2)}</s>${stillDue.toFixed(2)}
-                            </>
-                          ) : (
-                            `$${r.subtotal.toFixed(2)}`
-                          )}
-                        </span>
-                      </div>
+                    <div className="flex shrink-0 flex-col items-end gap-2 pt-0.5">
+                      <span
+                        className={`rounded-md border px-2 py-1 text-xs font-semibold ${
+                          orderPulled(r) && waitingOrder
+                            ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-200"
+                            : STATUS_CLASS[r.status]
+                        }`}
+                      >
+                        {statusLabel(r)}
+                      </span>
+                      <span className="text-xl font-semibold tabular-nums text-gray-900">
+                        {gone.length ? (
+                          <>
+                            <s className="mr-2 font-normal text-gray-600">${r.subtotal.toFixed(2)}</s>${stillDue.toFixed(2)}
+                          </>
+                        ) : (
+                          `$${r.subtotal.toFixed(2)}`
+                        )}
+                      </span>
                     </div>
+                    {pullUrl ? <PickupPullQr url={pullUrl} caption="Pull list" title="Scan to open this order's cards on a phone" /> : null}
                   </div>
 
                   {gone.length ? (
