@@ -7,3 +7,9 @@ web/**/*.json text eol=lf
 web/**/*.js text eol=lf
 web/**/*.mjs text eol=lf
 web/**/*.cjs text eol=lf
+
+# These four COS v1 artifacts were frozen with CRLF. Match the verified bytes on every checkout.
+web/data/milestones/mechanical-space/commander-optimization-score-v1/FORMULA.json text eol=crlf
+web/data/milestones/mechanical-space/commander-optimization-score-v1/MODEL.json text eol=crlf
+web/data/milestones/mechanical-space/commander-optimization-score-v1/REFERENCE.json text eol=crlf
+web/data/milestones/mechanical-space/commander-optimization-score-v1/SCHEMA.json text eol=crlf
