@@ -55,7 +55,16 @@ export default async function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "if(/\\/decks\\/[^/]+\\/?$/.test(location.pathname)||/\\/inventory\\/professor\\/build\\/?$/.test(location.pathname)){try{history.scrollRestoration='manual'}catch(e){}window.scrollTo(0,0)}",
+              `if (/\\/decks\\/[^/]+\\/?$/.test(location.pathname) || /\\/inventory\\/professor\\/build\\/?$/.test(location.pathname)) {
+                try { history.scrollRestoration = 'manual' } catch {}
+                window.scrollTo(0, 0);
+                // The storefront owns page scroll. Bring the loader into view before hydration.
+                if (window.parent !== window && document.referrer) {
+                  try {
+                    window.parent.postMessage({source: 'tgl-singles', type: 'scroll'}, new URL(document.referrer).origin);
+                  } catch {}
+                }
+              }`,
           }}
         />
         <CustomerProvider>

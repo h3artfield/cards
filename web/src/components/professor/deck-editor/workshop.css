@@ -699,7 +699,8 @@
 
 .pw .pw-thinking,.deck-loading{display:flex;align-items:center;justify-content:center;gap:12px}
 .pw .pw-thinking small{display:block;color:#9aabba;font-weight:500}
-.deck-loading{min-height:40vh;padding:40px 20px;color:#d7c4a4}
+/* Keep the pip near the deck header even in a full-document store iframe. */
+.deck-loading{width:100%;padding:clamp(12px,3dvh,28px) 20px;color:#d7c4a4}
 .deck-loading p{margin:0;font:italic 15px/1.4 Georgia,serif}
 .mana-morph{display:block;width:88px;height:88px;flex:none;overflow:visible}
 .pw-thinking .mana-morph{width:56px;height:56px}

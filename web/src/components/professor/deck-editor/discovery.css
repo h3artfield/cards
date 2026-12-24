@@ -48,9 +48,14 @@
 .pw .dq-form :is(input,select){display:block;background:#132536;border:1px solid #547084;padding:12px;border-radius:9px;width:100%;min-width:0;color:white}
 .dq-form p,.dq-controls{grid-column:1/-1;flex-wrap:wrap}
 .pw .dq-form p{margin-top:0;font-size:14px}
-.pw .dq-dialog{position:fixed;inset:0;margin:auto;width:min(1090px,96vw);max-width:96vw;max-height:94dvh;overflow:auto;overscroll-behavior:contain;color:var(--dq-ink);background:radial-gradient(ellipse at 12% 26%,#213d47,transparent 54%),#0f1c2a;border-radius:22px;border:1px solid #486071;padding:0;box-shadow:0 30px 100px #0009;color-scheme:dark}
+.pw .dq-dialog{
+  --dq-view:var(--deck-view-height,100dvh);
+  --dq-gap:clamp(12px,calc((var(--dq-view) - 708px) / 4),80px);
+  position:fixed;inset:calc(var(--deck-view-top,0px) + var(--dq-gap)) 0 auto;margin:0 auto;
+  width:min(1090px,96vw);max-width:96vw;max-height:calc(var(--dq-view) - 2 * var(--dq-gap));
+  overflow:auto;overscroll-behavior:contain;color:var(--dq-ink);background:radial-gradient(ellipse at 12% 26%,#213d47,transparent 54%),#0f1c2a;border-radius:22px;border:1px solid #486071;padding:0;box-shadow:0 30px 100px #0009;color-scheme:dark}
 .dq-dialog::backdrop{background:#04080fc9;backdrop-filter:blur(8px)}
-.pw .dq-dialog[open]{display:flex;flex-direction:column;height:min(708px,94dvh)}
+.pw .dq-dialog[open]{display:flex;flex-direction:column;height:708px}
 .dq-dialog[open]>*{flex-shrink:0}
 .dq-body,.dq-done{flex-grow:1}
 .dq-done{display:grid;align-content:center;text-align:center}
@@ -191,7 +196,7 @@ body:has(.dq-dialog[open]){overflow:hidden}
 .dq-launch .dq-go{width:100%;flex-basis:100%}
 }
 @media(max-width:600px){
-.pw .dq-dialog[open]{width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}
+.pw .dq-dialog[open]{--dq-gap:0px;width:100%;max-width:100%;height:var(--dq-view);border:0;border-radius:0}
 .dq-hand{scale:.78;width:70px;margin-left:-7px;margin-right:6px}
 .dq-copy{width:100%;padding:90px 18px 16px}
 .dq .vd-mural>:is(img,svg){inset:0;transform:none;width:100%;height:70%;mask-image:linear-gradient(to bottom,#000 55%,transparent);object-position:50% 38%}

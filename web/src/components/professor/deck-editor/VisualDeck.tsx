@@ -576,7 +576,7 @@ export function VisualDeck({
   useEffect(() => {
     if (!isEmbeddedSinglesFrame()) return;
     const onMessage = (event: MessageEvent) => {
-      if (!isAllowedSinglesParentOrigin(event.origin)) return;
+      if (event.source !== window.parent || !isAllowedSinglesParentOrigin(event.origin)) return;
       const message = event.data as TglSinglesInboundMessage | null;
       if (!message || message.source !== TGL_SINGLES_SOURCE || message.type !== "viewport") return;
       if (!Number.isFinite(message.top) || !Number.isFinite(message.height) || message.height < 120) return;
@@ -584,6 +584,11 @@ export function VisualDeck({
       if (surface.current) {
         surface.current.dataset.viewTop = String(message.top);
         surface.current.dataset.viewHeight = String(message.height);
+        // The report shares this workshop with the deck. The store scrolls
+        // outside the iframe, so fixed dialogs need the visible slice too.
+        const workshop = surface.current.closest<HTMLElement>(".pw");
+        workshop?.style.setProperty("--deck-view-top", Math.max(0, message.top) + "px");
+        workshop?.style.setProperty("--deck-view-height", message.height + "px");
       }
       if (dialog.current?.open) centerCard();
     };

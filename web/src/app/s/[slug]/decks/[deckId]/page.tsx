@@ -3,6 +3,7 @@
 import { Suspense, useLayoutEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { openSinglesPageAtTop } from "@/lib/store-inventory/singles-embed-bridge";
 import { CustomerDeckNavV1 } from "@/components/professor/CustomerDeckNavV1";
 import { ProfessorClientErrorBoundary } from "@/components/professor/ProfessorClientErrorBoundary";
 import { ProfessorMtgPageShell } from "@/components/professor/ProfessorMtgPageShell";
@@ -11,6 +12,7 @@ import { DeckLoading } from "@/components/professor/deck-editor/DeckLoading";
 import { RequireCustomerForDeckBuild } from "@/components/store-inventory/RequireCustomerForDeckBuild";
 
 function Loading() {
+  useLayoutEffect(openSinglesPageAtTop, []);
   return (
     <ProfessorMtgPageShell identity>
       <DeckLoading label="Opening your deck…" />
@@ -20,15 +22,9 @@ function Loading() {
 
 function DeckOpensAtTop({ deckId }: { deckId: string }) {
   useLayoutEffect(() => {
-    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-    const reset = () => {
-      window.scrollTo(0, 0);
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-    };
-    reset();
-    const frame = window.requestAnimationFrame(reset);
-    const timers = [0, 60].map((ms) => window.setTimeout(reset, ms));
+    openSinglesPageAtTop();
+    const frame = window.requestAnimationFrame(openSinglesPageAtTop);
+    const timers = [0, 60].map((ms) => window.setTimeout(openSinglesPageAtTop, ms));
     return () => {
       window.cancelAnimationFrame(frame);
       timers.forEach((timer) => window.clearTimeout(timer));
@@ -51,12 +47,12 @@ function Content() {
 
   return (
     <ProfessorMtgPageShell identity>
+      <DeckOpensAtTop deckId={deckId} />
       <RequireCustomerForDeckBuild
         slug={slug}
         returnPath={`/s/${slug}/decks/${deckId}`}
         fallback={<DeckLoading label="Opening your deck…" />}
       >
-        <DeckOpensAtTop deckId={deckId} />
         <div className="mx-auto w-full flex-1 px-4 pt-1 pb-6 sm:px-6 lg:px-8">
           <div className="deck-chamber-align">
             <CustomerDeckNavV1
