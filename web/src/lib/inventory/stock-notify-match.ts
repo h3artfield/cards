@@ -9,6 +9,7 @@
 export type StockNotifyCardState = {
   name: string;
   notifiedAt?: string;
+  stopToken?: string;
   holding: boolean;
 };
 
@@ -26,16 +27,18 @@ export type StockNotifyDelivery = {
 };
 
 export function normalizeStockNotifyName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, " ");
+  return name.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ");
 }
 
 /** "Sol Ring (Borderless)" waits in the same line as "Sol Ring". */
 export function stockNotifyPoolKey(name: string): string {
-  return normalizeStockNotifyName(name).replace(/\s+\([^)]*\)\s*$/g, "").trim();
+  return normalizeStockNotifyName(name)
+    .replace(/\s+\([^)]*\)\s*$/g, "")
+    .trim();
 }
 
 export function stockCountsByName(
-  items: Array<{ name: string; quantity: number }>,
+  items: Array<{ name: string; quantity: number }>
 ): Map<string, number> {
   const counts = new Map<string, number>();
   for (const item of items) {
@@ -47,10 +50,7 @@ export function stockCountsByName(
   return counts;
 }
 
-function byRequestAge(
-  a: { request: StockNotifyWaiter },
-  b: { request: StockNotifyWaiter },
-): number {
+function byRequestAge(a: { request: StockNotifyWaiter }, b: { request: StockNotifyWaiter }): number {
   const created = a.request.createdAt.localeCompare(b.request.createdAt);
   if (created !== 0) return created;
   return a.request.id.localeCompare(b.request.id);
@@ -116,5 +116,5 @@ export function planStockNotifyRun(args: {
 }
 
 export function stockNotifyRequestClosed(cards: readonly StockNotifyCardState[]): boolean {
-  return cards.length > 0 && cards.every((card) => card.notifiedAt && !card.holding);
+  return cards.every((card) => card.notifiedAt && !card.holding);
 }

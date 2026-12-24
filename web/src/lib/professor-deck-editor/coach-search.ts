@@ -1,6 +1,7 @@
 import { repeatedFace } from "../collection/owned-index";
 import { triggerAccess } from "./trigger-access";
 import { drawLimit, drawSetup } from "./draw-quality";
+import { hasRecoveryTarget, losesOpeningPlay } from "./swap-guards";
 import { matchedHands } from "./matched-hands";
 import { planChanges, diagnose, jobsOf, jobs, type Evidence, type Piece, type Plan } from "./workshop";
 import {
@@ -380,6 +381,10 @@ export async function investigate(
       (p) =>
         p.out &&
         !locked.includes(p.out.name) &&
+        // A remembered proposal passes its cut as a search hint. Only an
+        // explicit player focus may override the automatic safety checks.
+        (focus===p.out.name || rules.goal==="Bracket" ||
+          (!losesOpeningPlay(p.out,p.add,rules.target) && hasRecoveryTarget(p.add,original.cards,p.out))) &&
         !seen.has(p.add.oracleId) &&
         seen.add(p.add.oracleId) &&
         (!requested ||

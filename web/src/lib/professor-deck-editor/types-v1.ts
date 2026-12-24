@@ -60,6 +60,9 @@ export type DeckCardOriginV1 = "professor" | "user";
 
 /** The printing the player wants to see, and to buy when the shop has that one. */
 export type DeckCardPrintingV1 = {
+  artist?: string;
+  /** Player's review applies only to these tags on this exact printing. */
+  fitArt?: { tags:string; level:"subject"|"detail"|"absent" };
   scryfallId: string;
   setCode: string;
   collectorNumber: string;
@@ -128,6 +131,10 @@ export type EditableDeckCommanderV1 = {
 export type EditableDeckV1 = {
   /** Marks a Professor build that can open on the report tab. */
   reportVersion?: 2;
+  arrangement?: import("./arrangement").DeckArrangement;
+  /** Undefined predates synced themes. Null means the player explicitly reset it. */
+  fitBrief?: import("./fit-brief").Brief | null;
+  fitSuggestion?: import("./fit-brief").Brief;
   version: typeof PROFESSOR_DECK_EDITOR_TYPES_V1_VERSION;
   deckId: string;
   /** The sealed build this came from, or null for a deck started by hand. */

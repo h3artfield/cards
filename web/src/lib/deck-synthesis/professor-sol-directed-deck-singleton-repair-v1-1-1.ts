@@ -11,6 +11,7 @@ import type {
   SolDirectedSelectedNonlandV11,
 } from "./professor-sol-directed-types-v1-1";
 import { repairSolDirectedConstructedDeckCountsV111 } from "./professor-sol-directed-deck-count-repair-v1-1-1";
+import { commanderDemands, returnsCreatures } from "./professor-engine-evidence";
 
 export const PROFESSOR_SOL_DIRECTED_DECK_SINGLETON_REPAIR_V1_1_1_VERSION =
   "professor-sol-directed-deck-singleton-repair-v1-1-1";
@@ -36,12 +37,26 @@ function deckSingletonNames(deck: SolDirectedConstructedDeckV11): string[] {
 function pickReplacementNonland(args: {
   deck: SolDirectedConstructedDeckV11;
   candidateDictionary: Record<string, CanonicalCardFactsV11>;
-  preferredRequirement?: string;
+  removed: SolDirectedSelectedNonlandV11;
 }): SolDirectedSelectedNonlandV11 | null {
   const inDeck = new Set(args.deck.nonlands.map((card) => normalizeCardNameForMatch(card.name)));
-  const candidates = Object.values(args.candidateDictionary)
-    .filter((facts) => !facts.isLand && !inDeck.has(normalizeCardNameForMatch(facts.name)))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const role=args.removed.primaryArchitectRequirement;
+  const source=args.candidateDictionary[args.removed.oracleId];
+  const body=source && commanderDemands(args.deck.commander).filter(d=>d.accepts(source));
+  const dictionary=Object.values(args.candidateDictionary);
+  const pooled=dictionary.some(c=>c.retrievedFor?.length);
+  const score=(c:CanonicalCardFactsV11) =>
+    45*Number(c.retrievedFor?.includes(role)??false) +
+    (/recover|rebuild|reanimat|recurs/i.test(role) && returnsCreatures(c)
+      ? (/to the battlefield|copy of (?:target|a) creature card/i.test(c.oracleText) ? 50 : 35)
+      : 0) +
+    20*Number(body?.some(d=>d.accepts(c))??false) +
+    5*(source?.semanticFunctions??[]).filter(f=>c.semanticFunctions.includes(f)).length -
+    (c.manaValue??10) - Math.min(10,c.priceUsd??1);
+  const candidates = dictionary
+    .filter(c=>!c.isLand && c.commanderLegal && (!pooled||c.retrievedFor?.length) &&
+      c.name!==args.deck.commander.name && !inDeck.has(normalizeCardNameForMatch(c.name)))
+    .sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name));
 
   const facts = candidates[0];
   if (!facts) return null;
@@ -50,11 +65,11 @@ function pickReplacementNonland(args: {
     oracleId: facts.oracleId,
     name: facts.name,
     typeLine: facts.typeLine,
-    primaryArchitectRequirement: args.preferredRequirement?.trim() || "flex_replacement",
+    primaryArchitectRequirement: role?.trim() || "flex_replacement",
     primaryRole: facts.typeLine,
     secondaryRoles: [],
     packageMembership: [],
-    whyInThisDeck: "Singleton repair replacement for duplicate slot.",
+    whyInThisDeck: "Replaces a duplicate of " + args.removed.name + ". Check this card's role against its printed abilities.",
     structuralNecessity: "FLEX",
   };
 }
@@ -110,7 +125,7 @@ export function repairSolDirectedDeckSingletonViolationsV111(args: {
     const replacement = pickReplacementNonland({
       deck,
       candidateDictionary: args.candidateDictionary,
-      preferredRequirement: removed.primaryArchitectRequirement,
+      removed,
     });
     if (!replacement) {
       repairs.push(`could not replace duplicate slot for ${removed.name}`);

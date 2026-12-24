@@ -255,6 +255,17 @@ export function landManaQualityRankV1(profile: LandManaProfileV1): number {
   return Math.max(0, rank);
 }
 
+// Only exchange plain fixing lands. Extra effects on a tap ability may
+// transfer ownership, hurt the pilot or restrict when mana is available.
+export function ordinaryFixingLand(typeLine:string,text:string):boolean {
+  if (!/\bLand\b/.test(typeLine) || /Legendary|Snow|Artifact|Creature|Gate|Desert|Cave|Locus|Town/.test(typeLine))return false;
+  const tap=/^\(?\{T\}(?:, Pay 1 life)?: Add (?:\{[WUBRGC]\}(?:,? (?:or )?\{[WUBRGC]\})*|one mana of any color(?: in your commander.s color identity)?)\.\)?(?: This land deals 1 damage to you\.)?$/i;
+  const delay=/^This land enters tapped(?: unless you (?:have|control) [^.]+)?\.$/i;
+  const shock=/^As this land enters, you may pay 2 life\. If you don.t, it enters tapped\.$/i;
+  const lines=text.trim().split(/\r?\n/);
+  return lines.some(line=>tap.test(line)) && lines.every(line=>tap.test(line)||delay.test(line)||shock.test(line));
+}
+
 /** A land that cannot help cast this deck's spells and has no identity use. */
 export function isLandUnusableInIdentityV1(profile: LandManaProfileV1): boolean {
   return profile.role === "DEAD_IN_IDENTITY";

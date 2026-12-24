@@ -2,7 +2,8 @@
  * Professor v4.4 — resolve any Commander via golden catalog for live brew.
  */
 import { normalizeOracleName } from "@/lib/deck-builder/golden-catalog/normalize-name";
-import { goldenOracleCardIsSoleCommanderPoolCandidate } from "@/lib/deck-builder/commander-pool-eligibility";
+import { auditProfessorBrewCommanderEligibility } from "./commander-paper-eligibility";
+export { auditProfessorBrewCommanderEligibility } from "./commander-paper-eligibility";
 import type { GoldenCatalogOracleCard } from "@/lib/deck-builder/golden-catalog/schemas";
 import { resolveBenchmarkCommanderName } from "./benchmark-commander-resolver-v1";
 import {
@@ -16,7 +17,6 @@ import { buildProspectiveMechanismCatalogEntry } from "./professor-brew-prospect
 import { getImplementedMechanismCatalog } from "../../../scripts/lib/phase6a1-implemented-mechanism-catalog-v1";
 import { getPilotMechanismCatalogEntry } from "../../../scripts/lib/phase6a1-spent-pilot-truth-loader-v1";
 import type { ImplementedMechanismCatalogEntry } from "../../../scripts/lib/phase6a1-implemented-mechanism-catalog-v1";
-import { paperMetaForOracle } from "../../../scripts/lib/load-deck-resolution-catalog";
 
 export const PROFESSOR_BREW_COMMANDER_RESOLVER_V4_4_V1_VERSION = "professor-brew-commander-resolver-v4-4-v1";
 export const PROFESSOR_V4_3_ANY_COMMANDER_LIVE_KNOWLEDGE_TEAM_V1 =
@@ -113,23 +113,6 @@ function buildArchetypeChoicesFromOracle(card: GoldenCatalogOracleCard): BrewArc
   add("professor", "Let Professor Decide", "Professors pick the most interesting path.", DEFAULT_ARCHETYPE_CHOICE_V42.userIntentPatch);
 
   return choices.slice(0, 5);
-}
-
-export function auditProfessorBrewCommanderEligibility(
-  catalog: Awaited<ReturnType<typeof getDeckResolutionCatalogRuntime>>,
-  card: GoldenCatalogOracleCard,
-): { ok: true } | { ok: false; message: string } {
-  if (!goldenOracleCardIsSoleCommanderPoolCandidate(card)) {
-    return {
-      ok: false,
-      message: `${card.canonicalName} is not eligible as a sole commander (must be a legendary creature or have commander permission text).`,
-    };
-  }
-  const paper = paperMetaForOracle(catalog, card.oracleId);
-  if (paper && !paper.paperEligible) {
-    return { ok: false, message: `${card.canonicalName} is not paper-eligible in the catalog.` };
-  }
-  return { ok: true };
 }
 
 export async function resolveProfessorBrewCommanderV44(

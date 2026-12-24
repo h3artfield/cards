@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { dataStore } from "@/lib/storage/data-store";
+import { dataStore, ShopifyDomainConflict } from "@/lib/storage/data-store";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
 import { requireStoreSettings } from "@/lib/staff/owner-access";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
@@ -58,6 +58,10 @@ function mergeShopifySettings(
   const nextClientId =
     body.clientId != null ? String(body.clientId).trim() : base.clientId;
 
+  const switching=base.shopDomain && nextShopDomain!==base.shopDomain;
+  if(switching && base.enabled)return {error:"Disable and save the existing connection before changing shops."};
+  if(switching)return {error:"Use Test connection with fresh credentials to link a different shop."};
+  if(base.clientId && nextClientId!==base.clientId && authMethod==="client_credentials" && !String(body.clientSecret??"").trim())return {error:"Enter the matching client secret for this client ID."};
   let next: ShopifyIntegration = {
     ...base,
     enabled: body.enabled != null ? Boolean(body.enabled) : base.enabled,
@@ -152,6 +156,7 @@ function mergeShopifySettings(
     )
   ) {
     next = clearOAuthAccessTokenCache(next);
+    next.lastTestResult=undefined; next.lastTestedAt=undefined; next.lastTestScopes=undefined;
   }
 
   return next;
@@ -185,6 +190,7 @@ export async function PATCH(req: NextRequest) {
 
     const body = (await req.json()) as Record<string, unknown>;
     const current = await dataStore.getSettings(scope.storeId);
+    if(body.enabled===true&&current.posProvider&&current.posProvider!=="shopify"&&!current.shopifyIntegration?.enabled)return jsonError("Select Shopify under Register first.",409);
     const merged = mergeShopifySettings(current.shopifyIntegration, body);
     if ("error" in merged) {
       return jsonError(merged.error, 400);
@@ -209,11 +215,9 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    const settings = {
-      ...current,
-      shopifyIntegration,
-    };
-    await dataStore.saveSettings(settings);
+    if(shopifyIntegration.enabled && !current.shopifyIntegration?.enabled && shopifyIntegration.lastTestResult!=="success")return jsonError("Test this connection before enabling Shopify.",400);
+    try{await dataStore.saveShopifyConnection(scope.storeId,shopifyIntegration)}
+    catch(e){if(e instanceof ShopifyDomainConflict)return jsonError("That Shopify domain is already connected to another shop.",409);throw e}
     await dataStore.logAdminAction({ action: "update_shopify_settings" });
 
     return jsonOk({

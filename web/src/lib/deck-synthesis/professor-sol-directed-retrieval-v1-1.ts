@@ -1,4 +1,5 @@
 import { isGameChanger, isFastMana, isMassLandDenial } from "../bracket-policy/december-2026";
+import { commanderDemands, findLandFuel, fuelSlots, landFunction, landGoal, returnsCreatures } from "./professor-engine-evidence";
 /**
  * Requirement-specific retrieval with global candidate dictionary, seeds, guardrails, land plan.
  */
@@ -21,6 +22,7 @@ import {
   classifyLandManaQualityV1,
   isLandUnusableInIdentityV1,
   landManaQualityRankV1,
+  ordinaryFixingLand,
 } from "./professor-sol-directed-land-mana-quality-v1";
 import { basicLandColorIdentity, isBasicLandName } from "./professor-commander-legality-v4-9-v1";
 import { resolveCanonicalCardIdentity } from "./professor-canonical-card-identity-v4-15-1-v1";
@@ -64,14 +66,13 @@ const BASIC_LAND_KINDS: Array<{
   kind: string;
   name: string;
   colors: string[];
-  roleHint: string;
 }> = [
-  { kind: "plains", name: "Plains", colors: ["W"], roleHint: "plains" },
-  { kind: "island", name: "Island", colors: ["U"], roleHint: "island" },
-  { kind: "swamp", name: "Swamp", colors: ["B"], roleHint: "swamp" },
-  { kind: "mountain", name: "Mountain", colors: ["R"], roleHint: "mountain" },
-  { kind: "forest", name: "Forest", colors: ["G"], roleHint: "forest" },
-  { kind: "wastes", name: "Wastes", colors: [], roleHint: "wastes" },
+  { kind: "plains", name: "Plains", colors: ["W"] },
+  { kind: "island", name: "Island", colors: ["U"] },
+  { kind: "swamp", name: "Swamp", colors: ["B"] },
+  { kind: "mountain", name: "Mountain", colors: ["R"] },
+  { kind: "forest", name: "Forest", colors: ["G"] },
+  { kind: "wastes", name: "Wastes", colors: [] },
 ];
 
 type RoleSearchProfile = {
@@ -178,12 +179,18 @@ function toCardFacts(args: {
     catalog: args.catalog,
   });
   if (!cardTruthAllowsIntelligenceParticipation(truth)) return null;
-  const oracleText = truth.oracleText;
+  const oracleText = combinedGoldenOracleText(card) || truth.oracleText;
   const typeLine = truth.typeLine;
+  const power = card.power ?? card.cardFaces?.[0]?.power;
+  const toughness = card.toughness ?? card.cardFaces?.[0]?.toughness;
   return {
+    ...(/^-?\d+$/.test(power ?? "") ? {printedPower:Number(power)} : {}),
+    ...(/^-?\d+$/.test(toughness ?? "") ? {printedToughness:Number(toughness)} : {}),
     oracleId: truth.oracleId!,
     name: truth.name,
     manaValue: truth.manaValue,
+    manaCost: card.cardFaces?.[0]?.manaCost ?? card.manaCost,
+    producedMana: card.producedMana,
     typeLine,
     colorIdentity: truth.colorIdentity,
     oracleText,
@@ -339,6 +346,7 @@ function legalNonlandCorpus(args: {
   const ids: string[] = [];
   for (const card of args.catalog.byOracleId.values()) {
     if (card.oracleId === args.commanderOracleId) continue;
+    if (/\b(?:Attraction|Contraption)\b/.test(card.typeLine ?? "")) continue;
     if (args.prohibitedOracleIds.has(card.oracleId)) continue;
     if (args.setRestrictions && !cardMatchesDeckSetRestrictions(card, args.setRestrictions)) continue;
     if (!isCurrentlyCommanderLegal(card)) continue;
@@ -457,6 +465,7 @@ function retrieveRequirementPool(args: {
   corpusOracleIdSet?: Set<string> | null;
   /** Supplied only when the caller enabled bracket-aware power ranking. */
   bracketPower?: BracketPowerContextV11 | null;
+  matchFit?: (facts:CanonicalCardFactsV11)=>CanonicalCardFactsV11["fitPick"];
 }): RequirementPoolV11 {
   const profile = ROLE_SEARCH_PROFILES[args.requirement.requirementId] ?? {
     extraTokens: tokenize(args.requirement.primaryRole),
@@ -481,6 +490,8 @@ function retrieveRequirementPool(args: {
       resolution.commanderLegal &&
       resolution.colorLegal &&
       !resolution.excludedByGuardrail &&
+      resolution.oracleId !== args.commander.oracleId &&
+      args.corpusOracleIdSet?.has(resolution.oracleId) !== false &&
       !args.prohibitedOracleIds.has(resolution.oracleId) &&
       // An architect naming a Game Changer must not smuggle one into a bracket
       // whose hard rules allow none.
@@ -512,7 +523,8 @@ function retrieveRequirementPool(args: {
     if (power.excluded) continue;
     scored.push({
       oracleId,
-      score: ranked.score + power.bonus,
+      // An illustration cannot qualify a card for an otherwise unrelated slot.
+      score: ranked.score + power.bonus + (ranked.functionalMatch ? args.matchFit?.(facts)?.bonus??0 : 0),
       functionalMatch: ranked.functionalMatch,
     });
   }
@@ -588,6 +600,7 @@ function resolveLandName(args: {
     catalog: args.catalog,
   });
   if (!isCanonicalLandForDeckPartition(truth)) return null;
+  if (card.layout !== "modal_dfc" && !/\bLand\b/.test((card.typeLine??"").split("//")[0])) return null;
   if (!isCurrentlyCommanderLegal(card)) return null;
   if (!paperMetaForOracle(args.catalog, identity.oracleId).paperEligible) return null;
   const landColorIdentity = isBasicLandName(truth.name)
@@ -595,7 +608,7 @@ function resolveLandName(args: {
     : truth.colorIdentity;
   if (!commanderLegalInIdentity(landColorIdentity, args.commanderColorIdentity)) return null;
   const lower = identity.canonicalName.toLowerCase();
-  const isBasic = lower === "forest" || lower === "swamp";
+  const isBasic = isBasicLandName(truth.name);
   return {
     name: identity.canonicalName,
     oracleId: identity.oracleId,
@@ -608,6 +621,8 @@ function resolveLandName(args: {
 }
 
 function buildLandPool(args: {
+  goal: ReturnType<typeof landGoal>;
+  prohibitedOracleIds: Set<string>;
   contract: RetrievalContractV11;
   catalog: DeckResolutionCatalog;
   commanderColorIdentity: string[];
@@ -615,53 +630,13 @@ function buildLandPool(args: {
 }): LandPoolV11 {
   const landPlan = args.contract.landPlan;
   const targetCount = args.contract.landSlotsRequired || Number(landPlan.target ?? 36);
-  const basicSlots: Record<string, number> = Object.fromEntries(BASIC_LAND_KINDS.map((b) => [b.kind, 0]));
-  const architecture = Array.isArray(landPlan.architecture) ? landPlan.architecture : [];
-  for (const row of architecture) {
-    if (!row || typeof row !== "object") continue;
-    const role = String((row as { role?: string }).role ?? "").toLowerCase();
-    const count = Number((row as { count?: number }).count ?? 0);
-    for (const basic of BASIC_LAND_KINDS) {
-      if (role.includes(basic.roleHint)) basicSlots[basic.kind] = count;
-    }
-  }
-
   const identity = args.commanderColorIdentity;
-  const hasIdentitySlot = BASIC_LAND_KINDS.some(
-    (basic) => basicSlots[basic.kind] > 0 && commanderLegalInIdentity(basic.colors, identity),
-  );
-  if (!hasIdentitySlot) {
-    // maxCopies is a hard ceiling on how many of a basic the deck may ever
-    // hold, not a target. These were five hand-tuned constants, and Swamp's was
-    // 7 against Forest's 14, so a mono-black deck could never hold an eighth
-    // Swamp — the "only seven basic Swamps" defect the Head Professor kept
-    // reporting on Mikaeus builds, which no land repair could fix because the
-    // pool forbade the fix. A single-colour deck gets a ceiling derived from
-    // its land count instead.
-    const monoColorCap = Math.max(16, Math.round(targetCount * 0.5));
-    for (const basic of BASIC_LAND_KINDS) {
-      if (!commanderLegalInIdentity(basic.colors, identity)) continue;
-      if (identity.length === 1) {
-        basicSlots[basic.kind] = Math.max(basicSlots[basic.kind]!, monoColorCap);
-        continue;
-      }
-      if (basic.kind === "forest" && identity.includes("G")) basicSlots.forest = Math.max(basicSlots.forest, 14);
-      if (basic.kind === "swamp" && identity.includes("B")) basicSlots.swamp = Math.max(basicSlots.swamp, 7);
-      if (basic.kind === "plains" && identity.includes("W")) basicSlots.plains = Math.max(basicSlots.plains, 10);
-      if (basic.kind === "island" && identity.includes("U")) basicSlots.island = Math.max(basicSlots.island, 10);
-      if (basic.kind === "mountain" && identity.includes("R")) basicSlots.mountain = Math.max(basicSlots.mountain, 10);
-    }
-  }
-
-  let redirectedOffColorBasicSlots = 0;
   const entries: LandPoolEntryV11[] = [];
+  // The architecture describes a target mix. A legal basic remains available
+  // for every slot so a price cap never forces a premium nonbasic.
   for (const basic of BASIC_LAND_KINDS) {
-    const slots = basicSlots[basic.kind];
-    if (slots <= 0) continue;
-    if (!commanderLegalInIdentity(basic.colors, identity)) {
-      redirectedOffColorBasicSlots += slots;
-      continue;
-    }
+    if (!commanderLegalInIdentity(basic.colors, identity)) continue;
+    if (basic.kind === "wastes" && identity.length > 0) continue;
     entries.push({
       name: basic.name,
       oracleId:
@@ -669,19 +644,10 @@ function buildLandPool(args: {
       isBasic: true,
       basicKind:
         basic.kind === "forest" ? "forest" : basic.kind === "swamp" ? "swamp" : null,
-      maxCopies: slots,
+      maxCopies: targetCount,
       category: "basic",
       resolved: true,
     });
-  }
-
-  if (redirectedOffColorBasicSlots > 0) {
-    const primaryBasic =
-      entries.find((entry) => entry.isBasic && entry.basicKind === "forest") ??
-      entries.find((entry) => entry.isBasic);
-    if (primaryBasic) {
-      primaryBasic.maxCopies += redirectedOffColorBasicSlots;
-    }
   }
 
   const addNamed = (names: unknown, category: LandPoolEntryV11["category"]) => {
@@ -694,12 +660,21 @@ function buildLandPool(args: {
         commanderColorIdentity: args.commanderColorIdentity,
         category,
       });
-      if (resolved) entries.push(resolved);
+      if (!resolved || entries.some(e=>e.oracleId===resolved.oracleId) || args.prohibitedOracleIds.has(resolved.oracleId)) continue;
+      const card = args.catalog.byOracleId.get(resolved.oracleId)!;
+      if (args.setRestrictions && !cardMatchesDeckSetRestrictions(card,args.setRestrictions)) continue;
+      const func = landFunction(combinedGoldenOracleText(card),identity);
+      if(func.offColor) continue;
+      resolved.category = func.fetch ? "fetch" : category;
+      if(func.bounce) resolved.bounce=true;
+      entries.push(resolved);
     }
   };
 
   addNamed(landPlan.preferredDuals, "dual");
-  addNamed(landPlan.preferredFlexibleLands, "fetch");
+  addNamed(landPlan.preferredFlexibleLands, "other");
+  addNamed(landPlan.preferredFetchlands, "other");
+  addNamed(landPlan.preferredFetchLands, "other");
   addNamed(landPlan.preferredUtilityLands, "utility");
 
   const seen = new Set<string>();
@@ -711,7 +686,8 @@ function buildLandPool(args: {
     nonBasicOracleIds.push(entry.oracleId);
   }
 
-  if (nonBasicOracleIds.length < 15) {
+  // Expand by function even when the architect has already named many lands.
+  {
     // Legality alone is not enough here. A colorless land has an empty color
     // identity, so it satisfies any identity check, and this backfill used to
     // walk the catalog in whatever order it happened to be in — which is how a
@@ -719,7 +695,10 @@ function buildLandPool(args: {
     // basic Forest, Plains, or Island. Rank on whether the land can actually
     // cast the deck's spells, and drop the ones that never could.
     const backfill: Array<{ card: CatalogCardV11; rank: number }> = [];
+    const fetches: typeof backfill = [];
+    const bounce: typeof backfill = [];
     for (const card of args.catalog.byOracleId.values()) {
+      if (!/\bLand\b/.test((card.typeLine ?? "").split("//")[0]) || isBasicLandName(card.canonicalName) || args.prohibitedOracleIds.has(card.oracleId)) continue;
       const truth = resolveCanonicalCardTruthV4164({
         name: card.canonicalName,
         oracleId: card.oracleId,
@@ -739,14 +718,39 @@ function buildLandPool(args: {
       });
       if (isLandUnusableInIdentityV1(profile)) continue;
 
-      backfill.push({ card, rank: landManaQualityRankV1(profile) });
+      const f = landFunction(combinedGoldenOracleText(card),identity);
+      if (f.offColor) continue;
+      if(f.fetch) {
+        const simple = /\{T\}, Sacrifice this land: Search your library for a basic land card/i.test(card.oracleText??"");
+        fetches.push({ card,rank:Number(f.free)*6 + Number(f.broad)*3 + f.colors.length*2 +
+          Number(simple)*4 - Number(profile.entersTapped) - Number(/\bpay \d life\b[^.]*battlefield tapped/i.test(card.oracleText??""))*2 });
+      } else if(f.bounce) {
+        bounce.push({card,rank:profile.untappedIdentityColors.length});
+      } else {
+        const colors = new Set(profile.untappedIdentityColors.concat(profile.conditionalIdentityColors));
+        const text=card.oracleText??"";
+        const plain=ordinaryFixingLand(card.typeLine??"",text);
+        const costly=/opponent gains control|deals [3-9] damage to you|sacrifice this land|sacrifice two/i.test(text);
+        const premium=plain && !profile.entersTapped ? 90 : 0;
+        backfill.push({ card, rank: landManaQualityRankV1(profile) + colors.size*20 + premium - (costly ? 120 : 0) });
+      }
     }
 
     backfill.sort((a, b) => b.rank - a.rank || a.card.canonicalName.localeCompare(b.card.canonicalName));
 
-    for (const { card } of backfill) {
-      if (nonBasicOracleIds.length >= 40) break;
+    const goal = args.goal;
+    const wanted = Math.max(goal.requestedFetches,goal.landfall ? 10 : 0);
+    const countFetch = entries.filter(e=>e.category==="fetch").length;
+    const desired = wanted ? Math.max(0,wanted+4-countFetch) : 0;
+    const options = [
+      ...fetches.sort((a,b)=>b.rank-a.rank||a.card.canonicalName.localeCompare(b.card.canonicalName)).slice(0,desired),
+      ...bounce.sort((a,b)=>b.rank-a.rank||a.card.canonicalName.localeCompare(b.card.canonicalName)).slice(0,goal.landfall?4:0),
+    ];
+    const stop = Math.max(27, nonBasicOracleIds.length + options.length);
+    for (const { card } of [...options,...backfill]) {
+      if (nonBasicOracleIds.length >= stop) break;
       if (seen.has(card.oracleId)) continue;
+      const f=landFunction(combinedGoldenOracleText(card),identity);
       seen.add(card.oracleId);
       entries.push({
         name: card.canonicalName,
@@ -754,7 +758,8 @@ function buildLandPool(args: {
         isBasic: false,
         basicKind: null,
         maxCopies: 1,
-        category: "other",
+        category: f.fetch ? "fetch" : "other",
+        ...(f.bounce?{bounce:true}:{}),
         resolved: true,
       });
       nonBasicOracleIds.push(card.oracleId);
@@ -774,6 +779,7 @@ function buildLandPool(args: {
 }
 
 export function runSolDirectedRetrievalV11(args: {
+  matchFit?: (facts:CanonicalCardFactsV11)=>CanonicalCardFactsV11["fitPick"];
   contract: RetrievalContractV11;
   catalog: DeckResolutionCatalog;
   commander: CommanderBlueprintV417;
@@ -836,7 +842,7 @@ export function runSolDirectedRetrievalV11(args: {
     args.semanticNeighborExpansionEnabled === true &&
     !!args.semanticNeighbors &&
     args.semanticNeighbors.size > 0;
-  const corpusOracleIdSet = neighborExpansionActive ? new Set(corpusOracleIds) : null;
+  const corpusOracleIdSet = new Set(corpusOracleIds);
 
   const bracketPower: BracketPowerContextV11 | null =
     args.bracketPowerRankingEnabled === true && args.requestedBracket != null
@@ -861,6 +867,7 @@ export function runSolDirectedRetrievalV11(args: {
         corpusOracleIds,
         dictionary,
         userSemanticPreferences: args.userSemanticPreferences,
+        matchFit:args.matchFit,
         semanticNeighbors: neighborExpansionActive ? args.semanticNeighbors : null,
         corpusOracleIdSet,
         bracketPower,
@@ -868,12 +875,62 @@ export function runSolDirectedRetrievalV11(args: {
     );
   }
 
+  const goal = landGoal(args.contract,args.commander);
+  const slots = fuelSlots(args.contract.cardRequirements,goal.landfall);
+  const demands=commanderDemands(args.commander);
+  const recoverySlots = args.contract.cardRequirements.filter(r=>{
+    const role=(r.requirementId+" "+r.primaryRole).replaceAll("_"," ");
+    return /recovery|rebuild|reanimat|recursion/i.test(role) &&
+      /creature|tribal|kindred/i.test([role,...r.naturalLanguageRequirements].join(" "));
+  });
+  if (slots.length || demands.length || recoverySlots.length) {
+    const legal=[...dictionary.values()].filter(c=>corpusOracleIdSet.has(c.oracleId) && !bracketPowerForOracleV11(bracketPower,c.oracleId).excluded);
+    const fuel=slots.length?findLandFuel(legal):[];
+    const inputs=demands.map(d=>({...d,eligible:legal.filter(d.accepts)}));
+    const resourceCost = (c: CanonicalCardFactsV11) => {
+      const burden = /\b(?:as an additional cost|unless you|at the beginning of your upkeep, sacrifice|you lose the game)/i.test(c.oracleText);
+      const zeroWithX = c.manaValue===0 && /\{X\}/.test(args.catalog.byOracleId.get(c.oracleId)?.manaCost??"");
+      const value = /\b(?:draw a card|scry \d|add \{|create (?:a|two)\b|damage to each opponent)\b/i.test(c.oracleText);
+      return (c.manaValue??20) + Number(burden)*3 + Number(zeroWithX)*3 - Number(value);
+    };
+    for (const pool of requirementPools) {
+      const additional=slots.some(r=>r.requirementId===pool.requirementId)?[...fuel]:[];
+      const needsRecovery=recoverySlots.some(r=>r.requirementId===pool.requirementId);
+      if(needsRecovery){
+        const recovery=legal.filter(returnsCreatures).sort((a,b)=>resourceCost(a)-resourceCost(b)||a.name.localeCompare(b.name));
+        additional.push(...recovery.slice(0,5));
+      }
+      // Widen only if a requirement lacks directly matching options. Keep the
+      // Architect's examples. Leave specific gates (mana/time) explicit.
+      for(const d of inputs) {
+        if(needsRecovery)continue;
+        if(!d.role.test(pool.requirementId+" "+pool.primaryRole))continue;
+        const existing = pool.oracleIds.filter(id=>d.accepts(dictionary.get(id)!)).length;
+        const missing = Math.min(8,2*pool.requestedCount-existing);
+        if(missing<=0)continue;
+        const cheap = d.eligible.filter(c=>!pool.oracleIds.includes(c.oracleId))
+          .sort((a,b)=>resourceCost(a)-resourceCost(b)||a.name.localeCompare(b.name));
+        additional.push(...cheap.slice(0,missing));
+      }
+      for (const card of additional) {
+        if(pool.oracleIds.includes(card.oracleId)) continue;
+        pool.semanticOracleIds.push(card.oracleId);
+        pool.oracleIds.push(card.oracleId);
+      }
+    }
+  }
   const uniqueSet = new Set<string>();
   for (const pool of requirementPools) {
-    for (const id of pool.oracleIds) uniqueSet.add(id);
+    for (const id of pool.oracleIds) {
+      uniqueSet.add(id);
+      const card=dictionary.get(id);
+      if(card) (card.retrievedFor ??= []).push(pool.requirementId);
+    }
   }
 
   const landPool = buildLandPool({
+    goal,
+    prohibitedOracleIds,
     contract: args.contract,
     catalog: args.catalog,
     commanderColorIdentity: args.commander.colorIdentity,
@@ -891,6 +948,7 @@ export function runSolDirectedRetrievalV11(args: {
       oracleId,
       name: card.canonicalName,
       manaValue: card.manaValue ?? card.cmc ?? 0,
+      producedMana:card.producedMana,
       typeLine,
       colorIdentity: card.colorIdentity ?? [],
       oracleText,
@@ -901,6 +959,13 @@ export function runSolDirectedRetrievalV11(args: {
     });
   }
 
+  if(args.matchFit)for(const id of [...uniqueSet,...landPool.nonBasicOracleIds]){
+    const card=dictionary.get(id);
+    if(card){
+      const evidence=args.matchFit(card);
+      if(evidence)card.fitPick=evidence;
+    }
+  }
   return {
     version: PROFESSOR_SOL_DIRECTED_TYPES_V1_1_VERSION,
     candidateDictionary: Object.fromEntries(dictionary.entries()),

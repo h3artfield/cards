@@ -58,7 +58,7 @@ export function CommanderSelectScreen({
         <p className="text-center text-[10px] uppercase tracking-[0.25em] text-amber-700/70">Professor</p>
         <h1 className="mt-2 text-center text-3xl font-medium text-white">Choose Your Commander</h1>
         <p className="mt-2 text-center text-sm text-neutral-500">
-          Paper-legal commanders only — professors brew from oracle facts, RAG, and model knowledge.
+          Search paper commanders by name or type. Try <code>t:vehicle</code> or <code>t:spacecraft</code>.
         </p>
 
         <label className="mx-auto mt-6 block max-w-md text-left">

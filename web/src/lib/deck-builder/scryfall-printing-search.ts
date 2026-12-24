@@ -2,6 +2,8 @@ import { catalogCardFromScryfall } from "./scryfall-catalog";
 import type { CatalogCard } from "./types";
 import { scryfallFetch } from "../processing/scryfall-client";
 
+import { enrichSld } from "../inventory/sld-rainbow";
+
 export interface ScryfallPrintingSearchHit {
   scryfallId: string;
   name: string;
@@ -9,6 +11,7 @@ export interface ScryfallPrintingSearchHit {
   setCode: string;
   collectorNumber: string;
   rarity?: string;
+  artist?: string;
   imageNormal?: string;
   language?: string;
   typeLine?: string;
@@ -18,6 +21,7 @@ export interface ScryfallPrintingSearchHit {
   prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null };
   /** TCGplayer's product id for the non-foil and foil of this printing, when Scryfall has it. */
   tcgplayerId?: string;
+  tcgplayerRainbowId?: string;
   /** TCGplayer's product id for the etched foil, which it lists as a product of its own. */
   tcgplayerEtchedId?: string;
 }
@@ -41,6 +45,7 @@ function toHit(card: CatalogCard, raw: Record<string, unknown>): ScryfallPrintin
     setCode: card.set,
     collectorNumber: card.collectorNumber,
     rarity: card.rarity,
+    artist: card.artist,
     imageNormal: card.imageNormal,
     language: typeof raw.lang === "string" ? raw.lang : undefined,
     typeLine: card.typeLine,
@@ -147,7 +152,7 @@ export async function lookupScryfallPrintingById(
     if (!res.ok) return null;
     const raw = (await res.json()) as Record<string, unknown>;
     const card = catalogCardFromScryfall(raw);
-    return card ? toHit(card, raw) : null;
+    return card ? await enrichSld(toHit(card, raw)) : null;
   } catch {
     return null;
   }

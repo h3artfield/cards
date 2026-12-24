@@ -22,12 +22,12 @@ export function isProfessorSolDirectedNeighborExpansionEnabled(): boolean {
 }
 
 /**
- * Server-only — set PROFESSOR_SOL_DIRECTED_BRACKET_POWER_RANKING_ENABLED=true to let the
+ * Server-only — by default let the
  * requested bracket reorder requirement pools by tournament play rate and drop Game Changers
- * from brackets whose hard rules allow none. Off means retrieval ranks purely on role fit.
+ * from brackets whose hard rules allow none. Explicit false disables the power bonus.
  */
 export function isProfessorSolDirectedBracketPowerRankingEnabled(): boolean {
-  return process.env.PROFESSOR_SOL_DIRECTED_BRACKET_POWER_RANKING_ENABLED === "true";
+  return (process.env.PROFESSOR_SOL_DIRECTED_BRACKET_POWER_RANKING_ENABLED ?? "true") === "true";
 }
 
 /**

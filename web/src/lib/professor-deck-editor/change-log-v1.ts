@@ -81,8 +81,12 @@ export function describeDeckChangeV1(
         undo: card ? [{ op: "setCopies", cardKey: op.cardKey, copies: card.copies }] : [],
       };
     }
+    case "setFitBrief":
+      return {summary:op.brief?"Changed the Fit Check theme":"Cleared the Fit Check theme",
+        actionLabel:"Restore theme",undo:[{op:"setFitBrief",brief:before.fitBrief??null}]};
     case "setPrinting": {
-      const card = before.cards.find((row) => row.cardKey === op.cardKey);
+      const card = [before.commander,before.partner].find(row=>row&&deckCardKeyV1(row)===op.cardKey)
+        ?? before.cards.find((row) => row.cardKey === op.cardKey);
       return {
         summary: `Changed the printing of ${card?.name ?? cardName(before, op.cardKey)}`,
         actionLabel: card ? "Restore printing" : null,
@@ -104,6 +108,8 @@ export function describeDeckChangeV1(
           },
         ],
       };
+    case "setArrangement":
+      return {summary: "Arranged the deck", actionLabel: null, undo: []};
     case "renameDeck":
       return {
         summary: `Renamed the deck to ${op.deckName.trim()}`,

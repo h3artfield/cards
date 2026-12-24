@@ -1,3 +1,5 @@
+import { imagePrintingId } from "../deck-builder/artist-credit";
+import { printingArtist } from "../deck-builder/printing-artists-server";
 import { resolveCatalogRows } from "../deck-builder/resolve-catalog-rows";
 import { deckBuilderStore } from "../deck-builder/deck-builder-store";
 import {
@@ -50,6 +52,10 @@ export async function withBinderDeckHints(cards: CollectionCard[]): Promise<Coll
       ...card,
       typeLine,
       canBeCommander,
+      artist: category === "magic"
+        ? cat?.artist ?? printingArtist(card.scryfallId ||
+            (card.catalogSource === "scryfall" && card.catalogId) || imagePrintingId(card.frontImageUrl)) ?? card.artist
+        : card.artist,
       ...(cat
         ? {
             colors: cat.colors ?? [],

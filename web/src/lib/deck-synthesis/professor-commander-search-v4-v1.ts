@@ -4,7 +4,7 @@
 import { normalizeOracleName } from "@/lib/deck-builder/golden-catalog/normalize-name";
 import type { DeckResolutionCatalog } from "../../../scripts/lib/load-deck-resolution-catalog";
 import { resolveBenchmarkCommanderName } from "./benchmark-commander-resolver-v1";
-import { auditProfessorBrewCommanderEligibility } from "./professor-brew-commander-resolver-v4-4-v1";
+import { auditProfessorBrewCommanderEligibility } from "./commander-paper-eligibility";
 
 export const PROFESSOR_COMMANDER_SEARCH_V4_V1_VERSION = "professor-commander-search-v4-v1";
 
@@ -15,6 +15,7 @@ export function buildPaperEligibleSoleCommanderNameSet(catalog: DeckResolutionCa
   for (const card of catalog.byOracleId.values()) {
     if (auditProfessorBrewCommanderEligibility(catalog, card).ok) {
       names.add(normalizeOracleName(card.canonicalName));
+      if (card.canonicalName.includes("//")) names.add(normalizeOracleName(card.canonicalName.split("//")[0]));
     }
   }
   return names;

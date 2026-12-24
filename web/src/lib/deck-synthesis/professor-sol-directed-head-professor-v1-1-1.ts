@@ -1,3 +1,8 @@
+import {buildManaEvidence} from "./professor-build-mana";
+import {rulesExample} from "./professor-rules-example";
+import {selfMillOnly} from "./professor-review-integrity";
+import {engineEvidence} from "./professor-engine-evidence";
+import { combatError, checkClose, closePlanSchema, closeProtocol, type ClosePlan } from "./professor-close-check";
 import {auditList} from "./professor-decision";
 import {packageAudit} from "../semantic-visualization/access";
 import { professorBrief } from "../professor-deck-editor/bulletins-server";
@@ -40,6 +45,8 @@ export const PROFESSOR_SOL_DIRECTED_HEAD_PROFESSOR_V1_1_1_VERSION =
   "professor-sol-directed-head-professor-v1-1-1";
 
 export type SolDirectedHeadProfessorWholeDeckVerdictV111 = {
+  closePlan?:ClosePlan;
+  budget?:import("./professor-budget").BudgetReport;
   evidence?:ReturnType<typeof auditList>;
   classification: "CONSTRUCTION_SUCCESS" | "OPTIONAL_REFINEMENT" | "CONSTRUCTION_DEFECT";
   bracketFit: string;
@@ -61,6 +68,7 @@ const HEAD_PROFESSOR_WHOLE_DECK_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
+    closePlan:closePlanSchema,
     classification: {
       type: "string",
       enum: ["CONSTRUCTION_SUCCESS", "OPTIONAL_REFINEMENT", "CONSTRUCTION_DEFECT"],
@@ -80,6 +88,7 @@ const HEAD_PROFESSOR_WHOLE_DECK_SCHEMA = {
     selfBuildQuestionAnswer: { type: "string" },
   },
   required: [
+    "closePlan",
     "classification",
     "bracketFit",
     "strategyCoherence",
@@ -102,7 +111,8 @@ const HEAD_PROFESSOR_SYSTEM_V111 = `You are GPT-5.6 Luna Head Professor performi
 You are evaluating whether a two-call Sol-directed construction (Architect + Constructor) produced a genuinely good Commander deck.
 You are NOT rescuing construction. Do not propose rebuilding the deck from scratch unless classification is CONSTRUCTION_DEFECT.
 
-Use architectRequirementRealization and selected cards with canonical Oracle facts as authoritative strategic evidence.
+Only the actual constructedDeck is authoritative. The architect plan, slot labels and earlier paths are hypotheses. Ignore absent cards, even aliases, except in explicit optional suggestions. Check every claimed role against Oracle facts. Explain whether the commander is essential, a multiplier or support (harmony). Describe what still works after removal, recast tax (+2 per prior command-zone cast), the moment opponents will want to intervene and a way to protect it.
+Describe a realistic line and its failure cases in winConditionAssessment, using the separate closeProtocol for arithmetic. Prefer a small board by turns 4–7 with two or three supporting permanents over an implausibly full board. Count the commander itself if its type qualifies. A library search cannot find a commander in its command zone. Trigger doublers multiply the number of triggers, not their individual amount. A single-target trigger affects exactly one seat. Never count mill as a win without the failed draw. For mill count each target separately and distinguish targeted and table-wide triggers. Empty libraries usually lose on a failed draw. Halving a library rarely empties it. For sacrifices use actual power including 0, and subtract lost engine pieces. Avoid conflating land entries with spells cast. Mark incomplete lines as pressure and say which missing resource prevents a finish. Never claim a fallback is independent unless you can show the numbers without the commander. Pay attention to the player's bracket experience and budget. Role counts alone cannot earn a high grade.
 Ignore legacyHeuristicAudit counts — they are NON_AUTHORITATIVE_DIAGNOSTIC and may disagree with Architect allocations.
 
 Adjudicate the deck as a whole. Do not independently grade all 99 cards in isolation.
@@ -121,6 +131,8 @@ requiredChanges vs optionalChanges:
 When deckPreferences constrain the card pool (for example only Lord of the Rings or Hobbit sets), grade leniently on role-allocation perfection. If slot counts are met, cards are legal, and the list respects deckPreferences, prefer OPTIONAL_REFINEMENT over CONSTRUCTION_DEFECT unless the deck is fundamentally unplayable. Do not require off-preference staples that violate deckPreferences.
 
 reasoningSummary is the customer-facing pilot brief — 2 to 4 short sentences for the player who will sit down with this list. Say how the deck wins, give one or two early/mid piloting tips, and name the key combo or variant lines if they are in the 99. Do not write a construction verdict, allocation recap, or a sentence that starts by describing what the deck "is built to" do.
+
+Always use the complete name of each card in descriptive prose, even on second mention. Another card can share a word in a title. Use the same full name in the close setup, waves and answer window.
 
 Every assessment field (bracketFit through resilienceAssessment, optionalChanges, selfBuildQuestionAnswer) is shown to the player. Write about the cards and how the deck plays. Never mention the Architect, the Constructor, requirement allocations, slot counts, or package density; those are build internals the player has never seen.
 
@@ -148,6 +160,8 @@ function buildCanonicalDeckEvidence(args: {
       structuralNecessity: card.structuralNecessity,
       typeLine: truth.typeLine,
       manaValue: truth.manaValue,
+      manaCost: golden?.manaCost,
+      power: golden?.power, toughness: golden?.toughness,
       colorIdentity: truth.colorIdentity,
       oracleText: golden ? combinedGoldenOracleText(golden) : truth.oracleText,
     };
@@ -196,6 +210,8 @@ export function normalizeHeadProfessorVerdictV111(
   const verified=e&&Array.isArray(e.sequences)&&e.sequences.every(line=>line&&typeof line.title==="string"&&Array.isArray(line.steps)&&line.steps.every(s=>typeof s==="string")&&Array.isArray(line.names)&&typeof line.breakPoint==="string")&&(!e.trigger||Array.isArray(e.trigger.types))&&[e.library,e.lands,e.early,e.fast].every(Number.isFinite);
   return {
     ...(verified?{evidence:e}:{}),
+    ...(rec.closePlan && typeof rec.closePlan==="object" ? {closePlan:rec.closePlan as ClosePlan}:{}),
+    ...(rec.budget && typeof rec.budget==="object" ? {budget:rec.budget as import("./professor-budget").BudgetReport}:{}),
     classification,
     bracketFit: asString(rec.bracketFit),
     strategyCoherence: asString(rec.strategyCoherence),
@@ -265,16 +281,33 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
   catalog: DeckResolutionCatalog;
   onFeed?: SolDirectedAgentFeedV111;
 }): Promise<{
+  reviewedDeck: SolDirectedConstructedDeckV11;
   verdict: SolDirectedHeadProfessorWholeDeckVerdictV111;
   /** Which cards the shipped review named that the deck does not contain. */
   grounding: VerdictCardGroundingV1;
   record: SolDirectedModelCallRecordV1;
 }> {
+  const reviewedDeck = structuredClone(args.deck);
   const evidence=evidenceForList(args);
+  const rules=[args.commander,...buildCanonicalDeckEvidence(args),...args.deck.lands.map(c=>{
+    const fact=args.catalog.byNormalizedName.get(normalizeOracleName(c.name))?.[0];
+    return {name:c.name,typeLine:fact?.typeLine??"Land",oracleText:fact?.oracleText??""};
+  })];
+  const example=rulesExample(rules);
+  const {deckFitEvidence}=await import("./build-fit-server");
   const userPrompt = JSON.stringify(
     {
       purpose: args.reviewingOriginal?"GRADE_UNCHANGED_LIST":"HEAD_PROFESSOR_WHOLE_DECK_ADJUDICATION",
       measuredEvidence:evidence,
+      manaEvidence:buildManaEvidence(args.deck,args.catalog),
+      manaRule:"In manaAssessment explain the most demanding early cost using the measured source counts, including delayed lands and real fetch targets. Check the ramp payment first. State the limits of any rehearsal. Do not present it as a guaranteed cast or a win rate.",
+      fitReview:deckFitEvidence(args.architectRawPlan,args.deck,[args.commander,...buildCanonicalDeckEvidence(args).map(c=>({...c,typeLine:c.typeLine??""}))],args.deckPreferences),
+      selfMillOnly:buildCanonicalDeckEvidence(args).filter(c=>selfMillOnly(c.oracleText??"")).map(c=>c.name),
+      direction:"Self-mill fills your graveyard. Never count it as opponent library pressure. Confirm every named card against its actual type, targets, timing and owner, even if the plan or map disagrees. A partial example must identify omitted triggers. For mill assume 80 cards per seat unless earlier pressure is itemized.",
+      closeProtocol,
+      example,
+      examplePolicy:example?"The supplied example will be shown verbatim. Set closePlan.metric to other with empty waves and starting. Use winConditionAssessment to explain development, a second route, disruption and how to scale from this exact board. Do not give a competing ledger or another count. When an effect allows any number of target players, include all legal opponents.":"Prefer a small, attainable board. Count cards needed compared with natural draws. Avoid claiming a typical setup turn without accounting for cards drawn. For damage, only record events that reduce life. Never include creation, setup or unspent mana as damage waves. For any token attack use kind token, source = the exact creator, never the anthem, check token subtypes. Trigger doublers create additional triggers, not larger effects. Once put on the stack, triggers generally remain even after removal. Describe alternatives in winConditionAssessment without repeating any count.",
+      functionalEvidence: engineEvidence([args.commander,...buildCanonicalDeckEvidence(args).map(c=>({...c,oracleText:c.oracleText??"",printedPower:c.power??undefined})),...args.deck.lands.map(c=>({name:c.name,typeLine:"Land",oracleText:args.catalog.byNormalizedName.get(normalizeOracleName(c.name))?.[0]?.oracleText??""}))], args.commander.colorIdentity, /landfall/i.test(args.deckTheme??""),args.deck),
       gradingProtocol:"Grade A through F, allowing + or -. A requires a coherent finish, early development, interaction and recovery with a credible plan after commander removal. B has a coherent line but a material weakness. C has a repeated bottleneck. D or F requires a fundamental failure. Write the letter only in grade. Distinguish access from executing or winning. Cite one actual sequence, timing and answer window, and describe your alternative if interrupted. Use a real curve and support count. Explain the weakest dimension with evidence. An unmatched line is not proof a deck cannot win.",
       mapAccess:packageAudit(args.deck.commander,buildCanonicalDeckEvidence({deck:args.deck,catalog:args.catalog}),[],args.deck.landCount),
       wizardsUpdates: await professorBrief([args.deck.commander.name,...args.deck.nonlands.map(c=>c.name),...args.deck.lands.map(c=>c.name)]),
@@ -291,20 +324,15 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
       winPreference: args.winPreference?.trim() || null,
       commanderStyle: args.commanderStyle?.trim() || null,
       deckPreferences:args.reviewingOriginal?null:args.deckPreferences?.trim()||null,
-      architectRawPlan: args.architectRawPlan,
+      intent: "The planned card menu is withheld. Only cards in constructedDeck and commander are in play.",
       retrievalContract: {
-        strategicThesis: args.retrievalContract.strategicThesis,
-        cardRequirements: args.retrievalContract.cardRequirements,
-        comboAndPowerGuardrails: args.retrievalContract.comboAndPowerGuardrails,
-        tutorPolicy: args.retrievalContract.tutorPolicy,
+        requestedJobs:args.retrievalContract.cardRequirements.map(c=>({id:c.requirementId,count:c.requestedCount})),
       },
       constructedDeck: {
         landCount: args.deck.landCount,
-        lands: args.deck.lands,
-        nonlands: buildCanonicalDeckEvidence({ deck: args.deck, catalog: args.catalog }),
-        primaryWinPaths: args.deck.primaryWinPaths,
-        secondaryWinPaths: args.deck.secondaryWinPaths,
-        expectedPlayPattern: args.deck.expectedPlayPattern,
+        lands: args.deck.lands.map(land=>({...land,oracleText:args.catalog.byNormalizedName.get(normalizeOracleName(land.name))?.[0]?.oracleText})),
+        // Grade from Oracle evidence, independent of the constructor's proposed interactions.
+        nonlands: buildCanonicalDeckEvidence(args).map(({name,oracleId,typeLine,manaValue,manaCost,power,toughness,colorIdentity,oracleText})=>({name,oracleId,typeLine,manaValue,manaCost,power,toughness,colorIdentity,oracleText})),
       },
       deterministicLegality: {
         pass: args.validation.pass,
@@ -343,7 +371,9 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
   // on, and the player has no way to tell which parts to trust. One corrective
   // re-ask, naming the offending cards, then ship whichever pass is grounded.
   const deckCardNames = collectSolDirectedDeckCardNames(args.deck);
+  const printedNames=new Set(deckCardNames.flatMap(n=>[n,...n.split(" // ")]).map(n=>normalizeOracleName(n)));
   const isRealCardName = (name: string): boolean =>
+    printedNames.has(normalizeOracleName(name)) ||
     args.catalog.byNormalizedName.has(normalizeOracleName(name));
 
   // A missing grade is a failed review. Never promote a partial answer to OPTIONAL_REFINEMENT.
@@ -357,13 +387,14 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
   });
   let groundingRetryRecord: { model: string; callId: string | null } | null = null;
 
-  if (!grounding.grounded) {
+  const invalidMath=(v:typeof verdict)=>!!v.closePlan && v.closePlan.metric!=="other"&&(!checkClose(v.closePlan,deckCardNames)||!!combatError(v.closePlan,rules));
+  if (!grounding.grounded || invalidMath(verdict)) {
     const offDeck = [...new Set(grounding.descriptiveViolations.map((v) => v.cited))];
     await args.onFeed?.status(
-      `Review cited ${offDeck.length} card(s) not in the deck (${offDeck.join(", ")}) — asking for a correction…`,
+      !offDeck.length ? "Checking the distribution of effects across opponents…" : `Review cited ${offDeck.length} card(s) not in the deck (${offDeck.join(", ")}) — asking for a correction…`,
     );
 
-    const correctedPrompt = `${userPrompt}\n\n${buildGroundingCorrectionNoticeV1(grounding)}`;
+    const correctedPrompt = `${userPrompt}\n\n${buildGroundingCorrectionNoticeV1(grounding)}\n${combatError(verdict.closePlan,rules)??""} Recalculate the close with only listed source names and whole attacker assignments. If an amount cannot be verified, use other instead.`;
     try {
       const retry = await callHeadProfessorJsonV48<SolDirectedHeadProfessorWholeDeckVerdictV111>({
         system: HEAD_PROFESSOR_SYSTEM_V111,
@@ -384,7 +415,7 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
 
       // Keep the retry only when it is actually better, so a correction pass
       // cannot make the review worse than the one it replaced.
-      if (usable(retry.parsed)&&retryGrounding.descriptiveViolations.length < grounding.descriptiveViolations.length) {
+      if (usable(retry.parsed) && (retryGrounding.descriptiveViolations.length < grounding.descriptiveViolations.length || (retryGrounding.grounded&&invalidMath(verdict)&&!invalidMath(retry.parsed)))) {
         verdict = retry.parsed;
         grounding = retryGrounding;
         groundingRetryRecord = { model: retry.model, callId: retry.callId ?? null };
@@ -405,14 +436,32 @@ export async function runSolDirectedHeadProfessorWholeDeckV111(args: {
     }
   }
 
+  const modelAnswer=verdict;
+  if(example) verdict={...verdict,closePlan:example};
+  const calculation=checkClose(verdict.closePlan,deckCardNames);
+  const publish = normalizeHeadProfessorVerdictV111(verdict) ?? verdict;
+  if(!calculation||invalidMath(verdict)) delete publish.closePlan;
+  if(calculation&&!invalidMath(verdict)) publish.winConditionAssessment += "\n"+calculation.text;
+  else if(invalidMath(verdict)) publish.winConditionAssessment = "I couldn’t verify a legal distribution across the table. Treat this line as setup only.";
+  // Do not pass unverified references into any published assessment.
+  for(const v of grounding.descriptiveViolations){
+    const key=v.field as keyof typeof publish;
+    if(key==="winConditionAssessment"||key==="closePlan"){
+      delete publish.closePlan;
+      if(key==="closePlan" && !grounding.descriptiveViolations.some(v=>v.field==="winConditionAssessment"))publish.winConditionAssessment=verdict.winConditionAssessment;
+    }
+    if(key==="offPlanCards") publish.offPlanCards=[];
+    else if(typeof publish[key]==="string") Object.assign(publish,{[key]:"This part of the review needs a new check against the final cards."});
+  }
   return {
-    verdict: {...(normalizeHeadProfessorVerdictV111(verdict) ?? verdict),evidence},
+    reviewedDeck,
+    verdict: {...publish,evidence},
     grounding,
     record: {
       purpose: "HEAD_PROFESSOR",
       systemPrompt: HEAD_PROFESSOR_SYSTEM_V111,
       userPrompt,
-      rawResponse: verdict,
+      rawResponse: modelAnswer,
       model: groundingRetryRecord?.model ?? model,
       callId: groundingRetryRecord?.callId ?? callId,
       latencyMs: Date.now() - startedAt,

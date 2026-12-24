@@ -1,5 +1,6 @@
 "use client";
 
+import {usePlayerWorkspace} from "./usePlayerWorkspace";
 import { useCallback, useSyncExternalStore } from "react";
 import {
   PILE_STORAGE_PREFIX,
@@ -51,51 +52,17 @@ function subscribe(onChange: () => void): () => void {
 }
 
 export function usePile(slug: string) {
-  const cards = useSyncExternalStore(
-    subscribe,
-    () => snapshot(slug),
-    () => EMPTY,
-  );
-
-  const add = useCallback(
-    (card: PileCard) => {
-      commit(slug, addPileCard(snapshot(slug), card));
-    },
-    [slug],
-  );
-
-  const addMany = useCallback(
-    (incoming: PileCard[]) => {
-      commit(slug, addManyPileCards(snapshot(slug), incoming));
-    },
-    [slug],
-  );
-
-  const remove = useCallback(
-    (inventoryItemId: string) => {
-      commit(slug, removePileCard(snapshot(slug), inventoryItemId));
-    },
-    [slug],
-  );
-
-  const toggle = useCallback(
-    (card: PileCard) => {
-      commit(slug, togglePileCard(snapshot(slug), card));
-    },
-    [slug],
-  );
-
-  const clear = useCallback(() => {
-    commit(slug, []);
-  }, [slug]);
-
-  return {
-    cards,
-    count: cards.length,
-    add,
-    addMany,
-    remove,
-    toggle,
-    clear,
-  };
+  const {owner,values,put,loading}=usePlayerWorkspace(slug);
+  const guest=useSyncExternalStore(subscribe,()=>owner||loading?EMPTY:snapshot(slug),()=>EMPTY);
+  const cards=owner?values.pile??EMPTY:guest;
+  const update=useCallback((fn:(rows:PileCard[])=>PileCard[])=>{
+    if(owner)put("pile",old=>fn(old??EMPTY));
+    else if(!loading)commit(slug,fn(snapshot(slug)));
+  },[owner,loading,slug,put]);
+  const add=useCallback((card:PileCard)=>update(old=>addPileCard(old,card)),[update]);
+  const addMany=useCallback((items:PileCard[])=>update(old=>addManyPileCards(old,items)),[update]);
+  const remove=useCallback((id:string)=>update(old=>removePileCard(old,id)),[update]);
+  const toggle=useCallback((card:PileCard)=>update(old=>togglePileCard(old,card)),[update]);
+  const clear=useCallback(()=>update(()=>[]),[update]);
+  return {cards,count:cards.length,add,addMany,remove,toggle,clear};
 }

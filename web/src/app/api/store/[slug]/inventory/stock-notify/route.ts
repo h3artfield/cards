@@ -1,51 +1,56 @@
-import { NextRequest } from "next/server";
-import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
+import type { NextRequest } from "next/server";
+import { jsonError, handleRouteError } from "@/lib/api-utils";
+import { loadCustomer, requireCustomerSession } from "@/lib/auth/customer-auth";
 import {
-  loadCustomer,
-  requireCustomerSession,
-} from "@/lib/auth/customer-auth";
-import {
-  boundStoreName,
   customerCanActAtStore,
   storeMismatchResponse,
+  boundStoreName,
 } from "@/lib/auth/customer-store-binding";
 import { resolveStoreBySlug } from "@/lib/deck-builder/deck-builder-service";
-import { createStockNotifyRequest } from "@/lib/inventory/stock-notify-store";
+import { createStockNotifyRequest, stockWatchlist } from "@/lib/inventory/stock-notify-store";
+import { stockNotifyPoolKey } from "@/lib/inventory/stock-notify-match";
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ slug: string }> },
-) {
+const valid = (v: unknown): v is string =>
+  typeof v === "string" && v.length <= 256 && !!stockNotifyPoolKey(v) && !/[\u0000-\u001f]/.test(v);
+const reply = (value: unknown) =>
+  Response.json(value, { headers: { "Cache-Control": "private, no-store" } });
+async function handle(req: NextRequest, context: { params: Promise<{ slug: string }> }) {
   try {
+    const { slug } = await context.params;
     const session = requireCustomerSession(req);
     if (session instanceof Response) return session;
-
-    const { slug } = await params;
     const store = await resolveStoreBySlug(slug);
     if (!store) return jsonError("Store not found", 404);
-
-    const customer = await loadCustomer(session.customerId);
-    if (!customer?.email) return jsonError("Customer email required", 400);
-    if (!customerCanActAtStore(customer, store.id)) {
-      return storeMismatchResponse(await boundStoreName(customer));
+    const player = await loadCustomer(session.customerId);
+    if (!player?.email) return jsonError("Customer email required", 400);
+    if (!customerCanActAtStore(player, store.id)) {
+      return storeMismatchResponse(await boundStoreName(player));
     }
-
-    const body = (await req.json()) as { cardNames?: string[] };
-    const cardNames = Array.isArray(body.cardNames) ? body.cardNames : [];
-    if (cardNames.length === 0) {
-      return jsonError("cardNames required", 400);
-    }
-
-    const request = await createStockNotifyRequest({
+    const owner = {
       customerId: session.customerId,
-      customerEmail: customer.email,
       storeId: store.id,
       storeSlug: slug,
-      cardNames,
-    });
-
-    return jsonOk({ ok: true, requestId: request.id, cardCount: request.cardNames.length });
-  } catch (err) {
-    return handleRouteError(err);
+      customerEmail: player.email,
+    };
+    if (req.method === "GET") return reply(await stockWatchlist(owner));
+    if (!req.headers.get("content-type")?.includes("application/json"))
+      return jsonError("Expected JSON", 415);
+    const body = await req.json().catch(() => null);
+    if (req.method === "POST") {
+      const names: unknown = body?.cardNames;
+      if (!Array.isArray(names) || !names.length || names.length > 1000 || !names.every(valid))
+        return jsonError("Provide up to 1,000 card names.", 400);
+      return reply({ ok: true, ...(await createStockNotifyRequest({ ...owner, cardNames: names })) });
+    }
+    const action = body?.action;
+    if (action === "pause" || action === "resume") return reply(await stockWatchlist(owner, { action }));
+    if ((action === "stop" || action === "watch") && valid(body.name))
+      return reply(await stockWatchlist(owner, { action, name: body.name }));
+    return jsonError("Unknown watchlist action", 400);
+  } catch (error) {
+    return handleRouteError(error);
   }
 }
+export const GET = handle;
+export const POST = handle;
+export const PATCH = handle;

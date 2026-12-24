@@ -1,5 +1,6 @@
 "use client";
 
+import { usePrintingArtistControls } from "./PrintingArtistControls";
 import type { CollectionImportCandidate } from "@/lib/collection/collection-import-parse";
 import {
   COLLECTION_FINISH_LABELS,
@@ -24,6 +25,7 @@ export function CollectionPrintingPicker({
   busyId?: string | null;
   onPick: (scryfallId: string, finish: CollectionFinish) => void;
 }) {
+  const {controls,matches} = usePrintingArtistControls(candidates, "Default order");
   if (!candidates.length) {
     return <p className="mt-3 text-sm text-neutral-500">No printings found.</p>;
   }
@@ -37,8 +39,9 @@ export function CollectionPrintingPicker({
   return (
     <>
     <p className="mt-3 text-sm font-semibold text-white">{label}</p>
+    {controls}
     <ul className="mt-3 max-h-[36rem] space-y-2 overflow-y-auto">
-      {candidates.map((hit) => {
+      {matches.map((hit) => {
         const finishes = finishesFromUnknown(hit.finishes);
         return (
           <li
@@ -58,7 +61,7 @@ export function CollectionPrintingPicker({
             <span className="min-w-0 flex-1 text-left">
               <span className="block text-sm leading-snug text-white">{hit.name}</span>
               <span className="mt-1 block text-xs leading-snug text-neutral-500">
-                {printingMeta(hit)}
+                {printingMeta(hit)}{hit.artist && " · Art by " + hit.artist}
               </span>
               <span className="mt-3 flex flex-wrap gap-2">
                 {finishes.map((finish) => (

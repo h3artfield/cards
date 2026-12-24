@@ -1,4 +1,5 @@
 "use client";
+import { usePrintingArtistControls } from "@/components/collection/PrintingArtistControls";
 import { OracleExplain } from "../OracleExplain";
 
 import { useEffect, useState } from "react";
@@ -30,6 +31,7 @@ export function PrintingPicker({
   onClear: () => void;
 }) {
   const [printings, setPrintings] = useState<ListedPrinting[] | null>(null);
+  const {controls,matches} = usePrintingArtistControls(printings ?? [], "In stock first");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,6 +47,7 @@ export function PrintingPicker({
         const data = (await res.json()) as {
           printings?: Array<{
             scryfallId: string;
+            artist?: string;
             setCode: string;
             setName?: string;
             collectorNumber: string;
@@ -56,7 +59,7 @@ export function PrintingPicker({
         const rows = (data.printings ?? [])
           .filter((row) => row.imageNormal && row.scryfallId)
           .map((row) => ({ ...row, inStock: stocked.has(row.scryfallId) }));
-        rows.sort((a, b) => Number(b.inStock) - Number(a.inStock) || (a.language === "en" ? -1 : 1));
+        rows.sort((a, b) => Number(b.inStock) - Number(a.inStock) || Number(b.language === "en") - Number(a.language === "en"));
         setPrintings(rows);
       })
       .catch(() => {
@@ -75,8 +78,9 @@ export function PrintingPicker({
       <button type="button" className="professor-mtg-pop-item text-xs" onClick={onClear}>
         Shop default
       </button>
+      {controls}
       <div className="grid max-h-[28rem] grid-cols-2 gap-2 overflow-y-auto p-2">
-        {printings.map((printing) => {
+        {matches.map((printing) => {
           const selected = selectedId === printing.scryfallId;
           const label = `${printing.setCode.toUpperCase()} #${printing.collectorNumber}${
             printing.language && printing.language !== "en" ? ` · ${printing.language}` : ""
@@ -89,7 +93,7 @@ export function PrintingPicker({
                 selected ? "bg-[rgba(224,180,76,0.16)] ring-2 ring-[var(--accent)]" : "hover:bg-[rgba(224,180,76,0.08)]"
               }`}
               aria-pressed={selected}
-              aria-label={label}
+              aria-label={label + (printing.artist ? " · Art by " + printing.artist : "")}
               onClick={() => onSelect(printing)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -99,6 +103,7 @@ export function PrintingPicker({
                 className="aspect-[5/7] w-full rounded-[4.5%] object-cover shadow-md"
               />
               <span className="mt-1 block truncate text-[11px] leading-tight">{label}</span>
+              {printing.artist && <span className="mt-1 block text-[11px] leading-tight">Art by {printing.artist}</span>}
               {printing.inStock ? (
                 <span className="block text-[10px] text-[var(--ok)]">In stock</span>
               ) : null}

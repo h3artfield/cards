@@ -1,6 +1,7 @@
 import { applyDeckEditOpsV1 } from "../src/lib/professor-deck-editor/ops-v1";
 import { editableCardsFromConstructedDeckV1 } from "../src/lib/professor-deck-editor/from-build-v1";
 import assert from "node:assert/strict";
+import { inOrder, pileId, readArrangement, reposition } from "../src/components/professor/deck-editor/pile-order";
 import {
   fanEntries,
   livePieces,
@@ -114,3 +115,18 @@ const forests=bag.filter(c=>c.name==="Forest");
 assert.equal(fanEntries(forests.slice(0,7),true,true).length,7);
 assert.equal(fanEntries(cards,true,false).length,100);
 assert.equal(fanEntries(cards,false,false).length,cards.length);
+
+// Arrange visible slots without changing the deck, even during a filtered search.
+const all = ["a", "hidden", "b", "c"];
+const arranged = reposition(all, ["a", "b", "c"], "a", "c");
+assert.deepEqual(arranged, ["b", "hidden", "c", "a"]);
+assert.deepEqual(reposition(arranged!, ["b", "c", "a"], "a", "b"), all);
+assert.equal(reposition(all, all, "a", "a"), null);
+assert.equal(reposition(all, all, "a", "deleted"), null);
+assert.equal(pileId("Type", "Creatures"), pileId("Type and Tag", "Creatures"));
+assert.notEqual(pileId("Type", "Creatures"), pileId("Artist", "Creatures"));
+const orderSaved = readArrangement(JSON.stringify({active:true, base:"mana", piles:{main:arranged}}));
+const afterEdit = ["a", "b", "new"].map(key => ({key}));
+assert.deepEqual(inOrder(afterEdit, orderSaved?.piles.main).map(c => c.key), ["b", "a", "new"]);
+assert.deepEqual(afterEdit.map(c => c.key), ["a", "b", "new"]);
+assert.equal(readArrangement("{"), null);

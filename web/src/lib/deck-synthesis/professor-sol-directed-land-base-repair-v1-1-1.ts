@@ -2,6 +2,7 @@
  * Deterministic land-base repair — Constructor/Critic cannot always fix mana bases.
  */
 import { commanderLegalInIdentity } from "@/lib/semantic-visualization/filters-v1";
+import { requestedFetchCount } from "./professor-engine-evidence";
 import { resolveCanonicalCardTruthV4164 } from "./professor-canonical-card-truth-v4-16-4-v1";
 import { isCanonicalLandForDeckPartition } from "./professor-canonical-deck-partition-v1";
 import { basicLandColorIdentity, isBasicLandName } from "./professor-commander-legality-v4-9-v1";
@@ -232,7 +233,7 @@ function architectureTargetsFromContract(contract: RetrievalContractV11): {
   dual: number;
   basic: number;
 } {
-  const targets = { fetch: 0, dual: 0, basic: 0 };
+  const targets = { fetch: requestedFetchCount(contract.landPlan??{},contract.landSlotsRequired??99), dual: 0, basic: 0 };
   const architecture = (contract.landPlan as { architecture?: Array<{ role?: string; count?: number }> })
     ?.architecture;
   if (!Array.isArray(architecture)) return targets;
@@ -240,8 +241,7 @@ function architectureTargetsFromContract(contract: RetrievalContractV11): {
     const role = String(row.role ?? "").toLowerCase();
     const count = Number(row.count ?? 0);
     if (count <= 0) continue;
-    if (role.includes("fetch")) targets.fetch += count;
-    else if (role.includes("dual") || role.includes("shock") || role.includes("triome") || role.includes("multicolor")) {
+    if (role.includes("dual") || role.includes("shock") || role.includes("triome") || role.includes("multicolor")) {
       targets.dual += count;
     } else if (role.includes("basic") || role.includes("forest") || role.includes("swamp") || role.includes("mountain") || role.includes("island") || role.includes("plains")) {
       targets.basic += count;
@@ -253,7 +253,7 @@ function architectureTargetsFromContract(contract: RetrievalContractV11): {
 function parseFetchMinimumFromText(texts: string[]): number {
   let min = 0;
   for (const text of texts) {
-    const match = text.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*(?:\+|\s*or more\s*)?\s*fetch/i);
+    const match = text.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s*(?:\+|\s*or more\s*)?\s*fetch(?:es|lands?)?\b(?![- ]targets?)/i);
     if (!match?.[1]) continue;
     const parsed = WORD_NUMBERS[match[1].toLowerCase()] ?? Number(match[1]);
     if (Number.isFinite(parsed)) min = Math.max(min, parsed);
@@ -348,8 +348,6 @@ function repairPremiumLandPackage(args: {
   const architecture = architectureTargetsFromContract(args.contract);
   const professorTexts = [
     ...(args.professorVerdict?.requiredChanges ?? []),
-    args.professorVerdict?.manaAssessment ?? "",
-    args.professorVerdict?.reasoningSummary ?? "",
   ];
   const fetchTarget = Math.max(architecture.fetch, parseFetchMinimumFromText(professorTexts));
   const dualTarget = architecture.dual;
@@ -369,6 +367,10 @@ function repairPremiumLandPackage(args: {
         targets: upgradeTargets,
         preferCategories: [category],
       });
+      // A fetch target and the ability that finds it are separate resources.
+      // Never destroy the planned basic supply to meet another soft target.
+      const basics = countDeckLandCategory(args.deck,args.landPool,"basic");
+      if(architecture.basic>0 && basics<=architecture.basic) break;
       const cutName = pickBasicLandToCut(args.deck) ?? args.deck.lands.find((land) => {
         const kind = findLandPoolEntry(args.landPool, land.name)?.category;
         return land.copies > 0 && kind !== "fetch" && kind !== "dual";
@@ -377,35 +379,6 @@ function repairPremiumLandPackage(args: {
       const swap = replaceLandWithEntry({ deck: args.deck, cutName, addEntry });
       if (!swap) break;
       repairs.push(`${category} upgrade: ${swap}`);
-    }
-  }
-
-  return repairs;
-}
-
-function rebalanceMulticolorBasics(args: {
-  deck: SolDirectedConstructedDeckV11;
-  landPool: LandPoolV11;
-  colorIdentity: string[];
-}): string[] {
-  const repairs: string[] = [];
-  if (args.colorIdentity.length < 2) return repairs;
-
-  const basicEntries = identityBasicEntries(args.landPool, args.colorIdentity);
-  if (basicEntries.length === 0) return repairs;
-
-  const forestCopies = countBasicCopies(args.deck, "forest");
-  const perColorTarget = Math.max(4, Math.floor(args.deck.landCount / Math.max(2, args.colorIdentity.length + 1)));
-  if (forestCopies <= perColorTarget + 4) return repairs;
-
-  for (const entry of basicEntries) {
-    if (normalizeCardNameForMatch(entry.name) === normalizeCardNameForMatch("Forest")) continue;
-    const deficit = perColorTarget - landCopiesForEntry(args.deck, entry);
-    const surplus = countBasicCopies(args.deck, "forest") - perColorTarget;
-    for (let i = 0; i < Math.min(deficit, surplus, 99); i++) {
-      const swap = replaceLandWithEntry({ deck: args.deck, cutName: "Forest", addEntry: entry });
-      if (!swap) break;
-      repairs.push(`color balance: ${swap}`);
     }
   }
 
@@ -616,13 +589,8 @@ export function repairSolDirectedLandBaseV111(args: {
       colorIdentity,
     }),
   );
-  repairs.push(
-    ...rebalanceMulticolorBasics({
-      deck,
-      landPool: args.landPool,
-      colorIdentity,
-    }),
-  );
+  // Final source balancing uses actual colored costs and draw rehearsals in
+  // prepareForReview, once the nonlands and budget have settled.
   repairs.push(
     ...repairMonoColorBasicPackage({
       deck,

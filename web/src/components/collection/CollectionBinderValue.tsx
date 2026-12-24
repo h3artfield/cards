@@ -13,17 +13,6 @@ function money(n?: number): string {
 
 const VALUE_FRESH_MS = 6 * 60 * 60 * 1000;
 
-function rememberedValue(slug: string, game: string): CollectionValuePayload | null {
-  try {
-    const raw = sessionStorage.getItem(`tgl-binder-value:${slug}:${game}`);
-    if (!raw) return null;
-    const saved = JSON.parse(raw) as CollectionValuePayload;
-    return typeof saved?.tcgLowTotal === "number" ? saved : null;
-  } catch {
-    return null;
-  }
-}
-
 export function CollectionBinderValue({
   slug,
   game,
@@ -46,31 +35,25 @@ export function CollectionBinderValue({
   const [error, setError] = useState<string | null>(null);
   const onPricedRef = useRef(onPriced);
   const onTotalRef = useRef(onTotal);
-  onPricedRef.current = onPriced;
-  onTotalRef.current = onTotal;
+  useEffect(()=>{
+    onPricedRef.current = onPriced;
+    onTotalRef.current = onTotal;
+  },[onPriced,onTotal]);
 
   useEffect(() => {
     let active = true;
-    setError(null);
     const url = `/api/store/${encodeURIComponent(slug)}/collection/value?game=${encodeURIComponent(game)}`;
     const controller = new AbortController();
 
     function apply(payload: CollectionValuePayload) {
+      setError(null);
       setData(payload);
       const prices: Record<string, number> = {};
       for (const line of payload.lines ?? []) prices[line.id] = line.price;
       onPricedRef.current?.(prices);
       onTotalRef.current?.(payload.tcgLowTotal ?? null);
       setLoading(false);
-      try {
-        sessionStorage.setItem(`tgl-binder-value:${slug}:${game}`, JSON.stringify(payload));
-      } catch {
-        /* The total still shows for this visit. */
-      }
     }
-
-    const remembered = rememberedValue(slug, game);
-    if (remembered) apply(remembered);
 
     apiFetch<CollectionValuePayload>(url, { signal: controller.signal })
       .then(async (payload) => {

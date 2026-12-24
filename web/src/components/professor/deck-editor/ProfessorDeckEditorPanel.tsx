@@ -70,6 +70,7 @@ import { CardRevealOverlay } from "./CardRevealOverlay";
 import { DeckInsightDrawer } from "./DeckInsightDrawer";
 import { DeckRegradePanelV1 } from "./DeckRegradePanelV1";
 import type { DeckEditorKeyV1 } from "./deck-key-v1";
+import { usePrintingArtists } from "./usePrintingArtists";
 import { useCardEnrichment } from "./useCardEnrichment";
 import { useCart } from "@/hooks/useCart";
 import { useDeckEditor } from "./useDeckEditor";
@@ -191,8 +192,7 @@ function ProfessorDeckEditorBody({
     return urls;
   }, [deck, enrichment.imageUrls, enrichment.inventoryByName]);
   const synergy = useDeckSynergy({ slug, buildId, deckId, revision: deck?.revision ?? null });
-  // The same cart the shop's inventory page uses — it is keyed by store slug in
-  // localStorage, so a card dropped in here is waiting on the inventory page.
+  // The shop and Professor share the signed-in player's store cart.
   const cart = useCart(slug);
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -531,13 +531,14 @@ function ProfessorDeckEditorBody({
   // Prices come from the enrichment pass, so grouping and sorting by price only
   // becomes available as those responses land. Cards without a price sort last
   // rather than sorting as free.
+  const credits = usePrintingArtists(deck, displayImageUrls, selectedMode==="artist" || sortMode==="artist");
   const groupingContext = useMemo<GroupingContextV1>(() => {
     const priceByName = new Map<string, number>();
     for (const [name, price] of Object.entries(enrichment.tcgPricesByName ?? {})) {
       if (price > 0) priceByName.set(name.toLowerCase(), price);
     }
-    return { markerLabels, priceByName };
-  }, [enrichment.tcgPricesByName, markerLabels]);
+    return { markerLabels, priceByName, artists:credits.artists };
+  }, [enrichment.tcgPricesByName, markerLabels, credits.artists]);
 
   const roleBoardGroups = useMemo(() => {
     const buckets = new Map<string, DeckEditorCard[]>();
@@ -1477,7 +1478,7 @@ export function ProfessorDeckEditorPanel(props: ComponentProps<typeof ProfessorD
  * confirmation that needs acknowledging is worse than no confirmation.
  */
 function DeckEditorToast({ editor }: { editor: ReturnType<typeof useDeckEditor> }) {
-  const { notice, saving, dismissNotice } = editor;
+  const { notice, saving, savingLayout, dismissNotice } = editor;
 
   useEffect(() => {
     if (!notice || notice.kind !== "info") return;
@@ -1485,7 +1486,7 @@ function DeckEditorToast({ editor }: { editor: ReturnType<typeof useDeckEditor> 
     return () => clearTimeout(timer);
   }, [notice, dismissNotice]);
 
-  if (!notice && !saving) return null;
+  if (!notice && !saving && !savingLayout) return null;
 
   return (
     <div className="pointer-events-none sticky bottom-3 z-30 flex justify-end px-4 sm:px-5">
@@ -1497,7 +1498,7 @@ function DeckEditorToast({ editor }: { editor: ReturnType<typeof useDeckEditor> 
         }`}
       >
         <span className={notice?.kind === "error" ? "text-[#f0a8a0]" : "professor-mtg-body"}>
-          {notice?.message ?? "Saving…"}
+          {notice?.message ?? (savingLayout && !saving ? "Saving layout…" : "Saving…")}
         </span>
         {notice?.undo?.length ? (
           <button

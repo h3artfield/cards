@@ -1,11 +1,12 @@
 "use client";
-import Link from "next/link";
 import { ProfessorEvents } from "@/components/professor/ProfessorEvents";
 import { ShelfCartReview } from "@/components/professor/ShelfCartReview";
+import { deckDialogue } from "@/lib/professor-deck-editor/conversation-memory";
 import { ResultActions, useResultMemory } from "@/components/professor/ResultActions";
 import { estimateDisplay, resultAction } from "@/lib/professor-deck-editor/result-memory";
 import { ArtworkResults } from "@/components/professor/ArtworkResults";
 import {groupWorkshopActions,planWorkshopEdits,editActionLabel,type WorkshopAction} from "@/lib/professor-deck-editor/workshop-actions";
+import {useDeckWorkspace} from "./useDeckWorkspace";
 import {useCoachPlan,CoachPanel} from "./CoachPlan"
 import {TournamentHandoff} from "./TournamentHandoff"
 import {experimentRequest} from "@/lib/professor-deck-editor/experiments"
@@ -37,12 +38,15 @@ import {
   type Plan,
 } from "@/lib/professor-deck-editor/workshop";
 import { CardAtlas, ReportPlay } from "./CardAtlas";
-import { deckCardKeyV1, deckColorIdentityV1 } from "@/lib/professor-deck-editor/types-v1";
+import { choicePrinting as coachPrinting } from "@/lib/professor-deck-editor/fit-coach";
+import { resolvePrinting } from "@/lib/professor-deck-editor/coach-fit-evidence";
+import { deckCardKeyV1, deckColorIdentityV1, deckLibrarySizeV1, mainboardLibraryCountV1 } from "@/lib/professor-deck-editor/types-v1";
 import { useCart } from "@/hooks/useCart";
 import { OracleExplain } from "../OracleExplain";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { DeckEditorState } from "./useDeckEditor";
 import "./workshop.css";
+import {CommanderFog} from "./CommanderFog";
 import { CommanderChoice } from "./CommanderChoice";
 import type { ThemeChoice, ThemeConflict } from "@/lib/professor-deck-editor/retheme";
 import { ThemePreview, type Proposal, type Arrival, ExchangeHand, swapFilm } from "./ThemePreview";
@@ -50,6 +54,14 @@ import { choiceEvidence } from "@/lib/professor-deck-editor/coach-search";
 import { commanderReply, readTheme, type Redesign } from "@/lib/professor-deck-editor/retheme";
 import { Ink } from "./Ink";
 import { livePieces } from "./visual-library";
+import { previewExchange } from "@/lib/professor-deck-editor/workshop";
+import { isBasicLandNameV1 } from "@/lib/professor-deck-editor/types-v1";
+import type {DiscussionCard} from "@/lib/professor-deck-editor/discussion-cards";
+import {leaderExchange} from "@/lib/professor-deck-editor/leader-exchange";
+import {DiscussionCards} from "./DiscussionCards";
+import { ManaChange } from "./ManaChange";
+import { manaRepair } from "@/lib/professor-deck-editor/mana-repair";
+import { ManaTuning } from "./ManaTuning";
 import { VisualDeck, type DeckTools } from "./VisualDeck";
 import { DeckLoading } from "./DeckLoading";
 import { MorphingManaPips } from "./ManaPipMark";
@@ -61,17 +73,24 @@ import { WorkshopNetwork } from "./WorkshopNetwork";
 
 import { recentPurchases, creditMessage, pickupInstructions } from "@/lib/professor-deck-editor/customer-tools";
 import { inspectRows, toolLabel, type Tool } from "@/lib/professor-deck-editor/assistant-tools";
-import { ProfessorReading } from "./ProfessorReading";
+import { PilotNotes } from "./PilotNotes";
+import { DeckDiscovery } from "./DeckDiscovery";
+import {useFitPrints} from "./useFitPrints";
+
+import {fitCoachEvidence,choicePrinting} from "@/lib/professor-deck-editor/fit-coach";
+import { deckFit, fitLens, prospectiveFit, themesFor, type Brief } from "@/lib/professor-deck-editor/deck-fit";
+import { normalizeCardName, collectionCardQuantity } from "@/lib/collection/owned-index";
+import { ProfessorReading, useSavedReview } from "./ProfessorReading";
 
 import { useWorkshopHistory } from "./useWorkshopHistory";
 const tabs = ["Deck", "Report", "Matchups", "Table fit", "Card map", "Tune", "Draw odds", "Updates"] as const;
-const unanalyzedTabs = ["Deck", "Analyze", "Table fit"] as const;
+const unanalyzedTabs = ["Deck", "Analyze", "Table fit", "Tune"] as const;
 const goals: Goal[] = ["Balance", "Bracket", "Connections", ...jobs];
 type Tab = (typeof tabs)[number] | "Experiments" | "TopDeck" | "Analyze";
 const IDENTITY_WASH: Record<string, string> = {
   W: "rgba(212, 164, 48, 0.58)",
   U: "rgba(36, 108, 186, 0.52)",
-  B: "rgba(78, 52, 104, 0.50)",
+  B: "rgba(0, 0, 0, 0.88)",
   R: "rgba(196, 58, 46, 0.52)",
   G: "rgba(36, 132, 72, 0.52)",
 };
@@ -170,9 +189,6 @@ export function ProfessorWorkshop({ slug, editor, shop, tools }: Props) {
   const [error, fail] = useState("");
   const [retry, again] = useState(0);
   const deck = editor.payload!.deck;
-  const cart = useCart(slug);
-  const [offers, setOffers] = useState<StockOffer[]>([]);
-  const offersRef = useRef<StockOffer[]>([]);
   const endpoint =
     "/api/store/" +
     encodeURIComponent(slug) +
@@ -202,6 +218,8 @@ export function ProfessorWorkshop({ slug, editor, shop, tools }: Props) {
     return () => ctrl.abort();
   }, [endpoint, revision, data?.revision, editor.saving, retry]);
   return (
+    <>
+    <CommanderFog deck={deck} evidence={data}/>
     <section className="pw" aria-label="Professor workshop">
       <div>
         {error && data?.revision !== revision && (
@@ -218,9 +236,10 @@ export function ProfessorWorkshop({ slug, editor, shop, tools }: Props) {
             </button>
           </p>
         )}
-        <Session key={JSON.stringify([slug,deck.customerId,deck.deckId])} {...{ tools, shop, slug, editor, data: data ?? initial, endpoint, loaded: !!data, error }} />
+        <Session key={JSON.stringify([slug,deck.customerId,deck.deckId])} {...{ tools, shop, slug, editor, data: data ?? initial, endpoint, refreshEvidence:load, loaded: !!data, error }} />
       </div>
     </section>
+    </>
   );
 }
 
@@ -233,7 +252,12 @@ function Session({
   editor,
   data: raw,
   endpoint,
-}: Props & { data: Evidence; loaded: boolean; error: string; endpoint: string }) {
+  refreshEvidence,
+}: Props & { refreshEvidence:(data:Evidence)=>void; data: Evidence; loaded: boolean; error: string; endpoint: string }) {
+  const cart = useCart(slug);
+  // One snapshot per deck revision. Never let a later “yes” add an offer
+  // fetched for a previous deck state or a different account.
+  const [stockPreview, setStockPreview] = useState<{revision:number;cards:StockOffer[]}>();
   const [feed, setFeed] = useState<{ rows: Bulletin[]; latest: string | null }>(() => ({
     rows: officialNews([]),
     latest: null,
@@ -276,6 +300,7 @@ function Session({
   ).filter((c) => cautionFor(feed.rows, c.name));
 
   const { deck, legality } = editor.payload!;
+  const stockCards=stockPreview?.revision===deck.revision?stockPreview.cards:[];
   const awaitingAnalysis = deck.buildId == null && deck.professorReview?.status !== "complete";
   const visibleTabs = awaitingAnalysis ? unanalyzedTabs : tabs;
   const [analysisStarting, setAnalysisStarting] = useState(false);
@@ -304,7 +329,11 @@ function Session({
     return () => window.clearInterval(timer);
   }, [deck.professorReview?.status, editor]);
   const stale = !loaded || editor.saving || deck.revision !== data.revision;
-  const [tab, view] = useState<Tab>("Deck");
+  const [requestedTab, view] = useState<Tab>("Deck");
+  const tab:Tab=awaitingAnalysis
+    ? unanalyzedTabs.some(t=>t===requestedTab)?requestedTab:"Deck"
+    : requestedTab==="Analyze"?"Deck":requestedTab;
+  const assessment=useSavedReview(deck,slug,tab==="Report"||tab==="Matchups");
   useEffect(() => {
     const page = document.querySelector(".professor-mtg-page");
     if (!(page instanceof HTMLElement)) return;
@@ -322,13 +351,7 @@ function Session({
       page.style.removeProperty("--deck-ci-5");
     };
   }, [deck]);
-  useEffect(() => {
-    if (!awaitingAnalysis) {
-      if (tab === "Analyze") view("Deck");
-      return;
-    }
-    if (tab !== "Deck" && tab !== "Analyze" && tab !== "Table fit") view("Deck");
-  }, [awaitingAnalysis, tab]);
+
   const [mapMode, setMapMode] = useState("Catalog");
   const bridge = useDeckBridge(slug, editor, data.cards, tools?.store);
   const navRef = useRef<HTMLDivElement>(null);
@@ -350,14 +373,14 @@ function Session({
     ...check.reply?.result,
   });
   const [goalOverride, aim] = useState<Target | null>(null);
-  const target = goalOverride ?? targetList.find((t) => t === deck.bracket) ?? rating.number ?? 3;
+  const target = goalOverride ?? deck.fitBrief?.table ?? targetList.find((t) => t === deck.bracket) ?? rating.number ?? 3;
   function showEvidence() {
     view("Table fit");
     jump();
   }
 
   const [goal, prioritize] = useState<Goal>("Balance");
-  const [locked, lock] = useState<string[]>(() =>
+  const [localLocks, lock] = useState<string[]>(() =>
     deck.cards.filter((c) => c.markerIds.includes("build-around")).map((c) => c.name),
   );
 
@@ -379,81 +402,51 @@ function Session({
   const historySummary = summary.rev === data.revision ? summary.value : "";
   const recap = useCallback((value: string) => saveSummary({ rev: data.revision, value }), [data.revision]);
   const resultsMemory = useResultMemory(slug);
+  const deckMemory = useResultMemory(slug,deck.deckId);
+  const conversationReady=resultsMemory.ready&&deckMemory.ready;
   // Only fresh answers on this mounted deck may render tools. Shared turns are
   // read-only context, never a substitute for the live draft or transcript.
   const [thread, updateThread] = useState<Message[]>([]);
   const resetSeen = useRef(resultsMemory.resetKey);
+  const deckResetSeen=useRef(deckMemory.resetKey);
   const requestInFlight = useRef<AbortController | null>(null);
   function say(messages: Message[]) {
     if (resetSeen.current === resultsMemory.resetKey) updateThread(messages);
   }
   const scopeId=JSON.stringify([slug,deck.customerId,deck.deckId])
-  // Store only confirmed protections. The account scope is opaque and is
-  // validated by the server before use. Raw names, account IDs and deck IDs
-  // are never written by the pin store.
-  const pinOwner = resultsMemory.scope ? JSON.stringify([slug,resultsMemory.scope,deck.deckId]) : "";
-  const [loadedPins,setLoadedPins] = useState("");
-  const pinsReady = pinOwner === loadedPins;
-  const confirmed = useRef({key:"", ids:new Set<string>(), until:0});
-  useEffect(()=>{
-    if (!resultsMemory.ready || pinsReady) return;
-    let live=true;
-    async function restore(){
-      let key="",until=0;
-      const ids=new Set<string>();
-      try {
-        if(pinOwner && crypto.subtle){
-          const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pinOwner));
-          if (!live) return;
-          key="professor:pins:2:"+Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,"0")).join("");
-          const stored=JSON.parse(localStorage.getItem(key)??"null");
-          if (stored && Array.isArray(stored.ids) && Number.isSafeInteger(stored.until) && stored.until>Date.now()){
-            until=stored.until;
-            for(const c of deck.cards)
-              if(c.board==="mainboard" && c.oracleId && stored.ids.includes(c.oracleId))ids.add(c.oracleId);
-          }else if(stored) localStorage.removeItem(key);
-        }
-      }catch{ /* The workshop can still protect cards in memory. */ }
-      if(!live)return;
-      const restored=deck.cards.filter(c=>c.oracleId && ids.has(c.oracleId)).map(c=>c.name);
-      const defaults=deck.cards.filter(c=>c.markerIds.includes("build-around")).map(c=>c.name);
-      confirmed.current={key,ids,until};
-      lock(current=>[...new Set([...(loadedPins ? defaults : current), ...restored])]);
-      setLoadedPins(pinOwner);
-    }
-    void restore();
-    return ()=>{live=false};
-  },[resultsMemory.ready,pinsReady,pinOwner,loadedPins,deck.cards]);
-  function persistPins(state:typeof confirmed.current){
-    if(!state.key)return false;
-    try {
-      if(state.ids.size)localStorage.setItem(state.key,JSON.stringify({ids:[...state.ids],until:state.until}));
-      else localStorage.removeItem(state.key);
-      return true;
-    } catch{return false;}
+  const workspace=useDeckWorkspace(slug,deck,resultsMemory.scope,editor.applyOps);
+  const pinsReady=workspace.ready || !deck.customerId;
+  const preference=deck.fitBrief??null;
+  const protectedIds=workspace.values.pins;
+  const locked=useMemo(()=>{
+    if(!protectedIds || protectedIds.until<=Date.now())return localLocks;
+    const ids=new Set(protectedIds.ids);
+    return [...new Set([...localLocks,...deck.cards.filter(c=>c.board==="mainboard"&&c.oracleId&&ids.has(c.oracleId)).map(c=>c.name)])];
+  },[localLocks,protectedIds,deck.cards]);
+  function changePreference(next:Brief|null){
+    const applied=editor.applyOps([{op:"setFitBrief",brief:next}],{
+      undo:[{op:"setFitBrief",brief:preference}],message:next?"Fit Check theme saved.":"Theme cleared."
+    });
+    if(applied&&next?.table)aim(null);
+    return applied;
   }
   function protectNames(names:string[]){
-    lock(current=>[...new Set([...current,...names])]);
-    if(!pinOwner || !pinsReady)return false;
-    const state=confirmed.current;
-    const selected=deck.cards.filter(c=>c.board==="mainboard" && names.includes(c.name));
-    for(const c of selected)if(c.oracleId)state.ids.add(c.oracleId);
-    state.until=Date.now()+30*86400000;
-    return persistPins(state) && selected.length===names.length && selected.every(c=>!!c.oracleId);
+    const ids=deck.cards.filter(c=>c.board==="mainboard"&&names.includes(c.name)).flatMap(c=>c.oracleId?[c.oracleId]:[]);
+    const until=Date.now()+30*86400000;
+    const saved=workspace.put("pins",old=>({ids:[...new Set([...(old&&old.until>Date.now()?old.ids:[]),...ids])],until}));
+    if(ids.length!==names.length)lock(current=>[...new Set([...current,...names])]);
+    return saved&&ids.length===names.length;
   }
   function togglePin(name:string){
-    if(locked.includes(name))lock(locked.filter(n=>n!==name));
-    else protectNames([name]);
+    if(!locked.includes(name)){protectNames([name]);return}
+    lock(current=>current.filter(n=>n!==name));
+    const id=deck.cards.find(c=>c.name===name)?.oracleId;
+    if(id&&protectedIds?.ids.includes(id))workspace.put("pins",{...protectedIds,ids:protectedIds.ids.filter(i=>i!==id)});
+    const {style,plan}=workspace.values;
+    if(style?.locked.includes(name))workspace.put("style",{...style,locked:style.locked.filter(n=>n!==name)});
+    if(plan?.locks.includes(name))workspace.put("plan",{...plan,locks:plan.locks.filter(n=>n!==name)});
   }
-  useEffect(()=>{
-    if(!pinsReady || !pinOwner || !resultsMemory.ready)return;
-    const state=confirmed.current;
-    const before=state.ids.size;
-    for(const id of state.ids)
-      if(!deck.cards.some(c=>c.board==="mainboard"&&c.oracleId===id&&locked.includes(c.name)))state.ids.delete(id);
-    if(before!==state.ids.size)persistPins(state);
-  },[deck.cards,pinOwner,pinsReady,locked,resultsMemory.ready]);
- const style=useStyle(scopeId,p=>{prioritize(p.goal);lock(current=>[...new Set([...current,...p.locked.filter(name=>deck.cards.some(c=>c.name===name))])])})
+ const style=useStyle(scopeId,workspace,p=>{prioritize(p.goal);lock(current=>[...new Set([...current,...p.locked.filter(name=>deck.cards.some(c=>c.name===name))])])})
  const [budgetRequest,limitTrials]=useState(0)
  function experiment(){view("Experiments");jump()}
  const [text, type] = useState("");
@@ -502,7 +495,7 @@ function Session({
   const d = useMemo(() => diagnose(data.cards, target, data.pairs), [data, target]);
   const size = d.n + data.cards.filter((c) => c.isCommander).length;
   const full = size === 100;
-  const options = data.cards.filter((c) => !c.isCommander && c.quantity === 1 && !locked.includes(c.name));
+  const options = data.cards.filter((c) => !c.isCommander && (c.quantity === 1 || isBasicLandNameV1(c.name)) && !locked.includes(c.name));
   const focus = options.some((c) => c.name === cut) ? cut : "";
   const inputs = useMemo(() => ({ data, goal, target, locked, focus }), [data, goal, target, locked, focus]);
   const [savedBundle, setBundle] = useState<{
@@ -521,7 +514,7 @@ function Session({
   const after = useMemo(
     () =>
       plan
-        ? diagnose([...data.cards.filter((c) => c.key !== plan.out?.key), plan.add], target, pending!.pairs)
+        ? diagnose(previewExchange(data.cards,plan), target, pending!.pairs)
         : null,
     [plan, data, target, pending],
   );
@@ -549,6 +542,21 @@ function Session({
     ];
     return choices.filter((p, i) => choices.findIndex((c) => c.add.name === p.add.name) === i);
   }, [linkedPlans, data, focus, goal, plans, locked, target]);
+  const inferred=useMemo(()=>themesFor(data.cards),[data.cards]);
+  const fitIntent=preference??deck.fitSuggestion??inferred.initial;
+  const printLookup=useFitPrints(slug,deck,data.cards,fitIntent,tools?.images,data.pool);
+  const fitPrints=printLookup.prints;
+  function currentFit(){
+    return stale||!loaded?undefined:fitCoachEvidence(data.cards,data.pool,preference,fitPrints,d,deck.fitSuggestion);
+  }
+  const themePlans=useMemo(()=>{
+    if(tab!=="Report")return mapPlans;
+    const lens=fitLens(data.cards,fitIntent,fitPrints);
+    const grades=new Map(data.cards.map(c=>[c,lens.grade(c)??0]));
+    for(const c of data.pool)grades.set(c,prospectiveFit(c,lens,fitPrints));
+    const forTheme=planChanges(data,target,"Connections",locked,"",c=>grades.get(c)??0);
+    return [...forTheme,...mapPlans];
+  },[data,fitIntent,tab,target,locked,mapPlans,fitPrints]);
   const network = (
     <WorkshopNetwork
       slug={slug}
@@ -632,8 +640,9 @@ function Session({
     tell("");
     preview(null);
     try {
-      const body = await lookupExact(name);
-      const add: Piece | undefined = body.pool[0];
+      const existing=data.cards.find(c=>isBasicLandNameV1(c.name)&&c.name.toLowerCase()===name.trim().toLowerCase()&&!c.unknown);
+      const body=existing?{pool:[{...existing,quantity:1}],pairs:data.pairs}:await lookupExact(name);
+      const add = body.pool.find(c=>[c.name,c.name.split(" // ")[0]].some(n=>n.toLowerCase()===name.trim().toLowerCase()));
       if (!add)
         throw Error(
           "No eligible match. Check exact spelling, colors, legality and cards already in your deck or cuts.",
@@ -641,6 +650,8 @@ function Session({
       await coach.checkAdditions([add]);
       const out = options.find((c) => c.name === outgoing) ?? null;
       if (full && !out) throw Error("Choose which card you would replace first.");
+      if(out?.key===add.key)throw Error("Choose a different addition.");
+      if(currentRevision.current!==deck.revision)throw Error("The deck changed. Preview this exchange again.");
       if (messages)
         say([
           ...messages,
@@ -653,7 +664,7 @@ function Session({
           },
         ]);
       stage(
-        { out, add, weight: 0, reason: "Your pick · " + (jobsOf(add).join(", ") || add.typeLine) },
+        { out, add, existingCopies:existing?.quantity, weight: 0, reason: "Your pick · " + (jobsOf(add).join(", ") || add.typeLine) },
         body.pairs,
       );
     } catch (e) {
@@ -713,7 +724,7 @@ function Session({
           locked,
           activePlan:coach.session?.rules,
           memoryScope: resultsMemory.scope,
-          explainResult: true,
+          explainResult: true,fitEvidence:currentFit(),
           proposals,
           summary: (handSummary() + answer).slice(0, 1150),
           messages: thread.slice(-6, -1).map((m) => ({ role: m.role, content: (m.modelText??m.content).slice(0, 1900) })),
@@ -730,7 +741,7 @@ function Session({
     }
   }
   const coachAnswer=useRef<HTMLDivElement>(null)
-  const coach=useCoachPlan({
+  const coach=useCoachPlan({workspace,
     buildAround:deck.cards.filter(c=>c.markerIds.includes("build-around")).map(c=>c.name),scope:scopeId,slug,data,goal,locked,target,defaultTarget:rating.number??3,focus,records:bridge.records,lines:bridge.lines,budget:style.budget,lane:style.lane,
     owned:async (requested)=>{
       const res=await fetch(endpoint+"&owned=1&goal="+encodeURIComponent(requested),{cache:"no-store"})
@@ -1546,7 +1557,7 @@ function Session({
           memoryScope:resultsMemory.scope,
           deckId: deck.deckId,
           revision: data.revision,
-          locked: pins,
+          locked: pins,fitEvidence:currentFit(),
           activePlan:coach.session?.rules,
           summary: (handSummary() + brief).slice(0, 1150),
           proposals,
@@ -1645,11 +1656,13 @@ function Session({
   }
   const bundleId="deck-changes-"+deck.deckId;
 
-  const [agentTurn, setAgentTurn] = useState<{ revision:number; at:number; events?:Tool; shelfCart?:Tool; artwork?:Tool; actions:WorkshopAction[]; patch?:import("@/lib/store-inventory/interpret-inventory-query").InterpretedPatch; question:string; status?:string }>();
+  const [agentTurn, setAgentTurn] = useState<{ revision:number; at:number; references?:DiscussionCard[]; graded?:boolean; events?:Tool; shelfCart?:Tool; artwork?:Tool; actions:WorkshopAction[]; patch?:import("@/lib/store-inventory/interpret-inventory-query").InterpretedPatch; question:string; status?:string }>();
   useEffect(() => {
-    if (resetSeen.current !== resultsMemory.resetKey) {
+    if (resetSeen.current !== resultsMemory.resetKey||deckResetSeen.current!==deckMemory.resetKey) {
       resetSeen.current = resultsMemory.resetKey;
+      deckResetSeen.current=deckMemory.resetKey;
       updateThread([]);
+      setStockPreview(undefined);
       setAgentTurn(undefined);
       dispatch(null);
       drawContext.current = null;
@@ -1657,20 +1670,33 @@ function Session({
       discuss(null);
     }
     return () => requestInFlight.current?.abort();
-  }, [resultsMemory.resetKey]);
+  }, [resultsMemory.resetKey,deckMemory.resetKey]);
   const currentRevision=useRef(deck.revision);
   useEffect(()=>{currentRevision.current=deck.revision},[deck.revision]);
   const [written,writeReport]=useState<{revision:number;body:string}>();
   const originalNotes="";
   async function converse(question:string,report=false) {
-    if(!resultsMemory.ready||!pinsReady||requestInFlight.current||waiting||stale||!question.trim())return;
+    if(!conversationReady||!pinsReady||requestInFlight.current||waiting||stale||!question.trim())return;
     if(decision&&commanderReply(question,decision.result)){await ask(question);return}
     const revision=deck.revision;
     const messages:Message[]=[...thread,{role:"user",content:question.trim()}];
     type("");say(messages);busy(true);setWork("");
     setAgentTurn(undefined);dispatch(null);
     const recalled = resultsMemory.begin();
-    const history = recalled.history.slice(-10);
+    const localDeck=deckMemory.begin();
+    // Keep the last submitted pair while scoped memory is still syncing.
+    // modelText never contains client-rendered balances or inventory results.
+    const lastAnswer=thread.at(-1),lastPrompt=thread.at(-2);
+    const localPair=lastAnswer?.role==="assistant"&&lastAnswer.modelText&&lastPrompt?.role==="user"?
+      [{role:"user" as const,content:lastPrompt.content},{role:"assistant" as const,content:lastAnswer.modelText}]:[];
+    const recent=deckMemory.history;
+    const pendingPair=localPair.length&&recent.at(-2)?.content!==lastPrompt?.content;
+    const {history,earlier}=deckDialogue(resultsMemory.history,pendingPair?[...recent,...localPair]:recent);
+    const notes=[...new Set([...recalled.notes,...localDeck.notes])].slice(-12);
+    const remember=(reply:string,actions:Tool[]=[])=>{
+      deckMemory.rememberDeck(question.trim(),reply,actions);
+      resultsMemory.rememberTurn(question.trim(),reply,deck.commander.name);
+    };
     const controller = new AbortController();
     requestInFlight.current = controller;
     const candidates = coach.session ? (coach.report?.choices.map(c=>c.trial.plan) ?? []) : plans;
@@ -1687,10 +1713,16 @@ function Session({
       const offered =
         thread.at(-1)?.role === "assistant" &&
         thread.at(-1)?.content.includes(STOCK_ASK);
-      if (wantsAddThose(question) && offered && offersRef.current.length) {
+      if (wantsAddThose(question) && offered && stockCards.length) {
         const have = new Set(deck.cards.map((c) => c.name.toLowerCase()));
         have.add(deck.commander.name.toLowerCase());
-        const picks = offersRef.current.filter((p) => !have.has(p.name.toLowerCase()));
+        if(deck.partner)have.add(deck.partner.name.toLowerCase());
+        const picks = stockCards.filter((p) => !have.has(p.name.toLowerCase()));
+        const free=deckLibrarySizeV1(deck)-mainboardLibraryCountV1(deck);
+        if(picks.length>free){
+          say([...messages,{role:"assistant",content:"You have "+Math.max(0,free)+" open slots. Which cards should we cut to make room for "+picks.map(c=>c.name).join(", ")+"?"}]);
+          return;
+        }
         if (!picks.length) {
           say([...messages, { role: "assistant", content: "Those cards are already in this deck." }]);
         } else if (
@@ -1712,8 +1744,7 @@ function Session({
             },
           )
         ) {
-          offersRef.current = [];
-          setOffers([]);
+          setStockPreview(undefined);
           say([
             ...messages,
             { role: "assistant", content: "Added " + picks.map((p) => p.name).join(", ") + " to the deck." },
@@ -1727,7 +1758,7 @@ function Session({
         return;
       }
       if (wantsStoreAdds(question)) {
-        setOffers([]);
+        setStockPreview(undefined);
         const res = await fetch(
           "/api/store/" + encodeURIComponent(slug) + "/professor/deck-editor/stock-adds",
           {
@@ -1746,8 +1777,8 @@ function Session({
         if (!res.ok || !Array.isArray(body?.cards))
           throw new Error(typeof body?.error === "string" ? body.error : "I couldn’t check the shop just now.");
         const cards = body.cards as StockOffer[];
-        offersRef.current = cards;
-        setOffers(cards);
+        if(currentRevision.current!==revision)throw Error("The deck changed. Ask again for fresh suggestions.");
+        setStockPreview({revision,cards});
         say([
           ...messages,
           {
@@ -1762,10 +1793,10 @@ function Session({
       const result=await fetch("/api/store/"+encodeURIComponent(slug)+"/professor/coach",{
         method:"POST",headers:{"Content-Type":"application/json"},
         signal:controller.signal,
-        body:JSON.stringify({assistant:true,report,recentResults:recalled.context,deckId:deck.deckId,revision,locked,activePlan:coach.session?.rules,
-          memoryScope:recalled.scope,savedResults:recalled.saved,suggestedChanges:recalled.changes,shoppingDraft:recalled.shoppingDraft,memoryNotes:recalled.notes,earlier:recalled.earlier,sharedHistoryCount:history.length,
+        body:JSON.stringify({assistant:true,report,tuning:{goal,target},displayed:agentTurn?.revision===revision&&agentTurn.at===thread.length?agentTurn.references?.map(c=>c.name):undefined,fitEvidence:currentFit(),recentResults:recalled.context,deckId:deck.deckId,revision,locked,activePlan:coach.session?.rules,
+          memoryScope:recalled.scope,deckMemoryScope:localDeck.scope,savedResults:recalled.saved,suggestedChanges:localDeck.changes,shoppingDraft:recalled.shoppingDraft,memoryNotes:notes,deckNotes:localDeck.notes,earlier,sharedHistoryCount:history.length,
           
-          summary: (handSummary()+ "Current selection: "+bridge.selected.map(c=>c.name).join(", ")+". "+
+          summary: ("Current tuning priority "+goal+", bracket target "+target+". Structure "+(ready?d.score:"pending")+", Fit Check "+(fitSummary.score??"pending")+". "+(preference?"Player's Deck Fit preference (data): "+JSON.stringify(preference)+". ":"")+handSummary()+ "Current selection: "+bridge.selected.map(c=>c.name).join(", ")+". "+
             (pending?.rev===revision?"Unsaved swap: "+(pending.plan.out?.name??"open slot")+" → "+pending.plan.add.name+". ":"")+
             "Current page: "+tab+". "+brief).slice(0,1150),
           messages:[...history.map(m=>({role:m.role,content:m.content.slice(0,1900)})),{role:"user",content:question.trim().slice(0,1900)}],proposals})
@@ -1773,22 +1804,24 @@ function Session({
       const answer=await result.json();
       if(controller.signal.aborted) return;
       if(result.status===409 && answer.memoryChanged===true){
-        resultsMemory.invalidate();return;
+        resultsMemory.invalidate();deckMemory.invalidate();return;
       }
       if(!result.ok||typeof answer.reply!=="string"||!answer.reply.trim())throw Error(answer.error||"The Professor couldn’t finish the request.");
       if(currentRevision.current!==revision)throw Error("The deck changed. Ask again to use the latest cards.");
       if(report&&answer.mode==="model"){
-        resultsMemory.rememberTurn(question.trim(),answer.reply,deck.commander.name);
+        remember(answer.reply);
         writeReport({revision,body:answer.reply});
         say([...messages,{role:"assistant",mode:"model",content:"The written review is on the Report tab for revision "+revision+".",modelText:answer.reply.slice(0,1850)}]);
         view("Report");jump();return;
       }
-      const actions=estimateDisplay(answer.mode==="model"&&Array.isArray(answer.tools)?answer.tools:[],question);
+      const direct=answer.mode==="local"&&Array.isArray(answer.tools)&&answer.tools.length===1&&
+        answer.tools[0]?.type==="artwork"&&!!answer.tools[0].catalogSearch;
+      const actions=estimateDisplay((answer.mode==="model"||direct)&&Array.isArray(answer.tools)?answer.tools:[],question);
 
       const results:string[]=[];
       const next:Tool[]=[];
       for(const t of actions){
-        if(t.type==="artwork"||t.type==="events"||t.type==="shelfCart"||resultAction(t))continue;
+        if(t.type==="reference"||t.type==="artwork"||t.type==="events"||t.type==="shelfCart"||resultAction(t))continue;
         if(t.type==="purchases")results.push(await recentPurchases(slug,t.cards));
         else if(t.type==="binderStats")results.push(bridge.command("What percentage of this deck do I own?")??"Open your binder to check the full collection.");
         else if(t.type==="credit"){results.push(await creditMessage(slug))}
@@ -1810,14 +1843,16 @@ function Session({
       if(controller.signal.aborted)return;
       if(currentRevision.current!==revision)throw Error("The deck changed. Ask again to use the latest cards.");
       const grouped=groupWorkshopActions(next,bridge.selected.map(c=>c.name),data.cards);
-      if(answer.mode==="model"){
+      const displayed=Array.isArray(answer.references)?answer.references.map((c:DiscussionCard)=>c.name):[];
+      const modelText=(displayed.length?"[Cards shown in order: "+JSON.stringify(displayed)+"]\n":"")+answer.reply;
+      if(answer.mode==="model"||direct){
         recalled.accept(actions,answer.remembered);
         // Account balances, binder details and live offers remain in this tab.
-        resultsMemory.rememberTurn(question.trim(),answer.reply,deck.commander.name);
+        remember(modelText,actions);
       }
       const content=[actions[0]?.numbersOnly?"":answer.reply,...results,...grouped.rejected].join("\n\n");
-      say([...messages,{role:"assistant",content,mode:answer.mode,modelText:answer.reply}]);
-      setAgentTurn({revision,at:messages.length+1,events:actions.find(t=>t.type==="events"),shelfCart:actions.find(t=>t.type==="shelfCart"),artwork:actions.find(t=>t.type==="artwork"),actions:grouped.actions,question,patch:answer.patch});
+      say([...messages,{role:"assistant",content,mode:answer.mode,modelText}]);
+      setAgentTurn({revision,at:messages.length+1,references:answer.references,events:actions.find(t=>t.type==="events"),shelfCart:actions.find(t=>t.type==="shelfCart"),artwork:actions.find(t=>t.type==="artwork"),actions:grouped.actions,question,patch:answer.patch});
     } catch(e) {
       if (!controller.signal.aborted) say([...messages,{role:"assistant",content:e instanceof Error?e.message:"Please retry."}]);
     } finally {
@@ -1834,8 +1869,73 @@ function Session({
     const names=t.scope==="selection"?bridge.selected.map(c=>c.name):t.cards;
     if(t.scope==="selection"&&!names.length)return status("Select the cards to use first.");
     const kind=t.type==="hold"?"cart":t.type;
+    if(kind==="undo"||kind==="redo"){
+      if(kind==="undo"?!editor.canUndo:!editor.canRedo)return status("No deck edit is available to "+kind+" in this session.");
+      preview(null);pack(null);writeReport(undefined);
+      if(kind==="undo")editor.undo();else editor.redo();
+      return;
+    }
+    if(kind==="leader"){
+      const proposal=leaderExchange(deck,t,locked);
+      if(!proposal||coach.session?.rules.reject.includes(names[0])||cautionFor(feed.rows,names[0]))
+        return status("Review the current commander, card protections and restrictions before switching.");
+      if(editor.applyOps(proposal.ops,{undo:proposal.undo,message:proposal.message})){
+        preview(null);pack(null);writeReport(undefined);view("Deck");
+        setAgentTurn({...agentTurn,revision:deck.revision+1,actions:[],status:proposal.message});
+      }else status("I couldn’t apply this change. Review the deck and try again.");
+      return;
+    }
+    if(kind==="plan"){
+      const nextGoal=t.goal??goal;
+      const nextTarget=t.target??target;
+      if(coach.session)coach.adjust(nextGoal,nextTarget);
+      else {prioritize(nextGoal);aim(nextTarget)}
+      preview(null);pack(null);pick("");writeReport(undefined);
+      status("Tuning for "+nextGoal+" · Bracket "+nextTarget+". Cards and protections unchanged.");
+      return;
+    }
+    if(kind==="theme"&&t.brief){
+      const brief={...t.brief,table:target};
+      if(!changePreference(brief))return status("The theme couldn’t be saved. Check pending edits.");
+      preview(null);pack(null);writeReport(undefined);
+      setAgentTurn({...agentTurn,revision:deck.revision+1,actions:[],status:"Fit Check theme selected · "+(brief.title||brief.terms)+". Cards unchanged."});
+      return;
+    }
+    if(kind==="grade"){
+      const controller=new AbortController();
+      requestInFlight.current=controller;
+      busy(true);setWork("Rechecking card text, mana, roles and combinations…");
+      try{
+        const response=await fetch(endpoint,{cache:"no-store",signal:controller.signal});
+        const fresh=await response.json();
+        if(controller.signal.aborted)return;
+        if(!response.ok||!Array.isArray(fresh.cards)||fresh.revision!==deck.revision||currentRevision.current!==deck.revision)
+          throw Error("I couldn’t refresh this revision. Reload the deck before trying again.");
+        refreshEvidence(fresh);
+        check.retry();
+        writeReport(undefined);preview(null);pack(null);
+        setAgentTurn({...agentTurn,graded:true,status:undefined});
+        requestAnimationFrame(()=>coachAnswer.current?.scrollIntoView({block:"center"}));
+      }catch(error){if(!controller.signal.aborted)status(error instanceof Error?error.message:"The grade could not be refreshed.")}
+      finally{if(requestInFlight.current===controller){requestInFlight.current=null;busy(false);setWork("")}}
+      return;
+    }
+    if(kind==="printing"){
+      const choice=resolvePrinting(t,data.cards,fitPrints);
+      if(!choice||editor.saving)return status("Review the active theme and printing in Fit Check before applying.");
+      const {card,print:p}=choice;
+      const row=card.isCommander?[deck.commander,deck.partner].find(c=>c?.name===card.name):deck.cards.find(c=>c.board==="mainboard"&&c.name===card.name);
+      if(!row)return status("The card has left this list.");
+      const cardKey="cardKey" in row?String(row.cardKey):deckCardKeyV1(row);
+      const printing=coachPrinting(p);
+      const changed=editor.applyOps([{op:"setPrinting",cardKey,printing}],{
+        undo:[{op:"setPrinting",cardKey,printing:row.printing??null}],message:"Changed the deck printing of "+card.name+" to "+t.name+"."});
+      if(!changed)status("Printing unchanged. Check the current copy and try again.");
+      else setAgentTurn({at:agentTurn.at,question:agentTurn.question,revision:deck.revision+1,actions:[],status:`${card.name} · ${t.name} selected for this deck. Binder unchanged.`});
+      return;
+    }
     if(kind==="search"){if(!agentTurn.patch)return status("Ask in the binder to narrow these results.");
-      try{sessionStorage.setItem("professor-search:"+slug,JSON.stringify(agentTurn.patch));}
+      try{sessionStorage.setItem("professor-search:"+JSON.stringify([slug,deck.customerId]),JSON.stringify(agentTurn.patch));}
       catch{return status("Open the binder to apply this filter.");}
       window.location.assign("/s/"+encodeURIComponent(slug)+"/collection?find=professor");return;}
     if(t.edits){
@@ -1858,9 +1958,9 @@ function Session({
     }
     if(kind==="view"&&t.page){view(t.page);jump();return}
     if(kind==="protect"){
-      const saved=protectNames(names);
+      const saved=protectNames(names) && await workspace.settled();
       preview(null);pack(null);
-      status("Protected "+names.join(", ")+(saved?" for this deck on this device for 30 days.":" on this page."));
+      status(saved?"Protected "+names.join(", ")+" for this deck for 30 days.":"I couldn’t confirm that all those cards were protected. Review your deck before tuning.");
       return;
     }
     if(kind==="retheme")return ask("Swap all "+t.from+" for "+t.to);
@@ -1933,6 +2033,15 @@ function Session({
   }
   const weakest = [...d.groups].sort((a, b) => a.total / a.target - b.total / b.target)[0];
   const issues = legality.violations;
+  const fitSummary=useMemo(()=>deckFit(data.cards,preference,fitPrints,d,deck.fitSuggestion),[data.cards,preference,fitPrints,d,deck.fitSuggestion]);
+  const activeRules=coach.session?.rules;
+  const manaFix=useMemo(()=>{
+    if(stale||alerts.length||!pinsReady||!legality.commanderLegal||activeRules?.owned||activeRules?.cap!=null)return null;
+    const protectedCards=[...locked,...(activeRules?.locks??[]),...(activeRules?.protect??[])];
+    const screened=activeRules?.reject?.length?{...data,pool:data.pool.filter(c=>!activeRules.reject.includes(c.name))}:data;
+    return manaRepair(screened,target,protectedCards);
+  },[stale,alerts.length,pinsReady,legality.commanderLegal,data,target,locked,activeRules]);
+  const reviewMana = manaFix&&!waiting?()=>{stage(manaFix);jump()}:undefined;
   const ready = d.complete && legality.commanderLegal && !stale && !alerts.length;
   return (
     <>
@@ -2034,7 +2143,7 @@ function Session({
               {t === "Updates" && notices.some((n) => n.cardName) ? " •" : ""}
             </button>
           ))}
-        {!awaitingAnalysis && <details className="dr-more">
+        {!awaitingAnalysis && <details className="dr-more" onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus()}}}>
           <summary>
             <span className="vd-more-title">More</span>
             <span className="vd-more-destination">
@@ -2045,7 +2154,7 @@ function Session({
                   : tab}
             </span>
           </summary>
-          <div className="vd-extra-tabs">
+          <div className="vd-extra-tabs" role="group" aria-label="Workshop views">
             {tabs
               .filter((t) => t !== "Deck" && t !== "Report" && t !== "Card map")
               .map((t) => (
@@ -2064,43 +2173,30 @@ function Session({
                 </button>
               ))}
           </div>
-          <div>
+          <div className="pw-more-groups">
             {[
-              "Buy it",
-              "Sell it",
-              "Prepare for TopDeck.gg","Run deck experiments","What should I buy first under $25?", "Which cards in my deck have multiple printings in this store?",
-              "Deal me seven",
-              "Should I keep this hand?",
-              "What are the odds of seeing at least three lands by turn 3?",
-              "Show a hidden line",
-              "Find a hidden pick",
-              "My games",
-              "Suggest a swap",
-              "Suggest an upgrade from my binder",
-              "Which combos are in this deck?",
-              "Price my missing cards",
-            ].map((q) => (
+              {title:"Deck tools",items:["Deal me seven","My games","Run deck experiments","Prepare for TopDeck.gg"]},
+              {title:"Shop & binder",items:["Buy it","Sell it","Price my missing cards","Suggest an upgrade from my binder","What should I buy first under $25?","Which cards in my deck have multiple printings in this store?"]},
+              {title:"Ask the Professor",items:["Regrade my deck and check my bracket","Check my mana and show the hardest spell to cast","Suggest a swap","Show a hidden line","Find a hidden pick","Which combos are in this deck?","Should I keep this hand?","What are the odds of seeing at least three lands by turn 3?"]}
+            ].map(group=><section key={group.title}><h4>{group.title}</h4>
+            {group.items.map((q) => (
               <button
                 type="button"
                 key={q}
                 disabled={waiting || stale}
                 onClick={(e) => {
                   e.currentTarget.closest("details")?.removeAttribute("open");
-                  void ask(q);
+                  if(group.title==="Ask the Professor"&&q!=="Should I keep this hand?")void converse(q);else void ask(q);
                 }}
               >
                 {q}
               </button>
-            ))}
+            ))}</section>)}
           </div>
         </details>}
       </div>
-      {(backTo||tab==="Tune"||tab==="Experiments")&&<div style={{display:"flex",gap:10,alignItems:"center",margin:"12px auto 0",maxWidth:930,flexWrap:"wrap"}}>
-        {backTo==="Report" ? (
-          <Link className="pw-chip" href={"/s/"+encodeURIComponent(slug)+"/collection?view=decks"}>← Deck list</Link>
-        ) : (
-          <button type="button" className="pw-chip" onClick={()=>{if(backTo)window.history.back();else{view(tab==="Experiments"?"Tune":"Deck");jump()}}}>← Back to {backTo||(tab==="Experiments"?"Tune":"Deck")}</button>
-        )}
+      {((backTo&&tab!=="Deck")||tab==="Tune"||tab==="Experiments")&&<div style={{display:"flex",gap:10,alignItems:"center",margin:"12px auto 0",maxWidth:930,flexWrap:"wrap"}}>
+        <button type="button" className="pw-chip" onClick={()=>{if(backTo)window.history.back();else{view(tab==="Experiments"?"Tune":"Deck");jump()}}}>← Back to {backTo||(tab==="Experiments"?"Tune":"Deck")}</button>
         {tab==="Tune"&&(goal!=="Balance"||cut||goalOverride||pending)&&<button type="button" className="pw-chip" onClick={()=>{tune("Balance");aim(null);enter("");pack(null)}}>Reset filters</button>}
       </div>}
 
@@ -2119,7 +2215,7 @@ function Session({
           <DeckLoading label="Reading card text and checking combos…" />
         )
       )}
-      <div hidden={tab !== "Deck"}>
+      <div className="pw-deck-view" hidden={tab !== "Deck"}>
         <VisualDeck
           ask={
           <section hidden={!loaded} className="deck-question vd-ask">
@@ -2134,20 +2230,21 @@ function Session({
                 <span>
                   <input
                     type="text"
-                    disabled={!resultsMemory.ready || !pinsReady}
+                    disabled={!conversationReady || !pinsReady}
                     ref={askRef}
-                    placeholder="What can I cut without slowing down?"
+                    placeholder="Ask the Professor…"
                     maxLength={1500}
                     value={text}
                     onChange={(e) => type(e.target.value)}
                   />
-                  <button className="pw-primary" disabled={!resultsMemory.ready || !pinsReady || waiting || stale || !text.trim()}>
-                    Ask ↗
+                  <button className="pw-primary" aria-busy={waiting} disabled={!conversationReady || !pinsReady || waiting || stale || !text.trim()}>
+                    {waiting?"Thinking…":"Ask ↗"}
                   </button>
                 </span>
               </label>
             </form>
-            {!resultsMemory.ready && <ProfessorThinking detail="Loading your Professor conversation…" />}
+            {!conversationReady && <ProfessorThinking detail="Loading your Professor conversation…" />}
+            {deckMemory.panel}
             {waiting ? (
               <ProfessorThinking detail={work || undefined} />
             ) : thread.at(-1)?.role === "assistant" &&
@@ -2156,14 +2253,14 @@ function Session({
                 <b>{thread.at(-2)?.content}</b>
                 <small>Professor</small>
                 <p style={{whiteSpace:"pre-line"}}>
-                  {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK)
+                  {stockCards.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK)
                     ? (thread.at(-1)?.content ?? "").replace(/\n*Want me to add those to your deck\?\s*$/, "")
                     : thread.at(-1)?.content}
                 </p>
-                {offers.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK) && (
+                {stockCards.length > 0 && thread.at(-1)?.content.includes(STOCK_ASK) && (
                   <>
                     <ul className="pw-stock">
-                      {offers.map((offer) => (
+                      {stockCards.map((offer) => (
                         <li key={offer.oracleId}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={scryfallNamedImageUrl(offer.name)} alt="" />
@@ -2206,6 +2303,21 @@ function Session({
                     <p className="pw-stock-ask">{STOCK_ASK}</p>
                   </>
                 )}
+                {agentTurn?.references?.length&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision?
+                  <DiscussionCards key={agentTurn.at} cards={agentTurn.references} main={data.cards.map(c=>c.name)}
+                    draft={q=>{type(q);askRef.current?.focus();askRef.current?.scrollIntoView({block:"center"})}}/>:null}
+                {agentTurn?.graded&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
+                  <div className="pw-note" role="status">
+                    <strong>Revision {deck.revision} · {size} cards · {d.lands} lands</strong>
+                    <p>Structure {ready?d.score+" / 100":"pending"} · Fit Check {fitSummary.score!=null?fitSummary.score+" / 100":"pending"} · {check.reply?rating.description:"Checking bracket…"}</p>
+                    {!ready&&<p>Finish resolving the deck before using these grades.</p>}
+                    <div className="pc-picks">
+                      <button type="button" onClick={()=>{view(awaitingAnalysis?"Analyze": "Report");jump()}}>{awaitingAnalysis?"Analyze deck":"View report"}</button>
+                      <button type="button" onClick={showEvidence}>Bracket details</button>
+                      {agentTurn.actions.filter(t=>t.type==="grade"&&t.page&&t.page!=="Report"&&t.page!=="Table fit").map(t=><button type="button" key={t.page} onClick={()=>{view(awaitingAnalysis?"Analyze":t.page!);jump()}}>View {t.page}</button>)}
+                      {!awaitingAnalysis&&<button type="button" disabled={waiting||stale} onClick={()=>void converse("Write a fresh review of this exact revision for my current goal. Explain the scores and the best next change.",true)}>New written review</button>}
+                    </div>
+                  </div>}
                 {agentTurn?.events&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
                   <ProfessorEvents key={agentTurn.at} slug={slug} tool={agentTurn.events} current={deck.deckId} order={resultsMemory.eventOrder} remember={resultsMemory.rememberEvents}/>}
                 {agentTurn?.shelfCart&&agentTurn.at===thread.length&&agentTurn.revision===deck.revision&&
@@ -2215,9 +2327,12 @@ function Session({
                 {resultsMemory.action&&agentTurn?.at===thread.length&&agentTurn.revision===deck.revision&&
                   <ResultActions slug={slug} action={resultsMemory.action}/>}
                 {agentTurn?.at===thread.length&&resultsMemory.reminder}
-                {agentTurn&&agentTurn.actions.length>0&&agentTurn.at===thread.length&&(
+                {agentTurn&&(agentTurn.actions.length>0||agentTurn.status&&agentTurn.revision===deck.revision)&&agentTurn.at===thread.length&&(
       <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
-        {agentTurn.revision!==deck.revision?<small>Deck changed · ask again to refresh these actions.</small>:agentTurn.actions.map((tool,i)=>
+        {agentTurn.revision!==deck.revision?<><small>Deck changed · previous actions expired.</small>
+          {editor.canUndo&&<button type="button" className="pw-chip" disabled={waiting||stale} onClick={editor.undo}>Undo last edit</button>}
+          {editor.canRedo&&<button type="button" className="pw-chip" disabled={waiting||stale} onClick={editor.redo}>Redo edit</button>}
+          <button className="pw-chip" type="button" disabled={stale||waiting} onClick={()=>void converse("Regrade the current deck, including mana and bracket. Explain what changed since the last edit.")}>Regrade this revision</button></>:agentTurn.actions.map((tool,i)=>
           <button type="button" key={i} className="pw-chip" disabled={waiting||stale} onClick={()=>void runTool(tool)}>{tool.edits?editActionLabel(tool.edits):toolLabel(tool)}{tool.name?" · "+tool.name:""} ↗</button>)}
         {agentTurn.revision===deck.revision&&agentTurn.status&&<span role="status">{agentTurn.status}</span>}
       </div>)} 
@@ -2277,11 +2392,16 @@ function Session({
           }
           bridge={bridge}
           arrival={arrival}
+          fitSummary={loaded&&pinsReady&&!stale?fitSummary:null}
+          onFit={awaitingAnalysis?undefined:()=>{view("Report");jump()}}
           readout={
             awaitingAnalysis ? (
-              <p className="pw-note">Reports stay blank until you run the analysis.</p>
+              <p className="pw-note vd-report-hint">Choose Analyze to see your deck report.</p>
             ) : (
             <DeckReadout
+              fit={<button className="vd-mobile-only dr-fit" type="button" onClick={()=>{view("Report");jump()}}>
+                Fit Check {loaded&&pinsReady&&!stale&&fitSummary.score!=null?<b>{fitSummary.score}</b>:null}
+              </button>}
               loaded={loaded}
               warning={
                 ready
@@ -2309,7 +2429,6 @@ function Session({
           {...tools}
           handRef={handRef}
           readHand={readHand}
-          planHand={stale || waiting ? undefined : () => void ask("Plan this hand")}
           legalChecked={loaded && !stale && !alerts.length}
           onRegrade={() => {
             view(awaitingAnalysis ? "Analyze" : "Report");
@@ -2337,6 +2456,13 @@ function Session({
                     tune(data.cards.filter((c) => c.name === name).flatMap(jobsOf)[0] ?? "Connections", name);
                     jump();
                   },
+                  manaFix:manaFix??undefined,
+                  reviewMana,
+                  askMana: (question) => {
+                    type(question);
+                    askRef.current?.focus();
+                    askRef.current?.scrollIntoView({ block: "center" });
+                  },
                   ask: (name) => {
                     type("What does " + name + " do in this deck, and what would I lose by cutting it?");
                     askRef.current?.focus();
@@ -2347,6 +2473,7 @@ function Session({
         />
       </div>
       <div
+        data-page={tab}
         className={tab === "Card map" ? "dr-page dr-map" : "dr-page"}
         style={tab === "Deck" ? { display: "none" } : undefined}
       >
@@ -2393,7 +2520,7 @@ function Session({
               )}
             </>
           )}
-          {!awaitingAnalysis && (
+          {!awaitingAnalysis && (editor.canUndo || editor.canRedo || !!editor.notice) && (
             <div className="dr-actions">
               <button className="pw-chip" disabled={!editor.canUndo || editor.saving} onClick={editor.undo}>
                 Undo
@@ -2446,6 +2573,7 @@ function Session({
           )}
           {tab === "Matchups" && (
             <PodReport
+              close={assessment.verdict?.closePlan}
               key={task?.question ?? "pod"}
               plans={ready ? plans : []}
               stage={(p) => stage(p)}
@@ -2458,17 +2586,66 @@ function Session({
             />
           )}
           {tab === "Report" && (
-            <>
-              <ProfessorReading deck={deck} slug={slug} read={written && (written.revision===deck.revision || !deck.editedByUser)?written.body:originalNotes} ask={q=>void converse(q,true)} disabled={!resultsMemory.ready||!pinsReady||waiting||stale}/>
+            <div className="dq-report">
+              <DeckDiscovery suggestion={deck.fitSuggestion} slug={slug} lookup={printLookup} prints={fitPrints}
+                correct={card=>{
+                  const fixed=card.correction;
+                  if(!fixed||stale||editor.saving||locked.includes(card.name)||!card.unknown||card.quantity!==1||
+                    deck.cards.some(c=>c.cardKey===fixed.key||c.name===fixed.name))return false;
+                  return editor.applyOps([{op:"moveCard",cardKey:card.key,board:"cut"},{op:"addCard",name:fixed.name,oracleId:fixed.oracleId,isLand:fixed.land,board:"mainboard"}],
+                    {undo:[{op:"removeCard",cardKey:fixed.key},{op:"moveCard",cardKey:card.key,board:"mainboard"}],message:"Corrected "+card.name+" to "+fixed.name+"."});
+                }}
+                choosePrint={(card,printing)=>{
+                  if(stale||editor.saving)return false;
+                  const row=card.isCommander?[deck.commander,deck.partner].find(c=>c?.name===card.name):
+                    deck.cards.find(c=>c.board==="mainboard"&&c.name===card.name);
+                  if(!row)return false;
+                  const cardKey="cardKey" in row?String(row.cardKey):deckCardKeyV1(row);
+                  return editor.applyOps([{op:"setPrinting",cardKey,printing}],{
+                    undo:[{op:"setPrinting",cardKey,printing:row.printing??null}],message:"Changed the printing of "+card.name+"."
+                  });
+                }} key={scopeId} preference={preference} changePreference={changePreference} checkBracket={showEvidence} data={coach.report?{...data,pairs:coach.report.pairs}:data}
+                target={target} locked={locked} report={d} bracket={rating.number??null}
+                plans={coach.session ? coach.report?.choices.map(c=>c.trial.plan)??[] : themePlans}
+                disabled={!ready || waiting || !pinsReady || !!(coach.session && !coach.report)}
+                syncing={stale}
+                undo={editor.canUndo&&!editor.saving?editor.undo:undefined}
+                saveError={editor.notice?.kind==="error"?editor.notice.message:undefined}
+                images={tools?.images} protect={name=>protectNames([name])} tune={()=>tune("Balance")}
+                deck={()=>{view("Deck");jump()}}
+                owned={c=>!!bridge.records?.some(r=>normalizeCardName(r.displayName)===normalizeCardName(c.name)&&collectionCardQuantity(r)>0)}
+                apply={(p,printing)=>{
+                  if(!ready || waiting || !pinsReady || cautionFor(feed.rows,p.add.name) || locked.includes(p.out.name))return false;
+                  const {ops,undo}=changeOps(p);
+                  if(printing){
+                    if(p.add.bench||printing.oracleId!==p.add.oracleId||printing.name!==p.add.name||
+                      deck.cards.some(c=>c.cardKey===p.add.key))return false;
+                    ops.push({op:"setPrinting",cardKey:p.add.key,printing:choicePrinting(printing)});
+                  }
+                  if(!editor.applyOps(ops,{undo,message:"Swapped "+p.out.name+" for "+p.add.name+"."}))return false;
+                  preview(null);pick("");pack(null);tell("");
+                  return true;
+                }}
+              />
+              <details className="dq-fold" key={written?.revision===deck.revision?"fresh":"saved"} open={written?.revision===deck.revision}>
+              <summary>Professor’s review</summary>
+              <ProfessorReading deck={deck} assessment={assessment} read={written && written.revision===deck.revision?written.body:originalNotes} ask={q=>void converse(q,true)} disabled={!conversationReady||!pinsReady||waiting||stale}/>
+              {ready && <PilotNotes cards={data.cards} bracket={target} pin={name=>{select(name);view("Card map")}}/>}
+              </details>
+              <details className="dq-fold"><summary>Game plan &amp; practice</summary>
               <button type="button" className="ex-open" onClick={experiment}><small>Deck experiments</small><b>Compare three upgrades</b><i aria-hidden>→</i></button>
+              <ReportPlay slug={slug} images={tools?.images} story={routes[route]??routes[0]}
+                trace={()=>{activate(Math.max(0,route));setStage(0);setMapMode(routes.length?"Play lines":"Catalog");view("Card map");jump()}}/>
+              {ready && <TableNotes key={deck.deckId} workspace={workspace} cards={data.cards} tune={tune} recap={recap}/>}
+              </details>
+              <details className="dq-fold"><summary>Bracket &amp; card updates</summary>
+              <ReportWatch key={scopeId} workspace={workspace} cards={data.cards} feed={feed} notices={notices} floor={rating.number??d.floor} rows={bridge.rows} ready={!stale&&!!tools?.store?.inventoryByName} updates={()=>{view("Updates");jump()}} experiment={experiment}/>
               <section className="pw-bracket-seal">
                 <div>
-                  <small>Strongest Game Changers</small>
-                  <h3>{d.policy.gameChangers.slice(0, 3).join(" · ") || "None in this list"}</h3>
+                  <small>Game Changers in this list</small>
+                  <h3>{d.policy.gameChangers.join(" · ") || "None in this list"}</h3>
                   <p>
-                    The build starts from the engine, then the cards that make that engine work. A card stays
-                    when it feeds that plan or is the best card for its job. These are the three strongest Game
-                    Changers in the list.
+                    Check table expectations and combination risks before sitting down. Game Changer counts alone cannot establish how a deck plays.
                   </p>
                 </div>
               </section>
@@ -2493,6 +2670,8 @@ function Session({
                   </button>
                 </div>
               </section>
+              </details>
+              <details className="dq-fold"><summary>Structure, mana &amp; roles</summary>
               {ready && d.colorWarning && (
                 <p className="pw-flag">
                   {d.colorWarning}.{" "}
@@ -2562,28 +2741,6 @@ function Session({
                   <button className="pw-chip" type="button" disabled={waiting} onClick={() => void ask("Compare three " + weakest.job.toLowerCase() + " swaps")}>Test {weakest.job.toLowerCase()} upgrades</button>
                 </div>
               )}
-              <ReportWatch key={scopeId} scope={scopeId} cards={data.cards} feed={feed} notices={notices} floor={rating.number??d.floor} rows={bridge.rows} ready={!stale&&!!tools?.store?.inventoryByName} updates={()=>{view("Updates");jump()}} experiment={experiment}/>
-              <ReportPlay
-                slug={slug}
-                images={tools?.images}
-                story={routes[route] ?? routes[0]}
-                trace={() => {
-                  activate(Math.max(0, route));
-                  setStage(0);
-                  setMapMode(routes.length ? "Play lines" : "Catalog");
-                  view("Card map");
-                  jump();
-                }}
-              />
-              {ready && (
-                <TableNotes
-                  key={deck.deckId}
-                  scope={slug+":"+deck.deckId}
-                  cards={data.cards}
-                  tune={tune}
-                  recap={recap}
-                />
-              )}
               {!!wildcards.length && (
                 <section className="pw-discover">
                   <small>Hidden picks · inferred connections</small>
@@ -2637,20 +2794,8 @@ function Session({
               </div>
               {d.mana.length > 0 && (
                 <details>
-                  <summary>Color pressure · hardest costs to meet</summary>
-                  <p>
-                    Chance of seeing enough direct land sources for each color by the indicated turn. Assumes
-                    a draw each turn, with no mulligans. This excludes ramp and fetches and ignores tapped
-                    lands and conditions.
-                  </p>
-                  {d.mana.map((row) => (
-                    <p key={row.color}>
-                      <b>
-                        {row.need} × {row.color} · {pct(row.odds)}
-                      </b>{" "}
-                      by turn {row.by} for {row.name} · {row.sources} sources
-                    </p>
-                  ))}
+                  <summary>Mana tuning · spell demand and land sources</summary>
+                  <ManaTuning cards={data.cards} repair={manaFix??undefined} review={reviewMana}/>
                 </details>
               )}
               {d.setup != null && (
@@ -2701,7 +2846,8 @@ function Session({
                   </p>
                 ))}
               </details>
-            </>
+              </details>
+            </div>
           )}
           {tab === "Card map" && (
             <CardAtlas
@@ -2796,7 +2942,7 @@ function Session({
                 )}
               </div>
               {locked.map((n) => (
-                <button className="pw-chip" key={n} onClick={() => lock(locked.filter((x) => x !== n))}>
+                <button className="pw-chip" key={n} onClick={() => togglePin(n)}>
                   Keep {n} ×
                 </button>
               ))}
@@ -2856,6 +3002,7 @@ function Session({
                         </div>
                       )}
                       <p>{plan.reason}</p>
+                      <ManaChange cards={data.cards} plans={[plan]}/>
                       <BracketChange
                         slug={slug}
                         before={rating}
@@ -2870,7 +3017,7 @@ function Session({
                           {plan.out && (
                             <div>
                               <small>Lose · {plan.out.manaCost}</small>
-                              <b>{plan.out.name}</b>
+                              <b>{plan.out.quantity>1?"1 of "+plan.out.quantity+" × ":""}{plan.out.name}</b>
                               <OracleExplain
                                 slug={slug}
                                 name={plan.out.name}
@@ -3035,6 +3182,7 @@ function Session({
                             {goal} · {bundle.swaps.length} changes · one undo
                           </small>
                           {!bundle.report.complete && <p>After these changes · {bundle.report.n + data.cards.filter(c=>c.isCommander).length}/100 cards. Complete and resolve the list to check structure and bracket.</p>}
+                          <ManaChange cards={data.cards} plans={bundle.swaps}/>
                           {bundle.swaps.map((p) => (
                             <details key={p.add.key}>
                               <summary>
@@ -3130,7 +3278,7 @@ function Session({
                   {plans.length === 0 && (
                     <p>No match for these constraints. Try a different goal or choose a card by name.</p>
                   )}
-                  <div className="pw-list">
+                  <div className="pw-list pw-suggestions">
                     {plans.map((p, i) => (
                       <button key={p.add.key} disabled={stale || waiting} onClick={() => stage(p)}>
                         <span>{i + 1}</span>
@@ -3141,6 +3289,7 @@ function Session({
                           </b>
                           <p>{p.reason}</p>
                         </div>
+                        <span className="pw-preview-cue">Preview →</span>
                       </button>
                     ))}
                   </div>

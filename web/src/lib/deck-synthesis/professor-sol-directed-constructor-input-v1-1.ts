@@ -1,7 +1,7 @@
 import {landAndRamp} from "../professor-deck-editor/opening-odds";
 import { winningLines } from "../semantic-visualization/finishes";
 import {observed} from "../semantic-visualization/observed";
-import {profile} from "../semantic-visualization/compositions";
+import {engineEvidence, landGoal, signalCard} from "./professor-engine-evidence";
 /**
  * Constructor input builder + offline acceptance test.
  */
@@ -124,6 +124,8 @@ export function buildConstructorInputBundleV11(args: {
       isBasic: e.isBasic,
       maxCopies: e.maxCopies,
       category: e.category,
+      bounce: e.bounce,
+      priceUsd: e.priceUsd,
     })),
     nonBasicOracleIds: args.retrieval.landPool.nonBasicOracleIds,
   };
@@ -157,7 +159,13 @@ export function buildConstructorInputBundleV11(args: {
           id,
           {
             name: facts.name,
+            fitOption:facts.fitPick,
             manaValue: facts.manaValue,
+            manaCost:facts.manaCost,
+            producedMana:facts.producedMana?.length?facts.producedMana:undefined,
+            printedPower: facts.printedPower,
+            printedToughness: facts.printedToughness,
+            priceUsd: facts.priceUsd,
             typeLine: facts.typeLine,
             colorIdentity: facts.colorIdentity,
             oracleText: facts.oracleText.slice(0, CONSTRUCTOR_CANDIDATE_ORACLE_TEXT_MAX_V111),
@@ -176,20 +184,30 @@ export function buildConstructorInputBundleV11(args: {
     args.retrieval.candidateDictionary[args.commander.oracleId]?.semanticOracle ??
     null;
 
-  const menu=[args.commander,...[...referencedOracleIds].map(id=>args.retrieval.candidateDictionary[id]).filter(c=>c&&!c.isLand)];
-  const signals=menu.map(c=>profile({name:c.name,typeLine:"typeLine" in c?c.typeLine:"",oracleText:c.oracleText??""}));
+  const menu=[args.commander,...[...referencedOracleIds].map(id=>args.retrieval.candidateDictionary[id]).filter(Boolean)];
+  const signals=menu.map(signalCard);
+  const goal = landGoal(args.retrievalContract,args.commander);
+  const fuel = engineEvidence(menu,args.commander.colorIdentity,goal.landfall);
+  const landLinks = (fuel.landEngine?.fetches ?? []).slice(0,2).flatMap(fetch=>{
+    const replay=fuel.landEngine?.landRecovery[0];
+    return replay && signals[0].uses.has("landfall") ? [{
+      cards:[replay,fetch,args.commander.name],events:["land replay","landfall"],
+      clause:"Recover or replay the spent search land. Check land plays, legal search targets, activation and trigger timing."
+    }]:[];
+  });
   const hypotheses=signals.flatMap(p=>p.relays.flatMap(r=>{
     const start=signals.find(c=>c!==p&&c.makes.has(r.input));
     const end=signals.find(c=>c!==start&&c!==p&&c.uses.has(r.output));
     return start&&end?[{cards:[start.name,p.name,end.name],events:[r.input,r.output],clause:r.clause.slice(0,180)}]:[];
   })).sort((a,b)=>Number(b.cards.includes(args.commander.name))-Number(a.cards.includes(args.commander.name))).slice(0,5);
   const userPayload = {
-    mapEvidence:{hypotheses,observed:observed.filter(s=>s.names.every(n=>menu.some(c=>c.name===n))),
+    mapEvidence:{...fuel,requestedFetches:goal.requestedFetches,hypotheses:[...landLinks,...hypotheses],observed:observed.filter(s=>s.names.every(n=>menu.some(c=>c.name===n))),
       candidateFinishes: winningLines(menu, [args.commander.name]).slice(0, 3)
         .map(({ names, title, steps, caveat }) => ({ names, title, steps, caveat })),
       finishGuidance: "These lines are possible from the menu. Prefer a complete line fitting the plan, budget, bracket and combo restrictions. Verify the commander role, prerequisites and mana. Only describe a finish if every required card is selected. State its limits and distinguish one opponent from the entire table.",
       instruction:"Place trigger doublers in payoff or multiplier slots rather than assigning them to the action they multiply. Validate inferred sequences against actual rules, costs, timing, and the requested game plan. Discard invalid links. Preserve useful bridges with redundant enablers, and explain the play in whyInThisDeck. Confirm full coverage after removing the commander. Never select cards solely because they form a pair."},
     task: "Construct exact 99-card Commander library",
+    fitSelection:args.architectRawPlan.fitPolicy? "Follow architectRawPlan.fitPolicy. Compare fitOption evidence within eligible roles. Explain meaningful choices in whyInThisDeck. A print is optional and unpriced. Never cut mandatory support to chase a proposed illustration.":undefined,
     openingAccess: {
       draw: "At least two lands and one early ramp card among nine from this proposed 99. Count distinct slots. Conditional on neither mulligans nor tutors. Check mana colors and restrictions separately.",
       landCount:args.retrievalContract.landSlotsRequired,
@@ -213,6 +231,10 @@ export function buildConstructorInputBundleV11(args: {
     commander: {
       name: args.commander.name,
       oracleId: args.commander.oracleId,
+      typeLine: args.commander.typeLine,
+      manaCost: args.commander.manaCost,
+      printedPower: args.commander.printedPower,
+      printedToughness: args.commander.printedToughness,
       colorIdentity: args.commander.colorIdentity,
       manaValue: args.commander.manaValue,
       oracleText: args.commander.oracleText,
@@ -244,6 +266,7 @@ export function buildConstructorInputBundleV11(args: {
     candidateDictionary: promptDictionary,
     requirementPools: requirementPoolRefs,
     landPool: landPoolPayload,
+    manaInstructions:"After choosing spells, count the actual colored symbols by turn. Reserve early untapped sources for the first colored ramp payments and repeat symbols. Keep a legal target for each fetch and each land-search spell. Do not count a filter as a first source, a tapped land on the turn it enters, or one dual twice for the same spell. Revisit the most demanding spell if the affordable land pool cannot support it.",
     supplyGate,
     constraints: {
       librarySize: 99,
@@ -258,7 +281,7 @@ export function buildConstructorInputBundleV11(args: {
 
   return {
     systemPrompt: SOL_DIRECTED_CONSTRUCTOR_SYSTEM_V1_1,
-    userPrompt: JSON.stringify(userPayload, null, 2),
+    userPrompt: JSON.stringify(userPayload),
     architectRawPlan: args.architectRawPlan,
     retrievalContract: args.retrievalContract,
     candidateDictionary: args.retrieval.candidateDictionary,
@@ -284,17 +307,18 @@ export function acceptanceTestConstructorInputV11(args: {
 
   const requirementIds = contract.cardRequirements.map((r) => r.requirementId);
   checks.realNamedRequirementIds =
-    requirementIds.length === 10 && !requirementIds.some((id) => /^req-\d+$/.test(id));
+    requirementIds.length > 0 && new Set(requirementIds).size===requirementIds.length &&
+    !requirementIds.some((id) => !id.trim() || /^req-\d+$/.test(id));
 
   const nonlandSum = contract.cardRequirements.reduce((s, r) => s + r.requestedCount, 0);
-  checks.requirementCountsSum63 = nonlandSum === 63;
-  checks.landTarget36 = contract.landSlotsRequired === 36;
+  checks.requirementCountsMatchPlan = nonlandSum === contract.nonlandSlotsRequired;
+  checks.librarySize99 = contract.nonlandSlotsRequired + contract.landSlotsRequired === 99;
 
   checks.guardrailsPreserved =
     Object.keys(contract.comboAndPowerGuardrails).length > 0 &&
     Array.isArray(contract.comboAndPowerGuardrails.prohibitedCards);
 
-  checks.candidateUnionGte63 = args.retrieval.uniqueNonlandCount >= 63;
+  checks.candidateUnionCoversLibrary = args.retrieval.uniqueNonlandCount >= contract.nonlandSlotsRequired;
 
   const poolPayload = JSON.parse(args.bundle.userPrompt).requirementPools as Array<{
     candidateOracleIds: string[];
@@ -306,10 +330,10 @@ export function acceptanceTestConstructorInputV11(args: {
     poolPayload.every((p) => Array.isArray(p.candidateOracleIds) && p.candidateOracleIds.every((id) => typeof id === "string"));
 
   const landPool = args.retrieval.landPool;
-  checks.landPoolHasForestSwamp =
-    landPool.entries.some((e) => e.basicKind === "forest" && e.maxCopies >= 14) &&
-    landPool.entries.some((e) => e.basicKind === "swamp" && e.maxCopies >= 7);
-  checks.landPoolHasPlanNonbasics = landPool.nonBasicOracleIds.length >= 10;
+  checks.landPoolFitsPlan = landPool.targetCount === contract.landSlotsRequired &&
+    landPool.entries.reduce((total,e)=>total+e.maxCopies,0)>=contract.landSlotsRequired;
+  checks.nonbasicPoolResolved = landPool.nonBasicOracleIds.every(id=>
+    landPool.entries.some(entry=>entry.oracleId===id && !entry.isBasic && entry.resolved));
 
   checks.supplyGatePass = args.bundle.supplyGate.pass;
   checks.dictionaryNotEmpty = dictionaryCount > 0;

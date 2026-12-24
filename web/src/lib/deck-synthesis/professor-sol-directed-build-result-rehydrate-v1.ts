@@ -17,6 +17,7 @@
  * cheap to recompute later (image, price, and inventory enrichment) is left
  * null, since the deck panel already refetches it.
  */
+import {reviewContextHash,sha256Json} from "./professor-sol-directed-build-proof-v1-1-1";
 import { readSolDirectedBuildArtifactV111 } from "./professor-sol-directed-build-artifacts-v1-1-1";
 import { normalizeHeadProfessorVerdictV111 } from "./professor-sol-directed-head-professor-v1-1-1";
 import type {
@@ -127,7 +128,29 @@ export async function rehydrateSolDirectedBuildResultV1(args: {
     if (value != null) recovered.push(name);
   }
 
+  // Legacy records could bind both hashes to the delivered list. Check the
+  // actual serialized grading input too before showing an old endorsement.
+  const proof = args.job.proofChain;
+  let reviewPending = !headProfessor || proof?.headProfessorDeckMatch === false;
+  if(proof?.reviewContextHash && proof.reviewContextHash!==reviewContextHash(args.job.userInputs)) reviewPending=true;
+  if (proof?.canonicalizedDeckHash && headProfessor) {
+    try {
+      const prompt = asRecord(await read("head-professor-prompt.json"));
+      const raw = String(prompt?.user ?? "");
+      const input = JSON.parse(raw.slice(0,raw.lastIndexOf("}")+1));
+      const graded = input.constructedDeck as SolDirectedConstructedDeckV11;
+      const signature = (d:SolDirectedConstructedDeckV11) => JSON.stringify([
+        d.nonlands.map(c=>c.oracleId || c.name).sort(),
+        d.lands.map(c=>[c.name,c.copies]).sort(),
+      ]);
+      reviewPending ||= proof.canonicalizedDeckHash !== sha256Json(deck)
+        || proof.headProfessorResponseHash !== sha256Json(headProfessor)
+        || (input.commander?.oracleId ?? input.commander?.name) !== (deck.commander.oracleId || deck.commander.name)
+        || signature(deck) !== signature(graded);
+    } catch { reviewPending=true; }
+  }
   const result = {
+    reviewPending,
     buildId: args.job.buildId,
     status: args.job.status,
     // The canonicalized deck carries the full commander blueprint, so the job
@@ -139,7 +162,7 @@ export async function rehydrateSolDirectedBuildResultV1(args: {
     constructedDeck: deck,
     validation: (validation as SolDirectedBuildResultV111["validation"]) ?? null,
     critic: (critic as SolDirectedBuildResultV111["critic"]) ?? null,
-    headProfessor: normalizeHeadProfessorVerdictV111(headProfessor),
+    headProfessor: reviewPending ? null : normalizeHeadProfessorVerdictV111(headProfessor),
     retrievalContract: (retrievalContract as SolDirectedBuildResultV111["retrievalContract"]) ?? null,
     professorRepairApplied: undefined,
     // Recomputed by the deck panel on load; not worth storing.

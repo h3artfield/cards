@@ -28,6 +28,7 @@ export type CollectionScanIdentity = Pick<
   | "category"
   | "setName"
   | "cardNumber"
+  | "artist"
   | "catalogSource"
   | "catalogId"
   | "conditionEstimate"
@@ -229,6 +230,7 @@ export async function addPrintingToCollection(args: {
     category: "magic",
     setName: printing.setName ?? printing.setCode.toUpperCase(),
     cardNumber: printing.collectorNumber,
+    artist: printing.artist,
     catalogSource: "scryfall",
     catalogId: printing.scryfallId,
     identityConfidence: 1,

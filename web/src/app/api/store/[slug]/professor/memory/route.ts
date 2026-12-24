@@ -58,8 +58,16 @@ async function respond(req: NextRequest, { params }: Context) {
       return auth.error;
     }
     const { storeId, customerId } = auth;
+    const deckId=new URL(req.url).searchParams.get("deck")??undefined;
+    if(deckId!==undefined){
+      if(!/^[-a-zA-Z0-9_.:]{1,250}$/.test(deckId)||/^\.{1,2}$/.test(deckId))return failure(400,"Invalid deck.");
+      const {getEditableDeckV1}=await import("@/lib/professor-deck-editor/store-v1");
+      const deck=await getEditableDeckV1(deckId);
+      if(!deck||deck.storeId!==storeId||deck.customerId!==customerId||deck.storeSlug!==(await params).slug)
+        return failure(404,"Deck not found.");
+    }
     if (req.method === "GET") {
-      return Response.json(await accessConversation(storeId, customerId), { headers });
+      return Response.json(await accessConversation(storeId, customerId,undefined,deckId), { headers });
     }
     if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
       return failure(415, "Send the conversation as JSON.");
@@ -87,7 +95,7 @@ async function respond(req: NextRequest, { params }: Context) {
       return failure(400, "Check the conversation scope and revision.");
     const memory = forget ? null : readConversationMemory(input);
     if (memory === undefined) return failure(400, "Invalid conversation. Please shorten it and try again.");
-    const result = await accessConversation(storeId, customerId, { scope, revision, memory });
+    const result = await accessConversation(storeId, customerId, { scope, revision, memory },deckId);
     return result ? Response.json(result, { headers }) : conflict();
   } catch {
     return failure(503, "The Professor’s memory is temporarily unavailable. Please try again.");

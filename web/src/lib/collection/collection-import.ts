@@ -145,6 +145,7 @@ export async function applyPrintingToCollectionCard(args: {
     identityLocked: true,
     needsReview: false,
     scryfallId: printing.scryfallId,
+    artist: printing.artist,
     oracleId: catalog?.oracleId,
     typeLine: printing.typeLine,
     finish: pickAvailableFinish(

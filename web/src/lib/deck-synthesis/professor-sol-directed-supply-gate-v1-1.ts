@@ -1,4 +1,5 @@
 import {matchSupply} from "./professor-supply-matching";
+import {requestedFetchCount} from "./professor-engine-evidence";
 /**
  * Candidate supply gate — block Constructor when singleton math or per-requirement supply fails.
  */
@@ -48,19 +49,25 @@ export function evaluateConstructorSupplyGateV11(args: {
   }
 
   const landTarget = args.contract.landSlotsRequired;
-  const landBasics = args.retrieval.landPool.basicForestSlots + args.retrieval.landPool.basicSwampSlots;
+  const entries = args.retrieval.landPool.entries;
+  const capacity = entries.reduce((n,e)=>n+e.maxCopies,0);
   if (args.retrieval.landPool.targetCount !== landTarget) {
     reasons.push(`landPool.targetCount ${args.retrieval.landPool.targetCount} != ${landTarget}`);
   }
-  if (landBasics + args.retrieval.landPool.nonBasicOracleIds.length < 10) {
-    reasons.push("land pool too thin for 36-land construction");
+  if (capacity < landTarget) {
+    reasons.push(`Land capacity: only ${capacity} slots available for ${landTarget} lands`);
+  }
+  const requestedFetches=requestedFetchCount(args.contract.landPlan,landTarget);
+  const available = entries.filter(e=>e.category==="fetch").length;
+  if(available < requestedFetches){
+    reasons.push(`Fetch shortfall: ${available} available for ${requestedFetches} requested. Explain the revised plan and compensate with land-entry spells.`);
   }
 
   const fit=matchSupply(args.retrieval.requirementPools);
   // Partial / overlapping role budgets may intentionally exceed the library.
   const collision=fit.requested<=requiredNonlandSlots&&fit.missing.length>0;
   if(collision)reasons.push("Singleton conflict: "+fit.matched+" of "+fit.requested+" primary slots can be filled. Expand "+[...new Set(fit.missing)].join(", "));
-  const mandatoryPass = !collision &&
+  const mandatoryPass = !collision && capacity >= landTarget &&
     args.retrieval.uniqueNonlandCount >= requiredNonlandSlots &&
     perRequirement.every((r) => r.satisfied);
 
@@ -86,10 +93,10 @@ export function evaluateConstructorSupplyGateMandatoryV11(args: {
   const mandatoryReasons = full.reasons.filter(
     (r) =>
       r.includes("uniqueNonlandCount") && r.includes("< required") ||
-      r.includes(": available") || r.startsWith("Singleton conflict:"),
+      r.includes(": available") || r.startsWith("Singleton conflict:") || r.startsWith("Land capacity:"),
   );
   const mandatoryPass =
-    !mandatoryReasons.some(r=>r.startsWith("Singleton conflict:")) && full.uniqueNonlandCount >= full.requiredNonlandSlots &&
+    !mandatoryReasons.some(r=>r.startsWith("Singleton conflict:")||r.startsWith("Land capacity:")) && full.uniqueNonlandCount >= full.requiredNonlandSlots &&
     full.perRequirement.every((r) => r.satisfied);
   return {
     ...full,

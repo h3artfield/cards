@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireAdminSession } from "@/lib/admin-auth";
 import { requireStoreOwner } from "@/lib/staff/owner-access";
-import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
+import { jsonOk, jsonError } from "@/lib/api-utils";
 import { createBillingCheckoutForStore } from "@/lib/stripe/store-signup";
+import { BillingConflict } from "@/lib/stripe/signup-checkout";
 import { stripeConfigured } from "@/lib/stripe/config";
 import { ensureSeedData } from "@/lib/storage/ensure-seed";
 
@@ -22,9 +23,10 @@ export async function POST(req: NextRequest) {
     const forbidden = await requireStoreOwner(req, auth, auth.storeId);
     if (forbidden) return forbidden;
 
-    const checkoutUrl = await createBillingCheckoutForStore(auth.storeId, auth.email);
+    const checkoutUrl = await createBillingCheckoutForStore(auth.storeId);
     return jsonOk({ checkoutUrl });
   } catch (err) {
-    return handleRouteError(err);
+    if (err instanceof BillingConflict) return jsonError(err.message, 409);
+    return jsonError("Checkout is unavailable. Check your billing status before retrying.", 503);
   }
 }

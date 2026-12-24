@@ -1,7 +1,7 @@
 import type { CustomerDeckListEntryV1 as Deck } from "./deck-list-v1";
 import type { DeckOwnership } from "../collection/owned-index";
 
-export type ShelfSort = "manual" | "bracket" | "structure" | "owned";
+export type ShelfSort = "manual" | "bracket" | "structure" | "fit" | "owned";
 export type ShelfView = {
   query: string;
   colors: string[];
@@ -46,6 +46,8 @@ export function sortShelfDecks(
         return deck.registrationBracketStale || deck.measuredBracketStale
           ? null
           : (deck.checkedBracket ?? deck.registrationBracket ?? deck.measuredBracket);
+      case "fit":
+        return deck.fit?.score;
       case "structure":
         return deck.structureScore;
       case "owned":

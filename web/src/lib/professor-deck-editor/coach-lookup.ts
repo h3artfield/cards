@@ -1,6 +1,6 @@
 import type { DeckResolutionCatalog } from "../../../scripts/lib/load-deck-resolution-catalog";
 import { normalizeOracleName } from "../deck-builder/golden-catalog/normalize-name";
-import { deckCommandersV1, deckLibrarySizeV1, mainboardLibraryCountV1, type EditableDeckV1 } from "./types-v1";
+import { isBasicLandNameV1, deckCommandersV1, deckLibrarySizeV1, mainboardLibraryCountV1, type EditableDeckV1 } from "./types-v1";
 import type { Rules } from "./coach-goals";
 import { buildOwnedCardIndex, ownedQuantityFor } from "../collection/owned-index";
 import { scryfallFetch } from "../processing/scryfall-client";
@@ -73,7 +73,7 @@ export function swapProblem(deck: EditableDeckV1, request: Query, pair: { in: st
   if (!add || !cut || add === cut) return "Choose two different cards for this swap.";
   if (leaders.some((c) => front(c.name) === cut))
     return "That card is in the command zone. Choose a main deck card to cut.";
-  if ([...leaders, ...main].some((c) => front(c.name) === add))
+  if (!isBasicLandNameV1(pair.in) && [...leaders, ...main].some((c) => front(c.name) === add))
     return pair.in + " is already in the deck. Choose a different addition.";
   if (request.activePlan?.reject.some((name) => front(name) === add))
     return "You previously ruled that card out. Choose a different option.";
@@ -84,8 +84,8 @@ export function swapProblem(deck: EditableDeckV1, request: Query, pair: { in: st
   if (pair.out === "Open slot")
     return mainboardLibraryCountV1(deck) < deckLibrarySizeV1(deck) ? null : "The deck has no open slots.";
   const matches = main.filter((c) => front(c.name) === cut);
-  if (matches.length !== 1 || matches[0].copies !== 1)
-    return "Choose a card with exactly one copy in the main deck.";
+  if (matches.length !== 1 || matches[0].copies < 1 || (matches[0].copies > 1 && !isBasicLandNameV1(matches[0].name)))
+    return "Choose one main deck card or a single copy from a basic land stack.";
   const card = matches[0];
   if (card.oracleId && [...leaders, ...main].some((c) => c !== card && c.oracleId === card.oracleId))
     return "That card has another copy in this list. Resolve the duplicate before swapping.";

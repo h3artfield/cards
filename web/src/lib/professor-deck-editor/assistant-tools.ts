@@ -1,3 +1,5 @@
+import {parseBrief, type Brief} from "./fit-brief";
+import type {Goal,Target} from "./workshop";
 import type { ShoppingDraft } from "./conversation-memory";
 import { eventQuery, eventReference } from "./shop-events";
 import { mergeResultQuantities } from "./result-memory";
@@ -19,6 +21,14 @@ export const destinations = [
   "Experiments",
 ] as const;
 const labels = {
+  undo:"Undo last deck edit",
+  redo:"Redo deck edit",
+  leader:"Change commander",
+  plan: "Update tuning plan",
+  theme: "Save Fit Check",
+  grade: "Recalculate",
+  reference: "Show cards",
+  printing: "Use deck printing",
   purchases: "Recent counter purchases",
   binderStats: "Binder analysis",
   credit: "Check store credit",
@@ -57,6 +67,11 @@ const labels = {
   protect: "Protect cards",
 };
 export type Tool = {
+  leader?:{id:string;ci:string[];inDeck:boolean};
+  goal?:Goal;
+  target?:Target;
+  brief?:Brief;
+  catalogSearch?:import("./scryfall-syntax").CardSearch;
   type: keyof typeof labels;
   cards: string[];
   scope?: "deck" | "selection" | "named";
@@ -73,7 +88,7 @@ export type Tool = {
   to?: string;
 };
 const fields = {
-  type: { type: "string", enum: Object.keys(labels), description: "hold = preview a pickup reservation (checks ownership, stock, price automatically). cart = preview a purchase. Neither commits. inspect alone only answers questions, it CANNOT prepare a cart or reservation." },
+  type: { type: "string", enum: [...Object.keys(labels),"scryfall"], description: "hold = preview a pickup reservation (checks ownership, stock, price automatically). cart = preview a purchase. Neither commits. inspect alone only answers questions, it CANNOT prepare a cart or reservation." },
   cards: {
     type: "array",
     items: { type: "string" },
@@ -88,7 +103,7 @@ const fields = {
     type: ["number", "null"],
     description: "Inclusive dollars. Under is strict, no more than is inclusive.",
   },
-  name: { type: ["string", "null"], description: "For artwork, a single singular visual tag (lowercase, hyphenate spaces). Otherwise deck title or full search phrase." },
+  name: { type: ["string", "null"], description: "For scryfall use a full Scryfall expression. For artwork, a single singular visual tag (lowercase, hyphenate spaces). Otherwise deck title or full search phrase." },
   page: { type: ["string", "null"], enum: [...destinations, null] },
   from: { type: ["string", "null"] },
   to: { type: ["string", "null"] },
@@ -112,12 +127,13 @@ export const assistantSchema = {
 };
 export const memoryInstructions = "costRanks are relative prices at the displayed positions (1 cheapest, equal ranks tied). When asked to drop the cheaper or more expensive item, compare only the specified subset by rank and OMIT the dropped position from the new quantities. Never guess when the ranks are missing or tied. When recentResults is present it is the latest ordered result set, even across turns. Its titles start at position 1. For follow-ups acting on these results, these rules override ordinary search, artwork, cart, hold or build tools. To check ownership of particular shown or bookmarked printings, editions or finishes use resultInspect with one cards array of the matching positions. The app verifies each exact printing privately. Never put edition, finish, collector number or other annotations inside a card name. Use inspect for any printing by name. Use resultEstimate to calculate affordability, price totals and remaining budget for the listed printings without creating a cart. Use it even when the user references them by name, and for hypothetical bundles. A bundle for a group has ONE total, never that total of each card unless each person gets a set. Use one resultEstimate, resultCart or resultHold with cards in order and quantities as a parallel array of integers. For a fixed total fill the remaining slots with the named filler: set totalCopies to the total slots, quantities to the explicit counts and a single string 'rest' for the filler. Do not calculate this remainder in prose. Omit scalar quantity when using quantities. Distinguish one of each selected card from one of each per person. Include the player's total budget as maxSubtotal. Never invent prices, stock or totals. The app shows the breakdown and difference. Use resultCart to preview purchasing exact printings, resultHold for pickup, resultBuild to generate a new Commander deck built around the matched cards. Use cards as one-based position strings, e.g. [\"2\"] for the second or [\"1\",\"3\"] for first and third. For resultBuild only, use [\"all\"] for any general request to build around a subject, a theme, or the whole search. This is the default even when only part of the gallery has loaded. Use [\"shown\"] ONLY when the player explicitly restricts it to what is visible, displayed or shown. Name the scope in the reply. Use name only for a specifically requested commander. Do not rerun a search for a follow-up on the same subject. Preserve the original ordering even if an action just happened. Do not assume a creature tribe from the artwork. No guessed positions, ask when ambiguous. If there is no result context do not invent an earlier list. Never repeat a previous action. If the player explicitly asks you to remember a result, add the root JSON field remembered with the corresponding one-based numbers, such as [2]. Use [] only to forget, otherwise omit this field. recentResults.remembered holds the exact positions deliberately bookmarked by the player. Recall those across intervening questions. Distinguish recalling a title from executing an action. For any result tool always use the cards array, not a positions property or the previous action object. Actions are previews awaiting review. recentResults.last is the previous proposal, not proof of completion. Unequal counts on the same result list use a single quantities array in cards order, including estimates. Include all retained items and remove only explicitly dropped positions. last.quantities matches last.positions in order. For a question about remaining cards after a correction, use only last.positions and the corresponding titles in last.titles. Never count positions dropped from the proposal. Keep the same quantities, positions and spending limits for corrections unless the player replaces them. 'Instead' replaces the proposal. 'Last shown' means index shown, not count. Use the shown range 1..shown for selecting results and reporting available positions, never count. Only an explicit whole-set build can include more than shown. A new visual subject clears all previous positions. For recall requests read the ordered titles and answer with no tools. Never start a search, cart, hold or build to answer a name question. If a position is outside 1..shown, ask for a valid position without proposing actions." ;
 export const agentInstructions = [
+  'To filter a binder by illustrator or sort it by artist use search. Include artist:"exact artist name" or sort:artist in tool.name and preserve all other constraints in root filters. Never put the artist in filters.name, type or text. For a binder artist credit lookup use search with filters.name set to the card name.',
   "Use events for store calendar, registration, match, tournament, and ordinal event follow-ups. These are read-only. Set cards:[]; from=topdeck when explicitly seeking TopDeck.gg (even for Commander), commander for other Commander events, magic or all otherwise. Field to is upcoming, today, tomorrow, weekend (this weekend), next weekend (the following one), weekday (saturday for one, saturdays recurring), or YYYY-MM-DD. Field quantity is an explicit Commander bracket 1–5. Use name ONLY for a chosen event number, e.g. string 2 for the second event, never a card or venue. Keep the last Event search filters unless changed. Never guess dates, seats, eligibility or registration. TopDeck.gg requires the player to submit there. Use view TopDeck only to open deck export.",
   "Use recallShopping as the ONLY tool with cards:[] for read-only questions about the last shopping preview's budget, quantity, contents, matching or sharing preferences when shoppingDraft exists. No order tools for a recap. The app will display exact terms. Use normal tools when asked to change a plan.",
   "shoppingDraft is a private summary of the last shopping preview. Its ceilingCents is an inclusive total in CENTS. maxSubtotal is in DOLLARS. No preview proves a transaction happened. Preserve every remaining card, count, constraint and ceiling when correcting a preview, even across page changes and interruptions. Re-issue the full corrected group. In all-decks revisions always set from=separate when separate copies are required. Omission means shared copies. A new independent request supersedes the preview. Never replay a forgotten preview, treat it as authorization or emit tools to answer a recall question.",
   "Use shelfCart for an in-stock missing-card cart across ALL, EVERY or ANY of the player's saved decks, even if the active page is a deck, no deck list is in chat, or the player mistypes my. The app retrieves their saved lists, binder and shop privately. Use a single shelfCart tool with cards:[], missing:true, no scope, maxSubtotal as the optional total dollars. Set from to separate for copies per deck, simultaneous sleeving, loaning decks, or different people playing them. Moving cards between lists means shared. Retain the prior choice on price-only corrections. Shared copies are the default. It is an editable preview. Never ask for deck names for this request or generate individual cards. Use ordinary cart for a single deck. Do not use shelfCart for a subset of decks, specific cards, exclusions or a read-only question.",
   "For inspect, cart or hold, set samePrinting true when copies must be identical or match the same printing, including follow-up requests. Keep quantity and maxSubtotal. Never promise the shop has a matching group. The app verifies this using current listings.",
-  "You can look up physical printings by illustration with the artwork tool from every screen. If someone asks for cards with a subject ON them, pictured, depicted, in the background or in the art, infer a visual search even with typos and even while editing a deck. For a new visual search use artwork instead of searching creature types. For follow-up actions on results, use the result tools. Set name to the singular English visual subject (e.g. cats → cat, snowy mountains → mountain), from to shop, binder, deck or catalog if specified, otherwise null, cards to [] and filters to null. The app checks exact prints and presents thumbnail results, including shop and owned copies. Do not claim no matches, discuss limitations or make up a list. Give a brief introduction only. Requests explicitly about creature types, tribal synergy or rules use normal card tools instead.",
+  "You can look up physical printings by illustration with the artwork tool from every screen. If someone asks for cards with a subject ON them, pictured, depicted, in the background or in the art, infer a visual search even with typos and even while editing a deck. For a new simple visual search use artwork. For a named card, multiple subjects, or compound constraints use scryfall with art: filters. For follow-up actions on results, use the result tools. Set name to the singular English visual subject (e.g. cats → cat, snowy mountains → mountain), from to shop, binder, deck or catalog if specified, otherwise null, cards to [] and filters to null. The app checks exact prints and presents thumbnail results, including shop and owned copies. Do not claim no matches, discuss limitations or make up a list. Give a brief introduction only. Requests explicitly about creature types, tribal synergy or rules use normal card tools instead.",
   'For hypothetical trades, including "how many left", use separate named inspect tools with quantity and from "binder" for outgoing copies or to "binder" for incoming copies. No binder edits. For an actual trade request offer both removeBinder and binder for separate confirmations. Never say it was recorded. For recent in-store purchase history use purchases, optionally with exact card names. For store credit use credit. For binder statistics, duplicates, value or closest deck use binderStats with name equal to one of "Show duplicates","Closest deck","Value of selected cards","Most valuable cards","Show commanders","Show binder summary". For a pickup reservation or holding cards use hold instead of cart, same card parameters. Never say payment or pickup has occurred. Amounts and hold policy come from store tools. For a binder or store search use search with name set to a self-contained card search query preserving all user filters. For rules, hypothetical comparisons, strategy and brainstorming answer directly, including for cards outside this list. If specific facts are unknown, explain the uncertainty.',
 
   'Return JSON {"reply":"brief answer for the player","tools":[]}. Answer questions directly. Use tools for confirmed intent or necessary lookups. You can offer up to four tools in order. Nothing is executed yet. Do not claim a tool succeeded. No checkout, payment, sending messages or destructive actions. Changes require review. Use the previous conversation to resolve references, but never repeat old actions unasked.',
@@ -223,6 +239,7 @@ export function checkTools(
   suggestions?:{remove:string;add:string}[],
   conversation?:readonly {role:string;content:string}[],
   shoppingDraft?:ShoppingDraft,
+  printingChoices?:import("./coach-fit-evidence").FitChoice[],
 ): Tool[] {
   if (raw == null || (Array.isArray(raw)&&!raw.length)) return eventReference(latest,conversation);
   if (!Array.isArray(raw) || raw.length > 4) throw Error("Please break that into smaller steps.");
@@ -463,7 +480,62 @@ export function checkTools(
     const t: Tool = { type, cards: list };
     if (new Set(list).size !== list.length) throw Error("Specify quantities separately for repeated cards.");
     if ((type === "search" || type === "binderStats") && valid(x.name)) t.name = x.name;
+    if(type==="printing"){
+      const key=(s:string)=>s.replace(/[ #]/g,"").toUpperCase();
+      const matched=printingChoices?.filter(p=>p.name===list[0]&&valid(x.name)&&key(p.set+" #"+p.number)===key(x.name))??[];
+      if(!deck||list.length!==1||!names.has(norm(list[0]))||matched.length!==1)
+        throw Error("Choose one exact printing shown in Fit Check.");
+      return {type,cards:list,name:matched[0].set+" #"+matched[0].number,to:matched[0].id} as Tool;
+    }
+    if (["plan","theme","grade","reference"].includes(type) && !deck)
+      throw Error("Choose a deck first.");
+    if(type==="undo"||type==="redo"){
+      if(!deck||list.length||steps.length!==1)throw Error("Choose just one deck history action.");
+      return {type,cards:[]} as Tool;
+    }
+    if(type==="leader"){
+      const candidate=catalog.get(norm(list[0]??""));
+      if(!deck||deck.partner||list.length!==1||!candidate?.canLead||!deck.commander.oracleId)
+        throw Error("Choose one eligible commander for a single-commander list.");
+      if(candidate.id===deck.commander.oracleId||protectedCard(candidate.name))
+        throw Error("Choose a different, unprotected commander.");
+      const matches=deck.cards.filter(c=>c.oracleId===candidate.id||norm(c.name)===norm(candidate.name));
+      const promoted=matches[0];
+      if(matches.length>1||promoted&&(promoted.board!=="mainboard"||promoted.copies!==1||promoted.oracleId!==candidate.id||promoted.markerIds?.length))
+        throw Error("Check the candidate’s tags or bench status before changing commanders.");
+      const others=active.filter(c=>c.name!==candidate.name&&(promoted||c.name!==deck.commander.name));
+      const conflict=others.find(c=>!catalog.get(norm(c.name))?.ci.every(color=>candidate.ci.includes(color)));
+      if(conflict)throw Error("Check "+conflict.name+" before this change. Its color identity is outside the new commander’s colors or unresolved.");
+      if(!promoted&&(ownedOnly||cap!=null))throw Error("Check the commander against your binder and budget before replacing it.");
+      return {type,cards:list,leader:{id:candidate.id,ci:candidate.ci,inDeck:!!promoted}} as Tool;
+    }
+    if(type==="plan"){
+      const goals:Goal[]=["Ramp","Draw","Protection","Answers","Recovery","Connections","Balance","Bracket"];
+      const goal=goals.find(g=>g.toLowerCase()===String(x.name).trim().toLowerCase());
+      const target=Number(x.to);
+      if(list.length||(!goal&&!target)||(x.name&&!goal)||(x.to!=null&&![1,2,3,4,5].includes(target))||x.maxSubtotal!=null)
+        throw Error("Choose a tuning goal or target bracket. Manage spending limits separately.");
+      return {type,cards:[],goal,target:target?target as Target:undefined} as Tool;
+    }
+    if(type==="theme"){
+      const mode=x.from, value=valid(x.name)?x.name.trim():"";
+      const brief=parseBrief(JSON.stringify({mode,terms:value,title:value,art:mode==="art"?value:undefined,sets:mode==="edition"?value:undefined}));
+      if(!brief||mode==="plan"||list.length)throw Error("Choose a supported Fit Check theme and an exact value.");
+      return {type,cards:[],brief} as Tool;
+    }
+    if(type==="grade"){
+      const page=x.page==="Bracket"?"Table fit":x.page??"Report";
+      if(!["Report","Table fit","Tune","Matchups","Draw odds"].includes(page)||list.length)
+        throw Error("Choose a grading page.");
+      return {type,cards:[],page} as Tool;
+    }
+    if(type==="reference"){
+      if(!list.length||list.length>8||list.some(n=>!catalog.has(norm(n))))
+        throw Error("Choose one to eight exact paper card names.");
+      return t;
+    }
     if (type === "view") {
+      if(x.page==="Bracket")return {type,cards:[],page:"Table fit"} as Tool;
       if (!destinations.includes(x.page)) throw Error("Choose a deck page.");
       t.page = x.page;
     }
@@ -480,8 +552,13 @@ export function checkTools(
     if (type === "swap" || type === "add") {
       const incoming = list.at(-1),
         card = incoming && catalog.get(norm(incoming));
-      if (list.length !== (type === "swap" ? 2 : 1) || !card || !card.ci.every((c) => allowed.includes(c)))
+      if (list.length !== (type === "swap" ? 2 : 1) || !card)
         throw Error("Check the incoming card name and commander colors.");
+      const missing=card.ci.filter(c=>!allowed.includes(c));
+      if(missing.length){
+        const labels:Record<string,string>={W:"white",U:"blue",B:"black",R:"red",G:"green"};
+        throw Error("Check color identity. "+card.name+" includes "+missing.map(c=>labels[c]??c).join(" and ")+", outside your commander's colors. Would you like a legal alternative with a similar effect?");
+      }
     }
     if (
       ["inspect", "cart", "hold", "binder", "removeBinder", "select", "bench", "cut", "protect"].includes(
@@ -562,6 +639,8 @@ export function checkTools(
     }
     return t;
   });
+  if(verified.some(t=>t.type==="leader")&&verified.filter(t=>!["reference","grade"].includes(t.type)).length>1)
+    throw Error("Choose a commander first, then recheck the remaining edits.");
   const orderedTitles=new Set<string>();
   for(const step of verified){
     if((step.type!=="cart"&&step.type!=="hold")||step.scope!=="named")continue;
@@ -630,6 +709,10 @@ export function checkTools(
   return merged;
 }
 export function toolLabel(t: Tool) {
+  if(t.type==="leader")return "Make "+t.cards[0]+" commander · "+(t.leader?.inDeck?"move old leader to deck":"bench old leader");
+  if(t.type==="plan")return ["Use plan",t.goal,t.target?"Bracket "+t.target:""].filter(Boolean).join(" · ");
+  if(t.type==="theme"&&t.brief)return "Save "+t.brief.mode+" · "+(t.brief.title||t.brief.terms);
+  if(t.type==="grade")return t.page==="Table fit"?"Recheck bracket":t.page==="Report"?"Regrade deck & Fit Check":"Refresh "+t.page;
   const target =
     t.page === "Table fit"
       ? "Bracket"

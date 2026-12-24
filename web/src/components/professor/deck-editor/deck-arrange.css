@@ -1,0 +1,111 @@
+.pw .vd .vd-arrange-hint {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e6eef7;
+  margin-right: 4px;
+}
+/* The editor controls sit directly on the dark playmat in both themes. */
+[data-storefront=light] .pw .vd[data-editing=true] :is(
+  .vd-tags .vd-arrange-hint, .vd-tag-help summary, .vd-tag-help p,
+  .vd-controls label, .vd-legend .deck-symbol-legend, .vd-legend .deck-symbol-legend__note
+) { color: #e3edf7; }
+.pw .vd[data-editing=true] button[data-arrange-key] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.pw .vd button[data-arrange-key] img { -webkit-user-drag: none; }
+.pw .vd button[data-moved] .vd-face,
+.pw .vd li button[data-moved] {
+  outline: 3px solid #ffcf75;
+  outline-offset: 0;
+  box-shadow: 0 0 0 5px #55350f, 0 0 14px #ffb44282;
+}
+.pw .vd .vd-arc button[data-moved] .vd-face {
+  outline-width: 7px;
+  box-shadow: 0 0 0 10px #573314, 0 0 34px 8px #ffb34260;
+}
+.pw .vd button[data-drop-slot] .vd-face,
+.pw .vd li button[data-drop-slot] {
+  outline: 4px solid #79ffdd;
+  box-shadow: 0 0 0 6px #133c39, 0 0 22px #4ff7ce;
+}
+.pw .vd .vd-arc button[data-drop-slot] .vd-face { outline-width: 10px; }
+body.professor-mtg-grabbing .pw .vd [data-arrange-key] { cursor: grabbing; }
+body.professor-mtg-grabbing .pw .vd .vd-tags button[data-grab-bucket]:hover {
+  outline: 2px solid #79ffdd;
+}
+.professor-mtg-grab-ghost[data-arranging] {
+  width: 72px;
+  margin: -48px 0 0 36px;
+  transform: rotate(-5deg);
+  opacity: .86;
+  z-index: 240;
+}
+.professor-mtg-grab-dock[data-arranging] {
+  z-index: 250;
+  inset-inline: 0;
+  margin: auto;
+  width: fit-content;
+  max-width: min(94vw, 650px);
+  padding: 12px;
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #112231;
+  border-color: #5b7484;
+  box-shadow: 0 10px 35px #010910aa;
+  pointer-events: auto;
+}
+
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-dock-title {
+  color: #ffe0a6;
+  font: 600 16px/1.2 Georgia, serif;
+  padding: 0;
+  max-width: 100%;
+  background: none;
+  text-align: center;
+  flex-basis: 100%;
+  margin: 0;
+  border: 0;
+}
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-dock-note {
+  font: 500 13px/1.4 system-ui;
+  color: #c0d5e0;
+  text-align: center;
+  flex-basis: 100%;
+}
+.professor-mtg-grab-dock[data-arranging] :is(.professor-mtg-grab-dock-section,.professor-mtg-grab-dock-escape,.professor-mtg-grab-bucket-hint) { display: none; }
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-dock-buckets {
+  display: contents;
+}
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-bucket {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 6px 15px;
+  border-style: solid;
+}
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-bucket-label {
+  font: 650 14px/1.2 system-ui;
+  letter-spacing: 0;
+}
+[data-storefront=light] .professor-mtg-grab-dock[data-arranging] { background: #fffbf4; }
+[data-storefront=light] .professor-mtg-grab-dock[data-arranging] :is(.professor-mtg-grab-dock-note,.professor-mtg-grab-dock-title) { color: #463119; }
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-bucket--over {
+  outline: 2px solid #65e4bf;
+  background: #14392f;
+}
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-bucket--cut.professor-mtg-grab-bucket--over {
+  outline-color: #ff9988;
+  background: #6a2722;
+}
+.professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-bucket--over .professor-mtg-grab-bucket-label { color: white; }
+@media(max-width: 620px),(max-height: 550px) {
+  .professor-mtg-grab-dock[data-arranging] { padding: 8px; gap: 5px; }
+  .professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-dock-note { display:none; }
+  .professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-bucket { min-height: 36px; padding: 5px 9px; max-width: 42vw; }
+  .professor-mtg-grab-dock[data-arranging] .professor-mtg-grab-bucket-label { font-size: 13px; }
+}

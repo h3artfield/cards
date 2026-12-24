@@ -6,6 +6,7 @@ import { collectionCardQuantity, playableCopy, normalizeCardName } from "../coll
 export type ArtPrint = {
   id:string; name:string; set:string; setName:string; number:string; illustration:string;
   back?:boolean; language?:string; kind:string; printedTitle?:string;
+  artist?:string; oracle?:string; cost?:string; market?:string; foilMarket?:string;
 };
 export type ArtIndex = { prints:ArtPrint[]; partial:boolean };
 type ArtCard = {name:string; printing?:{scryfallId:string}|null};
@@ -54,6 +55,7 @@ async function readPages(tag:string):Promise<ArtIndex>{
       if(response.status===404&&page===1&&data.code==="not_found")return {prints,partial:false};
       if(!response.ok||!Array.isArray(data.data)||!data.data.length)throw Error("Artwork service unavailable.");
       for(const c of data.data){
+        if(c.digital||!c.games?.includes("paper")){incomplete=true;continue}
         if(!/^[a-f0-9-]{36}$/.test(c.id)||!c.name||!c.set||!c.collector_number){incomplete=true;continue}
         prints.push({id:c.id,name:c.name,language:c.lang,printedTitle:c.flavor_name||c.printed_name||c.card_faces?.[0]?.flavor_name,set:c.set,setName:c.set_name,number:c.collector_number,
           illustration:c.illustration_id??c.id,kind:c.type_line??"",
@@ -71,7 +73,7 @@ export function artworkMatches(tag:string,index:ArtIndex,shelf:ShelfCopy[]|null,
   // Exact type matches are useful first examples. All rows must still carry
   // the artwork tag, including those whose name and rules never mention it.
   const rank=(p:ArtPrint)=>Number(p.kind.toLowerCase().split(/[^a-z0-9-]+/).includes(tag));
-  const prints=[...index.prints].sort((a,b)=>rank(b)-rank(a));
+  const prints=tag==='scryfall'?index.prints:[...index.prints].sort((a,b)=>rank(b)-rank(a));
   const byId=new Map(prints.map(p=>[p.id,p]));
   const edition=(s:string,n:string)=>s.trim().toLowerCase()+"#"+n.trim().toLowerCase();
   const editions=new Map<string,ArtPrint|null>();

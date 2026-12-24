@@ -6,6 +6,7 @@
  * sit in a deck marked legal, and two tabs clobbering each other.
  */
 import assert from "node:assert/strict";
+import { parseDeckEditOpsV1 } from "./parse-ops-v1";
 import { applyDeckEditOpsV1 } from "./ops-v1";
 import type { DeckEditOpV1 } from "./ops-v1";
 import { checkEditableDeckLegalityV1, isProfessorEndorsedV1 } from "./legality-v1";
@@ -150,6 +151,34 @@ function testMoveToConsideringPreservesProfessorRationale() {
   });
   assert.equal(quiet.deck.changeLog?.length ?? 0, 0);
   console.log("PASS  board moves preserve Professor provenance");
+}
+
+function testArrangementSync() {
+  const deck = fynnDeck({measuredBracket: {verified: true, bracket: 3, atRevision: 0, measuredAt: NOW}});
+  const [a, b] = deck.cards.map(c => c.cardKey);
+  const pile = JSON.stringify(["Type", "Creatures"]);
+  const layout = {
+    version: 1, active: true, group: "Type and Tag", base: "mana",
+    piles: {[pile]: [b, "removed", a]}, extraTypes: {[a]: ["Artifacts"]}, filed: {},
+  } as const;
+  const op = {op: "setArrangement", layout};
+  const parsed = parseDeckEditOpsV1([op]);
+  assert.ok(parsed.ok);
+  const next = apply(deck, parsed.ops).deck;
+  assert.deepEqual(next.arrangement?.piles[pile], [b, a]);
+  assert.deepEqual(next.arrangement?.extraTypes[a], ["Artifacts"]);
+  assert.equal(next.arrangement?.group, "Type and Tag");
+  assert.equal(next.revision, deck.revision);
+  assert.equal(next.editedByUser, false);
+  assert.equal(next.measuredBracket, deck.measuredBracket);
+  assert.equal(next.cards, deck.cards);
+  assert.equal(next.changeLog, deck.changeLog);
+  assert.equal(apply(next, parsed.ops).changed, false);
+  assert.deepEqual(apply(next, [{op:"renameDeck",deckName:"Renamed"}]).deck.arrangement, next.arrangement);
+  for (const invalid of [{version: 0}, {active: "yes"}, {piles:{[pile]: [a,a]}}, {group:"invalid"}, {piles:{bad:[a]}}])
+    assert.equal(parseDeckEditOpsV1([{...op, layout: {...layout, ...invalid}}]).ok, false);
+  assert.equal(parseDeckEditOpsV1([op, {op:"renameDeck",deckName:"Mixed"}]).ok, false);
+  console.log("PASS  arranging a deck preserves grading, rejects stale versions and ignores removed cards");
 }
 
 function testRevisionAdvancesOnlyOnRealChange() {
@@ -604,6 +633,7 @@ function testHandoffRefusesWhatCannotBeEdited() {
 const tests = [
   testMoveToConsideringPreservesProfessorRationale,
   testRevisionAdvancesOnlyOnRealChange,
+  testArrangementSync,
   testPartialBatchKeepsTheGoodOps,
   testSingletonEnforcedOnAddAndSetCopies,
   testReAddingAnOffboardCardMovesItBack,

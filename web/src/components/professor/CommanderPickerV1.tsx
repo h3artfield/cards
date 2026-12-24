@@ -11,6 +11,8 @@ import {
 export type CommanderPickResultV1 = {
   slug: string;
   name: string;
+  typeLine?: string;
+  printedStats?: string;
   rank?: number;
   colorIdentity?: string[];
 };
@@ -34,7 +36,7 @@ export function CommanderPickerV1({
   value,
   onChange,
   inputId = "commander-search",
-  placeholder = "Search commanders by name…",
+  placeholder = "Search by name or type…",
 }: {
   slug: string;
   value: CommanderPickResultV1 | null;
@@ -50,7 +52,7 @@ export function CommanderPickerV1({
   // restored from an inventory pile — appears here without an effect to copy it
   // across, and without overwriting a search someone is halfway through.
   const [typed, setTyped] = useState<string | null>(null);
-  const [response, setResponse] = useState<{key:string; rows:CommanderPickResultV1[]; failed?:boolean}>();
+  const [response, setResponse] = useState<{key:string; rows:CommanderPickResultV1[]; total?:number; failed?:boolean}>();
   const [sort, setSort] = useState<ProfessorCommanderSortIdV1>(
     DEFAULT_PROFESSOR_COMMANDER_SORT_V1,
   );
@@ -80,7 +82,7 @@ export function CommanderPickerV1({
         const res=await fetch(key,{signal:controller.signal});
         if(!res.ok)throw Error();
         const data=await res.json();
-        if(!controller.signal.aborted)setResponse({key,rows:data.results??[]});
+        if(!controller.signal.aborted)setResponse({key,rows:data.results??[],total:data.total});
       }catch{
         if(!controller.signal.aborted)setResponse({key,rows:[],failed:true});
       }
@@ -133,8 +135,9 @@ export function CommanderPickerV1({
           {sorted.length > 0 ? (
             <div className="mb-2 flex items-center justify-between gap-3 px-1">
               <p className="professor-mtg-muted text-[11px]">
-                {sorted.length} commander{sorted.length === 1 ? "" : "s"}
-                {sorted.length > 8 ? " · scroll for more" : ""}
+                {response?.total && response.total > sorted.length
+                  ? `Showing ${sorted.length} of ${response.total.toLocaleString()} · refine your search`
+                  : `${sorted.length} commander${sorted.length === 1 ? "" : "s"}`}
               </p>
               <div className="flex items-center gap-1">
                 <span className="professor-mtg-muted text-[11px]">Sort</span>
@@ -176,7 +179,14 @@ export function CommanderPickerV1({
                     }}
                     className={`professor-mtg-option flex w-full items-center justify-between gap-3 px-4 py-2.5 ${selected ? "professor-mtg-option--selected" : ""}`}
                   >
-                    <span className="text-left font-medium">{c.name}</span>
+                    <span className="text-left font-medium">
+                      {c.name}
+                      {c.typeLine ? (
+                        <span className="professor-mtg-muted block text-xs font-normal">
+                          {c.typeLine}{c.printedStats ? ` · ${c.printedStats}` : ""}
+                        </span>
+                      ) : null}
+                    </span>
                     {/* Most commanders have no EDHREC row, so "unranked" is a
                         normal state and must not read as an error. */}
                     {typeof c.rank === "number" ? (
@@ -202,7 +212,7 @@ export function CommanderPickerV1({
         </div>
       ) : value ? null : (
         <p className="professor-mtg-muted mt-3 text-xs">
-          Click the search bar to browse paper-eligible commanders A–Z
+          Browse paper commanders or try <code>t:vehicle</code> or <code>t:spacecraft</code>.
         </p>
       )}
     </div>

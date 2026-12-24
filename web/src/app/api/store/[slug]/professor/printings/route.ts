@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
         setName: printing.setName ?? "",
         collectorNumber: printing.collectorNumber,
         language: printing.language ?? "en",
+        artist: printing.artist,
         imageNormal: printing.imageNormal ?? "",
       })),
       truncated: listed.truncated,

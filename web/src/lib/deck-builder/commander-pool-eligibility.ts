@@ -12,6 +12,7 @@ import {
 import type { GoldenCatalogOracleCard } from "./golden-catalog/schemas";
 import type { CatalogCard } from "./types";
 import type { InventoryItem } from "../types";
+import { paperCatalog } from "./paper-catalog";
 
 const STRUCTURAL_SOLE_COMMANDER_BASES = new Set<CommanderClassification["eligibilityBasis"]>([
   "legendary_creature",
@@ -20,7 +21,7 @@ const STRUCTURAL_SOLE_COMMANDER_BASES = new Set<CommanderClassification["eligibi
   "explicit_can_be_commander_text",
 ]);
 
-/** Legendary creature (etc.) that can occupy the command zone alone — not Background / Doctor's Companion. */
+/** Command-zone eligibility without relying on a second commander. */
 export function isStructuralSoleCommanderClassification(
   classification: CommanderClassification,
 ): boolean {
@@ -138,6 +139,8 @@ export function goldenOracleCardIsSoleCommanderPoolCandidate(
     oracleId: card.oracleId,
     name: card.canonicalName,
     typeLine: card.typeLine,
+    power: card.cardFaces?.[0]?.power ?? card.power,
+    toughness: card.cardFaces?.[0]?.toughness ?? card.toughness,
     oracleText: card.oracleText,
     colorIdentity: card.colorIdentity ?? [],
     legalities: card.legalities,
@@ -151,6 +154,13 @@ export function inventoryItemIsSoleCommanderCandidate(
   item: InventoryItem,
   catalog?: CatalogCard | null,
 ): boolean {
+  const id = item.catalogOracleId ?? catalog?.oracleId;
+  if (id) {
+    const snapshot = paperCatalog();
+    if (snapshot.paper.has(id)) {
+      return snapshot.commanders.get(id)?.commanderClassification.canBeSoleCommander === true;
+    }
+  }
   if (item.catalogCanBeSoleCommander === true) return true;
 
   const typeLine = item.catalogTypeLine ?? catalog?.typeLine;
@@ -165,6 +175,8 @@ export function inventoryItemIsSoleCommanderCandidate(
     oracleId: item.catalogOracleId ?? catalog?.oracleId,
     name,
     typeLine,
+    power: catalog?.power,
+    toughness: catalog?.toughness,
     oracleText: item.catalogOracleText ?? catalog?.oracleText,
     colorIdentity: item.catalogColorIdentity ?? catalog?.colorIdentity ?? [],
     legalities: catalog?.legalities,

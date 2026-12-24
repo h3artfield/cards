@@ -1,3 +1,4 @@
+import { artistCredit } from "./artist-credit";
 import { scryfallFetch, scryfallPost } from "../processing/scryfall-client";
 import type { CatalogCard } from "./types";
 
@@ -39,6 +40,7 @@ export function catalogCardFromScryfall(raw: Record<string, unknown>): CatalogCa
       ?.map((f) => f.oracle_id?.trim())
       .find(Boolean);
 
+  const artist = artistCredit(raw);
   const legalities = raw.legalities as Record<string, string> | undefined;
   const commanderFormatLegal = legalities?.commander === "legal";
   const imageUris = raw.image_uris as Record<string, string> | undefined;
@@ -49,7 +51,7 @@ export function catalogCardFromScryfall(raw: Record<string, unknown>): CatalogCa
     (raw.tcgplayer_etched_id as number | undefined);
   const edhrecRank = raw.edhrec_rank as number | undefined;
   const keywords = extractKeywords(raw);
-  const faceList = raw.card_faces as Array<{ type_line?: string; colors?: string[] }> | undefined;
+  const faceList = raw.card_faces as Array<{ type_line?: string; colors?: string[]; power?: string; toughness?: string }> | undefined;
   // Reversible cards (e.g. borderless "Hallowed Fountain // Hallowed Fountain") keep type and colours on each face only.
   const colors = (raw.colors as string[] | undefined) ?? faceList?.[0]?.colors ?? [];
   const typeLine =
@@ -66,9 +68,12 @@ export function catalogCardFromScryfall(raw: Record<string, unknown>): CatalogCa
     set: String(raw.set ?? ""),
     setName: raw.set_name as string | undefined,
     collectorNumber: String(raw.collector_number ?? ""),
+    ...(artist ? { artist } : {}),
     manaCost: raw.mana_cost as string | undefined,
     cmc: Number(raw.cmc ?? 0),
     typeLine,
+    power: faceList?.[0]?.power ?? raw.power as string | undefined,
+    toughness: faceList?.[0]?.toughness ?? raw.toughness as string | undefined,
     oracleText: extractOracleText(raw),
     keywords: keywords.length ? keywords : undefined,
     colors: colors.length ? colors : undefined,

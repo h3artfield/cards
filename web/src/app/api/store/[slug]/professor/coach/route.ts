@@ -42,6 +42,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     if (request.revision !== undefined && request.revision !== deck.revision) {
       return answer({ error: "Your deck changed. Refresh the editor and ask again." }, 409);
     }
+    if(body?.deckMemoryScope!==undefined){
+      const {conversationScope}=await import("@/lib/professor-deck-editor/conversation-store");
+      if(body.deckMemoryScope!==conversationScope(auth.storeId,auth.customerId,request.deckId))
+        return answer({memoryChanged:true,error:"Your deck conversation changed. Refresh and try again."},409);
+    }
     const context = coachContext(deck, request);
     request.locked = context.locked;
     request.limits = await coachLimits(deck, request, context.rules);

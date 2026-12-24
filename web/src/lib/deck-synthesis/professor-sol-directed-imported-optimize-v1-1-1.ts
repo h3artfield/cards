@@ -32,6 +32,8 @@ import {
   type SolDirectedBuildStatusV111,
   type SolDirectedBuildUserInputsV111,
 } from "./professor-sol-directed-build-types-v1-1-1";
+import {priceManaChanges,tuneBuildMana} from "./professor-build-mana";
+import {priceBuild} from "./professor-budget-server";
 import { applySolDirectedCriticSwapsV111, runSolDirectedCriticV111, type SolDirectedCriticVerdictV111 } from "./professor-sol-directed-critic-v1-1-1";
 import { enrichSolDirectedDeckForDisplayV111 } from "./professor-sol-directed-deck-enrichment-v1-1-1";
 import {
@@ -172,6 +174,8 @@ export type RunSolDirectedImportedOptimizeArgs = {
   bracket: number;
   playstyle: string;
   deckTheme?: string;
+  fitPriority?: SolDirectedBuildUserInputsV111["fitPriority"];
+  fitRequest?: SolDirectedBuildUserInputsV111["fitRequest"];
   winPreference?: string;
   commanderStyle: string;
   deckPreferences?: string;
@@ -205,6 +209,8 @@ export async function runSolDirectedImportedDeckOptimize(
     bracket: args.bracket,
     playstyle: args.playstyle,
     deckTheme: args.deckTheme ?? "",
+    fitPriority: args.fitPriority,
+    fitRequest: args.fitRequest,
     winPreference: args.winPreference ?? "",
     commanderStyle: args.commanderStyle,
     deckPreferences: args.deckPreferences,
@@ -345,8 +351,21 @@ export async function runSolDirectedImportedDeckOptimize(
     });
 
     await setStatus("RETRIEVING_CANDIDATES");
+    const {planFit,buildFitMatcher,buildPower}=await import("./build-fit-server");
+    if(!userInputs.fitRequest&&!userInputs.deckTheme&&userInputs.fitPriority!=="performance"){
+      const {discoverTheme}=await import("../professor-deck-editor/theme-discovery");
+      const {workshopPiece}=await import("../professor-deck-editor/workshop-piece");
+      const cards=[hydrated.commander,...hydrated.deck.nonlands].map((c,i)=>
+        workshopPiece(args.catalog.byOracleId.get(c.oracleId),c.name,c.oracleId,1,i===0,false,[]));
+      architectRawPlan.fitCheck=discoverTheme(cards).initial;
+    }
+    const policy=planFit(architectRawPlan,userInputs,hydrated.commander.oracleText);
+    const matchFit=buildFitMatcher(policy,userInputs.deckPreferences);
     const retrieval = seedImportedCardsIntoRetrieval({
       retrieval: runSolDirectedRetrievalV11({
+        requestedBracket:policy.brief.table,
+        ...buildPower(policy.brief.table),
+        matchFit,
         contract: retrievalContract,
         catalog: args.catalog,
         commander: hydrated.commander,
@@ -403,11 +422,12 @@ export async function runSolDirectedImportedDeckOptimize(
       const named=brief.named;
       const cut=named?hydrated.deck.nonlands.find(c=>c.name.toLowerCase().replaceAll("’","'").split(" //")[0]===named.cut):null;
       const swaps=cut&&addition?[{cut:cut.name,add:addition.name,reason:"Requested by the player."}]:[];
-      const result=applySolDirectedCriticSwapsV111({deck:hydrated.deck,candidateDictionary:retrieval.candidateDictionary,swaps,decision:{review:true,text:userInputs.deckPreferences,bracket:args.bracket}});
+      const result=applySolDirectedCriticSwapsV111({catalog:args.catalog,deck:hydrated.deck,candidateDictionary:retrieval.candidateDictionary,swaps,decision:{review:true,text:userInputs.deckPreferences,bracket:args.bracket}});
       const summary=brief.redesign?"Preview this redesign with the Professor before changing the list.":brief.informational?"Graded the saved deck without proposing changes.":result.appliedSwaps.length?"Only the exchange you asked for.":result.rejectedSwaps.some(r=>r.reason==="PROTECTED_BY_PLAYER")?"The requested cut is pinned. Unpin it first if you want to replace it.":"I couldn’t verify that exact exchange. Check the names, legality and bracket. No other cards were substituted.";
       return {record:null,refinedDeck:result.deck,verdict:{summary,proposedSwaps:swaps,appliedSwaps:result.appliedSwaps,rejectedSwaps:result.rejectedSwaps}};
     };
     const critic = reviewOnly&&(brief.informational||brief.named||brief.redesign)?directedReview():await runSolDirectedCriticV111({
+      catalog:args.catalog,
       deck: hydrated.deck,
       architectRawPlan,
       retrievalContract,
@@ -460,6 +480,30 @@ export async function runSolDirectedImportedDeckOptimize(
       });
     }
 
+    // A review always grades the unchanged import. Named requests and
+    // limited edits don't grant permission for extra land exchanges.
+    const tuneImport=!reviewOnly && brief.limit==null && !userInputs.inventoryConstraints?.length;
+    const pricing=tuneImport ? await priceBuild(args,retrieval,hydrated.commander) : null;
+    const balanceLands=async()=>{
+      if(!pricing)return;
+      const validate=(deck:typeof deckForReview)=>validateSolDirectedDeckV111({
+        deck,catalog:args.catalog,contract:retrievalContract,candidateDictionary:retrieval.candidateDictionary,
+        landPool:retrieval.landPool,identityLedger:importedIdentityLedger(deck),
+        prohibitedOracleIds:retrieval.prohibitedOracleIds});
+      const tuned=tuneBuildMana({deck:deckForReview,catalog:args.catalog,landPool:retrieval.landPool,
+        previous:criticVerdict.appliedSwaps,prohibitedOracleIds:retrieval.prohibitedOracleIds,
+        preferences:[userInputs.deckPreferences,userInputs.deckTheme,userInputs.playstyle].join(" "),
+        maxChanges:Math.min(4,12-criticVerdict.appliedSwaps.length),
+        budget:await priceManaChanges(deckForReview,pricing),
+        accepts:d=>!validate(d).violations.some(isHardOptimizeViolation)});
+      if(!tuned.swaps.length)return;
+      deckForReview=tuned.deck;
+      criticVerdict={...criticVerdict,appliedSwaps:[...criticVerdict.appliedSwaps,...tuned.swaps]};
+      validation=validate(deckForReview);
+      await appendSolDirectedBuildActivityV111({buildId:job.buildId,status:"CRITIC_REFINING",
+        message:"Rebalanced land sources. "+tuned.changes.join(", ")});
+    };
+    await balanceLands();
     let suggestedSwaps: SolDirectedCriticVerdictV111["appliedSwaps"] = [];
     if (reviewOnly) {
       suggestedSwaps = criticVerdict.appliedSwaps;
@@ -510,6 +554,7 @@ export async function runSolDirectedImportedDeckOptimize(
     let professorRepairApplied = false;
     if (!reviewOnly && shouldRunProfessorRepairCriticV111(headProfessor.verdict) && modelCalls.length < 8) {
       const repair = await runSolDirectedCriticV111({
+        catalog:args.catalog,
         deck: deckForReview,
         architectRawPlan,
         retrievalContract,
@@ -552,6 +597,7 @@ export async function runSolDirectedImportedDeckOptimize(
           appliedSwaps: [...criticVerdict.appliedSwaps, ...repair.verdict.appliedSwaps],
           rejectedSwaps: [...criticVerdict.rejectedSwaps, ...repair.verdict.rejectedSwaps],
         };
+        await balanceLands();
         professorRepairApplied = repair.verdict.appliedSwaps.length > 0;
         headProfessor = await runSolDirectedHeadProfessorWholeDeckV111({
           deck: deckForReview,
@@ -608,10 +654,11 @@ export async function runSolDirectedImportedDeckOptimize(
       constructorRaw: null,
       canonicalizedDeck: deckForReview,
       validation,
-      headProfessorInputDeck: deckForReview,
+      headProfessorInputDeck: headProfessor.reviewedDeck,
       headProfessorResponse: headProfessor.verdict,
     });
 
+    if(!proofChain.headProfessorDeckMatch) return fail("VALIDATION_FAILED","Review no longer matches the cards.");
     let deckScore: DeckScoreV1 | null = null;
     if (reviewOnly && args.scoreDeck) {
       try {
@@ -669,6 +716,7 @@ export async function runSolDirectedImportedDeckOptimize(
           "validation.json": validation,
           "critic-response.json": criticVerdict,
           ...(reviewOnly ? { "review-suggestions.json": { suggestedSwaps, deckScore } } : {}),
+          "head-professor-prompt.json": { user:headProfessor.record.userPrompt },
           "head-professor-response.json": headProfessor.verdict,
           "proof-chain.json": proofChain,
         },

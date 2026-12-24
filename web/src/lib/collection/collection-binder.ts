@@ -1,3 +1,4 @@
+import { compareArtists, searchCredit } from "../deck-builder/artist-credit";
 import { binderTypes, compareBinderType, matchesBinderType } from "./binder-card-type";
 import type { CollectionCard, ConditionEstimate } from "../types";
 import {
@@ -62,7 +63,7 @@ function rarityMatchesAny(rarity: string | undefined, wanted: string[]): boolean
 import { importCandidatesFromCard } from "./collection-import-parse";
 
 export type CollectionBinderMode = "import" | "view" | "sell";
-export type CollectionBinderSort = "professor" | "type" | "newest" | "name" | "set" | "quantity" | "color" | "cmc" | "rarity";
+export type CollectionBinderSort = "professor" | "artist" | "type" | "newest" | "name" | "set" | "quantity" | "color" | "cmc" | "rarity";
 export type CollectionBinderFilter = "all" | "commanders" | "needs_printing" | "missing";
 
 /** The shop's left-hand filters, applied to a customer's own cards. */
@@ -72,6 +73,7 @@ export type CollectionBrowseFilters = {
   commanderColors?: string[];
   typeLine?: string;
   setName?: string;
+  artist?: string;
   rarityAny?: string[];
   conditionAny?: string[];
   finish?: "all" | "nonfoil" | "foil" | "etched";
@@ -185,6 +187,7 @@ function matchesBrowse(card: CollectionCard, browse: CollectionBrowseFilters | u
   if (!matchesRulesText(card.oracleText, browse.rulesText ?? "")) return false;
   if (!matchesExactManaCost(card.manaCost, browse.manaCost ?? "")) return false;
   if (!matchesCmc(card.cmc, browse.cmc)) return false;
+  if (browse.artist?.trim() && !searchCredit(card.artist,browse.artist)) return false;
   const setName = browse.setName?.trim().toLowerCase();
   if (setName && !(card.setName ?? "").toLowerCase().includes(setName)) return false;
   if (!rarityMatchesAny(card.rarity, browse.rarityAny ?? [])) return false;
@@ -263,7 +266,7 @@ export function filterBinderCards(
   const next = cards.filter((card) => {
     if (card.status !== "owned") return false;
     if (!cardMatchesCollectionGame(card, game)) return false;
-    if (query && !card.displayName.toLowerCase().includes(query)) return false;
+    if (query && !card.displayName.toLowerCase().includes(query) && !searchCredit(card.artist,query)) return false;
     if (filter === "commanders" && !isCollectionCommander(card)) return false;
     if (filter === "needs_printing" && !cardNeedsPrintingPick(card)) return false;
     if (filter === "missing") return false;
@@ -278,6 +281,10 @@ export function filterBinderCards(
     );
   }
   next.sort((a, b) => {
+    if (sort === "artist") {
+      return compareArtists(a.artist,b.artist) || a.displayName.localeCompare(b.displayName) ||
+        (a.setName ?? "").localeCompare(b.setName ?? "") || a.id.localeCompare(b.id);
+    }
     if (sort === "name") {
       return a.displayName.localeCompare(b.displayName) || b.createdAt.localeCompare(a.createdAt);
     }

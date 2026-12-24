@@ -7,7 +7,7 @@ import { pickupContactProblem } from "@/lib/pickup/contact";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCustomer } from "@/context/CustomerContext";
-import { useCart } from "@/hooks/useCart";
+import { useCart, useDeviceCart } from "@/hooks/useCart";
 import { cartCanBuildMagicDeck, cartNeedsPickup } from "@/lib/store-inventory/cart";
 import type { GatheringCard } from "./clerk-gathering";
 import {
@@ -39,6 +39,7 @@ export function CartPanel({
   const { lines, count, subtotal, setQuantity, remove, prune, clear, add, getLines } =
     useCart(slug);
   const { customer, loading: customerLoading } = useCustomer();
+  const deviceCart=useDeviceCart(slug);
   const router = useRouter();
   const hasTokens = lines.some((l) => l.inventoryItemId.startsWith("token:"));
   const overLimit = lines.length > MAX_CHECKOUT_LINES;
@@ -277,6 +278,13 @@ export function CartPanel({
         ) : null}
       </div>
 
+      {deviceCart.available && <details className="mt-2 text-xs text-neutral-300">
+        <summary className="cursor-pointer underline">Cart saved on this device</summary>
+        <p className="my-2">Only transfer it if it’s yours. Matching items use the larger quantity, up to the available stock.</p>
+        <button type="button" disabled={deviceCart.saving} className="underline text-amber-300" onClick={()=>void deviceCart.transfer()}>
+          Move to my account
+        </button>
+      </details>}
       {undoLines && lines.length === 0 ? (
         <p className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-[12px] text-neutral-200">
           <span>Cart emptied.</span>

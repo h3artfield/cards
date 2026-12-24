@@ -102,6 +102,9 @@ export const LEGALITY_SOURCE_PRECEDENCE: LegalitySource[] = [
 export type LegalityCardInput = {
   oracleId: string;
   canonicalName: string;
+  power?: string;
+  toughness?: string;
+  cardFaces?: Array<{power?: string; toughness?: string}>;
   typeLine: string;
   oracleText?: string;
   colorIdentity: string[];
@@ -141,6 +144,8 @@ export function catalogCardToLegalityInput(
     | "oracleId"
     | "name"
     | "typeLine"
+    | "power"
+    | "toughness"
     | "oracleText"
     | "colorIdentity"
     | "legalities"
@@ -156,6 +161,8 @@ export function catalogCardToLegalityInput(
     oracleId,
     canonicalName: catalog.name,
     typeLine: catalog.typeLine,
+    power: catalog.power,
+    toughness: catalog.toughness,
     oracleText: catalog.oracleText,
     colorIdentity: catalog.colorIdentity ?? [],
     legalities:
@@ -178,6 +185,8 @@ export function resolveProductCommanderFormatLegal(input: {
     | "oracleId"
     | "name"
     | "typeLine"
+    | "power"
+    | "toughness"
     | "oracleText"
     | "colorIdentity"
     | "legalities"
@@ -206,6 +215,7 @@ export function resolveProductCommanderFormatLegal(input: {
 
   const assessment = assessCommanderFormatLegality({
     card,
+    classification: input.classification,
     snapshot,
     legalityAsOf: input.legalityAsOf ?? (input.snapshot ? input.snapshot.legalityAsOf : new Date().toISOString()),
   });
@@ -254,10 +264,7 @@ function deriveStructuralFields(classification: CommanderClassification): {
     };
   }
 
-  if (
-    classification.eligibilityBasis === "background_configuration" ||
-    classification.pairingMechanic === "choose_background"
-  ) {
+  if (classification.eligibilityBasis === "background_configuration") {
     return {
       structuralCommandZoneEligibility: "ELIGIBLE",
       structurallyCanBeCommander: false,
@@ -265,7 +272,7 @@ function deriveStructuralFields(classification: CommanderClassification): {
     };
   }
 
-  if (classification.pairingMechanic === "doctors_companion") {
+  if (classification.pairingMechanic === "doctors_companion" && classification.requiresCompatiblePair) {
     return {
       structuralCommandZoneEligibility: "ELIGIBLE",
       structurallyCanBeCommander: false,
@@ -303,6 +310,7 @@ function resolveSetPolicy(
 }
 
 export function assessCommanderFormatLegality(input: {
+  classification?: CommanderClassification;
   card: LegalityCardInput | GoldenCatalogOracleCard;
   snapshot: CommanderFormatLegalitySnapshot;
   legalityAsOf?: string;
@@ -313,8 +321,10 @@ export function assessCommanderFormatLegality(input: {
   const legalityAsOf = input.legalityAsOf ?? input.snapshot.legalityAsOf;
   const checkedAt = input.checkedAt ?? new Date().toISOString();
   const asOfDate = parseIsoDate(legalityAsOf) ?? new Date();
-  const classification = deriveCommanderClassification({
+  const classification = input.classification ?? deriveCommanderClassification({
     name: input.card.canonicalName,
+    power: input.card.cardFaces?.[0]?.power ?? input.card.power,
+    toughness: input.card.cardFaces?.[0]?.toughness ?? input.card.toughness,
     typeLine: input.card.typeLine,
     oracleText: input.card.oracleText,
     colorIdentity: input.card.colorIdentity,
@@ -349,7 +359,9 @@ export function assessCommanderFormatLegality(input: {
     };
   }
 
-  if (input.nonCompetitiveReason || setPolicy?.nonConstructed) {
+  // Unfinity has both acorn cards and legal Eternal printings.
+  const legalUnfinity = setPolicy?.setCode === "unf" && scryfallCommander === "legal";
+  if (input.nonCompetitiveReason || (setPolicy?.nonConstructed && !legalUnfinity)) {
     return {
       ...structural,
       currentCommanderFormatLegality: "NON_CONSTRUCTED",

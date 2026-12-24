@@ -1,3 +1,4 @@
+import {publicExpression} from "./scryfall-syntax";
 import type { Tool } from "./assistant-tools";
 import type { ProfessorDeckInventoryEntryV43 } from "../deck-synthesis/professor-brew-inventory-match-v4-3-v1";
 import type { CartLine } from "../store-inventory/cart";
@@ -9,7 +10,7 @@ import { MAX_CHECKOUT_LINES } from "../store-inventory/validate-cart";
 export type ResultItem=Pick<ArtHit,"name"|"id"|"printedTitle"|"inventoryItemId"|"price"|"condition"|"finish"|"onlineQty"|"available"> & Partial<Pick<ArtHit,"set"|"number"|"setName">>;
 export type ResultMemory={
   source:"binder"|"shop"|"deck"|"catalog";
-  tag?:string; rows:ResultItem[]; shown:number; snapshot?:boolean;
+  tag?:string; searchQuery?:string; rows:ResultItem[]; shown:number; snapshot?:boolean;
   remembered?:number[];
   last?:{type:string;positions:string[];quantity?:number;quantities?:number[];titles?:string[];limit?:number;commander?:string};
 };
@@ -70,7 +71,7 @@ export function resultContext(m?:ResultMemory){
   const sorted=[...new Set(cents)].sort((a,b)=>a-b);
   const costRanks=m.source==="shop"&&cents.every(n=>Number.isSafeInteger(n)&&n>0)?
     cents.map(n=>sorted.indexOf(n)+1):undefined;
-  return {source:m.source,subject:m.tag,count:m.rows.length,shown:m.shown,last:m.last,remembered:m.remembered,costRanks,
+  return {source:m.source,subject:m.tag,searchQuery:m.searchQuery,count:m.rows.length,shown:m.shown,last:m.last,remembered:m.remembered,costRanks,
     editions:m.rows.slice(0,Math.min(30,m.shown)).map(r=>[r.set?.toUpperCase()||r.setName,r.number&&"#"+r.number,r.finish].filter(Boolean).join(" ")),
     titles:m.rows.slice(0,Math.min(30,m.shown)).map(r=>r.printedTitle? r.printedTitle+" ("+r.name+")":r.name)};
 }
@@ -100,7 +101,7 @@ export function readResultContext(raw:unknown){
       titles:action.positions.map(n=>titles[Number(n)-1]??""),
       commander:typeof action.commander==="string"&&!/[<>@\r\n]/.test(action.commander)?action.commander.slice(0,120):undefined};
   }
-  return {source:r.source,last,remembered,subject:typeof r.subject==="string"&&/^[a-z0-9-]{1,48}$/.test(r.subject)?r.subject:undefined,
+  return {source:r.source,last,remembered,searchQuery:publicExpression(r.searchQuery),subject:typeof r.subject==="string"&&/^[a-z0-9-]{1,48}$/.test(r.subject)?r.subject:undefined,
     count:r.count,shown:r.shown,titles,editions,costRanks};
 }
 

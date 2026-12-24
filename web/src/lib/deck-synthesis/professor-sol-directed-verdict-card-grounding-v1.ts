@@ -27,6 +27,7 @@ export const DESCRIPTIVE_VERDICT_FIELDS_V1 = [
   "manaAssessment",
   "earlyMidLateGameAssessment",
   "winConditionAssessment",
+  "closePlan",
   "interactionAssessment",
   "resilienceAssessment",
   "reasoningSummary",
@@ -191,10 +192,25 @@ export function checkVerdictCardGroundingV1(args: {
 
   const scan = (fields: readonly string[], kind: VerdictFieldKindV1): void => {
     for (const field of fields) {
-      for (const text of fieldText(args.verdict[field])) {
+      const value=args.verdict[field];
+      const plan=value as {setup?:string;window?:string;waves?:{label:string}[]}|undefined;
+      const texts=field==="closePlan" ? fieldText([plan?.setup,plan?.window,...(Array.isArray(plan?.waves)?plan.waves.map(w=>w?.label):[])]) : fieldText(value);
+      for (const text of texts) {
         for (const name of findCardNamesInTextV1({ text, isRealCardName: args.isRealCardName })) {
           const key = normalizeName(name);
           if (deckKeys.has(key)) continue;
+          // Token types and the verb in a cost are not references to homonyms.
+          if (key==="treasure" && /\bTreasure tokens?\b/.test(text) && !/\bTreasure\b(?! tokens?\b)/.test(text)) continue;
+          if (key==="sacrifice" && /\bSacrifice (?:a |an |the |another |those |your |one |two |three |four |five |all |X |\d)/.test(text) &&
+              !/\bSacrifice\b(?! (?:a |an |the |another |those |your |one |two |three |four |five |all |X |\d))/.test(text))continue;
+          // A surname/title can also be a different card. Only interpret it
+          // as shorthand after a unique full reference in this same passage.
+          if (!name.includes(" ")) {
+            const titles=args.deckCardNames.flatMap(n=>n.split(" // ")).filter(n=>
+              n.endsWith(" "+name)||n.startsWith(name+",")||n.startsWith(name+" the "));
+            if(titles.length===1 && text.includes(titles[0]) && text.indexOf(titles[0])<=text.indexOf(name) &&
+              !["also","and","or","plus","another","instead of","alongside"].some(w=>(" "+text).includes(" "+w+" "+name)))continue;
+          }
           const dedupeKey = `${field}::${key}`;
           if (seen.has(dedupeKey)) continue;
           seen.add(dedupeKey);

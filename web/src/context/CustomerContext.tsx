@@ -58,6 +58,18 @@ const CustomerContext = createContext<CustomerContextValue>({
   loading: true,
 });
 
+function SyncWarning(){
+  const [message,set]=useState("");
+  useEffect(()=>{
+    const warn=(e:Event)=>set((e as CustomEvent<string>).detail);
+    window.addEventListener("player-save-error",warn);
+    return ()=>window.removeEventListener("player-save-error",warn);
+  },[]);
+  if(!message)return null;
+  return <aside role="alert" className="fixed bottom-5 inset-x-3 mx-auto max-w-md rounded-xl border border-amber-300 bg-slate-950 text-white shadow-xl px-4 py-3 text-sm" style={{zIndex:500}}>
+    {message} <button type="button" className="underline" onClick={()=>set("")}>Dismiss</button>
+  </aside>;
+}
 export function CustomerProvider({ children }: { children: React.ReactNode }) {
   const [customer, setCustomerState] = useState<Customer | null>(null);
   const [store, setStore] = useState<CustomerHomeStore | null>(null);
@@ -116,6 +128,7 @@ export function CustomerProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      {customer && <SyncWarning key={customer.id}/>}
     </CustomerContext.Provider>
   );
 }

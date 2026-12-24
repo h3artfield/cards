@@ -167,7 +167,18 @@ export function repairArchitectSlotCountsV11(raw: unknown): {
     return { plan, repairs };
   }
 
-  const counts = plan.cardRequirements.map((item) => {
+  const libraryRoles = plan.cardRequirements.filter(item => {
+    const row = asRecord(item);
+    const role = String(row?.id ?? row?.requirementId ?? "").toLowerCase().replace(/[ -]/g,"_");
+    return !/^(?:.*_)?command_zone(?:_engine|_slot|_commander)?$/.test(role) &&
+      !/^(?:commander_itself|commander_slot)$/.test(role);
+  });
+  if (libraryRoles.length !== plan.cardRequirements.length) {
+    repairs.push("Excluded the commander from library slots");
+    plan.cardRequirements.splice(0, plan.cardRequirements.length, ...libraryRoles);
+  }
+  if (!libraryRoles.length) return {plan, repairs};
+  const counts = libraryRoles.map((item) => {
     const row = asRecord(item);
     return Number(row?.count ?? row?.requestedCount ?? row?.minimumCount ?? 0);
   });

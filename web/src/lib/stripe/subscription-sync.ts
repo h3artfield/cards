@@ -29,10 +29,20 @@ export async function syncStoreSubscriptionFromStripe(
   if (!store) return;
 
   const customerId =
-    typeof subscription.customer === "string"
-      ? subscription.customer
-      : subscription.customer?.id;
+    typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id;
 
+  if (store.subscription?.stripeCustomerId && store.subscription.stripeCustomerId !== customerId) {
+    throw new Error("Subscription customer does not match the shop");
+  }
+  // A canceled plan can deliver late events after the owner has replaced it.
+  // Do not let those notifications overwrite the current subscription.
+  const linked = store.subscription?.stripeSubscriptionId;
+  if (
+    linked &&
+    linked !== subscription.id &&
+    (subscription.status === "canceled" || subscription.status === "incomplete_expired")
+  )
+    return;
   const patch: StoreSubscription = {
     provider: "stripe",
     status: mapStripeStatus(subscription.status),
@@ -46,32 +56,10 @@ export async function syncStoreSubscriptionFromStripe(
 
   await dataStore.saveStore({
     ...store,
+    ...(patch.status === "active" || patch.status === "trialing" ? { signupPending: false } : {}),
     subscription: {
       ...store.subscription,
       ...patch,
-    },
-  });
-}
-
-export async function updateStoreSubscriptionStatus(
-  storeId: string,
-  status: StoreSubscriptionStatus,
-  extras?: Partial<StoreSubscription>,
-): Promise<void> {
-  const store = await dataStore.getStore(storeId);
-  if (!store) return;
-
-  await dataStore.saveStore({
-    ...store,
-    subscription: {
-      provider: "stripe",
-      status,
-      stripeCustomerId: extras?.stripeCustomerId ?? store.subscription?.stripeCustomerId,
-      stripeSubscriptionId:
-        extras?.stripeSubscriptionId ?? store.subscription?.stripeSubscriptionId,
-      currentPeriodEnd:
-        extras?.currentPeriodEnd ?? store.subscription?.currentPeriodEnd,
-      updatedAt: new Date().toISOString(),
     },
   });
 }

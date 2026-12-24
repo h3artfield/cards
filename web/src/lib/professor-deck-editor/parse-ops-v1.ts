@@ -7,6 +7,8 @@
  * arithmetic expects a number, or invent an `op` the reducer silently drops.
  * Everything the reducer trusts is established here.
  */
+import { parseArrangement } from "./arrangement";
+import {parseBrief,readArtReview} from "./fit-brief";
 import { DECK_BOARDS_V1 } from "./types-v1";
 import type { DeckBoardV1, DeckMarkerScopeV1 } from "./types-v1";
 import type { DeckEditOpV1 } from "./ops-v1";
@@ -128,6 +130,10 @@ function parseOne(raw: unknown, index: number): DeckEditOpV1 | string {
       return { op: "setPrimaryMarker", cardKey, markerId: markerId ?? null };
     }
 
+    case "setArrangement": {
+      const layout = parseArrangement(input.layout);
+      return layout ? {op: "setArrangement", layout} : "Invalid card layout";
+    }
     case "renameDeck": {
       const deckName = asString(input.deckName);
       if (!deckName) return `Operation ${index}: renameDeck needs a deckName`;
@@ -152,6 +158,11 @@ function parseOne(raw: unknown, index: number): DeckEditOpV1 | string {
       return { op: "setCommander", oracleId, name, colorIdentity };
     }
 
+    case "setFitBrief": {
+      if(input.brief===null)return {op:"setFitBrief",brief:null};
+      const brief=parseBrief(JSON.stringify(input.brief));
+      return brief?{op:"setFitBrief",brief}:"Invalid Fit Check theme";
+    }
     case "setPrinting": {
       const cardKey = asString(input.cardKey);
       if (!cardKey) return `Operation ${index}: setPrinting needs a cardKey`;
@@ -169,6 +180,9 @@ function parseOne(raw: unknown, index: number): DeckEditOpV1 | string {
         return `Operation ${index}: a printing needs a set, number, and image`;
       }
       const setName = asString(printing.setName);
+      const artist = asString(printing.artist);
+      const review=readArtReview(printing.fitArt);
+      if(printing.fitArt!=null&&!review)return "Invalid artwork review";
       return {
         op: "setPrinting",
         cardKey,
@@ -179,6 +193,8 @@ function parseOne(raw: unknown, index: number): DeckEditOpV1 | string {
           language,
           imageNormal,
           ...(setName ? { setName } : {}),
+          ...(artist ? { artist: artist.slice(0,200) } : {}),
+          ...(review?{fitArt:review}:{}),
         },
       };
     }
@@ -205,6 +221,8 @@ export function parseDeckEditOpsV1(raw: unknown): ParseDeckEditOpsResultV1 {
     // operation, this means the client is broken, and silently dropping part of
     // a broken request is how you get a UI that disagrees with the server.
     if (typeof parsed === "string") return { ok: false, message: parsed };
+    if (parsed.op === "setArrangement" && raw.length !== 1)
+      return {ok: false, message: "Save a layout separately from card edits."};
     ops.push(parsed);
   }
   return { ok: true, ops };

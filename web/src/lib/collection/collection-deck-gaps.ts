@@ -11,6 +11,7 @@ export function browseHidesDeckGaps(browse: CollectionBrowseFilters): boolean {
     browse.typeLine?.trim() ||
     browse.rulesText?.trim() ||
     browse.setName?.trim() ||
+    browse.artist?.trim() ||
     browse.rarityAny?.length ||
     browse.conditionAny?.length ||
     (browse.finish && browse.finish !== "all") ||

@@ -1,3 +1,4 @@
+import {excludedCard} from "@/lib/professor-deck-editor/repair-identities-server";
 import {themeCatalog} from "@/lib/professor-deck-editor/theme-catalog-server";
 import {readTheme,checkCommanderRequest} from "@/lib/professor-deck-editor/retheme";
 import { normalizeUserSemanticPreferencesV111 } from "@/lib/deck-synthesis/professor-user-semantic-preferences-v1-1-1";
@@ -6,6 +7,7 @@ import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
 import { authorizeDeckEditorV1 } from "../deck-editor/authorize";
 import { resolveCommanderBlueprintFromCatalogV417 } from "@/lib/deck-synthesis/professor-commander-catalog-v4-17-v1";
 import { getDeckResolutionCatalogRuntime } from "@/lib/deck-synthesis/professor-brew-catalog-runtime-v1";
+import { auditProfessorBrewCommanderEligibility } from "@/lib/deck-synthesis/commander-paper-eligibility";
 import { parseProfessorBrewBracket } from "@/lib/deck-synthesis/professor-brew-bracket-v4-v1";
 import { isProfessorSolDirectedGuiEnabled } from "@/lib/deck-synthesis/professor-sol-directed-gui-flag-v1-1-1";
 import {
@@ -83,6 +85,7 @@ export async function POST(
         bracket?: number;
         playstyle: string;
         deckTheme?: string;
+        fitPriority?: "theme"|"performance";
         winPreference?: string;
         commanderStyle?: string;
         deckPreferences?: string;
@@ -115,6 +118,10 @@ export async function POST(
     }
 
     if (!body.start) return jsonError("start or resume payload required", 400);
+    if(excludedCard({name:body.start.commanderName,oracleId:body.start.commanderOracleId}))
+      return jsonError("Choose a commander with a paper edition.",422);
+    if(body.start.importedCards?.some(excludedCard))
+      return jsonError("Only paper cards can be built or optimized. Remove entries without a paper edition.",422);
 
     const catalog = await getDeckResolutionCatalogRuntime();
     const bracket = parseProfessorBrewBracket(body.start.bracket);
@@ -123,6 +130,12 @@ export async function POST(
       catalog,
       commanderName: body.start.commanderName,
     });
+    if (body.start.mode !== "optimize") {
+      const leader = catalog.byOracleId.get(commanderBlueprint.oracleId);
+      if (!leader) return jsonError("Unknown commander.", 422);
+      const eligibility = auditProfessorBrewCommanderEligibility(catalog, leader);
+      if (!eligibility.ok) return jsonError(eligibility.message, 422);
+    }
 
     const change=[body.start.deckPreferences,body.start.deckTheme].flatMap(v=>typeof v==="string"?[readTheme(v)]:[]).find(v=>v!=null);
     if(change){
@@ -134,6 +147,7 @@ export async function POST(
       bracket,
       playstyle: body.start.playstyle,
       deckTheme: body.start.deckTheme ?? "",
+      fitPriority: body.start.fitPriority,
       winPreference: body.start.winPreference ?? "",
       commanderStyle: body.start.commanderStyle ?? "lean into what makes this commander unique",
       deckPreferences: body.start.deckPreferences,

@@ -1,7 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import {useCustomer} from "@/context/CustomerContext";
+import {usePlayerWorkspace} from "@/hooks/usePlayerWorkspace";
+import { useEffect, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "tgl-storefront-theme";
 
@@ -50,6 +52,11 @@ export function StorefrontThemeSwitch({
   labelled?: boolean;
 }) {
   const theme = useSyncExternalStore(subscribe, readTheme, () => initialTheme);
+  const {store}=useCustomer();
+  const {values,put,owner}=usePlayerWorkspace(store?.slug??"");
+  useEffect(()=>{
+    if(values.theme && values.theme!==readTheme())applyTheme(values.theme);
+  },[values.theme]);
   const light = theme === "light";
   return (
     <button
@@ -58,7 +65,11 @@ export function StorefrontThemeSwitch({
       aria-checked={light}
       aria-label="Light mode"
       title={light ? "Switch to night" : "Switch to daytime"}
-      onClick={() => applyTheme(light ? "dark" : "light")}
+      onClick={() => {
+        const next=light?"dark":"light";
+        applyTheme(next);
+        if(owner)put("theme",next);
+      }}
       className="inline-flex min-h-10 items-center gap-3 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
     >
       {labelled ? <span className="text-sm font-semibold">Light mode</span> : null}

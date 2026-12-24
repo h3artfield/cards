@@ -31,7 +31,7 @@ export function InventoryDecklistImport({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [notifySent, setNotifySent] = useState(false);
+  const [notifySent, setNotifySent] = useState("");
 
   const selectedCards = useMemo(() => {
     if (!result) return [];
@@ -50,7 +50,7 @@ export function InventoryDecklistImport({
   async function runMatch(decklistText: string) {
     setLoading(true);
     setError(null);
-    setNotifySent(false);
+    setNotifySent("");
     setResult(null);
     setSelected(new Set());
     try {
@@ -125,9 +125,9 @@ export function InventoryDecklistImport({
           body: JSON.stringify({ cardNames: names }),
         },
       );
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string;cardCount:number;skipped:number;paused:boolean };
       if (!res.ok) throw new Error(data.error ?? "Could not save notification");
-      setNotifySent(true);
+      setNotifySent([data.cardCount?data.cardCount+" added.":"No new alerts.",data.skipped?data.skipped+" turned off and skipped.":"",data.paused?"Emails are paused.":""].filter(Boolean).join(" "));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Notify request failed");
     } finally {
@@ -288,7 +288,7 @@ export function InventoryDecklistImport({
               </button>
             ) : null}
             {notifySent ? (
-              <p className="text-emerald-300">We&apos;ll email you when those are in stock.</p>
+              <p className="text-sm">{notifySent} <a className="underline" href={"/s/"+encodeURIComponent(slug)+"/collection?watchlist=1"}>Manage watchlist</a></p>
             ) : null}
           </div>
         ) : null}

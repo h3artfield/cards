@@ -147,7 +147,7 @@ export function EventDeckPickerV1({
       <p className={`text-xs ${authSubtext}`}>
         {requiredBracket != null
           ? `Only bracket ${requiredBracket} decks can be registered for this event.`
-          : "The shop sees your commander and bracket so it can build even pods — not your decklist."}
+          : "The shop records this commander and bracket with your signup. Submit the full list on TopDeck.gg with Submit Decklist."}
       </p>
 
       {wrongBracket.length ? (

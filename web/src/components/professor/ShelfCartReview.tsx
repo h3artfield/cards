@@ -59,8 +59,8 @@ export function ShelfCartReview({slug,separate=false,limit,onSharing}:{slug:stri
         note("Review the current cart and spending limit before adding more.");
         return;
       }
+      if(!await cart.addMany(verified))throw Error("Review your updated cart and try again.");
       finish(true);
-      cart.addMany(verified);
     }catch(e){
       if(!ctl.signal.aborted){set(undefined);note(e instanceof Error?e.message:"Couldn’t verify the order. Please retry.")}
     }finally{if(!ctl.signal.aborted)wait(false)}

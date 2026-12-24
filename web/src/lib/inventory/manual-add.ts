@@ -20,6 +20,31 @@ export const MANUAL_FINISH_LABELS: Record<ManualFinish, string> = {
 export const MANUAL_STOCK_CHANNELS = ["both", "instore"] as const;
 export type ManualStockChannel = (typeof MANUAL_STOCK_CHANNELS)[number];
 
+/** English has no barcode ending. The other nine match the endings already on imported rows. */
+export const MANUAL_LANGUAGES = ["en", "ja", "zh", "ko", "de", "fr", "it", "es", "pt", "ru"] as const;
+export type ManualLanguage = (typeof MANUAL_LANGUAGES)[number];
+
+export const MANUAL_LANGUAGE_LABELS: Record<ManualLanguage, string> = {
+  en: "English",
+  ja: "Japanese",
+  zh: "Chinese",
+  ko: "Korean",
+  de: "German",
+  fr: "French",
+  it: "Italian",
+  es: "Spanish",
+  pt: "Portuguese",
+  ru: "Russian",
+};
+
+export function manualLanguageV1(value: unknown): ManualLanguage {
+  if (value == null || value === "" || value === "en") return "en";
+  if (typeof value === "string" && (MANUAL_LANGUAGES as readonly string[]).includes(value)) {
+    return value as ManualLanguage;
+  }
+  throw new ManualAddError("Pick a language", "language");
+}
+
 /** What the shop pays when buying a card at the counter. */
 export const MANUAL_BUY_CASH_RATE = 0.5;
 export const MANUAL_BUY_CREDIT_RATE = 0.7;
@@ -69,6 +94,8 @@ export type ManualAddInput = {
   finish?: ManualFinish;
   /** Named treatment such as "Surge Foil". Included in the barcode when set. */
   treatment?: string;
+  /** Printed language. English is the default and does not change the barcode. */
+  language?: ManualLanguage;
   /**
    * `both` (the default) can be bought online and in the store.
    * `instore` stays on the shelf and is not listed online.
@@ -112,11 +139,24 @@ export function manualConditionLabel(condition: ConditionEstimate): string {
  * labels, the QR key, Shopify titles and stock searches all read it from here,
  * so a hand-added foil reads exactly like an imported one.
  */
-export function manualConditionText(condition: ConditionEstimate, finish: ManualFinish = "nonfoil", treatment?: string): string {
+export function manualConditionText(
+  condition: ConditionEstimate,
+  finish: ManualFinish = "nonfoil",
+  treatment?: string,
+  language?: ManualLanguage,
+): string {
   const base = CONDITION_LABELS[condition];
   const named = treatment?.trim();
-  if (named && named.toLowerCase() !== "none") return `${base} ${named}`;
-  return finish === "foil" ? `${base} Foil` : finish === "etched" ? `${base} Etched Foil` : base;
+  const line =
+    named && named.toLowerCase() !== "none"
+      ? `${base} ${named}`
+      : finish === "foil"
+        ? `${base} Foil`
+        : finish === "etched"
+          ? `${base} Etched Foil`
+          : base;
+  const spoken = language && language !== "en" ? MANUAL_LANGUAGE_LABELS[language] : "";
+  return spoken ? `${line} - ${spoken}` : line;
 }
 
 const MAX_QUANTITY = 10_000;
@@ -165,6 +205,7 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
 
   const finish = input.finish ?? "nonfoil";
   if (!MANUAL_FINISHES.includes(finish)) throw new ManualAddError("Pick a finish", "finish");
+  const language = manualLanguageV1(input.language);
   const channel = input.channel ?? "both";
   if (!MANUAL_STOCK_CHANNELS.includes(channel)) {
     throw new ManualAddError("Choose online & in-store, or in-store only", "channel");
@@ -177,7 +218,7 @@ export function buildManualInventoryItem(input: ManualAddInput): InventoryItem {
   const now = input.now ?? new Date().toISOString();
   const quantity = input.quantity;
   const id = input.id ?? crypto.randomUUID();
-  const conditionText = manualConditionText(input.condition, finish, input.treatment);
+  const conditionText = manualConditionText(input.condition, finish, input.treatment, language);
   const category = input.category ?? "magic";
 
   return {
@@ -309,11 +350,29 @@ export function manualMergeNotice(existing: InventoryItem, added: InventoryItem)
     : base;
 }
 
+// TCGplayer encodes Rainbow Foil in the product, not the condition.
+export function inventoryPrintingName(name: string, rainbow?: boolean): string {
+  return rainbow && !/\(Rainbow Foil\)$/i.test(name) ? name + " (Rainbow Foil)" : name;
+}
+
+/** Scryfall may share the same image and number across two distinct listings. */
+export function manualListingChoices<T extends NonNullable<ManualPrinting>>(hit: T): T[] {
+  if (!hit.tcgplayerRainbowId) return [hit];
+  return MANUAL_FINISHES.filter(f =>
+    f === "foil" || (f === "nonfoil" ? !!hit.tcgplayerId : hit.finishes?.includes(f))
+  ).map(f => ({ ...hit, finishes: [f] }));
+}
+
+export function manualListingLabel(hit: NonNullable<ManualPrinting>, finish: ManualFinish): string {
+  return hit.tcgplayerRainbowId && finish === "foil" ? "Rainbow Foil" : MANUAL_FINISH_LABELS[finish];
+}
+
 /** What the catalog says about the printing being added. Null when it could not be read. */
 export type ManualPrinting = {
   finishes?: ManualFinish[];
   tcgplayerId?: string;
   tcgplayerEtchedId?: string;
+  tcgplayerRainbowId?: string;
   rarity?: string;
 } | null;
 
@@ -326,8 +385,10 @@ export type ManualPrinting = {
 export function resolveManualPrinting(
   finish: ManualFinish | undefined,
   printing: ManualPrinting,
-): { finish: ManualFinish; tcgplayerProductId?: string; rarity?: string } {
-  const offered = printing?.finishes?.length ? printing.finishes : null;
+): { finish: ManualFinish; tcgplayerProductId?: string; rarity?: string; rainbow?: boolean } {
+  const offered = printing?.tcgplayerRainbowId
+    ? manualListingChoices(printing).map(row => row.finishes![0])
+    : printing?.finishes?.length ? printing.finishes : null;
   const chosen = finish ?? (offered && !offered.includes("nonfoil") ? offered[0]! : "nonfoil");
   if (!MANUAL_FINISHES.includes(chosen)) throw new ManualAddError("Pick a finish", "finish");
   if (offered && !offered.includes(chosen)) {
@@ -336,9 +397,15 @@ export function resolveManualPrinting(
       "finish",
     );
   }
+  const rainbow = chosen === "foil" && Boolean(printing?.tcgplayerRainbowId);
+  if (chosen === "nonfoil" && printing?.tcgplayerRainbowId && !printing.tcgplayerId) {
+    throw new ManualAddError("Only a Rainbow Foil listing was found for this printing.", "finish");
+  }
   return {
     finish: chosen,
-    tcgplayerProductId: chosen === "etched" ? printing?.tcgplayerEtchedId : printing?.tcgplayerId,
+    ...(rainbow ? { rainbow } : {}),
+    tcgplayerProductId: chosen === "etched" ? printing?.tcgplayerEtchedId
+      : rainbow ? printing?.tcgplayerRainbowId : printing?.tcgplayerId,
     rarity: printing?.rarity,
   };
 }

@@ -310,6 +310,10 @@ export function useFanPreview(links?: { from: string; to: string; strength: numb
     const find = (target: EventTarget | null) =>
       target instanceof Element ? target.closest<HTMLElement>(".vd-arc .vd-tile") : null;
     function point(e: PointerEvent) {
+      if (e.buttons || document.body.classList.contains("professor-mtg-grabbing")) {
+        release();
+        return;
+      }
       if (e.pointerType === "touch") return;
       const card = find(e.target);
       if (!card) {
@@ -328,6 +332,10 @@ export function useFanPreview(links?: { from: string; to: string; strength: numb
       // Clicking a fan can blur the toolbar before the click handler reads the traced partner.
       if (selected && find(e.target) === selected) release();
     }
+    const dismissPreview = () => {
+      if (el.dataset.editing === "true") release();
+    };
+    el.addEventListener("pointerdown", dismissPreview);
     el.addEventListener("pointermove", point);
     el.addEventListener("pointerleave", release);
     el.addEventListener("focusin", focus);
@@ -346,6 +354,7 @@ export function useFanPreview(links?: { from: string; to: string; strength: numb
     motion.addEventListener("change", release);
     return () => {
       release();
+      el.removeEventListener("pointerdown", dismissPreview);
       el.removeEventListener("pointermove", point);
       el.removeEventListener("pointerleave", release);
       el.removeEventListener("focusin", focus);

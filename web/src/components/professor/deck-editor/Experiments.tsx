@@ -30,27 +30,13 @@ import type { GameRecord } from "@/lib/professor-deck-editor/workshop";
 import "./experiments.css";
 const goals: Goal[] = ["Balance", "Connections", "Bracket", ...jobs];
 type Profile = { goal: Goal; budget: string; lane: Lane; locked: string[] };
-function readPref(key: string): Profile | undefined {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (
-      saved &&
-      goals.includes(saved.goal) &&
-      lanes.includes(saved.lane) &&
-      typeof saved.budget === "string" &&
-      Array.isArray(saved.locked) &&
-      saved.locked.every((n: unknown) => typeof n === "string")
-    )
-      return saved;
-  } catch {}
-}
-export function useStyle(scope: string, apply: (p: Profile) => void) {
+export function useStyle(scope: string, workspace: import("@/hooks/usePlayerWorkspace").Workspace, apply: (p: Profile) => void) {
   const [budget, setBudget] = useState("25");
   const [lane, setLane] = useState<Lane>("Sweepers");
   const [status, note] = useState("");
-  const key = "professor:playstyle:1:" + scope;
+  const saved=workspace.values.style;
   useEffect(() => {
-    const saved = readPref(key);
+
     if (saved) {
       const id = requestAnimationFrame(() => {
         setBudget(saved.budget);
@@ -62,24 +48,16 @@ export function useStyle(scope: string, apply: (p: Profile) => void) {
     }
     // Restore only when changing decks. Edits after loading are intentionally local until saved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [scope,workspace.ready,!!saved]);
   function remember(goal: Goal, locked: string[]) {
-    try {
-      localStorage.setItem(key, JSON.stringify({ lane, goal, budget, locked }));
-      note("Saved on this device for this deck");
-    } catch {
-      note("Device storage unavailable");
-    }
+    workspace.put("style",{lane, goal, budget, locked});
+    note("Playstyle saved with this deck");
   }
   function forget() {
-    try {
-      localStorage.removeItem(key);
-      note("Saved preferences cleared");
-    } catch {
-      note("Storage unavailable");
-    }
+    workspace.put("style",null);
+    note("Saved preferences cleared");
   }
-  return { lane, setLane, budget, setBudget, remember, forget, status };
+  return {lane,setLane,budget,setBudget,remember,forget,status:workspace.error || (workspace.saving?"Saving…":status)};
 }
 const money = (v: number) => "$" + v.toFixed(2);
 const pct = (n: number) => ((100 * n) / sampleSize).toFixed(1) + "%";
@@ -317,7 +295,7 @@ export function Experiments({
           My playstyle · {locked.length} protected · {style.status || "Remember my choices"}
         </summary>
         <p>
-          Save the goal, matchup, budget and protected cards on this device. Protected cards stay out of
+          Save the goal, matchup, budget and protected cards with this deck. Protected cards stay out of
           recommended cuts.
         </p>
         <div className="ex-row">

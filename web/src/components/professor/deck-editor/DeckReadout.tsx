@@ -12,6 +12,7 @@ export function DeckReadout({
   loaded,
   inspect,
   report,
+  fit,
 }: {
   result: Assessment;
   score: number | null;
@@ -19,6 +20,7 @@ export function DeckReadout({
   loaded: boolean;
   inspect: () => void;
   report: () => void;
+  fit?: ReactNode;
 }) {
   return (
     <div className="dr-readout">
@@ -28,6 +30,7 @@ export function DeckReadout({
         aria-label={result.label + " " + (result.number ?? "") + " " + result.title + ". View evidence"}
         onClick={inspect}
       >
+        <span className="vd-mobile-only dr-compact">Bracket <b>{result.number??"—"}</b></span>
         <span className="dr-gem" aria-hidden>
           <svg viewBox="0 0 50 58" focusable="false">
             <text x="25" y="23.5" textAnchor="middle" dominantBaseline="central">
@@ -48,6 +51,7 @@ export function DeckReadout({
         onClick={report}
         aria-label={"Structure " + (score == null ? "unavailable" : score + " out of 100") + ". Open report"}
       >
+        <span className="vd-mobile-only dr-compact">Structure <b>{score??"—"}</b></span>
         <span className="dr-meter" aria-hidden>
           <svg viewBox="0 0 64 64">
             <circle cx="32" cy="32" r="27" />
@@ -63,6 +67,7 @@ export function DeckReadout({
           <span>{warning || "View report"} ↗</span>
         </span>
       </button>
+      {fit}
     </div>
   );
 }

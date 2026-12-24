@@ -24,6 +24,7 @@ export type CollectionImportCandidate = {
   setCode: string;
   collectorNumber: string;
   rarity?: string;
+  artist?: string;
   imageNormal?: string;
   typeLine?: string;
   finishes?: CollectionFinish[];

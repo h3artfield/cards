@@ -119,6 +119,7 @@ export type ScryfallCallOptions = {
   signal?: AbortSignal;
   /** Defaults to two. Typeahead uses one. */
   attempts?: number;
+  omitQueryFromLogs?:boolean;
 };
 
 function callerAborted(signal: AbortSignal | undefined): boolean {
@@ -198,6 +199,7 @@ async function scryfallRequest(
 ): Promise<Response> {
   const background = Boolean(options?.background);
   const signal = options?.signal;
+  const label=options?.omitQueryFromLogs?url.split("?")[0]:url;
   const attempts = Math.max(1, options?.attempts ?? SCRYFALL_RETRY_ATTEMPTS);
   const priority = background ? 1 : 0;
   let lastError: unknown;
@@ -213,9 +215,9 @@ async function scryfallRequest(
       const retryable = res.status === 429 || res.status >= 500;
       if (attempt < attempts - 1 && retryable) {
         nextSlotAt = Math.max(nextSlotAt, Date.now() + scryfallRetryDelayMs(res.headers.get("retry-after"), attempt));
-        console.warn(`[scryfall] ${res.status} on attempt ${attempt + 1}, retrying: ${url}`);
+        console.warn(`[scryfall] ${res.status} on attempt ${attempt + 1}, retrying: ${label}`);
       } else {
-        console.warn(`[scryfall] ${res.status} for ${url}`);
+        console.warn(`[scryfall] ${res.status} for ${label}`);
         return res;
       }
     } catch (err) {

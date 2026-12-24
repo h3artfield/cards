@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
+import {PlayerDraft} from "./PlayerDraft";
 import { useRouter } from "next/navigation";
 import { CommanderPickerV1, type CommanderPickResultV1 } from "./CommanderPickerV1";
 import type { CardSearchHitV1 as Hit } from "@/lib/professor-deck-editor/card-search-v1";
@@ -32,7 +33,7 @@ type Preview = {
 export function BuildAround({ slug, inline=false }: { slug: string; inline?:boolean }) {
   const [q, query] = useState(""),
     [hits, show] = useState<Hit[]>([]),
-    [seeds, set] = useState<Hit[]>([]),
+    [seeds, set] = useState<Pick<Hit,"name"|"oracleId"|"colorIdentity">[]>([]),
     [choices, suggest] = useState<Choice[]>([]),
     [leader, choose] = useState<CommanderPickResultV1 | null>(null),
     [preview, view] = useState<Preview | null>(null),
@@ -76,7 +77,7 @@ export function BuildAround({ slug, inline=false }: { slug: string; inline?:bool
     view(null);
     fail("");
   }
-  function change(cards: Hit[]) {
+  function change(cards: typeof seeds) {
     reset();
     set(cards);
     suggest([]);
@@ -119,6 +120,9 @@ export function BuildAround({ slug, inline=false }: { slug: string; inline?:bool
           Start with a favorite, a combo or a whole package. Find the commander next.
         </span>
       </summary>
+      <PlayerDraft slug={slug} kind="around" disabled={busy}
+        draft={{commander:leader,seeds:seeds.map(({name,oracleId,colorIdentity})=>({name,oracleId,colorIdentity})),target}}
+        resume={saved=>{change(saved.seeds);choose(saved.commander);aim(saved.target)}}/>
       <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4">
         <label className="professor-mtg-label block">
           01 · Keep these cards

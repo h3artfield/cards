@@ -1,3 +1,4 @@
+import { enrichSld } from "@/lib/inventory/sld-rainbow";
 import { NextRequest } from "next/server";
 import { requireAdminSession } from "@/lib/admin-auth";
 import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
@@ -29,7 +30,10 @@ export async function GET(req: NextRequest) {
       scryfallFetch(url, { signal: req.signal, attempts });
 
     const name = params.get("name")?.trim();
-    if (name) return jsonOk(await listScryfallPrintingsByName({ name, fetcher: clerk(2) }));
+    if (name) {
+      const result = await listScryfallPrintingsByName({ name, fetcher: clerk(2) });
+      return jsonOk({ ...result, printings: await Promise.all(result.printings.map(enrichSld)) });
+    }
 
     const q = params.get("q")?.trim();
     if (!q) return jsonError("q is required");
@@ -58,7 +62,7 @@ export async function GET(req: NextRequest) {
     }
 
     const results = await searchScryfallPrintings({ query: q, limit });
-    return jsonOk({ results });
+    return jsonOk({ results: await Promise.all(results.map(enrichSld)) });
   } catch (err) {
     if (req.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
       return new Response(null, { status: 499 });

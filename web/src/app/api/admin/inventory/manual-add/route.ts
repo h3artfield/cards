@@ -8,9 +8,12 @@ import {
   buildManualInventoryItem,
   ManualAddError,
   manualConditionText,
+  manualLanguageV1,
   manualMergeNotice,
+  inventoryPrintingName,
   resolveManualPrinting,
   type ManualFinish,
+  type ManualLanguage,
   type ManualStockChannel,
 } from "@/lib/inventory/manual-add";
 import { quoteManualAddShelfPriceV1 } from "@/lib/inventory/manual-add-price";
@@ -41,12 +44,14 @@ export async function POST(req: NextRequest) {
       condition?: ConditionEstimate;
       canonicalVariantId?: string;
       treatment?: string;
+      expectedProductId?: string;
       quantity?: number;
       price?: number;
       unitCost?: number;
       scryfallId?: string;
       imageUrl?: string;
       finish?: ManualFinish;
+      language?: ManualLanguage;
       channel?: ManualStockChannel;
     };
 
@@ -55,17 +60,24 @@ export async function POST(req: NextRequest) {
     const scryfallId = body.scryfallId?.trim();
     const printing = scryfallId ? await lookupScryfallPrintingById(scryfallId) : null;
     const resolved = resolveManualPrinting(body.finish, printing);
+    if ((body.treatment === "Rainbow Foil" && !resolved.rainbow) ||
+        (body.expectedProductId && body.expectedProductId !== resolved.tcgplayerProductId)) {
+      return jsonError("The selected product could not be verified. Choose the printing again.", 409);
+    }
+    const treatment = printing?.tcgplayerRainbowId ? undefined : body.treatment;
     const condition = body.condition ?? "NM";
     const channel: ManualStockChannel = body.channel === "instore" ? "instore" : "both";
+    const language = manualLanguageV1(body.language);
 
     let price = Number(body.price ?? 0);
     let marketPrice: number | undefined;
-    const specialty = typeof body.treatment === "string" && /surge|galaxy|textured|confetti|ripple|raised|halo|rainbow|step-and-compleat/i.test(body.treatment);
+    const specialty = typeof treatment === "string" && /surge|galaxy|textured|confetti|ripple|raised|halo|rainbow|step-and-compleat/i.test(treatment);
     if ((!Number.isFinite(price) || price <= 0) && specialty) {
       return jsonError("This finish has no exact price — enter a price by hand.", 400, { field: "price" });
     }
     // Empty / zero price: price from JustTCG the same way combined import does.
-    if (!Number.isFinite(price) || price <= 0) {
+    const needsPrice = !Number.isFinite(price) || price <= 0;
+    if (needsPrice || printing?.tcgplayerRainbowId) {
       const productId = resolved.tcgplayerProductId;
       if (!productId) {
         return jsonError(
@@ -76,28 +88,29 @@ export async function POST(req: NextRequest) {
       }
       const quote = await quoteManualAddShelfPriceV1({
         tcgplayerProductId: productId,
-        conditionText: manualConditionText(condition, resolved.finish, body.treatment),
-      });
-      if (!quote) {
+        conditionText: manualConditionText(condition, resolved.finish, treatment, language),
+      }).catch((error) => { if (needsPrice) throw error; return null; });
+      if (needsPrice && !quote) {
         return jsonError(
           "Could not look up a market price for this card — enter a price by hand.",
           400,
           { field: "price" },
         );
       }
-      price = quote.shelfPrice;
-      marketPrice = quote.market;
+      if (quote && needsPrice) price = quote.shelfPrice;
+      marketPrice = quote?.market;
     }
 
     const item = buildManualInventoryItem({
       storeId: scope.storeId,
-      displayName: body.displayName ?? "",
+      displayName: inventoryPrintingName(printing?.tcgplayerRainbowId ? printing.name : body.displayName ?? "", resolved.rainbow),
       setName: body.setName,
       cardNumber: body.cardNumber,
       category: body.category,
       condition,
       finish: resolved.finish,
-      treatment: body.treatment,
+      treatment,
+      language,
       channel,
       tcgplayerProductId: resolved.tcgplayerProductId,
       rarity: resolved.rarity,

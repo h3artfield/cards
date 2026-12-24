@@ -1,4 +1,10 @@
 "use client";
+import {useCustomer} from "@/context/CustomerContext";
+import {assessCommanderBracket} from "@/lib/bracket-policy/december-2026";
+import "./brew-interaction.css";
+import {PlayerDraft} from "./PlayerDraft";
+import {ProfessorBudget} from "./ProfessorBudget";
+import {budgetInstructions,emptyBudget} from "@/lib/deck-synthesis/professor-budget";
 import {BuildAround} from "./BuildAround";
 
 import Link from "next/link";
@@ -96,6 +102,8 @@ export function ProfessorBrewSetupApp({
   initialAdvanced?: boolean;
 }) {
   const router = useRouter();
+  const {customer,loading:authLoading}=useCustomer();
+  const handoff=JSON.stringify([slug,customer?.id]);
   const apiBase = `/api/store/${slug}/professor/brew`;
 
   const [commander, setCommander] = useState<CommanderResult | null>(
@@ -103,13 +111,15 @@ export function ProfessorBrewSetupApp({
   );
   const [bracket, setBracket] = useState<CommanderBracket>(DEFAULT_PROFESSOR_BREW_BRACKET);
   const [playstyleId, setPlaystyleId] = useState("");
+  const [customTheme,setCustomTheme]=useState("");
+  const [fitPriority,setFitPriority]=useState<"theme"|"performance"|"" >("");
   const [professorChoosesThemes, setProfessorChoosesThemes] = useState(true);
   const [selectedThemeIds, setSelectedThemeIds] = useState<string[]>([]);
   const [showMoreThemes, setShowMoreThemes] = useState(false);
   const [commanderStyleId, setCommanderStyleId] = useState("");
   const [winPreferenceId, setWinPreferenceId] = useState("");
   const [deckPreferencesText, setDeckPreferencesText] = useState("");
-  const [budgetDollars, setBudgetDollars] = useState("");
+  const [budget,setBudget]=useState(emptyBudget);
   const [showAdvancedCardPreferences, setShowAdvancedCardPreferences] = useState(false);
   const [preferSemanticIds, setPreferSemanticIds] = useState<string[]>([]);
   const [avoidSemanticIds, setAvoidSemanticIds] = useState<string[]>([]);
@@ -132,69 +142,76 @@ export function ProfessorBrewSetupApp({
   const buildMode = setupMode === "build";
   const useWarTable = buildMode && builder === "table";
   const showFullForm = !useWarTable || showAdvanced;
+  const leaderCheck = commander && buildMode && !useWarTable ? assessCommanderBracket([commander.name],bracket) : null;
 
   useEffect(() => {
-    const prefill = readProfessorSetupPrefill(slug);
-    if (!prefill) return;
-    clearProfessorSetupPrefill(slug);
+    if(authLoading || !customer?.id)return;
+    // Consume the one-time navigation only after this account view has mounted.
+    let cancelled=false;
+    const frame=requestAnimationFrame(()=>{
+      const personal=readProfessorSetupPrefill(handoff);
+      // A signed-out shopper may have explicitly chosen Build deck before sign-in.
+      const fromCart=new URLSearchParams(window.location.search).get("fromPile")==="1";
+      const prefill=fromCart ? readProfessorSetupPrefill(slug) : personal;
+      if (!prefill) return;
+      clearProfessorSetupPrefill(fromCart?slug:handoff);
 
-    if (prefill.commanderName && prefill.decklist?.trim()) {
-      let cancelled = false;
-      setLoading(true);
-      void (async () => {
-        try {
-          const res = await fetch(`/api/store/${encodeURIComponent(slug)}/professor/deck-editor`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({
-              commanderName: prefill.commanderName,
-              deckName: `${prefill.commanderName} — cart`,
-              decklist: prefill.decklist,
-            }),
-          });
-          const data = (await res.json().catch(() => null)) as {
-            error?: string;
-            deck?: { deckId?: string };
-          } | null;
-          if (cancelled) return;
-          if (!res.ok || !data?.deck?.deckId) {
-            setCommander({
-              slug: prefill.commanderName!.toLowerCase().replace(/\s+/g, "-"),
-              name: prefill.commanderName!,
+      if (prefill.commanderName && prefill.decklist?.trim()) {
+        setLoading(true);
+        void (async () => {
+          try {
+            const res = await fetch(`/api/store/${encodeURIComponent(slug)}/professor/deck-editor`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "include",
+              body: JSON.stringify({
+                commanderName: prefill.commanderName,
+                deckName: `${prefill.commanderName} — cart`,
+                decklist: prefill.decklist,
+              }),
             });
-            if (prefill.deckPreferences) setDeckPreferencesText(prefill.deckPreferences);
-            setError(data?.error ?? "Could not save this deck.");
-            return;
+            const data = (await res.json().catch(() => null)) as {
+              error?: string;
+              deck?: { deckId?: string };
+            } | null;
+            if (cancelled) return;
+            if (!res.ok || !data?.deck?.deckId) {
+              setCommander({
+                slug: prefill.commanderName!.toLowerCase().replace(/\s+/g, "-"),
+                name: prefill.commanderName!,
+              });
+              if (prefill.deckPreferences) setDeckPreferencesText(prefill.deckPreferences);
+              setError(data?.error ?? "Could not save this deck.");
+              return;
+            }
+            router.push(`/s/${slug}/decks/${data.deck.deckId}`);
+          } catch {
+            if (!cancelled) setError("Could not save this deck.");
+          } finally {
+            if (!cancelled) setLoading(false);
           }
-          router.push(`/s/${slug}/decks/${data.deck.deckId}`);
-        } catch {
-          if (!cancelled) setError("Could not save this deck.");
-        } finally {
-          if (!cancelled) setLoading(false);
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }
+        })();
+        return;
+      }
 
-    if (prefill.commanderName) {
-      setCommander({ slug: prefill.commanderName.toLowerCase().replace(/\s+/g, "-"), name: prefill.commanderName });
-    }
-    if (prefill.deckPreferences) {
-      setDeckPreferencesText(prefill.deckPreferences);
-    }
-    setPilePrefillNote(
-      prefill.note?.trim() ||
-        (prefill.cardNames.length > 0
-          ? `Loaded ${prefill.cardNames.length} card${prefill.cardNames.length === 1 ? "" : "s"} from your inventory pile.`
-          : null),
-    );
-  }, [router, slug]);
+      if (prefill.commanderName) {
+        setCommander({ slug: prefill.commanderName.toLowerCase().replace(/\s+/g, "-"), name: prefill.commanderName });
+      }
+      if (prefill.deckPreferences) {
+        setDeckPreferencesText(prefill.deckPreferences);
+      }
+      setPilePrefillNote(
+        prefill.note?.trim() ||
+          (prefill.cardNames.length > 0
+            ? `Loaded ${prefill.cardNames.length} card${prefill.cardNames.length === 1 ? "" : "s"} from your inventory pile.`
+            : null),
+      );
+    });
+    return ()=>{cancelled=true;cancelAnimationFrame(frame)};
+  }, [router, slug, handoff, authLoading, customer?.id]);
 
   function toggleTheme(themeId: string) {
-    setProfessorChoosesThemes(false);
+    setProfessorChoosesThemes(selectedThemeIds.length===1 && selectedThemeIds[0]===themeId);
     setSelectedThemeIds((current) => {
       if (current.includes(themeId)) {
         return current.filter((id) => id !== themeId);
@@ -206,11 +223,6 @@ export function ProfessorBrewSetupApp({
     });
   }
 
-  useEffect(() => {
-    if (selectedThemeIds.length === 0) {
-      setProfessorChoosesThemes(true);
-    }
-  }, [selectedThemeIds]);
 
   function enableProfessorThemes() {
     setProfessorChoosesThemes(true);
@@ -263,9 +275,8 @@ export function ProfessorBrewSetupApp({
     }
 
     const playstyle = resolveProfessorPlaystyleV111(playstyleId);
-    const composedDeckTheme = professorChoosesThemes
-      ? undefined
-      : formatDeckThemesForPipeline(selectedThemeIds);
+    const composedDeckTheme = [customTheme.trim(),professorChoosesThemes?"":formatDeckThemesForPipeline(selectedThemeIds)]
+      .filter(Boolean).join(" · ")||undefined;
     const winPreference = resolveProfessorWinPreferenceV111(winPreferenceId);
     const commanderStyle = resolveProfessorCommanderStyleV111(commanderStyleId);
 
@@ -273,12 +284,9 @@ export function ProfessorBrewSetupApp({
     const composedWinPreference = winPreference?.userIntentPatch;
     const composedCommanderStyle =
       commanderStyle?.userIntentPatch ?? "Let Professor decide commander dependence based on this commander's mechanics and bracket";
-    const budgetAmount = Number(budgetDollars);
-    const budgetConstraints =
-      Number.isFinite(budgetAmount) && budgetAmount > 0
-        ? [`Keep the whole deck under $${budgetAmount}.`]
-        : undefined;
-    const deckPreferences = [deckPreferencesText.trim(), budgetConstraints?.[0]]
+    let budgetConstraints:string[];
+    try {budgetConstraints=buildMode && !useWarTable && solDirectedEnabled ? budgetInstructions(budget) : []} catch(e){setError((e as Error).message);return;}
+    const deckPreferences = [deckPreferencesText.trim(), ...budgetConstraints]
       .filter(Boolean)
       .join(" ");
     const userSemanticPreferences: UserSemanticPreferencesV111 = {
@@ -312,6 +320,7 @@ export function ProfessorBrewSetupApp({
             bracket,
             playstyle: composedPlaystyle,
             deckTheme: composedDeckTheme,
+            fitPriority: fitPriority || undefined,
             winPreference: composedWinPreference,
             commanderStyle: composedCommanderStyle,
             deckPreferences: deckPreferences || undefined,
@@ -336,11 +345,12 @@ export function ProfessorBrewSetupApp({
       }
 
       if (solDirectedEnabled) {
-        saveSolDirectedPendingBuild(slug, {
+        saveSolDirectedPendingBuild(handoff, {
           commanderName: commander.name,
           bracket,
           playstyle: composedPlaystyle,
           deckTheme: composedDeckTheme,
+          fitPriority: fitPriority || undefined,
           winPreference: composedWinPreference,
           commanderStyle: composedCommanderStyle,
           deckPreferences: deckPreferences || undefined,
@@ -365,7 +375,7 @@ export function ProfessorBrewSetupApp({
       };
       if (composedDeckTheme) {
         const start = body.configureAndStart as Record<string, string>;
-        start.archetypeChoiceId = selectedThemeIds.join(",");
+        if(selectedThemeIds.length)start.archetypeChoiceId = selectedThemeIds.join(",");
         start.archetypeIntent = composedDeckTheme;
       }
       if (commanderStyle?.legacyRelationshipId) {
@@ -424,7 +434,7 @@ export function ProfessorBrewSetupApp({
       {/* Width follows content: a lone search box does not want 1400px, but the
           configured form is two columns and a 42rem ribbon wastes the screen. */}
       <main
-        className={`mx-auto flex w-full flex-1 flex-col px-4 pb-16 pt-3 transition-[max-width] duration-300 ${
+        className={`brew-setup mx-auto flex w-full flex-1 flex-col px-4 pb-16 pt-3 transition-[max-width] duration-300 ${
           commander ? "max-w-5xl" : "max-w-2xl"
         }`}
       >
@@ -455,6 +465,17 @@ export function ProfessorBrewSetupApp({
           ) : null}
         </div>
 
+        <PlayerDraft slug={slug} kind="setup" disabled={loading||importLoading}
+          draft={{commander,bracket,playstyleId,customTheme,fitPriority,professorChoosesThemes,selectedThemeIds,
+            commanderStyleId,winPreferenceId,deckPreferencesText,budget,preferSemanticIds,avoidSemanticIds,setupMode,importText,builder}}
+          resume={d=>{
+            setCommander(d.commander);setBracket(d.bracket);setPlaystyleId(d.playstyleId);setCustomTheme(d.customTheme);
+            setFitPriority(d.fitPriority);setProfessorChoosesThemes(d.professorChoosesThemes);setSelectedThemeIds(d.selectedThemeIds);
+            setCommanderStyleId(d.commanderStyleId);setWinPreferenceId(d.winPreferenceId);setDeckPreferencesText(d.deckPreferencesText);
+            setBudget(d.budget);setPreferSemanticIds(d.preferSemanticIds);setAvoidSemanticIds(d.avoidSemanticIds);
+            setSetupMode(d.setupMode);setImportText(d.importText);setBuilder(d.builder);
+            setImportPreview(null);setError(null);setImportError(null);
+          }}/>
         <BuildAround slug={slug}/>
         <div className="professor-mtg-chamber mt-10">
           <div
@@ -465,6 +486,7 @@ export function ProfessorBrewSetupApp({
             <div className="mb-6 grid grid-cols-2 gap-2">
               <button
                 type="button"
+                aria-pressed={setupMode==="build"}
                 onClick={() => {
                   setSetupMode("build");
                   setImportError(null);
@@ -479,7 +501,7 @@ export function ProfessorBrewSetupApp({
               </button>
               <button
                 type="button"
-                onClick={() => setSetupMode("optimize")}
+                aria-pressed={setupMode==="optimize"} onClick={() => setSetupMode("optimize")}
                 className={`rounded-lg border px-3 py-2.5 text-sm transition ${
                   setupMode === "optimize"
                     ? "border-[var(--accent-lo)] bg-[var(--accent-wash)] text-[var(--text-hi)]"
@@ -494,7 +516,7 @@ export function ProfessorBrewSetupApp({
               <div className="mb-6 grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setBuilder("professor")}
+                  aria-pressed={builder==="professor"} onClick={() => setBuilder("professor")}
                   className={`rounded-lg border px-3 py-2.5 text-sm transition ${
                     builder === "professor"
                       ? "border-[var(--accent-lo)] bg-[var(--accent-wash)] text-[var(--text-hi)]"
@@ -505,7 +527,7 @@ export function ProfessorBrewSetupApp({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBuilder("table")}
+                  aria-pressed={builder==="table"} onClick={() => setBuilder("table")}
                   className={`rounded-lg border px-3 py-2.5 text-sm transition ${
                     builder === "table"
                       ? "border-[var(--accent-lo)] bg-[var(--accent-wash)] text-[var(--text-hi)]"
@@ -629,6 +651,26 @@ export function ProfessorBrewSetupApp({
                   </div>
                 ) : null}
 
+                {!useWarTable&&<label className="block">
+                  <span className="professor-mtg-label">What theme do you want? <span className="professor-mtg-muted">Optional</span></span>
+                  <textarea rows={2} maxLength={250} className="professor-mtg-input mt-2 w-full px-3 py-3 text-sm"
+                    placeholder="Dwarves building treasures, with warm forge scenes. Keep it fast."
+                    value={customTheme} onChange={e=>setCustomTheme(e.target.value)}/>
+                  <span className="professor-mtg-muted mt-2 block text-xs">Name a creature type, art style, artist or strategy. Leave blank to let the Professor find the strongest connections.</span>
+                </label>}
+                {!useWarTable&&solDirectedEnabled&&<label className="block">
+                  <span className="professor-mtg-label">When two cards fill the same role</span>
+                  <select className="professor-mtg-input mt-2 w-full px-3 py-3 text-sm" value={fitPriority}
+                    onChange={e=>setFitPriority(e.target.value as typeof fitPriority)}>
+                    <option value="">Balance for my bracket</option>
+                    <option value="theme">Favor my theme</option>
+                    <option value="performance">Play to win · ignore artwork</option>
+                  </select>
+                  <span className="professor-mtg-muted mt-2 block text-xs">{fitPriority==="performance"?
+                    "Keep your strategy and restrictions. Judge picks on gameplay alone.":bracket>=4?
+                    "Keep fast, reliable win lines. Look for matching editions before changing cards.":bracket===1?
+                    "Prioritize your story when choosing cards and illustrations.":"Balance your theme with mana, answers and ways to win."}</span>
+                </label>}
                 {!useWarTable ? (
                 <label className="block">
                   <span className="professor-mtg-label">Target bracket</span>
@@ -648,6 +690,19 @@ export function ProfessorBrewSetupApp({
                   </p>
                 </label>
                 ) : null}
+                {leaderCheck && leaderCheck.conflicts.length>0 && (
+                  <aside className="brew-spend" role="status">
+                    <strong>Discuss {commander.name} with your table</strong>
+                    {leaderCheck.countConflicts.length>0&&<p>This commander alone exceeds the target bracket’s allowance for {leaderCheck.gameChangers.length?"Game Changers":"permanent fast mana"}.</p>}
+                    {leaderCheck.massLandDenial.length>0&&<p>Check whether the commander’s land denial fits your group’s expectations.</p>}
+                    <p>Keep your selection for a house-rule draft, or change the table target before building. The finished list still needs a bracket check.</p>
+                    <div className="budget-tabs">
+                      {leaderCheck.minimumBracket>bracket&&<button type="button" onClick={()=>setBracket(leaderCheck.minimumBracket)}>Try bracket {leaderCheck.minimumBracket}</button>}
+                      <button type="button" onClick={()=>{setCommander(null);setError(null)}}>Change commander</button>
+                    </div>
+                  </aside>
+                )}
+                {bracket===5&&buildMode&&!useWarTable&&<p className="professor-mtg-muted mt-2 text-sm">Which decks do you expect to face? Name them in Deck preferences so the Professor can plan for your table.</p>}
 
                 {showFullForm ? (
                 <>
@@ -754,25 +809,13 @@ export function ProfessorBrewSetupApp({
 
                 {solDirectedEnabled ? (
                   <>
-                  <label className="block">
-                    <span className="professor-mtg-label">Budget</span>
-                    <input
-                      inputMode="decimal"
-                      value={budgetDollars}
-                      onChange={(e) => setBudgetDollars(e.target.value.replace(/[^\d.]/g, ""))}
-                      placeholder="No limit"
-                      className="professor-mtg-input mt-2 w-full px-3 py-3 text-sm"
-                    />
-                    <p className="professor-mtg-muted mt-2 text-[11px] leading-relaxed">
-                      Optional dollar cap for the whole deck. Leave blank to build without a price limit.
-                    </p>
-                  </label>
+                  {buildMode&&!useWarTable&&<ProfessorBudget value={budget} onChange={setBudget}/>}
                   <label className="block">
                     <span className="professor-mtg-label">Deck preferences</span>
                     <textarea
                       value={deckPreferencesText}
                       onChange={(e) => setDeckPreferencesText(e.target.value)}
-                      placeholder="e.g. mono white only, no infinite combos, tribal cats, budget under $150"
+                      placeholder="e.g. mono white only, no infinite combos, tribal cats, prioritize removal"
                       rows={2}
                       className="professor-mtg-input mt-2 w-full px-3 py-3 text-sm"
                     />
@@ -853,7 +896,7 @@ export function ProfessorBrewSetupApp({
                 type="button"
                 disabled={
                   !commander ||
-                  loading ||
+                  authLoading || loading ||
                   (setupMode === "optimize" && !importPreview?.canOptimize)
                 }
                 onClick={() => void buildDeck()}

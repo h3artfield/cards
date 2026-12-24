@@ -1,0 +1,221 @@
+/* Paint below the entire workspace. Keep fixed popovers outside the filter. */
+:where(main, body):has(.commander-fog) { isolation: isolate; }
+/* The saved-deck route has a second, opaque chamber around the workshop. */
+.professor-mtg-page .professor-mtg-chamber__inner:has(.commander-fog){
+  background:none;
+  border:0;
+  box-shadow:none;
+  isolation:auto;
+  overflow:visible;
+}
+.professor-mtg-page:has(.commander-fog) > .professor-mtg-backdrop {display:none}
+/* The shop links sit outside the glass, over the brightest moving pixels.
+   Keep their ink on a stable surface including the mobile menu trigger. */
+.professor-mtg-page:has(.commander-fog) .deck-chamber-align {
+  --nav-paper: #101e2d;
+  --nav-ink: #deebf5;
+  --nav-current: #ffbf79;
+}
+[data-storefront=light] .professor-mtg-page:has(.commander-fog) .deck-chamber-align {
+  --nav-paper: #fffaf1;
+  --nav-ink: #322719;
+  --nav-current: #78370c;
+}
+.professor-mtg-page:has(.commander-fog) .deck-chamber-align :is(nav[aria-label=Store],nav[aria-label=Store] + div) {
+  background:var(--nav-paper);
+  color:var(--nav-ink);
+  border-radius:12px;
+  box-shadow:0 3px 14px #0003;
+  text-shadow:none;
+}
+.professor-mtg-page:has(.commander-fog) .deck-chamber-align nav[aria-label=Store] > a {
+  color:var(--nav-ink);
+}
+.professor-mtg-page:has(.commander-fog) .deck-chamber-align nav[aria-label=Store] > a:first-child[aria-label] {
+  left:8px;
+}
+.professor-mtg-page:has(.commander-fog) .deck-chamber-align nav[aria-label=Store] > a:is(:hover,[aria-current=page]) {
+  color:var(--nav-current);
+  border-color:currentColor;
+}
+.professor-mtg-page:has(.commander-fog) .deck-chamber-align nav[aria-label=Store] + div {
+  padding-inline:14px 5px;
+}
+.professor-mtg-page:has(.commander-fog) .professor-mtg-chamber__inner > .relative > details {
+  background:var(--ink-800,#0e1724);
+  border-radius:14px;
+}
+.commander-fog {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: #080f1d;
+  background-size: 100% 100%;
+  overflow: hidden;
+}
+/* Full-strength canvas outside, 8% of the smoke shows through the glass inside.
+   Never reduce the opacity of a container with children. */
+.professor-mtg-page:has(.commander-fog) .deck-chamber-align .professor-mtg-link {
+  min-height:34px;
+  padding:0 14px;
+  margin:5px 0;
+  background:#0c1928;
+  color:#ffce94;
+  border-radius:17px;
+  box-shadow:0 2px 10px #0003;
+}
+.commander-fog canvas { width: 100%; height: 100%; display: block; visibility: hidden; }
+.commander-fog + .pw.pw {
+  background:rgb(6 15 27 / 92%);
+  border-color: #d7f3ff4d;
+  box-shadow: 0 8px 24px #01040d33, inset 0 1px #ffffff25;
+  position: relative;
+  isolation: isolate;
+  max-width:min(1480px,94vw);
+}
+.commander-fog + .pw::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  inset:0;
+  backdrop-filter:blur(4px);
+}
+.commander-fog + .pw .pw-deck-view .vd {background:transparent}
+.commander-fog + .pw .vd .vd-sky {display:none}
+/* Keep light lettering legible over the brightest part of each mana ribbon. */
+.commander-fog + .pw .vd-color-band span:is([data-mana=U],[data-mana=R],[data-mana=G]) {
+  background:linear-gradient(103deg,var(--deep),color-mix(in srgb,var(--bright) 24%,var(--deep)) 70%,var(--deep));
+}
+.commander-fog + .pw .vd .vd-top .vd-mural {background-color: #08112077}
+.commander-fog + .pw .vd .vd-top .vd-mural::after {
+  background:linear-gradient(90deg,#060e1c7a,#060e1cc2 22%,#060e1cb8 47%,transparent 65% 69%,#060e1c9e),
+             linear-gradient(0deg,#060e1cba,transparent 31%);
+}
+.commander-fog + .pw .vd :is(.vd-bank,.vd-pile,.vd-paper,.vd-face) {background-color:#0d1925}
+.commander-fog + .pw .pw-nav.dr-tabs {background-color:#111e2b}
+.commander-fog + .pw .vd .vd-ask form label input {background-color:#080f18}
+[data-storefront=light] .commander-fog + .pw .vd .vd-ask form label input {background-color:#fffefa}
+.commander-fog + .pw .vd .vd-top .vd-tools :is(.vd-gold,.vd-fit,.vd-edit-wide) {background-color:#152333}
+.commander-fog + .pw .vd .vd-top .dr-readout button {background-color:#0f1a26}
+.commander-fog + .pw .vd .vd-top .vd-tally {background-color:#12212f}
+.commander-fog + .pw .vd .vd-top :is(.vd-fit,.dr-bracket,.dr-score),
+.commander-fog + .pw .vd-binder-tab {background-color:#101c2b}
+.commander-fog + .pw .vd .vd-tile .vd-face {border-radius:5%}
+.commander-fog + .pw :is(button,a).pw-chip:not(:hover,[aria-pressed=true]) {background-color:#112231}
+.commander-fog + .pw .vd .vd-binder .vd-binder-tab {background-color:#101f2c}
+.commander-fog + .pw .vd-ask .pa-memory summary {color:#d9f8fa;text-shadow:0 1px 4px #041221}
+.commander-fog + .pw button:disabled {opacity:1;color:#97a7ba}
+/* The glass stays dark in both themes. Keep the reply on its own opaque surface. */
+.commander-fog + .pw .vd-ask .deck-answer.dr-answer {
+  --answer-ink:#f2f7fb;
+  --answer-label:#a9e6d7;
+  --answer-paper:#0c1926;
+  background:var(--answer-paper);
+  color:var(--answer-ink);
+  padding:clamp(12px,2vw,20px);
+  border-radius:12px;
+  border-left-color:var(--answer-label);
+  text-shadow:none;
+  min-width:0;
+  box-sizing:border-box;
+}
+[data-storefront=light] .commander-fog + .pw .vd-ask .deck-answer.dr-answer {
+  --answer-ink:#2b231b;
+  --answer-label:#175a50;
+  --answer-paper:#f6f2ea;
+}
+.commander-fog + .pw .vd-ask .deck-answer.dr-answer > :is(b,p) {
+  color:var(--answer-ink);
+  font-size:1rem;
+  line-height:1.55;
+}
+.commander-fog + .pw .vd-ask .deck-answer.dr-answer > small {
+  color:var(--answer-label);
+  font-size:.875rem;
+}
+[data-storefront=light] .commander-fog + .pw .pw-nav.dr-tabs {background-color:#f6f1e7}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-tally {background-color:#efe8db}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-tools .vd-fit {background-color:#f1edff}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-tools .vd-edit-wide {background-color:#fffbf3}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .dr-readout button {background-color:#fffaf3}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-mural {background-color:#fbf6ed}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-mural::after {
+  background:linear-gradient(90deg,#f6f1e7dd,#f6f1e7e0 25%,#f6f1e7cd 47%,transparent 65% 72%,#f6f1e766),
+             linear-gradient(0deg,#f6f1e7,transparent 32%);
+}
+[data-storefront=light] .commander-fog + .pw .vd :is(.vd-bank,.vd-pile) {background-color:#f6f2ea}
+[data-storefront=light] .commander-fog + .pw :is(button,a).pw-chip:not(:hover,[aria-pressed=true]) {background-color:#fcf8f1;color:#2c241b}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-intro :is(.vd-facts,.vd-facts strong,.vd-legality,h3) {color:#2d2418;text-shadow:none}
+[data-storefront=light] .commander-fog + .pw .vd .vd-ask :is(.pa-memory summary,form label,.pw-ink) {color:#f5faff;text-shadow:0 1px 4px #020913}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-tally button:not(.vd-curve) {background:linear-gradient(#fffefb,#f3ebda);color:#231c14;box-shadow:0 2px 5px #21180122;border-color:#b8ac96}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-tally button:not(.vd-curve):hover {background:#ffe2af}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-tally button b {color:#713b0e}
+[data-storefront=light] .commander-fog + .pw .vd .vd-binder .vd-binder-tab {background-color:#fdf9f3;color:#392a1c}
+/* Text on glass keeps a local shadow even when white mana passes behind it.
+   Leave the full-screen animation, glass tint and card surfaces untouched. */
+.commander-fog[data-identity*="W"] + .pw .vd .deck-question.vd-ask {
+  margin-block:10px 12px;
+  background:linear-gradient(90deg,#040d1d75,#040d1d4d 38%,#040d1d75);
+  border-radius:14px;
+}
+.commander-fog + .pw .vd .vd-ask .pa-memory summary {
+  opacity:1;
+  color:#f2f9ff;
+}
+.commander-fog + .pw .vd .vd-ask .pa-memory > div {
+  background:#101e2d;
+  color:#eef5fa;
+}
+[data-storefront=light] .commander-fog + .pw .vd .vd-ask .pa-memory > div {
+  background:#fffaf1;
+  color:#302719;
+}
+.commander-fog + .pw .vd .vd-top .vd-intro .vd-facts {
+  color:#f2f7ff;
+}
+@container(min-width:711px){
+  .commander-fog[data-identity*="W"] + .pw .vd .deck-question.vd-ask {
+    padding-block:6px;
+    margin-top:0;
+  }
+}
+@container(max-width:710px){
+  [data-storefront=light] .commander-fog + .pw .vd .vd-ask form label > .pw-ink{color:#624b2b}
+
+  .commander-fog + .pw .vd .vd-top .vd-mural::after,
+  [data-storefront=light] .commander-fog + .pw .vd[data-editing] .vd-top .vd-mural::after{
+    background:linear-gradient(90deg,#071220bb,#071220b8 57%,#071220aa 94%),linear-gradient(0deg,#071220,transparent 66%);
+  }
+  [data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-intro :is(.vd-facts,.vd-facts strong,.vd-legality,h3){color:#f5f6fa}
+  [data-storefront=light] .commander-fog + .pw .vd .vd-top .dr-readout button {background-color:#0c1928}
+}
+.commander-fog + .pw .vd .vd-top .vd-report-hint {
+  background:#101e2d;
+  color:#e3edf7;
+  border-radius:10px;
+  padding:10px 14px;
+  margin:0;
+  font-size:13px;
+  line-height:1.45;
+  text-align:center;
+  text-shadow:none;
+}
+[data-storefront=light] .commander-fog + .pw .vd .vd-top .vd-report-hint {
+  background:#fffaf1;
+  color:#322719;
+}
+@container(max-width:710px){
+  .commander-fog + .pw .vd .vd-top .vd-report-hint {
+    width:100%;
+    margin-bottom:12px;
+  }
+}
+@media(max-width:620px){
+  .commander-fog + .pw.pw{max-width:96vw}
+}
+@media print, (forced-colors:active){
+  .commander-fog {display:none}
+  .commander-fog + .pw.pw {background:Canvas}
+}

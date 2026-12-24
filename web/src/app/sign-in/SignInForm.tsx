@@ -81,6 +81,10 @@ export function SignInForm() {
   const redirectPath = redirectParam
     ? normalizeDeckBuildRedirectPath(redirectParam) ?? redirectParam
     : null;
+  const collectionPath = storeSlugParam && `/s/${encodeURIComponent(storeSlugParam)}/collection`;
+  const playerPath = collectionPath &&
+    (redirectPath === `${collectionPath}?view=decks` || redirectPath === `${collectionPath}?watchlist=1`)
+    ? redirectPath : null;
   const { setCustomer, refresh } = useCustomer();
 
   const [storeSlug, setStoreSlug] = useState<string | null>(storeSlugParam);
@@ -279,6 +283,10 @@ export function SignInForm() {
 
       setCustomer(result.customer);
       await refresh();
+      if (playerPath) {
+        router.push(playerPath);
+        return;
+      }
 
       const { order } = await apiFetch<{ order: BuybackOrder }>("/api/orders", {
         method: "POST",
@@ -319,9 +327,10 @@ export function SignInForm() {
     setReady(true);
   }, []);
 
-  const storeQuery = storeSlug ? `?store=${encodeURIComponent(storeSlug)}` : "";
+  const playerQuery = playerPath ? "&redirect=" + encodeURIComponent(playerPath) : "";
+  const storeQuery = storeSlug ? `?store=${encodeURIComponent(storeSlug)}${playerQuery}` : "";
   const returnQuery = storeSlug
-    ? `?store=${encodeURIComponent(storeSlug)}&return=1`
+    ? `?store=${encodeURIComponent(storeSlug)}&return=1${playerQuery}`
     : "?return=1";
 
   if (ready && !storeSlug) {

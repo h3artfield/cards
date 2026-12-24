@@ -9,6 +9,7 @@ import {
   storeMismatchResponse,
 } from "@/lib/auth/customer-store-binding";
 import { eventRequiredBracketV1 } from "@/lib/store-calendar/event-required-bracket-v1";
+import { eventWantsDeckRegistrationV1 } from "@/lib/store-calendar/event-wants-deck-registration-v1";
 import { registerEventSignup } from "@/lib/store-calendar/register-signup";
 import { resolveSignupDeckV1 } from "@/lib/store-calendar/signup-deck-v1";
 import { DEFAULT_CALENDAR_SETTINGS } from "@/lib/store-calendar/types";
@@ -90,6 +91,10 @@ export async function POST(
     const requestedDeckId =
       typeof body.deckId === "string" ? body.deckId.trim() : "";
     let signupDeck: StoreEventSignupDeck | undefined;
+
+    if (eventWantsDeckRegistrationV1(event) && !requestedDeckId) {
+      return jsonError("Choose the Commander deck you are bringing before signing up", 400);
+    }
 
     if (requestedDeckId) {
       if (!session) {

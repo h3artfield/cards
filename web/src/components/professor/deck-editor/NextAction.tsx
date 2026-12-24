@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
 import { normalizeCardName } from "@/lib/collection/owned-index";
-import { readSellDraft, addSellDraft } from "@/lib/collection/sell-order-draft";
+import {useSaleDraft} from "@/hooks/useSaleDraft";
 import type { DeckIntent } from "@/lib/professor-deck-editor/deck-intent";
 export type Shop = { buyHere: number; needElsewhere: number; owned: number; cart: () => void };
 export function NextAction({
@@ -30,6 +30,7 @@ export function NextAction({
   previewOnly?: boolean;
   locked?:string[];
 }) {
+  const sale=useSaleDraft(slug);
   const [status, tell] = useState(""),
     [busy, wait] = useState(false),
     [ids, select] = useState<string[] | null>(null);
@@ -54,7 +55,7 @@ export function NextAction({
             remaining.set(name, left - 1);
           }
         }
-        const old = readSellDraft(slug);
+        const old = sale.ids;
         select([...chosen]);
         tell(
           chosen.size +
@@ -122,12 +123,12 @@ export function NextAction({
           </button>
           {ids?.length ? (
             <button
-              onClick={() => {
+              onClick={async () => {
                 try {
-                  addSellDraft(slug, ids);
+                  if(!sale.add(ids) || !await sale.settled()) throw Error();
                   window.location.assign(store + "/collection?sell=review");
                 } catch {
-                  tell("Cannot open the sale draft in this browser.");
+                  tell("Could not save this sale draft. Check your connection and try again.");
                 }
               }}
             >

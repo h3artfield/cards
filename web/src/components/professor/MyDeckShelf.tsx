@@ -1,13 +1,13 @@
 "use client";
+import { usePlayerWorkspace } from "@/hooks/usePlayerWorkspace";
 import Link from "next/link";
 import type { DeckOwnership } from "@/lib/collection/owned-index";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-list-v1";
 import {
-  applyDeckShelfOrderV1,
+  readDeckShelfOrderV1,
   reorderDeckShelfKeysV1,
-  writeDeckShelfOrderV1,
 } from "@/lib/professor-deck-editor/deck-shelf-order-v1";
 import { useShelfCart } from "./useShelfCart";
 import { DeckMagicCardTile, Structure, type ShelfDetails } from "./DeckMagicCardTile";
@@ -74,22 +74,23 @@ export function MyDeckShelf({
   ) => void;
   onChanged?: () => void;
 }) {
-  const [scores, setScores] = useState(() => new Map<string, number | null>());
+  const [scores, setScores] = useState(() => new Map<string, Pick<ShelfDetails,"structureScore"|"fit">>());
   const onDetails = useCallback(
     (deck: CustomerDeckListEntryV1, details: ShelfDetails) => {
-      setScores((previous) => new Map(previous).set(scoreKey(deck), details.structureScore ?? null));
+      setScores((previous) => new Map(previous).set(scoreKey(deck), {structureScore:details.structureScore??null,fit:details.fit??null}));
       if (!deck.roster?.length && details.roster?.length)
         onRoster(deck.key, details.roster, details.colorIdentity);
     },
     [onRoster],
   );
   const basket = useShelfCart(slug, onPick ? noDecks : decks, ownership);
-  const [manual, setManual] = useState<{ slug: string; keys: string[] } | null>(null);
+  const {values,ready,owner,put,error,saving}=usePlayerWorkspace(slug);
+  const manual=values.order;
   const ordered = useMemo(() => {
-    if (manual?.slug !== slug) return applyDeckShelfOrderV1(decks, slug);
+    if(!manual?.length)return [...decks];
     const byKey = new Map(decks.map((d) => [d.key, d]));
     const next: CustomerDeckListEntryV1[] = [];
-    for (const key of manual.keys) {
+    for (const key of manual) {
       const deck = byKey.get(key);
       if (deck) {
         next.push(deck);
@@ -97,21 +98,22 @@ export function MyDeckShelf({
       }
     }
     return [...next, ...byKey.values()];
-  }, [decks, slug, manual]);
-  const [folders, setFolders] = useState<ShelfFolders>({ folders: [], membership: {} });
+  }, [decks, manual]);
+  const folders=values.folders??{folders:[],membership:{}};
   const [openFolder, setOpenFolder] = useState<string | null>(null);
-  useEffect(() => {
-    setFolders(readFolders(slug));
-    setOpenFolder(null);
-  }, [slug]);
-  function writeFolders(next: ShelfFolders) {
-    setFolders(next);
-    try {
-      localStorage.setItem(folderStorageKey(slug), JSON.stringify(next));
-    } catch {
-      /* The folder list still shows for this visit. */
-    }
-  }
+  useEffect(()=>{
+    if(!ready||!owner||!decks.length)return;
+    // The old keys were store-wide. Import only memberships tied to this player's own lists.
+    const own=new Set(decks.map(deck=>deck.key));
+    const order=[...new Set(readDeckShelfOrderV1(slug).filter(key=>own.has(key)))];
+    if(order.length)put("order",order,true);
+    const previous=readFolders(slug);
+    const membership=Object.fromEntries(Object.entries(previous.membership).filter(([key])=>own.has(key)));
+    const mine=new Set(Object.values(membership));
+    const linked=previous.folders.filter(f=>f && mine.has(f.id) && typeof f.name==="string");
+    if(linked.length)put("folders",{folders:linked,membership},true);
+  },[slug,decks,owner,ready,put]);
+  function writeFolders(next:ShelfFolders){put("folders",next)}
   function assignFolder(deckKey: string, folderId: string | null) {
     const membership = { ...folders.membership };
     if (folderId) membership[deckKey] = folderId;
@@ -135,10 +137,9 @@ export function MyDeckShelf({
     (from: string, to: string) => {
       const keys = ordered.map((d) => d.key);
       const next = reorderDeckShelfKeysV1(keys, keys.indexOf(from), keys.indexOf(to));
-      writeDeckShelfOrderV1(slug, next);
-      setManual({ slug, keys: next });
+      put("order",next);
     },
-    [slug, ordered],
+    [put, ordered],
   );
 
   const dropTargetFromPoint = (x: number, y: number): string | null => {
@@ -232,8 +233,8 @@ export function MyDeckShelf({
     .filter((deck) => matchesShelfText(deck, view.query))
     .map((deck) => {
       const key = scoreKey(deck);
-      return deck.structureScore === undefined && scores.has(key)
-        ? { ...deck, structureScore: scores.get(key) }
+      return scores.has(key)
+        ? { ...deck, ...scores.get(key) }
         : deck;
     });
   // An unopened build may have no color metadata until its roster arrives.
@@ -267,6 +268,7 @@ export function MyDeckShelf({
         </p>
       )}
       <div className="shelf-folders">
+        {error ? <span role="alert">{error}</span> : saving && <span role="status">Saving…</span>}
         {openFolder ? (
           <button type="button" onClick={() => setOpenFolder(null)}>
             ← All decks
@@ -330,7 +332,7 @@ export function MyDeckShelf({
                 basket={basket}
                 slug={slug}
                 onDetails={onDetails}
-                eager={view.sort === "structure" || (view.sort === "owned" && !deck.roster?.length)}
+                eager={view.sort === "structure" || view.sort === "fit" || (view.sort === "owned" && !deck.roster?.length)}
                 deck={deck}
                 onPick={onPick}
                 isDragging={isDragging}

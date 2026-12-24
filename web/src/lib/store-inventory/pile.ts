@@ -1,6 +1,6 @@
 /**
  * Shop pile — cards the shopper might buy here. Not the binder.
- * Held in the browser the same way as the cart.
+ * Only guest piles use the browser helpers.
  */
 export type PileCard = {
   inventoryItemId: string;

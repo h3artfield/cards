@@ -297,3 +297,81 @@ body:has(.collection-toolbar) .storefront-floating-theme {
     line-height: 1.4;
   }
 }
+/* The selected print keeps its art and badge colors. The edge carries selection. */
+[data-binder-root] {--bind-picked:#85e4ce;--bind-danger:#ffbab0}
+[data-storefront=light] [data-binder-root]{--bind-picked:#156c61;--bind-danger:#9e332a}
+.collection-import .binder-import-toggle{display:none}
+[data-binder-root] .binder-stage .binder-card:has(input:checked){
+  border-color:var(--bind-picked);
+  box-shadow:inset 0 0 0 1px var(--bind-picked),0 4px 12px #08142624;
+}
+[data-binder-root] .binder-bulk[data-active=true]{border-color:color-mix(in srgb,var(--bind-picked) 55%,transparent)}
+[data-binder-root] .binder-stage .binder-bulk button[data-action=build]:enabled{
+  color:#261709;background:#ffa24a;border-color:#ffb966;box-shadow:inset 0 1px #fff5,0 2px #8e4719;
+}
+[data-binder-root] .binder-stage .binder-bulk button[data-action=remove]{color:var(--bind-danger);border-color:color-mix(in srgb,currentColor 45%,transparent)}
+[data-binder-root] .binder-stage .binder-card-tools :is(button,input){cursor:pointer}
+[data-binder-root] .binder-stage .binder-card-tools [data-card-menu]>button{border-radius:8px}
+[data-binder-root] .binder-stage .binder-card-tools [data-card-menu]>button:is(:hover,:focus-visible,[aria-expanded=true]){color:var(--collection-accent);background:var(--collection-inset)}
+[data-binder-root] .binder-stage :is(summary,button,input,select):focus-visible{outline:2px solid var(--collection-accent);outline-offset:2px}
+[data-binder-root] .binder-stage .binder-card:focus-within{border-color:var(--collection-accent)}
+[data-binder-root] .binder-stage .binder-refine,.collection-import-row .binder-import-toggle{
+  background:var(--collection-panel);color:var(--collection-ink);border:1px solid var(--collection-border);
+  border-radius:9px;gap:7px;font-size:14px;font-weight:600;align-items:center;justify-content:center;
+}
+@media(max-width:1023px){
+  [data-binder-root] .binder-stage .binder-refine{display:inline-flex;width:100%;min-height:40px}
+  [data-binder-root] .binder-stage .binder-refine[aria-expanded=true]{color:var(--collection-accent);border-color:currentColor}
+  .binder-stage aside:has(.binder-refine[aria-expanded=true]){margin-bottom:10px}
+}
+@media(max-width:850px){
+  [data-binder-root] .collection-import-row .binder-import-toggle{display:flex;grid-area:1/2;min-height:46px}
+  [data-binder-root] .collection-import-row .binder-import-toggle[aria-expanded=true]{border-color:var(--collection-accent);color:var(--collection-accent)}
+  .binder-import-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+  [data-binder-root] .collection-import[data-import-open=false] :is(.binder-upload,.collection-import-row>input,.collection-import-row>button:last-of-type,.collection-import-row+p){display:none}
+  [data-binder-root] .collection-import-row>button.binder-upload{grid-area:2/1/3/-1}
+  [data-binder-root] .collection-import-row>input{grid-area:3/1/4/3;min-width:0;width:100%}
+  [data-binder-root] .collection-import-row>button:last-of-type{grid-area:3/3}
+  [data-binder-root] .collection-import-row>p{grid-area:1/1}
+  [data-binder-root] .binder-stage{margin-top:10px}
+  [data-binder-root] .binder-stage .binder-bulk{margin-top:8px}
+  [data-binder-root] .binder-bulk[data-active=false] .binder-selection-count:not([data-gaps=true]){
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+  }
+  [data-binder-root] .binder-card-tools{min-height:40px}
+  [data-binder-root] .binder-card-tools>label{display:grid;place-items:center;width:34px;min-height:40px;cursor:pointer}
+  [data-binder-root] .binder-stage .binder-card-tools [data-card-menu]>button{min-height:40px;width:34px}
+}
+@media (hover:hover) and (pointer:fine){
+  [data-binder-root] .binder-stage .binder-card:not(:has(input:checked)):hover{border-color:color-mix(in srgb,var(--collection-accent) 65%,transparent)}
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-binder-root] .binder-card{transition:box-shadow .15s ease-out,border-color .15s}
+  .binder-rail i{transform-origin:left;animation:binder-fill .42s cubic-bezier(.25,.72,.28,1) both;transition:width .36s}
+  .binder-refine[aria-expanded=true]+div,.binder-prof[open]>:not(summary),
+  .collection-import[data-import-open=true] .binder-upload,
+  .binder-card-tools [role=menu],.binder-bulk[data-active=true]>button{animation:binder-open .17s ease-out both}
+  .binder-import-toggle span,.collection-slider svg{transition:transform .2s ease-out}
+  .collection-slider button:active svg{transform:scale(.91)}
+  .binder-stage :is(button,summary):active:not(:disabled),.collection-import-row :is(a,button):active:not(:disabled){scale:.98}
+  @keyframes binder-fill{from{transform:scaleX(0)}}
+  @keyframes binder-open{from{opacity:0;translate:0 4px}}
+}
+.binder-stage .binder-bulk button.binder-picked{display:none}
+@media(max-width:850px){
+  [data-binder-root] .binder-bulk[data-active=true]{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  [data-binder-root] .binder-bulk[data-active=true]>label:first-child{min-width:0;font-size:13px;gap:5px}
+  [data-binder-root] .binder-bulk[data-active=true] button.binder-picked{display:flex;justify-content:center;align-items:center;gap:9px;color:var(--collection-ink);border-color:var(--bind-picked);min-height:40px;max-width:100%;font-size:13px}
+  [data-binder-root] .binder-bulk[data-active=true][data-expanded=false]>:not(:first-child,.binder-picked){display:none}
+  [data-binder-root] .binder-bulk[data-expanded=true]>:is(label:not(:first-child),span){grid-column:1/-1}
+  [data-binder-root] .binder-bulk[data-expanded=true] button{min-width:0;white-space:normal;line-height:1.25}
+  [data-binder-root] .binder-bulk{min-height:64px}
+  [data-binder-root] .binder-stage .binder-bulk button.binder-picked{animation:none}
+  [data-binder-root] .binder-bulk button.binder-picked span{color:inherit}
+  [data-binder-root] .binder-stage .binder-card-tools label>input{margin:0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-binder-root] .binder-prof[open]>:not(summary),[data-binder-root] .binder-prof [aria-live=polite]>:last-child{animation:binder-open .17s ease-out}
+  [data-binder-root] :is(.binder-find-row,.binder-prof,.collection-import) input:focus-visible{outline:2px solid var(--collection-accent);outline-offset:1px}
+  [data-binder-root] .binder-stage .binder-card-tools :is(input,button):active{scale:.94}
+}

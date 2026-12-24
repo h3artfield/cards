@@ -6,7 +6,6 @@ import { getStripeWebhookSecret } from "@/lib/stripe/config";
 import {
   resolveStoreIdFromStripeMetadata,
   syncStoreSubscriptionFromStripe,
-  updateStoreSubscriptionStatus,
 } from "@/lib/stripe/subscription-sync";
 import { ensureSeedData } from "@/lib/storage/ensure-seed";
 import { dataStore } from "@/lib/storage/data-store";
@@ -75,31 +74,12 @@ export async function POST(req: NextRequest) {
         const storeId = await storeIdFromSession(session);
         if (!storeId) break;
 
-        const customerId =
-          typeof session.customer === "string"
-            ? session.customer
-            : session.customer?.id;
         const subscriptionId =
           typeof session.subscription === "string"
             ? session.subscription
             : session.subscription?.id;
 
-        const store = await dataStore.getStore(storeId);
-        if (store) {
-          await dataStore.saveStore({
-            ...store,
-            subscription: {
-              provider: "stripe",
-              status: "active",
-              stripeCustomerId: customerId ?? store.subscription?.stripeCustomerId,
-              stripeSubscriptionId:
-                subscriptionId ?? store.subscription?.stripeSubscriptionId,
-              currentPeriodEnd: store.subscription?.currentPeriodEnd,
-              updatedAt: new Date().toISOString(),
-            },
-          });
-        }
-
+        // Checkout completion alone does not prove a paid or trialing subscription.
         if (subscriptionId) {
           const stripe = getStripe();
           const sub = await stripe.subscriptions.retrieve(subscriptionId);
@@ -112,7 +92,8 @@ export async function POST(req: NextRequest) {
         const subscription = event.data.object as Stripe.Subscription;
         const storeId = await storeIdFromSubscription(subscription);
         if (storeId) {
-          await syncStoreSubscriptionFromStripe(storeId, subscription);
+          const current = await getStripe().subscriptions.retrieve(subscription.id);
+          await syncStoreSubscriptionFromStripe(storeId, current);
         }
         break;
       }
@@ -120,12 +101,11 @@ export async function POST(req: NextRequest) {
         const subscription = event.data.object as Stripe.Subscription;
         const storeId = await storeIdFromSubscription(subscription);
         if (storeId) {
-          await updateStoreSubscriptionStatus(storeId, "canceled", {
-            stripeSubscriptionId: subscription.id,
-          });
+          await syncStoreSubscriptionFromStripe(storeId, subscription);
         }
         break;
       }
+      case "invoice.paid":
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
         const subscriptionId =
@@ -138,13 +118,7 @@ export async function POST(req: NextRequest) {
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
         const storeId = await storeIdFromSubscription(subscription);
         if (storeId) {
-          await updateStoreSubscriptionStatus(storeId, "past_due", {
-            stripeSubscriptionId: subscription.id,
-            stripeCustomerId:
-              typeof subscription.customer === "string"
-                ? subscription.customer
-                : subscription.customer?.id,
-          });
+          await syncStoreSubscriptionFromStripe(storeId, subscription);
         }
         break;
       }

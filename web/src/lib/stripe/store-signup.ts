@@ -1,15 +1,24 @@
+import {campaignCode} from "../sales-campaign";
 import { v4 as uuidv4 } from "uuid";
+import { createAdminSessionToken, adminSessionCookieHeader } from "@/lib/auth/admin-session";
+import { hashCustomerPassword, validateCustomerPassword } from "@/lib/auth/customer-password";
+import { resumeCheckout } from "./signup-checkout";
 import {
-  createAdminSessionToken,
-  adminSessionCookieHeader,
-} from "@/lib/auth/admin-session";
-import { ensureStoreOwnerAccount, validateStoreOwnerEmail } from "@/lib/auth/ensure-store-owner";
-import { getAppBaseUrl, getStripeStorePriceId, stripeConfigured, STRIPE_BILLING_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from "@/lib/stripe/config";
+  getAppBaseUrl,
+  getStripeStorePriceId,
+  stripeConfigured,
+  STRIPE_BILLING_CONTACT_EMAIL,
+  SUPPORT_CONTACT_EMAIL,
+} from "@/lib/stripe/config";
 import { getStripe } from "@/lib/stripe/client";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/constants";
 import { dataStore } from "@/lib/storage/data-store";
 import { normalizeStoreSlug } from "@/lib/store-slug";
 import type { AdminSession, StoreSettings } from "@/lib/types";
+
+export class SignupConflict extends Error {}
+export class SignupInputError extends Error {}
+export class SignupPending extends Error {}
 
 export type StoreSignupInput = {
   storeName: string;
@@ -20,15 +29,14 @@ export type StoreSignupInput = {
   website?: string;
   password: string;
   storeSlug?: string;
+  campaign?:string;
 };
 
 export async function createStoreSignupCheckout(
   input: StoreSignupInput,
-): Promise<{ checkoutUrl: string; storeId: string }> {
+): Promise<{ checkoutUrl: string; storeId: string; ownerId: string; email: string }> {
   if (!stripeConfigured()) {
-    throw new Error(
-      `Billing is not configured yet. Contact ${SUPPORT_CONTACT_EMAIL}.`,
-    );
+    throw new Error(`Billing is not configured yet. Contact ${SUPPORT_CONTACT_EMAIL}.`);
   }
 
   const storeName = input.storeName.trim();
@@ -40,19 +48,23 @@ export async function createStoreSignupCheckout(
   const password = input.password;
   const storeSlug = normalizeStoreSlug(input.storeSlug, storeName);
 
-  if (!storeName) throw new Error("Store name is required");
-  if (!ownerName) throw new Error("Contact name is required");
-  if (!email) throw new Error("Email is required");
-  if (!phone) throw new Error("Phone is required");
-  if (!address) throw new Error("Store address is required");
-  if (!password) throw new Error("Password is required");
+  if (!storeName) throw new SignupInputError("Store name is required");
+  if (!ownerName) throw new SignupInputError("Contact name is required");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new SignupInputError("Enter a valid email address.");
+  if (!phone) throw new SignupInputError("Phone is required");
+  if (!address) throw new SignupInputError("Store address is required");
+  const passwordError = validateCustomerPassword(password);
+  if (passwordError) throw new SignupInputError(passwordError);
 
-  const existingSlug = await dataStore.getStoreBySlug(storeSlug);
-  if (existingSlug) throw new Error("A store with this URL slug already exists");
-
+  const conflict =
+    "This email or store URL is already in use. If you started signup, log in to resume billing.";
+  const [existingSlug, existingOwner] = await Promise.all([
+    dataStore.getStoreBySlug(storeSlug, { includeDrafts: true }),
+    dataStore.getAdminUserByEmail(email),
+  ]);
+  if (existingSlug || existingOwner) throw new SignupConflict(conflict);
   const storeId = uuidv4();
-  await validateStoreOwnerEmail(storeId, email);
-
+  const ownerId = uuidv4();
   const now = new Date().toISOString();
   const store: StoreSettings = {
     ...DEFAULT_STORE_SETTINGS,
@@ -64,6 +76,8 @@ export async function createStoreSignupCheckout(
     phone,
     address,
     ...(website ? { website } : {}),
+    signupPending: true,
+    ...(campaignCode(input.campaign)?{signupCampaign:campaignCode(input.campaign)}:{}),
     subscription: {
       provider: "stripe",
       status: "incomplete",
@@ -71,110 +85,38 @@ export async function createStoreSignupCheckout(
     },
   };
 
-  await dataStore.saveStore(store);
-  try {
-    await ensureStoreOwnerAccount(storeId, email, password);
-  } catch (err) {
-    await dataStore.deleteStore(storeId);
-    throw err;
-  }
-
-  const stripe = getStripe();
-  const priceId = getStripeStorePriceId()!;
-  const baseUrl = getAppBaseUrl();
-
-  const customer = await stripe.customers.create({
+  const created = await dataStore.createSignupDraft(store, {
+    id: ownerId,
     email,
-    name: ownerName,
-    metadata: {
-      storeId,
-      storeName,
-    },
+    passwordHash: await hashCustomerPassword(password),
+    role: "store",
+    storeId,
+    createdAt: now,
+    updatedAt: now,
   });
+  if (!created) throw new SignupConflict(conflict);
 
-  await dataStore.saveStore({
-    ...store,
-    subscription: {
-      provider: "stripe",
-      status: "incomplete",
-      stripeCustomerId: customer.id,
-      updatedAt: now,
-    },
-  });
-
-  const session = await stripe.checkout.sessions.create({
-    mode: "subscription",
-    customer: customer.id,
-    line_items: [{ price: priceId, quantity: 1 }],
-    success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${baseUrl}/pricing?canceled=1`,
-    metadata: { storeId, platformBillingEmail: STRIPE_BILLING_CONTACT_EMAIL },
-    subscription_data: {
-      metadata: { storeId },
-    },
-    allow_promotion_codes: true,
-  });
-
-  if (!session.url) {
-    throw new Error("Could not start checkout session");
+  try {
+    const checkoutUrl = await createBillingCheckoutForStore(storeId);
+    return { checkoutUrl, storeId, ownerId, email };
+  } catch {
+    // Billing can be resumed only after the owner authenticates.
+    throw new SignupPending("Your store is saved privately. Log in and open Billing to continue.");
   }
-
-  return { checkoutUrl: session.url, storeId };
 }
 
-export async function createBillingCheckoutForStore(
-  storeId: string,
-  email: string,
-): Promise<string> {
-  if (!stripeConfigured()) {
-    throw new Error(
-      `Billing is not configured yet. Contact ${SUPPORT_CONTACT_EMAIL}.`,
-    );
-  }
-
+export async function createBillingCheckoutForStore(storeId: string): Promise<string> {
+  if (!stripeConfigured()) throw new Error("Billing is not configured.");
   const store = await dataStore.getStore(storeId);
   if (!store) throw new Error("Store not found");
-
-  const stripe = getStripe();
-  const priceId = getStripeStorePriceId()!;
-  const baseUrl = getAppBaseUrl();
-
-  let customerId = store.subscription?.stripeCustomerId;
-  if (!customerId) {
-    const customer = await stripe.customers.create({
-      email,
-      name: store.ownerName ?? store.storeName,
-      metadata: { storeId },
-    });
-    customerId = customer.id;
-    await dataStore.saveStore({
-      ...store,
-      subscription: {
-        provider: "stripe",
-        status: store.subscription?.status ?? "incomplete",
-        stripeCustomerId: customerId,
-        stripeSubscriptionId: store.subscription?.stripeSubscriptionId,
-        currentPeriodEnd: store.subscription?.currentPeriodEnd,
-        updatedAt: new Date().toISOString(),
-      },
-    });
-  }
-
-  const session = await stripe.checkout.sessions.create({
-    mode: "subscription",
-    customer: customerId,
-    line_items: [{ price: priceId, quantity: 1 }],
-    success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${baseUrl}/billing?canceled=1`,
-    metadata: { storeId },
-    subscription_data: {
-      metadata: { storeId },
-    },
-    allow_promotion_codes: true,
-  });
-
-  if (!session.url) throw new Error("Could not start checkout session");
-  return session.url;
+  return resumeCheckout(
+    getStripe(),
+    store,
+    getStripeStorePriceId()!,
+    getAppBaseUrl(),
+    STRIPE_BILLING_CONTACT_EMAIL,
+    (customerId) => dataStore.saveSignupCustomer(storeId, customerId),
+  );
 }
 
 export async function createBillingPortalForStore(storeId: string): Promise<string> {
@@ -192,11 +134,7 @@ export async function createBillingPortalForStore(storeId: string): Promise<stri
   return session.url;
 }
 
-export function createStoreOwnerSession(
-  storeId: string,
-  userId: string,
-  email: string,
-): string {
+export function createStoreOwnerSession(storeId: string, userId: string, email: string): string {
   const session: AdminSession = {
     userId,
     email,

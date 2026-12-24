@@ -149,3 +149,8 @@
     animation: none;
   }
 }
+@media(prefers-reduced-motion:no-preference){
+  .build-wait__bar span{transition:width .42s cubic-bezier(.19,.78,.22,1)}
+  .build-wait__stages li{transition:color .2s,border-color .2s,background-color .2s}
+}
+.build-wait__percent{font-variant-numeric:tabular-nums}

@@ -4,6 +4,8 @@ import { oneCardFinishes, winningLines } from "../semantic-visualization/finishe
 import { expertLines } from "../semantic-visualization/expert-lines";
 import { discoveries } from "../semantic-visualization/route-finder";
 import { playLines } from "./play-lines";
+import { manaChange, manaHealth, manaScreen } from "./mana-health";
+import {combatReuseNote, hasRecoveryTarget, losesOpeningPlay, protectCuts, recoveryCostNote, recoveryText, repeatableSelection} from "./swap-guards";
 import { strategy, cornerstone } from "./game-plan";
 import { deckLinks } from "../semantic-visualization/deck-links";
 import { assessCommanderBracket, cardKey, multipleTurnRisk } from "../bracket-policy/december-2026";
@@ -20,6 +22,7 @@ export type Piece = {
   power?: number;
   manaCost?: string;
   produces?: string[];
+  printedColors?: string[];
   colorIdentity?: string[];
   quantity: number;
   key: string;
@@ -28,9 +31,12 @@ export type Piece = {
   land: boolean;
   near?: string;
   flexLand?: boolean;
+  landType?: string;
+  landText?: string;
   peer?: { score: number; with: string; shared: number; total: number; direct: boolean };
   bench?: boolean;
   unknown?: boolean;
+  correction?: {name:string;oracleId:string;key:string;land:boolean};
 };
 type GameCount = {wins:number;valid:number;excluded:number}
 export type GameRecord = {before:string;after:string;out:string;add:string;opponents:string[];base:GameCount;variant:GameCount;note:string}
@@ -58,6 +64,7 @@ export function jobsOf(c: Piece): Job[] {
     r = c.roles;
   const has = (...names: string[]) => names.some((n) => r.includes(n));
   if (c.land) return [];
+  const recovery=recoveryText(t);
   const opposing = t.replace(
     /(?:exile|destroy) target [^.]*?(?:you control|from your graveyard)[^.]*\./gi,
     "",
@@ -68,7 +75,7 @@ export function jobsOf(c: Piece): Job[] {
         Ramp:
           has("cost_reduction") ||
           /(?:^|\n|— )(?:\{1\}, )?\{T\}: (?:For each color[^.]+, )?add |\bplay (?:an|two) additional land|search your library for [^.]*(?:land|forest|plains|island|swamp|mountain)[^.]*battlefield|whenever [^.]*create [^.]*treasure token|whenever [^.]*add (?:\{|one mana)/i.test(
-            t,
+            t.replace(/(?:its controller|that player|an opponent) may search their library[^.]+/gi,""),
           ),
         Draw:
           !/draw a card, then put this [^.]*on top of (?:its owner.s|your) library/i.test(t) &&
@@ -88,8 +95,8 @@ export function jobsOf(c: Piece): Job[] {
           ) ||
           /target (?:creature|permanent)[^.]*\. It phases out|any number of (?:other )?target [^.]*phase out|target [^.]*phases? out|give [^.]*protection from|permanents you control gain hexproof/i.test(t),
         Recovery:
-          (has("reanimation") && /graveyard/i.test(t)) ||
-          /return [^.]*from (?:your|a) graveyard|cast [^.]*from your graveyard/i.test(t),
+          (has("reanimation") && /graveyard/i.test(recovery)) ||
+          /return [^.]*from (?:your|a) graveyard|cast [^.]*from your graveyard/i.test(recovery),
       })[j],
   );
 }
@@ -109,7 +116,7 @@ export function diagnose(cards: Piece[], target: Target, pairs: string[][] | nul
     (100 * count(spells.filter((c) => linked.has(c.name)))) / Math.max(1, count(spells)),
   );
   const groups = jobs.map((job, i) => {
-    const matches = library.filter((c) => jobsOf(c).includes(job));
+    const matches = library.filter((c) => jobsOf(c).includes(job) && (job!=="Recovery" || hasRecoveryTarget(c,library)));
     return { job, matches, total: count(matches), target: targets[i] };
   });
   const names = cards.map((c) => c.name);
@@ -150,7 +157,7 @@ export function diagnose(cards: Piece[], target: Target, pairs: string[][] | nul
         turns.includes(c.name) &&
         (c.quantity > 1 || /takes? (?:two|three|[2-9]) extra turns/i.test(c.oracleText)),
     );
-  const floor = Math.max(2, policy.minimumBracket, denial.length ? 5 : repeatTurns || live.length ? 4 : 1);
+  const floor = Math.max(target===1&&cards.some(c=>c.isCommander)&&count(cards)===100?1:2, policy.minimumBracket, denial.length ? 5 : repeatTurns || live.length ? 4 : 1);
   const conflicts = [...policy.conflicts];
   if (target < 5 && denial.some((n) => !policy.massLandDenial.includes(n)))
     conflicts.push("Check mass land denial: " + denial.join(", "));
@@ -194,6 +201,7 @@ export function diagnose(cards: Piece[], target: Target, pairs: string[][] | nul
     ? Math.round(landPoints + 0.15 * (early ?? 0) + 40 * balance + 0.2 * Math.min(100, coverage * 2))
     : null;
   return {
+    target,
     setup,
     rampCards,
     flex,
@@ -221,9 +229,10 @@ export function diagnose(cards: Piece[], target: Target, pairs: string[][] | nul
     complete,
   };
 }
-export type Plan = { out: Piece | null; add: Piece; reason: string; weight: number };
-export function planChanges(data: Evidence, target: Target, goal: Goal, locks: string[], focus: string) {
+export type Plan = { existingCopies?:number; out: Piece | null; add: Piece; reason: string; weight: number };
+export function planChanges(data: Evidence, target: Target, goal: Goal, locks: string[], focus: string, fitValue?: (card:Piece)=>number) {
   const { cards, pool, pairs } = data;
+  const protect=!focus&&(goal==="Balance"||goal==="Connections")?protectCuts(cards,target):undefined;
   const d = diagnose(cards, target, pairs);
   const used = new Set(cards.map((c) => c.name.toLowerCase()));
   const critical = new Set([
@@ -347,6 +356,7 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
     .filter((c) => critical.has(c.name))
     .sort((a, b) => Number(d.policy.fastMana.includes(b.name)) - Number(d.policy.fastMana.includes(a.name)));
   const ideas: Plan[] = [];
+  const manaBefore = manaHealth(cards);
   const interactions = deckLinks([...cards, ...pool]);
   if (size > 100) return ideas;
   const core = new Set(cards.filter((c) => c.isCommander).map((c) => c.name));
@@ -360,7 +370,10 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
     if (used.has(add.name.toLowerCase()) || add.unknown) continue;
     if (add.land && !needsLand && goal !== "Bracket" && !focus && !flagged.some((c) => c.land)) continue;
     if (!focus && goal !== "Bracket" && tactical.unsupported(add)) continue;
+    if (!focus && /\{S\}/.test((add.manaCost??"")+" "+add.oracleText) &&
+        !cards.some(c=>/\bSnow\b/.test(c.typeLine) && (c.land||c.produces?.length))) continue;
     const jobsIn = jobsOf(add);
+    if (!focus && !hasRecoveryTarget(add,cards)) continue;
     if (
       !focus &&
       goal === "Balance" &&
@@ -368,7 +381,7 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
       /Instant|Sorcery/.test(add.typeLine)
     )
       continue;
-    const theme = fit(add);
+    const theme = fit(add)||(fitValue?.(add)===1?"Chosen theme":"");
     const bridge = routes.find((l) => l.add === add.name);
     if (
       goal === "Balance" &&
@@ -425,9 +438,17 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
     }
     const missing = nearFinishes.get(add.name);
     const choices = eligible.filter(({ c, essential }) => {
+      if(protect?.(c,add))return false;
+      if (fitValue && fitValue(c)>fitValue(add)) return false;
       if (c.land && !add.land && (!focus || d.lands <= aim)) return false;
       if (goal === "Bracket") return flagged.includes(c) && c.land === add.land;
       if (focus) return true;
+      if (!hasRecoveryTarget(add,cards,c)) return false;
+      if (!protect && losesOpeningPlay(c,add,target)) return false;
+      if (goal === "Balance" || goal === "Connections") {
+        if ((c.mv ?? 9) <= 2 && mv > 2 &&
+            (jobsOf(c).includes("Protection") || /\b(?:hexproof|indestructible)\b/i.test(c.oracleText))) return false;
+      }
       if (peerTrial && (!/Creature/.test(add.typeLine) || !theme || (theme !== fit(c) && !(landEngine(c) && landEngine(add))) ||
           mv > (c.mv ?? 0) || (/Legendary/.test(c.typeLine) && !/Legendary/.test(add.typeLine)) ||
           (!direct && !jobsIn.length && !add.peer?.direct && !(landEngine(c) && landEngine(add))) || tactical.lost(c,add).length)) return false;
@@ -592,6 +613,10 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
       mv * 0.35 -
       (out ? Math.min(4, counts.get(out.name) ?? 0) : 0);
     if (goal === "Balance" && weight <= 0 && !focus) continue;
+    const impact = out && size===100
+      ? manaChange(manaBefore,manaHealth(cards.map(c=>c.key===out.key?add:c)))
+      : null;
+    if(impact?.risk&&!focus&&!relief)continue;
     const trade = out?.oracleText
       .replace(/\([^()]*\)/g, "")
       .split("\n")
@@ -600,6 +625,13 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
     const loss = out ? tactical.lost(out, add)[0] : undefined;
     const broken = out && finishes.find((line) => line.names.includes(out.name));
     const notes = [
+      out && repeatableSelection(out) && !repeatableSelection(add)
+        ? "This cuts repeatable early card selection. You lose a way to find your next land or answer." : "",
+      out && tempo<0 && !add.land && !out.land
+        ? "Mana value rises from "+out.mv+" to "+add.mv+"." : "",
+      combatReuseNote(add,left),
+      jobsIn.includes("Recovery") ? recoveryCostNote(add) : "",
+      impact?.risk || "",
       tactical.caution(add),
       peerTrial ? "Same-theme experiment. No unprotected cuts were available. Review the ability you give up." : "",
       keepsStart
@@ -626,7 +658,7 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
           bridge.output +
           "."
         : "",
-      out &&
+      out && mv<=2 &&
       (out.mv ?? 9) <= 2 &&
       (add.manaCost?.match(/\{[WUBRG]\}/g)?.length ?? 0) > (out.manaCost?.match(/\{[WUBRG]\}/g)?.length ?? 0)
         ? "More colored mana is needed early. Test this hand before you commit."
@@ -687,21 +719,52 @@ export function planChanges(data: Evidence, target: Target, goal: Goal, locks: s
           "."
         : "",
     ];
-    ideas.push({ out: out ?? null, add, reason: notes.filter(Boolean).join(" "), weight });
+    ideas.push({ out: out ?? null, add, reason: notes.filter(Boolean).join(" "), weight:weight+Math.max(-5,Math.min(5,(impact?.delta??0)*2)) });
   }
-  const ranked = ideas.sort((a, b) => b.weight - a.weight || a.add.name.localeCompare(b.add.name));
+  const gain = (p:Plan) => fitValue && p.out ? fitValue(p.add)-fitValue(p.out) : 0;
+  const ranked = ideas.sort((a, b) => (target>=4?b.weight-a.weight:gain(b)-gain(a)) || gain(b)-gain(a) || b.weight - a.weight || a.add.name.localeCompare(b.add.name));
   const seen = new Set<string>();
   const distinct = ranked.filter((p) => p.out && !seen.has(p.out.key) && seen.add(p.out.key));
-  return [...distinct.slice(0, 4), ...ranked.filter((p) => !distinct.slice(0, 4).includes(p))].slice(0, 12);
+  const screen=manaScreen(cards);
+  const accepted:Plan[]=[];
+  for(const candidate of [...distinct.slice(0,4),...ranked.filter(p=>!distinct.slice(0,4).includes(p))]){
+    if(!focus&&size===100&&candidate.out&&!screen(candidate.out,candidate.add))continue;
+    accepted.push(candidate);
+    if(accepted.length===12)break;
+  }
+  return accepted;
 }
+// An explicit swap takes one card, even when several basics share a row.
+export function previewExchange(cards:Piece[],p:Plan) {
+  const next=cards.slice();
+  const i=next.findIndex(c=>c.key===p.out?.key);
+  if(i<0)next.push(p.add);
+  else {
+    const old=next[i];
+    next.splice(i,1,p.add,...(old.quantity>1?[{...old,quantity:old.quantity-1}]:[]));
+  }
+  if(p.existingCopies){
+    const merged=next.filter(c=>c.key!==p.add.key);
+    merged.push({...p.add,quantity:p.existingCopies+1});
+    return merged;
+  }
+  return next;
+}
+
 export function changeOps(p: Plan) {
   const ops: DeckEditOpV1[] = [],
     undo: DeckEditOpV1[] = [];
-  if (p.out) {
+  if (p.out && p.out.quantity>1) {
+    ops.push({op:"setCopies",cardKey:p.out.key,copies:p.out.quantity-1});
+    undo.push({op:"setCopies",cardKey:p.out.key,copies:p.out.quantity});
+  } else if (p.out) {
     ops.push({ op: "moveCard", cardKey: p.out.key, board: "cut" });
     undo.push({ op: "moveCard", cardKey: p.out.key, board: "mainboard" });
   }
-  if (p.add.bench) {
+  if(p.existingCopies){
+    ops.push({op:"setCopies",cardKey:p.add.key,copies:p.existingCopies+1});
+    undo.unshift({op:"setCopies",cardKey:p.add.key,copies:p.existingCopies});
+  }else if (p.add.bench) {
     ops.push({ op: "moveCard", cardKey: p.add.key, board: "mainboard" });
     undo.unshift({ op: "moveCard", cardKey: p.add.key, board: "considering" });
   } else {

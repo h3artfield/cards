@@ -19,13 +19,14 @@ import {
 } from "@/lib/customer-auth-ui";
 import type { CollectionCard } from "@/lib/types";
 import { collectionScannerAppHref } from "@/lib/collection/collection-scanner-app";
-import { addSellDraft, removeSellDraft } from "@/lib/collection/sell-order-draft";
+import {useSaleDraft} from "@/hooks/useSaleDraft";
 
 export default function CollectionScanPage() {
   const { slug } = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
   const selling = searchParams.get("sell") === "1";
   const { customer, loading: customerLoading } = useCustomer();
+  const {add:addSale,remove:removeSale}=useSaleDraft(slug);
 
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<CollectionCard[]>([]);
@@ -62,7 +63,7 @@ export default function CollectionScanPage() {
             body: JSON.stringify(body),
           },
         );
-        if (selling) addSellDraft(slug, [card.id]);
+        if (selling) addSale([card.id]);
         setAdded((prev) => [
           card,
           ...prev.filter((c) => c.id !== card.id),
@@ -75,7 +76,7 @@ export default function CollectionScanPage() {
         setSavingCount((n) => Math.max(0, n - 1));
       }
     },
-    [selling, slug],
+    [selling, slug, addSale],
   );
 
   const removeScannedCard = useCallback(
@@ -93,7 +94,7 @@ export default function CollectionScanPage() {
           },
         );
         if (result.removed || !result.card) {
-          if (selling) removeSellDraft(slug, card.id);
+          if (selling) removeSale(card.id);
           setAdded((prev) => prev.filter((row) => row.id !== card.id));
           return;
         }
@@ -108,7 +109,7 @@ export default function CollectionScanPage() {
         setRemovingId(null);
       }
     },
-    [removingId, selling, slug],
+    [removingId, selling, slug, removeSale],
   );
 
   if (customerLoading) {

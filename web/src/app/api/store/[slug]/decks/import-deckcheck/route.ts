@@ -13,6 +13,7 @@ import {
 } from "@/lib/professor-deck-editor/from-scratch-v1";
 import { resolveHandDeckCommanderV1 } from "@/lib/professor-deck-editor/hand-deck-commander-v1";
 import { handDeckImportOpsV1 } from "@/lib/professor-deck-editor/import-ops-v1";
+import { retainImportPrints } from "@/lib/professor-deck-editor/repair-identities-server";
 import { applyDeckEditOpsV1 } from "@/lib/professor-deck-editor/ops-v1";
 import { createEditableDeckIfAbsentV1 } from "@/lib/professor-deck-editor/store-v1";
 import type { EditableDeckCommanderV1 } from "@/lib/professor-deck-editor/types-v1";
@@ -110,8 +111,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
           deck = applyDeckEditOpsV1({ deck, ops, now }).deck;
         }
 
-        const stored = await createEditableDeckIfAbsentV1(deck);
-        imported.push({ deckId: stored.deckId, name: stored.name, publicId });
+        const stored = await createEditableDeckIfAbsentV1(retainImportPrints(deck,dc.decklist));
+        imported.push({ deckId: stored.deckId, name: stored.deckName, publicId });
       } catch (err) {
         failed.push({
           publicId,

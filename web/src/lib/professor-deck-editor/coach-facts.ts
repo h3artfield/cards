@@ -29,6 +29,44 @@ export function castingTiming(
   };
 }
 
+// Only the straightforward case of one optional mana-only kicker on
+// a single face. Keep spell mana value separate from the total paid.
+export function kickerPayments(cards:readonly (Pick<ThemeCard,"name"|"cost"|"text">|undefined)[]){
+  const payments=new Map<string,{base:string;kicker:string;total:string}>();
+  for(const card of cards){
+    if(!card?.cost||!card.text||!/^(\{(?:\d+|[WUBRGC])\})+$/.test(card.cost))continue;
+    const kicker=card.text.match(/^Kicker ((?:\{(?:\d+|[WUBRGC])\})+)(?: \([^)]*\))?$/m)?.[1];
+    if(!kicker||card.text.includes(" // "))continue;
+    const tokens=(card.cost+kicker).match(/\{[^}]+\}/g)??[];
+    const generic=tokens.reduce((n,s)=>n+(Number(s.slice(1,-1))||0),0);
+    const specific=tokens.filter(s=>/[WUBRGC]/.test(s)).join("");
+    payments.set(card.name,{base:card.cost,kicker,total:((generic?"{"+generic+"}":"")+specific)||"{0}"});
+  }
+  return Object.fromEntries(payments);
+}
+
+// "Those three creatures" is not permission to assume the fourth one
+// mentioned in an earlier example. Resolve against the last answer, not
+// the entire library. Keep unresolvable counts explicit for the planner.
+export function boardReference(question:string,previous:string,library:ThemeCard[]){
+  const match=question.match(/\b(?:those|these|the same|only the|just the)\s+(two|three|four|five|six|seven|eight|nine|ten|[2-9]|10)\s+(creatures?|lands?|artifacts?|enchantments?|planeswalkers?|instants?|sorceries|sorcery|cards?)\b/i);
+  if(!match||!previous)return;
+  const numbers="zero one two three four five six seven eight nine ten".split(" ");
+  const count=Number(match[1])||numbers.indexOf(match[1].toLowerCase());
+  const type=match[2].toLowerCase().replace(/sorceries/,"sorcery").replace(/s$/,"");
+  const norm=(s:string)=>s.toLowerCase().replaceAll("’","'");
+  const last=norm(previous),now=norm(question);
+  const aliases=library.map(c=>norm(c.name.split(",")[0]));
+  const candidates=library.filter((c,i)=>{
+    const short=aliases[i];
+    const mentioned=mentionsCard(last,frontName(c))||short.length>=3&&aliases.indexOf(short)===aliases.lastIndexOf(short)&&mentionsCard(last,short);
+    return mentioned&&(type==="card"||c.types.split(" // ")[0].split(" — ")[0].toLowerCase().split(/\s+/).includes(type));
+  }).map(c=>c.name);
+  const explicit=candidates.filter(c=>mentionsCard(now,norm(c)));
+  const names=explicit.length===count?explicit:candidates;
+  return {count,type,names,ambiguous:names.length!==count};
+}
+
 // Extract only explicit "cost: effect" clauses, in Oracle order. An activation
 // is separate from the spell's mana cost. Quoted abilities granted to other
 // objects, parenthetical keyword reminders and colons in names aren't costs.
@@ -187,6 +225,7 @@ export function coachFacts(
     replay: undefined,
     library,
     mana,
+    kickerPayments:kickerPayments(cards),
     activatedCosts: activatedCosts(cards),
     castingTiming: castingTiming(cards),
     printedPowerToughness: Object.fromEntries(

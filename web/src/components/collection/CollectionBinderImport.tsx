@@ -63,6 +63,7 @@ export function CollectionBinderImport({
   const fileRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -185,7 +186,7 @@ export function CollectionBinderImport({
   return (
     <div className="space-y-4">
       {layout === "line" ? (
-        <div className="collection-import space-y-2">
+        <div className="collection-import space-y-2" data-import-open={importOpen}>
           <div className="collection-import-row flex flex-wrap items-center gap-2">
             {game === "magic" ? (
               <CollectionCardSearch
@@ -201,9 +202,11 @@ export function CollectionBinderImport({
                 Add-by-name is Magic-only. Upload a list or scan a card for this game.
               </p>
             )}
+            <button type="button" className="binder-import-toggle" aria-expanded={importOpen}
+              onClick={()=>setImportOpen(open=>!open)}>Import <span aria-hidden>⌄</span></button>
             <button
               type="button"
-              className={`${storeAccentButton} inline-flex h-12 shrink-0 items-center !py-0`}
+              className={`${storeAccentButton} inline-flex h-12 shrink-0 items-center !py-0 binder-upload`}
               disabled={busy}
               onClick={() => fileRef.current?.click()}
             >
@@ -211,6 +214,7 @@ export function CollectionBinderImport({
             </button>
             <input
               value={url}
+              onKeyDown={e=>{if(e.key==="Enter"&&url.trim()&&!busy&&!e.nativeEvent.isComposing){e.preventDefault();void importUrl()}}}
               onChange={(event) => setUrl(event.target.value)}
               placeholder="Paste a deck link" title="Moxfield, Archidekt, MTGGoldfish, DeckCheck or CubeCobra"
               className={`${authInput} !mt-0 h-12 min-w-[12rem] flex-1 !py-0 lg:max-w-xs`}

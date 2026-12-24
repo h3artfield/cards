@@ -3,6 +3,7 @@ import { BuildAround } from "./BuildAround";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {PlayerDraft} from "./PlayerDraft";
 import { useState } from "react";
 import { CommanderPickerV1 } from "./CommanderPickerV1";
 import type { CommanderPickResultV1 } from "./CommanderPickerV1";
@@ -87,19 +88,28 @@ export function NewDeckApp({ slug }: { slug: string }) {
               <Mark kind="shield" />Check bracket
             </Link>
           </header>
+          {mode!=="cards" && <PlayerDraft slug={slug} kind="start" disabled={busy} draft={{commander,deckName,decklist,question,mode}}
+            resume={d=>{
+              setCommander(d.commander);setDeckName(d.deckName);setDecklist(d.decklist);
+              ask(d.question);setMode(d.mode);setError(null);
+            }}/> }
 
           <div className="nd-layout">
             <div className="nd-choices" role="group" aria-label="How to start">
               {paths.map(([key,title,detail])=>(
                 <button type="button" key={key} disabled={busy} aria-pressed={mode===key}
-                  aria-controls="deck-start-form" onClick={()=>{setMode(key);setError(null)}}>
+                  aria-controls="deck-start-form" onClick={()=>{
+                    if(mode!==key&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+                      document.getElementById("deck-start-form")?.animate?.(
+                        [{opacity:.65,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:185,easing:"ease-out"});
+                    setMode(key);setError(null);
+                  }}>
                   <Mark kind={key} />
                   <span><strong>{title}</strong><small>{detail}</small></span>
-                  <span aria-hidden className="nd-dot"/>
                 </button>
               ))}
             </div>
-            <section className="nd-panel" id="deck-start-form" aria-label={paths.find(p=>p[0]===mode)?.[1]}>
+            <section className="nd-panel" data-path={mode} id="deck-start-form" aria-label={paths.find(p=>p[0]===mode)?.[1]}>
               <div hidden={mode!=="cards"}>
                 <h2>Pick your core cards</h2>
                 <p>Start with a favorite or a combo. The Professor can suggest commanders that fit.</p>

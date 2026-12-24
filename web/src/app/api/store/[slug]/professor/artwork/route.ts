@@ -1,3 +1,5 @@
+import {searchCards,type SearchIndex} from "@/lib/professor-deck-editor/scryfall-research";
+import {searchSpec,searchParams} from "@/lib/professor-deck-editor/scryfall-syntax";
 import type { NextRequest } from "next/server";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { dataStore } from "@/lib/storage/data-store";
@@ -20,7 +22,9 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{slug:string
   const {storeId,customerId}=auth;
   if(!checkRateLimit("artwork:"+storeId+":"+customerId,12,60000))return json({error:"Please pause before another artwork search."},429);
   const body=await req.json().catch(()=>null);
-  const tag=artTag(body?.tag);
+  const spec=body?.search&&searchSpec(body.search.query,body.search.scope,body.search.unique,undefined,true);
+  if(body?.search&&!spec)return json({error:"Please check your Scryfall filters."},400);
+  const tag=spec?"scryfall":artTag(body?.tag);
   if(!tag)return json({error:"Choose one subject for the artwork."},400);
   try {
     let deckCards;
@@ -31,14 +35,23 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{slug:string
       deckCards=[...deckCommandersV1(deck),...deck.cards.filter(c=>c.board==="mainboard")];
     }
     const [index,shelf,binder]=await Promise.all([
-      artworkIndex(tag),
-      Promise.all([resolveStoreBySlug(slug),getCachedStoreInventory(storeId),dataStore.getActivePickupLines(storeId)])
+      spec?searchCards(spec):artworkIndex(tag),
+      spec?.scope==="catalog"?null:Promise.all([resolveStoreBySlug(slug),getCachedStoreInventory(storeId),dataStore.getActivePickupLines(storeId)])
         .then(([store,items,holds])=>store?.id===storeId && holds ? [...professorShelfInventory(store,items,holds).values()]:null)
         .catch(()=>null),
-      dataStore.getCollectionCards(storeId,customerId)
+      spec?.scope==="catalog"?null:dataStore.getCollectionCards(storeId,customerId)
         .then(rows=>rows.filter(r=>r.storeId===storeId&&r.customerId===customerId)).catch(()=>null)
     ]);
-    return json(artworkMatches(tag,index,shelf,binder,deckCards,Number.isFinite(body.maxPrice)?body.maxPrice:undefined));
+    const result=artworkMatches(tag,index,shelf,binder,deckCards,Number.isFinite(body.maxPrice)?body.maxPrice:undefined);
+    if(spec&&"warnings" in index){
+      const checked=index as SearchIndex;
+      if(checked.error||checked.warnings.length)return json({error:"Unable to verify the Scryfall query. Please retry."},503);
+      const local=spec.scope!=="catalog";
+      // Collapsed card/illustration searches cannot rule out another local printing.
+      return json({...result,shop:local?result.shop:null,binder:local?result.binder:null,deck:local?result.deck:undefined,
+        total:checked.total,url:"https://scryfall.com/search?"+searchParams(spec),catalog:index.prints.slice(0,local?36:175)});
+    }
+    return json(result);
   } catch {
     return json({error:"I couldn’t reach the artwork index. Try again or browse Scryfall."},503);
   }

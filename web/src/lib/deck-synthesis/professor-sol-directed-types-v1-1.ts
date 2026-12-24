@@ -60,8 +60,16 @@ export type IngestedArchitectPlanV11 = {
 };
 
 export type { SemanticOracleFactsV111 } from "./professor-semantic-oracle-facts-v1-1-1";
+import type { SemanticOracleFactsV111 } from "./professor-semantic-oracle-facts-v1-1-1";
 
 export type CanonicalCardFactsV11 = {
+  manaCost?: string;
+  producedMana?: string[];
+  fitPick?: import("./build-fit-server").FitPick;
+  /** Pools actually shown to the Constructor. The dictionary also holds search-only cards. */
+  retrievedFor?: string[];
+  priceUsd?: number;
+  printedToughness?: number;
   printedPower?: number;
   oracleId: string;
   name: string;
@@ -93,6 +101,8 @@ export type RequirementPoolV11 = {
 };
 
 export type LandPoolEntryV11 = {
+  priceUsd?: number;
+  bounce?: boolean;
   name: string;
   oracleId: string;
   isBasic: boolean;
@@ -181,7 +191,7 @@ export type SolDirectedConstructedDeckV11 = {
 
 export type SolDirectedExperimentReportV11 = Omit<
   SolDirectedExperimentReportV1,
-  "version" | "decision" | "plan" | "candidatePools"
+  "version" | "decision" | "plan" | "candidatePools" | "constructedDeck"
 > & {
   version: typeof PROFESSOR_SOL_DIRECTED_TYPES_V1_1_VERSION;
   decision: "PROFESSOR_SOL_DIRECTED_DECK_CONSTRUCTION_V1_1_PLAN_PRESERVATION_RETRIEVAL_SUFFICIENCY_AND_SECOND_PROSPECTIVE_CHATTERFANG_V1_AUTHORIZED";

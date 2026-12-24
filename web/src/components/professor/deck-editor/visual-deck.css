@@ -318,6 +318,31 @@
   border: 1px solid #967650;
   box-shadow: 0 16px 60px #000a;
 }
+.pw .vd-dialog[open]:has(> .vd-reader) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+.pw .vd-dialog .vd-reader + .vd-detail {
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+[data-storefront="light"] .pw .vd-dialog .vd-detail button.oracle-copy {
+  background: #f5f0e7;
+  color: #30251c;
+  border-color: #d2c4ae;
+}
+[data-storefront="light"] .pw .vd-dialog .vd-detail button.oracle-copy:is(:hover, :focus-visible) {
+  border-color: #986124;
+}
+.pw .vd-dialog .vd-reader > span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .vd-dialog::backdrop {
   background: #05040bce;
   backdrop-filter: blur(5px);
@@ -451,6 +476,18 @@ body:has(.vd-dialog[open]) {
   }
 }
 @media (max-width: 650px) {
+  /* The image has absolutely positioned contents. Reserve its full aspect
+     ratio instead of shrinking the first grid row under long rules text. */
+  .pw .vd-dialog .vd-reader + .vd-detail {
+    display: flex;
+    flex-direction: column;
+  }
+  .pw .vd-dialog .vd-reader + .vd-detail > * {
+    flex: none;
+  }
+  .pw .vd-dialog .vd-reader + .vd-detail > .vd-face {
+    align-self: center;
+  }
   .vd-detail {
     grid-template-columns: 1fr;
     gap: 16px;

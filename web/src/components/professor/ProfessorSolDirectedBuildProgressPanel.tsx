@@ -63,8 +63,8 @@ export function ProfessorSolDirectedBuildProgressPanel({
   }, [buildId, commanderName]);
 
   return (
-    <div className="build-wait pw" role="status" aria-live="polite">
-      <div className="build-wait__hero">
+    <div className="build-wait pw">
+      <div className="build-wait__hero" role="status" aria-live="polite" aria-atomic="true">
         <MorphingManaPips />
         <div>
           {commanderName ? <p className="build-wait__commander">{commanderName}</p> : null}
@@ -73,7 +73,7 @@ export function ProfessorSolDirectedBuildProgressPanel({
         </div>
       </div>
 
-      <div className="build-wait__bar" aria-hidden="true">
+      <div className="build-wait__bar" role="progressbar" aria-label="Deck build" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
         <span style={{ width: `${percent}%` }} />
       </div>
 

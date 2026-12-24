@@ -93,6 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       bracket?: number;
       playstyle?: string;
       deckTheme?: string;
+      fitPriority?: "theme"|"performance";
       winPreference?: string;
       commanderStyle?: string;
       deckPreferences?: string;
@@ -148,7 +149,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       commanderOracleId: commander.oracleId,
       bracket,
       playstyle: body.playstyle?.trim() || DEFAULT_PROFESSOR_PLAYSTYLE_V111.userIntentPatch,
-      deckTheme: body.deckTheme ?? "",
+      deckTheme: body.deckTheme ?? deck.fitBrief?.title ?? "",
+      fitPriority: body.fitPriority,
+      fitRequest: body.deckTheme?.trim()?undefined:deck.fitBrief??undefined,
       winPreference: body.winPreference ?? "",
       commanderStyle:
         body.commanderStyle?.trim() ||

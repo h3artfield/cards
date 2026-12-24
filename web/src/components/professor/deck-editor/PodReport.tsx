@@ -1,10 +1,12 @@
 "use client";
+import type {ClosePlan} from "@/lib/deck-synthesis/professor-close-check";
+import { ClosingNotes, ClosingReplay } from "./PilotNotes";
 import { TrainingMatch } from "./TrainingTable";
 import { accessReport } from "@/lib/semantic-visualization/access";
 import { useMemo, useState } from "react";
 import { finish, matchup, lanes } from "@/lib/professor-deck-editor/matchup";
 import type { Piece, Plan } from "@/lib/professor-deck-editor/workshop";
-export function PodReport({ cards, pin,plans=[],stage,request="" }: { request?:string;plans?:Plan[];stage?:(p:Plan)=>void;cards: Piece[]; pin: (n: string) => void }) {
+export function PodReport({ cards, pin, close,plans=[],stage,request="" }: { close?:ClosePlan; request?:string;plans?:Plan[];stage?:(p:Plan)=>void;cards: Piece[]; pin: (n: string) => void }) {
   const [lane, setLane] = useState<(typeof lanes)[number]>(()=>/graveyard|reanimat/i.test(request)?"Graveyard":/combo|storm/i.test(request)?"Combo":/dragons?|flyers|flying|angels/i.test(request)?"Air force":/tokens|swarm|aggro|goblin/i.test(request)?"Swarm":"Sweepers");
   const [turn, setTurn] = useState(4),
     [seats, table] = useState(4),
@@ -129,6 +131,8 @@ export function PodReport({ cards, pin,plans=[],stage,request="" }: { request?:s
           </select>
         </label>
       </div>
+      {close&&seats===4&&<ClosingReplay key={JSON.stringify(close)} plan={close} cards={cards} pin={pin} life={life}/>}
+      <ClosingNotes cards={cards} seats={seats} pin={pin} hasLine={wins.length>0||!!close&&seats===4}/>
       {wins.length ? (
         wins.map((w) => (
           <article key={w.title}>
@@ -143,13 +147,7 @@ export function PodReport({ cards, pin,plans=[],stage,request="" }: { request?:s
             </div>
           </article>
         ))
-      ) : (
-        <p>
-          No worked lethal sequence matched. You need {life * (seats - 1)} damage split across {seats - 1}{" "}
-          opponents for a conventional win, or 21 combat damage from the same commander to each opponent.
-          Check your card map for ways to get through.
-        </p>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -10,6 +10,7 @@
  * Without them the editor cannot group by card type, which is the default view
  * in every deck editor a player has used.
  */
+import { printedCardColors } from "./deck-smoke";
 import { lookupGoldenByName } from "../../../scripts/lib/load-golden-catalog-index";
 import { solDirectedDisplayCategoryForTypeLineV1 } from "../deck-synthesis/professor-sol-directed-deck-display-v1-1-1";
 import type { SolDirectedDeckDisplayCategory } from "../deck-synthesis/professor-sol-directed-deck-display-v1-1-1";
@@ -33,6 +34,7 @@ export type DeckEditorDisplayFactsV1 = {
   category: SolDirectedDeckDisplayCategory | null;
   /** Colors this card can add, from Scryfall `produced_mana`. */
   producedMana?: string[];
+  printedColors?: string[];
   /** Used as a land-source fallback when `producedMana` is empty. */
   colorIdentity?: string[];
   /**
@@ -76,6 +78,7 @@ function factsFromCard(card: GoldenCatalogOracleCard): DeckEditorDisplayFactsV1 
     manaValue: typeof card.manaValue === "number" ? card.manaValue : null,
     category: solDirectedDisplayCategoryForTypeLineV1(typeLine),
     producedMana: produced.map(String),
+    printedColors: printedCardColors(card),
     colorIdentity: identity.map(String),
     manaAcceleration: isLandCard(card)
       ? landManaAccelerationFromOracleV1(typeLine, oracleTextOf(card))

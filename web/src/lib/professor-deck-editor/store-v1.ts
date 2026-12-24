@@ -14,6 +14,7 @@ import { getAdminFirestore } from "../firebase/admin";
 import { applyDeckEditOpsV1 } from "./ops-v1";
 import type { DeckEditOpV1, DeckEditRejectionV1 } from "./ops-v1";
 import { normalizeDeckCardNameV1 } from "./types-v1";
+import { repairDeckIdentities, excludedLeader, excludedCard, excludedPrint } from "./repair-identities-server";
 import type { DeckProfessorReviewV1, EditableDeckCommanderV1, EditableDeckV1 } from "./types-v1";
 
 export const PROFESSOR_DECK_EDITOR_STORE_V1_VERSION = "professor-deck-editor-store-v1";
@@ -33,6 +34,7 @@ function collection() {
 }
 
 function normalizeEditableDeckV1(deck: EditableDeckV1): EditableDeckV1 {
+  deck=repairDeckIdentities(deck).deck;
   return {
     ...deck,
     commander: {
@@ -62,22 +64,24 @@ export async function getEditableDeckV1(deckId: string): Promise<EditableDeckV1 
   const col = collection();
   if (!col) {
     const deck = memoryDecks.get(deckId);
-    return deck ? normalizeEditableDeckV1(deck) : null;
+    return deck && !excludedLeader(deck) ? normalizeEditableDeckV1(deck) : null;
   }
 
   const snap = await col.doc(deckId).get();
   if (!snap.exists) return null;
-  return normalizeEditableDeckV1(snap.data() as EditableDeckV1);
+  const stored=snap.data() as EditableDeckV1;
+  return excludedLeader(stored)?null:normalizeEditableDeckV1(stored);
 }
 
 /** First write for a deck. Never overwrites, so a re-open cannot wipe edits. */
 export async function createEditableDeckIfAbsentV1(
   deck: EditableDeckV1,
 ): Promise<EditableDeckV1> {
+  deck=normalizeEditableDeckV1(deck);
   const col = collection();
   if (!col) {
     const existing = memoryDecks.get(deck.deckId);
-    if (existing) return existing;
+    if (existing) return normalizeEditableDeckV1(existing);
     memoryDecks.set(deck.deckId, deck);
     return deck;
   }
@@ -88,7 +92,7 @@ export async function createEditableDeckIfAbsentV1(
 
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (snap.exists) return snap.data() as EditableDeckV1;
+    if (snap.exists) return normalizeEditableDeckV1(snap.data() as EditableDeckV1);
     tx.set(ref, deck);
     return deck;
   });
@@ -198,6 +202,7 @@ export async function swapEditableDeckCommanderV1(args: {
   now?: string;
 }): Promise<EditableDeckV1 | null> {
   const now = args.now ?? new Date().toISOString();
+  if(excludedCard(args.commander)||excludedPrint(args.commander.printing))return null;
   const swap = (current: EditableDeckV1 | null): EditableDeckV1 | null => {
     if (!current || current.customerId !== args.customerId) return null;
     const oldLabel = current.partner
@@ -283,7 +288,9 @@ export async function mutateEditableDeckV1(args: {
     if (current.customerId !== args.customerId) {
       return { ok: false, failure: "FORBIDDEN", message: "That deck belongs to someone else" };
     }
-    if (args.expectedRevision !== undefined && args.expectedRevision !== current.revision) {
+    const layout = args.ops[0]?.op === "setArrangement" ? args.ops[0].layout : null;
+    if ((layout && layout.version !== (current.arrangement?.version ?? 0) + 1) ||
+        (args.expectedRevision !== undefined && args.expectedRevision !== current.revision)) {
       return {
         ok: false,
         failure: "REVISION_CONFLICT",
@@ -313,6 +320,13 @@ export async function mutateEditableDeckV1(args: {
       }
       progress = { ...stamp, appliedSwapIndices: [...done, next.index] };
     }
+    const rejected:DeckEditRejectionV1[]=[];
+    args.ops.forEach((op,index)=>{
+      if(("name" in op&&excludedCard(op))||("printing" in op&&excludedPrint(op.printing))){
+        rejected.push({index,op:op.op,reason:"Choose a card and printing available in paper."});
+      }
+    });
+    if(rejected.length)return {ok:false,failure:"ALL_REJECTED",message:rejected[0].reason,rejected};
     const outcome = applyDeckEditOpsV1({ deck: current, ops: args.ops, now });
     if (!outcome.changed || ((args.atomic || progress) && outcome.rejected.length)) {
       return {
@@ -344,7 +358,11 @@ export async function mutateEditableDeckV1(args: {
     const result = attempt(
       snap.exists ? normalizeEditableDeckV1(snap.data() as EditableDeckV1) : null,
     );
-    if (result.ok) tx.set(ref, result.deck);
+    if (result.ok) {
+      if (args.ops.length === 1 && args.ops[0].op === "setArrangement")
+        tx.update(ref, {arrangement: result.deck.arrangement!});
+      else tx.set(ref, result.deck);
+    }
     return result;
   });
 }
@@ -359,6 +377,7 @@ export async function listEditableDecksV1(args: {
 
   if (!col) {
     return [...memoryDecks.values()]
+      .filter(deck=>!excludedLeader(deck))
       .map(normalizeEditableDeckV1)
       .filter(
         (deck) =>
@@ -378,7 +397,9 @@ export async function listEditableDecksV1(args: {
     .get();
 
   return snap.docs
-    .map((doc) => normalizeEditableDeckV1(doc.data() as EditableDeckV1))
+    .map(doc=>doc.data() as EditableDeckV1)
+    .filter(deck=>!excludedLeader(deck))
+    .map(normalizeEditableDeckV1)
     .filter((deck) => !args.storeSlug || deck.storeSlug === args.storeSlug)
     .slice(0, limit);
 }

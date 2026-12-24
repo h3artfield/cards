@@ -1,5 +1,6 @@
 "use client";
 
+import {usePlayerWorkspace} from "./usePlayerWorkspace";
 import { useCallback, useSyncExternalStore } from "react";
 import {
   CART_STORAGE_PREFIX,
@@ -14,10 +15,7 @@ import {
   type CartLine,
 } from "@/lib/store-inventory/cart";
 
-/**
- * The cart lives in localStorage, so it is an external store: React reads it
- * through useSyncExternalStore instead of mirroring it into state.
- */
+// Guest carts remain on the device. A store-wide key cannot establish ownership.
 const cache = new Map<string, CartLine[]>();
 const listeners = new Set<() => void>();
 const EMPTY: CartLine[] = [];
@@ -56,59 +54,41 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
+/** Only offer an explicit transfer. Older carts were shared across this browser. */
+export function useDeviceCart(slug:string){
+  const {owner,ready,put,saving,settled}=usePlayerWorkspace(slug);
+  const device=useSyncExternalStore(subscribe,()=>owner&&ready?snapshot(slug):EMPTY,()=>EMPTY);
+  async function transfer(){
+    if(!owner || !ready || saving || !device.length)return;
+    put("cart",old=>device.reduce<CartLine[]>((rows,item)=>{
+      const existing=rows.find(row=>row.inventoryItemId===item.inventoryItemId);
+      if(!existing)return addCartLine(rows,item);
+      return existing.quantity>=item.quantity ? rows : setCartLineQuantity(rows,existing.inventoryItemId,item.quantity);
+    },old??[]));
+    if(await settled() && JSON.stringify(readCart(slug))===JSON.stringify(device))commit(slug,[]);
+  }
+  return {available:device.length>0,saving,transfer};
+}
+
 export function useCart(slug: string) {
-  const lines = useSyncExternalStore(
-    subscribe,
-    () => snapshot(slug),
-    () => EMPTY,
-  );
-
-  const add = useCallback(
-    (line: Omit<CartLine, "quantity"> & { quantity?: number }) => {
-      commit(slug, addCartLine(snapshot(slug), line));
+  const {owner,values,current,put,loading,ready,settled}=usePlayerWorkspace(slug);
+  const guest=useSyncExternalStore(subscribe,()=>owner||loading?EMPTY:snapshot(slug),()=>EMPTY);
+  const lines=owner?values.cart??EMPTY:guest;
+  const update=useCallback((fn:(lines:CartLine[])=>CartLine[])=>{
+    if(owner)put("cart",old=>fn(old??EMPTY));
+    else if(!loading)commit(slug,fn(snapshot(slug)));
+  },[slug,owner,loading,put]);
+  const add=useCallback((line:Omit<CartLine,"quantity">&{quantity?:number})=>update(old=>addCartLine(old,line)),[update]);
+  const setQuantity=useCallback((id:string,quantity:number)=>update(old=>setCartLineQuantity(old,id,quantity)),[update]);
+  const remove=useCallback((id:string)=>update(old=>removeCartLine(old,id)),[update]);
+  const prune=useCallback((ids:string[])=>update(old=>pruneCartLines(old,ids)),[update]);
+  const clear=useCallback(()=>update(()=>[]),[update]);
+  return {lines,ready,settled,getLines:()=>owner?current().values.cart??EMPTY:loading?EMPTY:snapshot(slug),
+    count:cartItemCount(lines),subtotal:cartSubtotal(lines),add,
+    addMany:async (items:CartLine[])=>{
+      if(loading)return false;
+      update(old=>items.reduce<CartLine[]>((rows,item)=>addCartLine(rows,item),old));
+      return !owner || await settled();
     },
-    [slug],
-  );
-
-  const setQuantity = useCallback(
-    (inventoryItemId: string, quantity: number) => {
-      commit(slug, setCartLineQuantity(snapshot(slug), inventoryItemId, quantity));
-    },
-    [slug],
-  );
-
-  const remove = useCallback(
-    (inventoryItemId: string) => {
-      commit(slug, removeCartLine(snapshot(slug), inventoryItemId));
-    },
-    [slug],
-  );
-
-  const prune = useCallback(
-    (inventoryItemIds: string[]) => {
-      commit(slug, pruneCartLines(snapshot(slug), inventoryItemIds));
-    },
-    [slug],
-  );
-
-  const clear = useCallback(() => {
-    commit(slug, []);
-  }, [slug]);
-
-  return {
-    lines,
-    getLines: () => snapshot(slug),
-    count: cartItemCount(lines),
-    subtotal: cartSubtotal(lines),
-    add,
-    addMany: (items: CartLine[]) =>
-      commit(
-        slug,
-        items.reduce<CartLine[]>((lines, item) => addCartLine(lines, item), snapshot(slug)),
-      ),
-    setQuantity,
-    remove,
-    prune,
-    clear,
-  };
+    setQuantity,remove,prune,clear};
 }

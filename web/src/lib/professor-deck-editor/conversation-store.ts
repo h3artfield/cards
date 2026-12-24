@@ -11,22 +11,22 @@ type RecordState = { revision: number; expiresAt: number; memory: ConversationMe
 type Snapshot = { revision: number; scope: string; memory: ConversationMemory | null };
 type Update = Snapshot;
 
-function ownerKey(storeId: string, customerId: string) {
+function ownerKey(storeId: string, customerId: string, deckId?:string) {
   return createHash("sha256")
-    .update(JSON.stringify(["professor-memory", storeId, customerId]))
+    .update(JSON.stringify(deckId?["professor-deck-memory",storeId,customerId,deckId]:["professor-memory", storeId, customerId]))
     .digest("hex");
 }
 
 // An account-switch guard, never a substitute for authentication. Changing the
 // session signing key invalidates old browser scopes without orphaning storage.
-export function conversationScope(storeId: string, customerId: string): string {
+export function conversationScope(storeId: string, customerId: string, deckId?:string): string {
   const secret =
     process.env.CUSTOMER_SESSION_SECRET?.trim() ||
     process.env.ADMIN_SESSION_SECRET?.trim() ||
     process.env.ADMIN_SECRET?.trim() ||
     "local-professor-scope";
   return createHmac("sha256", secret)
-    .update("professor-scope:v1:" + ownerKey(storeId, customerId))
+    .update("professor-scope:v1:" + ownerKey(storeId, customerId, deckId))
     .digest("base64url");
 }
 
@@ -111,10 +111,11 @@ export async function accessConversation(
   storeId: string,
   customerId: string,
   update?: Update,
+  deckId?: string,
 ): Promise<Snapshot | null> {
-  const scope = conversationScope(storeId, customerId);
+  const scope = conversationScope(storeId, customerId, deckId);
   if (update && update.scope !== scope) return null;
-  const key = ownerKey(storeId, customerId);
+  const key = ownerKey(storeId, customerId, deckId);
   if (getStorageMode() === "memory") return localAccess(key, scope, update);
   const db = requireFirestore();
   // Keep the revision outside the expiring payload. Firestore TTL can purge

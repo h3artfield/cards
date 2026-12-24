@@ -6,6 +6,7 @@ import {
   derivedRoleLabelV1,
   oracleActionLabelV1,
 } from "@/lib/professor-deck-editor/semantic-labels-v1";
+import { compareArtists, UNKNOWN_ARTIST } from "@/lib/deck-builder/artist-credit";
 import type { DeckEditorCard } from "./types";
 
 /**
@@ -29,9 +30,10 @@ export type DeckEditorGroupModeV1 =
   | "mana"
   | "color"
   | "price"
+  | "artist"
   | "none";
 
-export type DeckEditorSortModeV1 = "name" | "mana" | "color" | "type" | "price";
+export type DeckEditorSortModeV1 = "name" | "mana" | "color" | "type" | "artist" | "price";
 
 export const DECK_EDITOR_VIEW_LABELS_V1: Record<DeckEditorViewModeV1, string> = {
   text: "Text",
@@ -53,6 +55,7 @@ export const DECK_EDITOR_GROUP_LABELS_V1: Record<DeckEditorGroupModeV1, string> 
   mana: "Mana value",
   color: "Colour",
   price: "Price",
+  artist: "Artist",
   none: "No grouping",
 };
 
@@ -62,6 +65,7 @@ export const DECK_EDITOR_SORT_LABELS_V1: Record<DeckEditorSortModeV1, string> = 
   color: "Colour",
   type: "Card type",
   price: "Price",
+  artist: "Artist A–Z",
 };
 
 const UNRECOGNISED_GROUP_V1 = "Not in the catalog";
@@ -72,6 +76,7 @@ export type GroupingContextV1 = {
   markerLabels: Map<string, string>;
   /** Lowercased card name -> price, for the price grouping and sort. */
   priceByName?: Map<string, number>;
+  artists?: ReadonlyMap<string,string>;
 };
 
 function titleCaseV1(value: string): string {
@@ -161,6 +166,8 @@ export function groupKeysForV1(
   ctx: GroupingContextV1,
 ): string[] {
   switch (mode) {
+    case "artist":
+      return [ctx.artists?.get(card.name) || UNKNOWN_ARTIST];
     case "none":
       return ["All cards"];
     case "type":
@@ -267,6 +274,7 @@ export function sortGroupsV1(
     );
     return groups.sort(byFixedOrder(order));
   }
+  if (mode === "artist") return groups.sort(([a],[b]) => compareArtists(a,b));
   if (mode === "color") return groups.sort(byFixedOrder(COLOUR_SECTION_ORDER_V1));
   if (mode === "price") return groups.sort(byFixedOrder(PRICE_SECTION_ORDER_V1));
   if (mode === "mana") {
@@ -308,6 +316,8 @@ export function sortCardsV1(
 
   return [...cards].sort((a, b) => {
     switch (mode) {
+      case "artist":
+        return compareArtists(ctx.artists?.get(a.name), ctx.artists?.get(b.name)) || byName(a,b);
       case "name":
         return byName(a, b);
       case "mana":

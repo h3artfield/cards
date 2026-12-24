@@ -51,7 +51,23 @@ const SECTION_MARKERS: Array<{ key: "commanders" | "mainboard" | "sideboard"; pa
   { key: "sideboard", patterns: [/^~~?sideboard~~?$/i, /^side(?:board)?:?$/i, /^maybeboard:?$/i] },
 ];
 
+// Legacy pasted exports can contain a full CSV row or a set/collector and tags
+// in the name. Only unquote a two-column row with a positive quantity.
+export const quantityHeader=/^(?:"?(?:count|quantity|qty)"?)\s*,\s*"?(?:name|card name)"?$/i;
+export function readQuantityRow(line:string){
+  const match=line.trim().match(/^"?(\d{1,3})"?\s*,\s*(?:"((?:[^"]|"")+)"|([^",]+))\s*$/);
+  if(!match||+match[1]<1||+match[1]>100)return null;
+  const name=(match[2]?.replaceAll('""','"')??match[3]).trim();
+  return name?{copies:+match[1],name}:null;
+}
+export function readExportPrinting(line:string){
+  const match=line.trim().match(/^(.+?)\s+\(([a-z0-9]{2,8})\)\s+([a-z0-9★☆-]{1,32})(?:\s+\*[a-z]+\*)?(?:\s+\[[^\]\r\n]{1,100}\])*$/i);
+  if(!match)return null;
+  return {name:match[1].trim(),set:match[2].toUpperCase(),number:match[3],commander:/\[commander(?:\{top\})?\]/i.test(line)};
+}
 function stripPrintingSuffix(name: string): string {
+  const printing=readExportPrinting(name);
+  if(printing)return printing.name;
   return name
     .replace(/\s+\*F\*\s*$/i, "")
     .replace(/\s+\[[A-Z0-9]+\]\s*$/i, "")
@@ -68,6 +84,9 @@ function parseQtyName(line: string): { name: string; copies: number } | null {
     .replace(/^[-*•]\s*/, "")
     .trim();
   if (!trimmed) return null;
+  if(quantityHeader.test(trimmed))return null;
+  const csv=readQuantityRow(trimmed);
+  if(csv)return csv;
 
   const leading = trimmed.match(/^(\d+)\s*[xX]?\s+(.+)$/);
   if (leading) {
@@ -122,7 +141,7 @@ export function parseProfessorImportedDecklistV111(decklist: string): ProfessorP
     rawLineCount += 1;
 
     if (section === "sideboard") continue;
-    if (section === "commanders") commanders.push(parsed);
+    if (section === "commanders" || readExportPrinting(line)?.commander) commanders.push(parsed);
     else mainboard.push(parsed);
   }
 

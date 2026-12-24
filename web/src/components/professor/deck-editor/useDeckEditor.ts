@@ -25,6 +25,8 @@ export type DeckEditorState = {
    * asserting a verdict it cannot yet stand behind.
    */
   saving: boolean;
+  /** Saving positions leaves all card facts and grading current. */
+  savingLayout?: boolean;
   notice: DeckEditorNotice | null;
   dismissNotice: () => void;
   applyOps: (
@@ -103,6 +105,7 @@ export function useDeckEditor(args: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState(0);
+  const [layoutWrites, setLayoutWrites] = useState(0);
   const [notice, setNotice] = useState<DeckEditorNotice | null>(null);
 
   const endpoint = `/api/store/${slug}/professor/deck-editor`;
@@ -117,6 +120,9 @@ export function useDeckEditor(args: {
   // Serialises writes. Two PATCHes sent together carrying the same expected
   // revision would make the second a conflict against our own first edit.
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const queueEpoch = useRef(0);
+  const confirmedLayout = useRef<EditableDeckV1["arrangement"]>(undefined);
+  const pendingLayout = useRef<EditableDeckV1["arrangement"]>(undefined);
   const mounted = useRef(true);
   const pastRef = useRef<DeckHistoryEntryV1[]>([]);
   const futureRef = useRef<DeckHistoryEntryV1[]>([]);
@@ -140,6 +146,11 @@ export function useDeckEditor(args: {
   }, []);
 
   const acceptPayload = useCallback((next: DeckEditorPayload) => {
+    // A delayed card edit may return while the player is already moving the next card.
+    if (payloadRef.current?.deck.deckId !== next.deck.deckId) pendingLayout.current = undefined;
+    confirmedLayout.current = next.deck.arrangement;
+    if (pendingLayout.current && pendingLayout.current.version > (next.deck.arrangement?.version ?? 0))
+      next = {...next, deck: {...next.deck, arrangement: pendingLayout.current}};
     payloadRef.current = next;
     serverRevision.current = next.deck.revision;
     if (mounted.current) setPayload(next);
@@ -184,7 +195,10 @@ export function useDeckEditor(args: {
   }, [acceptPayload, endpoint, query]);
 
   useEffect(() => {
-    void load();
+    // Skip a discarded mount instead of issuing a second, potentially stale GET.
+    let active = true;
+    queueMicrotask(() => { if (active) void load(); });
+    return () => { active = false; };
   }, [load]);
 
   const applyOps = useCallback(
@@ -210,17 +224,33 @@ export function useDeckEditor(args: {
         publishHistory();
       }
 
+      const arranging = ops.length === 1 && ops[0].op === "setArrangement";
+      if (arranging) pendingLayout.current = outcome.deck.arrangement;
       const optimistic: DeckEditorPayload = {
         ...current,
-        deck: reattachEnrichment(outcome.deck as unknown as DeckEditorDeck, current.deck),
+        deck: arranging ? {...current.deck, arrangement: outcome.deck.arrangement}
+          : reattachEnrichment(outcome.deck as unknown as DeckEditorDeck, current.deck),
       };
       payloadRef.current = optimistic;
       setPayload(optimistic);
       setNotice(null);
 
-      setInFlight((n) => n + 1);
+      const track = arranging ? setLayoutWrites : setInFlight;
+      track(n => n + 1);
+      const epoch = queueEpoch.current;
+      const invalidateQueue = () => {
+        queueEpoch.current++;
+        pendingLayout.current = undefined;
+        const shown = payloadRef.current;
+        if (shown && shown.deck.arrangement !== confirmedLayout.current) {
+          const rollback = {...shown, deck: {...shown.deck, arrangement: confirmedLayout.current}};
+          payloadRef.current = rollback;
+          if (mounted.current) setPayload(rollback);
+        }
+      };
       queue.current = queue.current.then(async () => {
         try {
+          if (epoch !== queueEpoch.current) return;
           const res = await fetch(endpoint, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -235,11 +265,20 @@ export function useDeckEditor(args: {
             | (Partial<DeckEditorPayload> & {
                 error?: string;
                 conflict?: boolean;
+                savedArrangement?: EditableDeckV1["arrangement"];
                 rejected?: DeckEditRejectionV1[];
               })
             | null;
 
+          if (arranging && res.ok && data?.savedArrangement &&
+              data.savedArrangement.version === outcome.deck.arrangement?.version) {
+            confirmedLayout.current = data.savedArrangement;
+            if (pendingLayout.current?.version === data.savedArrangement.version) pendingLayout.current = undefined;
+            return;
+          }
+
           if (data?.conflict && data.deck) {
+            invalidateQueue();
             acceptPayload(data as DeckEditorPayload);
             clearHistory();
             setNotice({
@@ -250,6 +289,7 @@ export function useDeckEditor(args: {
           }
 
           if (!res.ok || !data?.deck) {
+            invalidateQueue();
             const message = data?.rejected?.length
               ? rejectionMessage(data.rejected)
               : (data?.error ?? "That change could not be saved.");
@@ -266,14 +306,15 @@ export function useDeckEditor(args: {
             setNotice({ kind: "info", message: options.message ?? "Saved.", undo: options.undo });
           }
         } catch {
+          invalidateQueue();
           setNotice({
             kind: "error",
-            message: "That change could not be saved, so your deck has been reloaded.",
+            message: "That change could not be saved. Check your connection and try again.",
           });
           clearHistory();
           await load();
         } finally {
-          if (mounted.current) setInFlight((n) => Math.max(0, n - 1));
+          if (mounted.current) track(n => Math.max(0, n - 1));
         }
       });
       return true;
@@ -322,6 +363,7 @@ export function useDeckEditor(args: {
       loading,
       error,
       saving: inFlight > 0,
+      savingLayout: layoutWrites > 0,
       notice,
       dismissNotice,
       applyOps,
@@ -331,6 +373,6 @@ export function useDeckEditor(args: {
       canRedo: futureCount > 0,
       reload,
     }),
-    [payload, loading, error, inFlight, notice, dismissNotice, applyOps, undo, redo, pastCount, futureCount, reload],
+    [payload, loading, error, inFlight, layoutWrites, notice, dismissNotice, applyOps, undo, redo, pastCount, futureCount, reload],
   );
 }

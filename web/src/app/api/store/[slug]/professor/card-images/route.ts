@@ -1,3 +1,4 @@
+import { printingArtist } from "@/lib/deck-builder/printing-artists-server";
 import { NextRequest } from "next/server";
 import { jsonOk, handleRouteError } from "@/lib/api-utils";
 import { resolveProfessorBrewCardFaces } from "@/lib/deck-synthesis/professor-brew-card-images-server-v4-3-v1";
@@ -10,7 +11,17 @@ export async function POST(
 ) {
   try {
     await params;
-    const body = (await req.json()) as { cardNames?: string[] };
+    const body = (await req.json()) as { cardNames?: string[]; printingIds?: string[] };
+    if (Array.isArray(body.printingIds)) {
+      // The index is public Scryfall metadata. Never send the deck or its IDs upstream.
+      const artists: Record<string,string> = {};
+      for (const id of new Set(body.printingIds.slice(0,200))) {
+        if (typeof id !== "string" || id.length !== 36) continue;
+        const credit = printingArtist(id);
+        if (credit) artists[id] = credit;
+      }
+      return jsonOk({artists});
+    }
     const cardNames = Array.isArray(body.cardNames)
       ? [...new Set(body.cardNames.map((name) => name.trim()).filter(Boolean))]
       : [];

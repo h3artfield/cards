@@ -33,6 +33,7 @@ import type { Lane } from "@/lib/professor-deck-editor/experiments";
 import "./coach-plan.css";
 
 type Tools = {
+  workspace: import("@/hooks/usePlayerWorkspace").Workspace;
   buildAround: string[];
   scope: string;
   slug: string;
@@ -54,41 +55,41 @@ type Tools = {
   budget: string;
   lane: Lane;
 };
-function restore(key: string, revision: number) {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    const rules = readRules(saved?.rules);
-    if (rules) {
-      const references = (values: unknown, max = 3) =>
-        saved.revision === revision && Array.isArray(values)
-          ? values
-              .slice(0, max)
-              .filter(
-                (r: { out: string; add: string }) =>
-                  typeof r?.add === "string" &&
-                  typeof r.out === "string" &&
-                  r.add.length <= 250 &&
-                  r.out.length <= 250,
-              )
-          : [];
-      const refs = references(saved.refs);
-      const topic: SessionPlan["topic"] =
-        refs.length && ["supply", "holdings", "oracle", "explain"].includes(saved.topic)
-          ? saved.topic
-          : undefined;
-      return {
-        rules,
-        refs,
-        revision,
-        topic,
-        previous: references(saved.previous),
-        history: references(saved.history, 100),
-        focus: Number.isInteger(saved.focus) && refs[saved.focus] ? saved.focus : 0,
-      };
-    }
-    const prefs = readRules(JSON.parse(localStorage.getItem(key) ?? "null"));
-    if (prefs) return { rules: prefs, refs: [], revision };
-  } catch {}
+function restore(key: string, revision: number, prefs: import("@/lib/player-workspace").PlayerFields["plan"] | undefined) {
+  let local;
+  try { local=JSON.parse(sessionStorage.getItem(key) ?? "null"); } catch { /* Use the account copy. */ }
+  const saved=local?.base===JSON.stringify(prefs??null) ? local :
+    prefs?.comparison ? {...prefs.comparison,rules:prefs} : null;
+  const rules = readRules(saved?.rules);
+  if (rules) {
+    const references = (values: unknown, max = 3) =>
+      saved.revision === revision && Array.isArray(values)
+        ? values
+            .slice(0, max)
+            .filter(
+              (r: { out: string; add: string }) =>
+                typeof r?.add === "string" &&
+                typeof r.out === "string" &&
+                r.add.length <= 250 &&
+                r.out.length <= 250,
+            )
+        : [];
+    const refs = references(saved.refs);
+    const topic: SessionPlan["topic"] =
+      refs.length && ["supply", "holdings", "oracle", "explain"].includes(saved.topic)
+        ? saved.topic
+        : undefined;
+    return {
+      rules,
+      refs,
+      revision,
+      topic,
+      previous: references(saved.previous),
+      history: references(saved.history, 100),
+      focus: Number.isInteger(saved.focus) && refs[saved.focus] ? saved.focus : 0,
+    };
+  }
+  if (prefs) return { rules: readRules(prefs)!, refs: [], revision };
   return null;
 }
 
@@ -102,10 +103,10 @@ export function useCoachPlan(tools: Tools) {
   const mounted = useRef(false);
   const rev = data.revision;
   useEffect(() => {
-    if (rev < 0) return;
+    if (rev < 0 || !tools.workspace.ready) return;
     ++run.current;
     mounted.current = true;
-    const last = restore(key, rev);
+    const last = restore(key, rev, tools.workspace.values.plan);
     const frame = requestAnimationFrame(() => {
       set(last);
       display(undefined);
@@ -121,7 +122,7 @@ export function useCoachPlan(tools: Tools) {
     };
     // Read a different deck or invalidate references on revision changes, never on each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, rev]);
+  }, [key, rev, tools.workspace.ready, !!tools.workspace.values.plan]);
   const refs = session?.revision === rev ? session.refs : [];
   const rules: Rules = {
     ...(session?.rules ?? emptyRules(tools.target)),
@@ -140,15 +141,13 @@ export function useCoachPlan(tools: Tools) {
   function commit(next: SessionPlan, save = false) {
     set(next);
     tools.assign(next.rules, pins(next.rules, data.cards));
-    try {
-      sessionStorage.setItem(key, JSON.stringify(next));
-      if (save) localStorage.setItem(key, JSON.stringify(next.rules));
-      note(save ? "Saved for this deck on this device" : "In this tab");
-      return true;
-    } catch {
-      note("Temporary · storage unavailable");
-      return false;
-    }
+    const {rules:preferences,...comparison}=next;
+    const record={...preferences,comparison};
+    const base=JSON.stringify((save?record:tools.workspace.values.plan)??null);
+    try { sessionStorage.setItem(key, JSON.stringify({...next,base})); } catch { /* The current tab still has the conversation. */ }
+    const stored=save && tools.workspace.put("plan",record);
+    note(stored ? "Plan saved with this deck" : "In this tab");
+    return save ? stored : true;
   }
   async function checkAdditions(cards: Piece[]) {
     if (!plan) return;
@@ -185,9 +184,8 @@ export function useCoachPlan(tools: Tools) {
       if (order.error) return order.error;
       next.locks = pins({ ...next, locks: [...next.locks, ...tools.buildAround] }, data.cards);
       if (step === "forget") {
-        let ok = true;
+        let ok = tools.workspace.put("plan", null);
         try {
-          localStorage.removeItem(key);
           sessionStorage.removeItem(key);
         } catch {
           ok = false;
@@ -196,9 +194,9 @@ export function useCoachPlan(tools: Tools) {
         display(undefined);
         note("");
         tools.reset();
-        return ok
+        return ok && await tools.workspace.settled()
           ? "Cleared the coaching plan, budget and skipped upgrades for this deck. Build-around markers still apply."
-          : "Cleared this view. Browser storage could not be cleared.";
+          : "Cleared this view. Check that your account is connected to clear the saved plan.";
       }
       if (step === "recall")
         return (
@@ -220,7 +218,8 @@ export function useCoachPlan(tools: Tools) {
           persistent,
         );
         if (step === "adjust") display(undefined);
-        return (persistent && stored ? "Remembered on this device. " : "Current plan · ") + summary(next);
+        const confirmed=persistent && stored && await tools.workspace.settled();
+        return (confirmed ? "Remembered for this deck. " : persistent ? "I couldn’t save this plan. " : "Current plan · ") + summary(next);
       }
       if (!ready || deckBlockers(data.cards)) {
         if (step === "search") commit({ rules: next, revision: rev, refs: [] }, !!save);
@@ -382,7 +381,10 @@ export function useCoachPlan(tools: Tools) {
   function checkpoint(turn: number) {
     if (plan) commit({ ...plan, rules: { ...rules, turn }, refs: [], history: [], previous: [] });
   }
-  return { prepare, checkAdditions, session: plan, report, status, checkpoint };
+  function adjust(goal:Rules["goal"],target:Rules["target"]){
+    commit({rules:{...rules,goal,target},revision:rev,refs:[]});
+  }
+  return { prepare, checkAdditions, session: plan, report, status:tools.workspace.error || (tools.workspace.saving?"Saving…":status), checkpoint, adjust };
 }
 export function CoachPanel({
   coach,

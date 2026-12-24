@@ -5,8 +5,10 @@ import { lookupScryfallPrintingById } from "@/lib/deck-builder/scryfall-printing
 import {
   ManualAddError,
   manualConditionText,
+  manualLanguageV1,
   resolveManualPrinting,
   type ManualFinish,
+  type ManualLanguage,
 } from "@/lib/inventory/manual-add";
 import { quoteManualAddShelfPriceV1 } from "@/lib/inventory/manual-add-price";
 import type { ConditionEstimate } from "@/lib/types";
@@ -26,6 +28,7 @@ export async function POST(req: NextRequest) {
       scryfallId?: string;
       condition?: ConditionEstimate;
       finish?: ManualFinish;
+      language?: ManualLanguage;
       tcgplayerProductId?: string;
     };
 
@@ -36,7 +39,7 @@ export async function POST(req: NextRequest) {
     try {
       const resolved = resolveManualPrinting(body.finish, printing);
       finish = resolved.finish;
-      tcgplayerProductId = resolved.tcgplayerProductId ?? tcgplayerProductId;
+      tcgplayerProductId = scryfallId ? resolved.tcgplayerProductId : tcgplayerProductId;
     } catch (err) {
       if (err instanceof ManualAddError) return jsonError(err.message, 400, { field: err.field });
       throw err;
@@ -47,7 +50,8 @@ export async function POST(req: NextRequest) {
     }
 
     const condition = body.condition ?? "NM";
-    const conditionText = manualConditionText(condition, finish);
+    const language = manualLanguageV1(body.language);
+    const conditionText = manualConditionText(condition, finish, undefined, language);
     const quote = await quoteManualAddShelfPriceV1({
       tcgplayerProductId,
       conditionText,
@@ -65,6 +69,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err) {
+    if (err instanceof ManualAddError) return jsonError(err.message, 400, { field: err.field });
     return handleRouteError(err);
   }
 }

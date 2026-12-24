@@ -22,6 +22,8 @@ import {
 export type ProfessorCommanderSearchResultV1 = {
   slug: string;
   name: string;
+  typeLine?: string;
+  printedStats?: string;
   rank?: number;
   oracleId?: string;
   scryfallId?: string;
@@ -49,6 +51,7 @@ type CommanderIndexEntryV1 = {
   key: string;
   /** Lowercased word tokens, so "seer" finds "Raffine, Scheming Seer". */
   words: string[];
+  types: string[];
   rank: number;
   result: ProfessorCommanderSearchResultV1;
 };
@@ -117,16 +120,21 @@ function buildIndex(
     seen.add(key);
 
     const meta = edhrecByName.get(key);
+    const power = card.cardFaces?.[0]?.power ?? card.power;
+    const toughness = card.cardFaces?.[0]?.toughness ?? card.toughness;
     entries.push({
       key,
       words: wordTokens(name),
+      types: wordTokens(card.typeLine?.split("//")[0] ?? ""),
       rank: meta?.rank ?? UNRANKED,
       result: {
         slug: meta?.commanderSlug ?? commanderNameToSlug(frontFaceName(name)),
         name,
+        typeLine: card.typeLine?.split("//")[0]?.trim(),
+        printedStats: power && toughness ? `${power}/${toughness}` : undefined,
         rank: meta?.rank,
         oracleId: card.oracleId,
-        scryfallId: meta?.scryfallId,
+        scryfallId: meta?.scryfallId ?? card.printingIds?.[0],
         colorIdentity: [...(card.colorIdentity ?? [])],
         themes: meta?.themes?.map((theme) => theme.label) ?? [],
         fromCatalog: !meta,
@@ -148,7 +156,7 @@ async function getCommanderIndexV1(): Promise<CommanderIndexV1> {
 
   indexPromise = (async () => {
     const [edhrecCommanders, catalog] = await Promise.all([
-      deckBuilderStore.listEdhrecCommanders(EDHREC_RANK_FETCH_LIMIT),
+      deckBuilderStore.listEdhrecCommanders(EDHREC_RANK_FETCH_LIMIT).catch(() => []),
       getCommanderSearchCatalogRuntime(),
     ]);
     indexCache = buildIndex(catalog, edhrecCommanders);
@@ -203,12 +211,16 @@ function searchIndex(
   requiredColors: readonly string[] = [],
 ): ProfessorCommanderSearchPageV1 {
   const pool = poolForColors(index, requiredColors);
-  const key = normalizeOracleName(query);
-  if (!key) return { results: pool.browse, total: pool.poolSize };
+  const types: string[] = [];
+  const key = normalizeOracleName(query
+    .replace(/\b(?:is:commander|game:paper|legal:commander)\b/gi, "")
+    .replace(/\b(?:t|type):(\w+)\b/gi, (_,t:string)=>{types.push(t.toLowerCase());return ""}));
+  if (!key && !types.length) return { results: pool.browse, total: pool.poolSize };
 
   const matches: Array<{ tier: number; entry: CommanderIndexEntryV1 }> = [];
   for (const entry of pool.entries) {
-    const tier = matchTier(entry, key);
+    if (types.some(t=>!entry.types.includes(t))) continue;
+    const tier = matchTier(entry, key) ?? (entry.types.includes(key) ? 4 : null);
     if (tier !== null) matches.push({ tier, entry });
   }
 

@@ -228,7 +228,7 @@ assert.equal(
   "choose_background",
 );
 
-assertPairedParticipant(
+assertSoleCommander(
   "Doctor's companion alone",
   classify({
     name: "Amy Rose",

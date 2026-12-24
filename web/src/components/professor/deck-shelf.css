@@ -634,3 +634,56 @@
   .shelf-create-icon { width: 40px; height: 40px; }
   .shelf-create-icon svg { width: 24px; height: 24px; }
 }
+/* A deck's measured stats are separate from the player's purchase actions. */
+.shelf-page{--shelf-accent:#bdccff;--shelf-ink:#fff0d7;--shelf-edge:#91e3d0}
+[data-storefront=light] .shelf-page{--shelf-accent:#413780;--shelf-ink:#382818;--shelf-edge:#156459}
+.shelf-page .shelf-intro{justify-content:flex-start;align-items:center;gap:14px}
+.shelf-page .shelf-intro>div{flex:0 1 auto}
+.shelf-page .shelf-intro :is(h1,h2){color:var(--shelf-ink)}
+.shelf-page .shelf-count{align-self:center;font-variant-numeric:tabular-nums}
+.shelf-page .shelf-print{border-radius:14px 14px 0 0;overflow:hidden}
+.shelf-page .shelf-facts{grid-template-columns:repeat(3,minmax(0,1fr));margin-inline:12px;gap:6px}
+.shelf-page .shelf-facts>*{min-width:0;padding:10px 9px;font-size:14px;line-height:1.25;flex-wrap:nowrap}
+.shelf-page .shelf-facts>*>span{font-size:12px;line-height:1.1}
+.shelf-page .shelf-facts strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.shelf-page .shelf-fit{color:var(--shelf-accent);background:linear-gradient(155deg,#303457,#1d2341);box-shadow:inset 0 1px #c5ccff4d,0 2px 6px #01050863;cursor:pointer}
+.shelf-fit[aria-expanded=true]{outline:1px solid currentColor}
+.shelf-fit .shelf-fit-arrow{display:inline-block}
+.shelf-fit-info{grid-column:1/-1;line-height:1.45;background:#0b1826;color:#e0e7f2;overflow-wrap:anywhere}
+.shelf-fit-info b{color:var(--shelf-accent)}
+.shelf-page .shelf-fit-info>span{font-size:14px;line-height:1.45}
+[data-storefront=light] .shelf-page .shelf-fit{color:var(--shelf-accent);background:#eeebff;box-shadow:inset 0 0 0 1px #c2bfdf,0 2px 5px #38264712}
+[data-storefront=light] .shelf-page .shelf-fit-info{background:#f7f3ff;color:#30264a}
+.shelf-page .shelf-cover .shelf-inventory{min-height:44px}
+.shelf-page .deck-shelf__item--over .shelf-cover{outline:2px solid var(--shelf-edge);outline-offset:3px}
+.shelf-page .shelf-cover:has(.shelf-open:focus-visible){outline:2px solid var(--shelf-edge);outline-offset:3px}
+@container (max-width:305px){
+  .shelf-page .shelf-facts{gap:5px;margin-inline:9px}
+  .shelf-page .shelf-facts>*{font-size:13px;padding:9px 6px}
+  .shelf-page .shelf-facts>*>span{font-size:11px}
+  .shelf-facts .shelf-verified svg{display:none}
+}
+@container (max-width:621px){
+  .shelf-page .shelf-create{min-height:80px}
+  .shelf-page .shelf-create-link{flex-direction:row;gap:14px;font-size:19px}
+  .shelf-page .shelf-create-icon{width:32px;height:32px}
+  .shelf-page .shelf-create-icon svg{width:19px;height:19px}
+  .shelf-page .shelf-create-link::before{inset:7px}
+  .shelf-page .shelf-find{margin-block:12px;gap:8px}
+}
+@media(hover:none),(prefers-reduced-motion:reduce){
+  .shelf-page .shelf-cover,.shelf-page .shelf-create-link,.shelf-page .shelf-create-icon{transform:none!important;transition:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  .shelf-page .shelf-meter i{transform-origin:left;animation:pg-fill-track .46s cubic-bezier(.2,.77,.22,1) both;transition:width .34s}
+  @keyframes pg-fill-track{from{transform:scaleX(0)}}
+  @keyframes pg-surface{from{opacity:0;translate:0 5px}}
+  .shelf-page :is(.shelf-fit-info,.shelf-dots-menu,.shelf-palette,.shelf-buy-note,.shelf-coverage details[open] ul){animation:pg-surface .16s ease-out}
+  .shelf-page .shelf-facts strong{animation:pg-surface .2s ease-out}
+  .shelf-page :is(.shelf-actions a,.shelf-facts a,.shelf-fit,.shelf-inventory,.shelf-cover footer>a,.shelf-cover footer>button,.shelf-folders button){transition:filter .16s,scale .13s,box-shadow .2s}
+  .shelf-page :is(.shelf-actions a,.shelf-facts a,.shelf-fit,.shelf-inventory,.shelf-cover footer>a,.shelf-cover footer>button,.shelf-folders button):active{scale:.975}
+  @media(hover:hover) and (pointer:fine){
+    .shelf-page :is(.shelf-fit,.shelf-actions a,.shelf-folders button,.shelf-cover footer>a):hover{filter:brightness(1.1);scale:1.015}
+    .shelf-page .shelf-inventory:hover .shelf-meter i{filter:brightness(1.13)}
+  }
+}

@@ -499,6 +499,10 @@ function EventModal({
 
   async function submitSignup(e: FormEvent) {
     e.preventDefault();
+    if (wantsDeck && (!customer || !deckId)) {
+      setError("Choose the Commander deck you are bringing before signing up");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -737,7 +741,7 @@ function EventModal({
                 >
                   Sign in
                 </Link>{" "}
-                to tell the shop which deck you are bringing and its bracket.
+                to choose the Commander deck you are bringing. Signup stays closed until that deck is selected.
               </p>
             ) : null}
             {wantsDeck && customer ? (
@@ -751,7 +755,7 @@ function EventModal({
             {error ? <p className={authError}>{error}</p> : null}
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (wantsDeck && (!customer || !deckId))}
               className={authButton}
             >
               {submitting ? "Signing up…" : "Sign up"}

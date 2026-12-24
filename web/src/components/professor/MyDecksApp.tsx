@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlayerWorkspace } from "@/hooks/usePlayerWorkspace";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { buildOwnedCardIndex, rosterOwnership } from "@/lib/collection/owned-index";
@@ -49,7 +50,9 @@ export function MyDecksApp({
 
   const [binder, setBinder] = useState<{ slug: string; index: OwnedCardIndex | null } | null>(null);
   const [reload, retry] = useState(0);
-  const [view, setView] = useState(defaultShelfView);
+  const {values,put}=usePlayerWorkspace(slug);
+  const [search, setView] = useState(defaultShelfView);
+  const view={...search, ...values.shelf};
   const count = decks.filter(
     (deck) => matchesShelfText(deck, view.query) && matchesShelfColors(deck.colorIdentity, view),
   ).length;
@@ -146,7 +149,7 @@ export function MyDecksApp({
         <div className="shelf-intro">
           <div>
             {embedded ? <h2>{onPickDeck ? "Choose a deck" : "My decks"}</h2> : <h1>My decks</h1>}
-            <p>{pickHint ?? "Binder totals include your commander and repeated cards."}</p>
+            {pickHint && <p>{pickHint}</p>}
           </div>
           {!loading && !error && decks.length > 0 && (
             <span className="shelf-count">
@@ -159,7 +162,11 @@ export function MyDecksApp({
           {!loading && !error && decks.length > 0 && (
             <DeckShelfControls
               view={view}
-              change={(patch) => setView((current) => ({ ...current, ...patch }))}
+              change={patch=>{
+                setView(current=>({...current,...patch}));
+                if(patch.sort!==undefined||patch.ascending!==undefined)
+                  put("shelf",{sort:patch.sort??view.sort,ascending:patch.ascending??view.ascending});
+              }}
             />
           )}
           <div className="shelf-actions">

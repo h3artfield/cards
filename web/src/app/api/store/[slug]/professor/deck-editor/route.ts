@@ -37,6 +37,7 @@ import {
 } from "@/lib/professor-deck-editor/from-scratch-v1";
 import { resolveHandDeckCommanderV1 } from "@/lib/professor-deck-editor/hand-deck-commander-v1";
 import { handDeckImportOpsV1 } from "@/lib/professor-deck-editor/import-ops-v1";
+import { retainImportPrints } from "@/lib/professor-deck-editor/repair-identities-server";
 import {
   isPaperEligibleCommanderNameFast,
   peekCommanderSearchCatalogRuntime,
@@ -362,7 +363,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       }
     }
 
-    const stored = await createEditableDeckIfAbsentV1(deck);
+    const stored = await createEditableDeckIfAbsentV1(retainImportPrints(deck,decklist));
     return jsonOk({ ...(await deckWithLegality(stored)), rejected });
   } catch (err) {
     return handleRouteError(err);
@@ -438,6 +439,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
           return jsonError(result.message, 422, { rejected: result.rejected });
       }
     }
+
+    // The card list is unchanged. Avoid reloading inventory, legality and art on every drop.
+    if (ops.length === 1 && ops[0].op === "setArrangement")
+      return jsonOk({savedArrangement: result.deck.arrangement, revision: result.deck.revision});
 
     return jsonOk({
       ...(await deckWithLegality(result.deck)),

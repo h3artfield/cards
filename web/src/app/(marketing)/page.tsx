@@ -106,27 +106,28 @@ const steps = [
 export default function MarketingHomePage() {
   return (
     <MarketingShell>
-      <section className="bg-gradient-to-b from-violet-50 via-white to-white">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-          <div className="mx-auto max-w-3xl text-center">
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-violet-600">
-              Card Scanner 9000
+      <section className="bg-gradient-to-b from-slate-50 to-white">
+        <div className="mx-auto grid max-w-6xl items-stretch gap-8 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:py-20">
+          <div className="my-auto py-4">
+            <p className="text-sm font-semibold uppercase tracking-[0.12em] text-violet-600">
+              For card shops
             </p>
             <h1 className="mt-4 text-4xl font-black tracking-tight text-slate-900 sm:text-5xl">
-              Scan customer cards. Get prices faster. Review with confidence.
+              From the buyback counter to the next order.
             </h1>
             <p className="mt-6 text-lg leading-relaxed text-slate-600">
-              Card Scanner 9000 helps trading card stores identify, price, and organize
-              customer buyback orders using AI-assisted card recognition, market pricing, and
-              staff review tools.
+              Scan collections, review prices, organize inventory and give your staff a shared list for pulling orders.
             </p>
-            <div className="mt-8 flex justify-center">
+            <div className="mt-8 flex">
               <MarketingCta />
             </div>
-            <p className="mt-6 text-sm text-slate-500">
-              Designed to save stores up to 75% of the time normally spent looking up customer
-              cards.
-            </p>
+          </div>
+          <div className="flex flex-col items-start justify-end rounded-3xl bg-slate-950 px-7 pt-36 pb-9 text-white shadow-xl sm:px-10 sm:pt-44"
+            style={{backgroundImage:"linear-gradient(0deg,#081622 5%,#0c1c2de8 49%,transparent 95%),url('/professor/ink/miirym.webp')",backgroundPosition:"60% top",backgroundSize:"cover"}}>
+            <p className="font-semibold text-emerald-200">For players · Deck Fit</p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight">More dragons. Still your deck.</h2>
+            <p className="mt-3 leading-relaxed text-slate-200">Choose what belongs in your deck. Keep your favorites and explore the Professor’s suggestions one swap at a time.</p>
+            <Link className="mt-6 rounded-xl bg-orange-300 px-6 py-3 font-semibold text-slate-950 hover:bg-orange-200" href="/players">Player login →</Link>
           </div>
         </div>
       </section>

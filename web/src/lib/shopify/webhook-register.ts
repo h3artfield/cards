@@ -103,17 +103,7 @@ export async function ensureShopifyWebhookSubscription(input: {
     };
   }
 
-  if (input.existingWebhookId) {
-    const byId = existing.find((hook) => hook.id === input.existingWebhookId);
-    if (byId) {
-      return {
-        webhookId: byId.id,
-        created: false,
-        uri: byId.uri,
-        topic: input.topic,
-      };
-    }
-  }
+  // A saved ID with a different callback does not deliver updates to this host.
 
   const data = await shopifyGraphql<WebhookSubscriptionCreateResult>(
     input.shopDomain,

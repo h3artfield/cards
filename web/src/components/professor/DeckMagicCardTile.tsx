@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { readBrief } from "@/lib/professor-deck-editor/deck-fit";
 import { ColorIdentityBand } from "./deck-editor/ColorBand";
 import { BracketStamp } from "./BracketStamp";
 import { TopDeckButton } from "./TopDeckEntry";
@@ -38,7 +39,7 @@ function advance() {
     start();
   }
 }
-export type ShelfDetails = Pick<CustomerDeckListEntryV1, "roster" | "colorIdentity" | "structureScore">;
+export type ShelfDetails = Pick<CustomerDeckListEntryV1, "roster" | "colorIdentity" | "structureScore" | "fit">;
 type Notify = (deck: CustomerDeckListEntryV1, details: ShelfDetails) => void;
 export function Structure({
   background = false,
@@ -59,14 +60,16 @@ export function Structure({
   const [revision, retry] = useState(0);
   useEffect(() => {
     const element = ref.current;
-    if (deck.structureScore !== undefined || (!element && !background) || !slug) return;
+    if ((deck.structureScore !== undefined && deck.fit !== undefined) || (!element && !background) || !slug) return;
     const cancel = new AbortController();
     let started = false;
     const run = () => {
       started = true;
       const params = new URLSearchParams({ source: deck.origin, deckId: deck.deckId });
+      const preference=deck.fitPreferenceKey?readBrief(deck.fitPreferenceKey):null;
       fetch("/api/store/" + encodeURIComponent(slug) + "/decks/structure?" + params, {
         cache: "no-store",
+        headers: preference ? {"X-Deck-Fit":encodeURIComponent(JSON.stringify(preference))}:undefined,
         signal: cancel.signal,
       })
         .then(async (r) => {
@@ -74,6 +77,7 @@ export function Structure({
           const data = await r.json();
           if (!cancel.signal.aborted) {
             onDetails?.(deck, {
+              fit: data.fit??null,
               structureScore:
                 typeof data.score === "number" && Number.isFinite(data.score) ? data.score : null,
               roster: Array.isArray(data.roster) ? data.roster : undefined,
@@ -254,6 +258,7 @@ export function DeckMagicCardTile({
         </strong>
       </>
     ) : null;
+  const [showFit,setShowFit]=useState(false);
   const events = deck.eventAssignments ?? [];
   const when = formatDeckDate(deck.updatedAt || deck.createdAt);
   const canBuy = !!deck.roster?.length && !onPick && basket.available(deck.key);
@@ -313,7 +318,7 @@ export function DeckMagicCardTile({
             }}
           />
           {checked && <BracketStamp value={checked} reveal={earned?.key === stampKey} />}
-          <span className="shelf-origin">{deck.origin === "hand" ? "Built by you" : "Professor build"}</span>
+          <span className="shelf-origin">{deck.origin === "hand" ? "Built by you" : "Professor build"}{count!=null && " · "+count+" cards"}</span>
           {events.length > 0 && (
             <span className="shelf-event">Registered · {eventAssignmentBannerLabel(events)}</span>
           )}
@@ -361,6 +366,16 @@ export function DeckMagicCardTile({
           deck={deck}
           slug={slug}
         />
+        <button type="button" className="shelf-fit" aria-expanded={showFit}
+          onClick={()=>setShowFit(open=>!open)} onKeyDown={event=>{if(event.key==="Escape")setShowFit(false)}}>
+          <span>Fit Check <span aria-hidden>⌄</span></span>
+          <strong>{deck.fit?.label==="Play to win"?"Off":deck.fit?.score!=null?deck.fit.score+" / 100":deck.fit&&!deck.fit.confirmed?"Preview":deck.fit?.unresolved&&deck.fit.detail?.provisional!=null?deck.fit.detail.provisional+" so far":deck.fit?.unresolved?"Review":deck.fit===undefined&&slug?"…":"—"}</strong>
+        </button>
+        {showFit&&<div className="shelf-fit-info" role="status">
+          {deck.fit?.label==="Play to win"?<span>Play to win · Theme scoring is off for this deck.</span>:deck.fit?<><b>{deck.fit.confirmed?"Theme":"Suggested theme"} · {deck.fit.label||"Choose your own"}</b>
+            <span>{deck.fit.direct} of {deck.fit.total} cards match directly. {deck.fit.unresolved>0?deck.fit.unresolved+" cards need printing or artwork checks.":""}</span>
+            <span>{deck.fit.confirmed&&deck.fit.detail?"For Bracket "+deck.fit.detail.bracket+" · Theme "+deck.fit.detail.theme+" · Play "+deck.fit.detail.play+" · "+deck.fit.detail.linked+" linked spells":"Set your own theme in the report to start Fit Check."}</span></>:deck.fit===undefined?"Waiting for deck analysis.":"Fit Check needs a complete, recognized 100-card list."}
+        </div>}
       </div>
       <OwnedPrintings
         slug={slug}
@@ -373,10 +388,10 @@ export function DeckMagicCardTile({
         }
       >
         <span>
-          <span>In binder ⌄</span>
+          <span>Owned ⌄</span>
           <b>
             {ownership
-              ? ownership.owned + "/" + ownership.total + (ownership.total === 1 ? " card" : " cards")
+              ? ownership.owned + " in binder"
               : count
                 ? count + (count === 1 ? " card in deck" : " cards in deck")
                 : "List unavailable"}
@@ -391,7 +406,7 @@ export function DeckMagicCardTile({
         <div className="shelf-coverage">
           {ownership && details ? (
             <details>
-              <summary>{details} missing</summary>
+              <summary>{details} missing from binder</summary>
               <ul>
                 {ownership.missing.map(({ name, copies }, i) => (
                   <li key={i}>

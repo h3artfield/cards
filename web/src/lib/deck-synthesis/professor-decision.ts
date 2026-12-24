@@ -1,4 +1,5 @@
 import { readTheme } from "../professor-deck-editor/retheme";
+import { commanderDemands, lostEngineInput } from "./professor-engine-evidence";
 import { chance, landAndRamp, setupThenPayoff } from "../professor-deck-editor/opening-odds";
 import { winningLines } from "../semantic-visualization/finishes";
 import { observed } from "../semantic-visualization/observed";
@@ -232,6 +233,9 @@ export function candidateEvidence(deck: Deck, dict: Record<string, Card>, text =
     })
     .sort((a, b) => b.relevance - a.relevance || a.c.name.localeCompare(b.c.name));
   const picks = new Set(rows.slice(0, 16));
+  // Let the critic compare functional themed options against its normal short list.
+  for(const row of rows.filter(r=>r.c.fitPick&&r.relevance>0)
+    .sort((a,b)=>(b.relevance+(b.c.fitPick?.bonus??0))-(a.relevance+(a.c.fitPick?.bonus??0))).slice(0,6))picks.add(row);
   for (const k of counters) for (const row of rows.filter((r) => r.tags[k]).slice(0, 4)) picks.add(row);
   for (const row of rows.filter((r) => r.fits).slice(0, 7)) picks.add(row);
   return [...picks].map(({ c }) => [c.name, c.manaValue, c.typeLine, c.oracleText.slice(0, 460)]);
@@ -275,6 +279,7 @@ function shortRule(c: Card) {
   return rule.length > 375 ? rule.slice(0, 372) + "…" : rule;
 }
 export function screenChange(args: {
+  landfall?: boolean;
   original: Deck;
   before: Deck;
   after: Deck;
@@ -284,7 +289,7 @@ export function screenChange(args: {
   bracket: number;
   review: boolean;
   repair?: boolean;
-}): { reject?: string; reason: string; rank: number } {
+}): { reject?: string; reason: string; pickReason?: string; rank: number } {
   const { original, before, after, swap, dict, review, repair } = args;
   const brief = playerBrief(args.text);
   const reject = (reject: string) => ({ reject, reason: "", rank: 0 });
@@ -331,6 +336,13 @@ export function screenChange(args: {
   const originalCards = listFacts(original, dict),
     base = listFacts(before, dict);
   if (review && base.length !== before.nonlands.length) return reject("INCOMPLETE_COMPARISON");
+  // The new card inherits the cut's requirement, including on repair passes.
+  // A residual role tag must not make an unrelated card count toward a type quota.
+  if (!review && !exact && next.minimumBracket >= prior.minimumBracket &&
+      /qualif|changeling|(?:tribal|kindred) (?:bod|creatur)|creature density/i.test((out.primaryArchitectRequirement ?? "").replaceAll("_"," "))) {
+    const lost = commanderDemands(before.commander).find(d => /number of /i.test(d.event) && d.accepts(a) && !d.accepts(b));
+    if (lost) return reject("BREAKS_COUNTED_INPUT:" + lost.event);
+  }
   const audit = (list: Card[]) =>
     auditList(
       before.commander,
@@ -356,6 +368,8 @@ export function screenChange(args: {
   if (!repair && !exact) {
     const improvesBracket = next.minimumBracket < prior.minimumBracket;
     if (!improvesBracket) {
+      const engineLoss = lostEngineInput(before.commander,base,a,b,!!args.landfall);
+      if(engineLoss && !goal) return reject(engineLoss);
       if (pre.independentLines && !post.independentLines) return reject("REMOVES_LAST_FALLBACK");
       if (pre.supportedLines > 0 && !post.supportedLines) return reject("REMOVES_LAST_KNOWN_LINE");
       if (review && goal && source.fast && !target.fast) return reject("LOSES_EARLY_ANSWER");
@@ -414,7 +428,7 @@ export function screenChange(args: {
     );
   if (source.selection && !target.selection) changes.push("Costs an early card selection effect.");
   const rule = "Gain · " + shortRule(b) + " Give up · " + shortRule(a);
-  return { rank, reason: [changes.join(" "), rule].filter(Boolean).join(" ") };
+  return { rank, reason: [changes.join(" "), rule].filter(Boolean).join(" "), pickReason: shortRule(b) };
 }
 
 // Never trade a resolved construction defect for an attractive statistic.

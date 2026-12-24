@@ -14,6 +14,8 @@ export type ThemeCard = {
   power?: string | number;
   toughness?: string;
   produces?: string[];
+  landText?:string;
+  landType?:string;
   url?: string;
   rank?: number;
   pop?: number;
@@ -176,7 +178,7 @@ export function designTheme(
   const bodies = available.filter(newBody);
   const leads = replaceLead
     ? available
-        .filter((c) => c.canLead && /Legendary .*Creature/.test(c.types) && (newBody(c) || next.test(c.text)))
+        .filter((c) => c.canLead && (newBody(c) || next.test(c.text)))
         .map((c) => {
           const retained = current.filter((r) => !oldBody(r.c) && !oldPayoff(r.c) && fits(r.c, c.ci));
           const playable = bodies.filter((b) => b !== c && fits(b, c.ci)).length;

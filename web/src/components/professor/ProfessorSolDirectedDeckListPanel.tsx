@@ -37,11 +37,8 @@ import { DeckDistributionStrip } from "./deck-editor/DeckDistributionStrip";
 import type { DeckWorkspaceProfileV1 } from "./deck-editor/ProfessorDeckEditorPanel";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
 import type { ProfessorDeckInventoryEntryV43 } from "@/lib/deck-synthesis/professor-brew-inventory-match-v4-3-v1";
-import { computeSolDirectedDeckGradeV111, formatProfessorVerdictForCustomer, parseHeadProfessorGradeText, headProfessorClassificationHint } from "@/lib/deck-synthesis/professor-sol-directed-deck-grade-v1-1-1";
-import {
-  formatThesisForCustomer,
-  resolveCustomerGamePlanV111,
-} from "@/lib/deck-synthesis/professor-sol-directed-deck-display-v1-1-1";
+import { formatProfessorVerdictForCustomer, parseHeadProfessorGradeText, headProfessorClassificationHint } from "@/lib/deck-synthesis/professor-sol-directed-deck-grade-v1-1-1";
+import {BudgetReceipt} from "./ProfessorBudget";
 import type { SolDirectedHeadProfessorWholeDeckVerdictV111 } from "@/lib/deck-synthesis/professor-sol-directed-head-professor-v1-1-1";
 import type { SolDirectedConstructedDeckV11 } from "@/lib/deck-synthesis/professor-sol-directed-types-v1-1";
 import type { SolDirectedDeckEnrichmentV111 } from "@/lib/deck-synthesis/professor-sol-directed-deck-enrichment-v1-1-1";
@@ -292,20 +289,6 @@ function ScorePlaystyleModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  const deckGrade = useMemo(() => {
-    if (!headProfessor) return null;
-    return computeSolDirectedDeckGradeV111({
-      headProfessor,
-      bracket: userInputs.bracket,
-      playstyle: userInputs.playstyle,
-      thesis,
-      primaryWinPaths: winPaths.primary,
-      audit: validation?.legacyHeuristicAudit ?? null,
-      landCount: telemetry?.landCount ?? null,
-      validationPass,
-    });
-  }, [headProfessor, userInputs.bracket, userInputs.playstyle, thesis, winPaths.primary, validation, telemetry, validationPass]);
-
   const report=headProfessor?.evidence;
   const gradeParts = headProfessor ? parseHeadProfessorGradeText(headProfessor.grade) : null;
   const requiredChanges = headProfessor?.requiredChanges ?? [];
@@ -338,7 +321,7 @@ function ScorePlaystyleModal({
           </button>
         </div>
 
-        {deckGrade && headProfessor ? (
+        {headProfessor ? (
           <div className="mt-6 border-b border-[var(--mtg-stone-border)] pb-6">
             <div className="flex flex-wrap items-end gap-8">
               <div>
@@ -406,57 +389,11 @@ function ScorePlaystyleModal({
               </details>)}
             </section>
           )}
+          {headProfessor?.budget&&<BudgetReceipt data={headProfessor.budget}/>}
           {headProfessor?.reasoningSummary ? (
             <div>
               <p className="professor-mtg-label">Professor review</p>
               <p className="professor-mtg-body mt-2 text-sm leading-relaxed"><CardMentionTextV1 text={headProfessor.reasoningSummary} cardNames={cardNames} /></p>
-            </div>
-          ) : null}
-          {gamePlan?.earlyGame?.length || gamePlan?.midGame?.length || gamePlan?.lateGame?.length ? (
-            <div>
-              <p className="professor-mtg-label">How the deck plays</p>
-              <div className="mt-3 space-y-4">
-                {gamePlan?.earlyGame?.length ? (
-                  <div>
-                    <p className="professor-mtg-muted text-xs uppercase tracking-wide">Early game</p>
-                    <ul className="professor-mtg-body mt-2 list-disc space-y-1 pl-5 text-sm">
-                      {gamePlan.earlyGame.map((line) => (
-                        <li key={line}><CardMentionTextV1 text={line} cardNames={cardNames} /></li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {gamePlan?.midGame?.length ? (
-                  <div>
-                    <p className="professor-mtg-muted text-xs uppercase tracking-wide">Mid game</p>
-                    <ul className="professor-mtg-body mt-2 list-disc space-y-1 pl-5 text-sm">
-                      {gamePlan.midGame.map((line) => (
-                        <li key={line}><CardMentionTextV1 text={line} cardNames={cardNames} /></li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {gamePlan?.lateGame?.length ? (
-                  <div>
-                    <p className="professor-mtg-muted text-xs uppercase tracking-wide">Late game</p>
-                    <ul className="professor-mtg-body mt-2 list-disc space-y-1 pl-5 text-sm">
-                      {gamePlan.lateGame.map((line) => (
-                        <li key={line}><CardMentionTextV1 text={line} cardNames={cardNames} /></li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-          {customerWinPathsV1(winPaths.primary).length ? (
-            <div>
-              <p className="professor-mtg-label">Primary win paths</p>
-              <ul className="professor-mtg-body mt-2 list-disc space-y-1 pl-5 text-sm">
-                {customerWinPathsV1(winPaths.primary).map((line) => (
-                  <li key={line}><CardMentionTextV1 text={line} cardNames={cardNames} /></li>
-                ))}
-              </ul>
             </div>
           ) : null}
           {headProfessor ? (
@@ -510,7 +447,6 @@ export function ProfessorSolDirectedDeckListPanel({
   commander,
   constructedDeck,
   userInputs,
-  architectPlan,
   critic,
   headProfessor,
   validation,
@@ -636,69 +572,14 @@ export function ProfessorSolDirectedDeckListPanel({
   const tcgRequestedNames = useRef(new Set<string>());
   const tcgRequestedDeckKey = useRef("");
 
-  const gamePlan = useMemo(() => {
-    if (!deck?.commander?.name) return undefined;
-    const resolved = resolveCustomerGamePlanV111({
-      architectGamePlan: architectPlan?.gamePlan as
-        | { earlyGame?: string[]; midGame?: string[]; lateGame?: string[] }
-        | undefined,
-      expectedPlayPattern: deck.expectedPlayPattern,
-      deck: {
-        commander: {
-          name: deck.commander.name,
-          oracleId: deck.commander.oracleId ?? commander.oracleId,
-          colorIdentity: commander.colorIdentity ?? [],
-          manaValue: null,
-          oracleText: "",
-          semanticFunctions: [],
-          mechanics: [],
-          resourcesProduced: [],
-          resourcesConsumed: [],
-          triggeredEvents: [],
-          zoneRelationships: [],
-          exploitOpportunities: [],
-          provenance: [],
-        },
-        landCount: deck.lands?.reduce((sum, land) => sum + (land.copies ?? 1), 0) ?? 0,
-        lands: deck.lands ?? [],
-        nonlands: (deck.nonlands ?? []).map((card) => ({
-          oracleId: card.oracleId ?? "",
-          name: card.name,
-          typeLine: card.typeLine ?? "",
-          primaryArchitectRequirement: card.primaryArchitectRequirement ?? card.primaryRole ?? "flex",
-          primaryRole: card.primaryRole ?? "",
-          secondaryRoles: [],
-          packageMembership: [],
-          whyInThisDeck: card.whyInThisDeck ?? "",
-          structuralNecessity: "FLEX" as const,
-        })),
-        primaryWinPaths: deck.primaryWinPaths ?? [],
-        secondaryWinPaths: deck.secondaryWinPaths ?? [],
-        structuralNecessities: [],
-        replaceableFlex: [],
-        expectedPlayPattern: deck.expectedPlayPattern ?? "",
-      } satisfies SolDirectedConstructedDeckV11,
-      deckPreferences: userInputs.deckPreferences,
-      professorRepairApplied,
-    });
-    if (!resolved) return undefined;
-    return {
-      earlyGame: resolved.earlyGame,
-      midGame: resolved.midGame,
-      lateGame: resolved.lateGame,
-    };
-  }, [architectPlan?.gamePlan, commander.colorIdentity, commander.oracleId, deck, professorRepairApplied, userInputs.deckPreferences]);
-
-  const thesis = useMemo(() => {
-    if (!architectPlan) return "";
-    const raw = String(architectPlan.strategicThesis ?? architectPlan.deckThesis ?? "");
-    return formatThesisForCustomer({
-      thesis: raw,
-      deckPreferences: userInputs.deckPreferences,
-      commanderColorIdentity: commander.colorIdentity ?? [],
-    });
-  }, [architectPlan, commander.colorIdentity, userInputs.deckPreferences]);
-
+  // A plan predating repairs can describe a different deck. All published
+  // sections and PDF excerpts use the final review.
+  const gamePlan = headProfessor ? {
+    earlyGame:[headProfessor.earlyMidLateGameAssessment].filter(Boolean),
+    midGame:[headProfessor.interactionAssessment].filter(Boolean),
+    lateGame:[headProfessor.resilienceAssessment].filter(Boolean),
+  } : undefined;
+  const thesis = headProfessor?.strategyCoherence ?? "";
   const grouped = useMemo(() => {
     if (!deck?.commander?.name) return null;
     return groupSolDirectedDeckForDisplay({
@@ -999,18 +880,7 @@ export function ProfessorSolDirectedDeckListPanel({
                       bracket: userInputs.bracket,
                       playstyle: userInputs.playstyle,
                       headProfessor,
-                      grade: headProfessor
-                        ? computeSolDirectedDeckGradeV111({
-                            headProfessor,
-                            bracket: userInputs.bracket,
-                            playstyle: userInputs.playstyle,
-                            thesis,
-                            primaryWinPaths: deck.primaryWinPaths,
-                            audit: validation?.legacyHeuristicAudit ?? null,
-                            landCount: telemetry?.landCount ?? null,
-                            validationPass,
-                          })
-                        : null,
+                      grade: null,
                       deckListText: formatSolDirectedDeckListText(grouped),
                       cos,
                       thesis,

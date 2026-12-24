@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
-import { dataStore } from "@/lib/storage/data-store";
+import { requireStoreSettings } from "@/lib/staff/owner-access";
+import { dataStore, ShopifyDomainConflict } from "@/lib/storage/data-store";
 import { requireAdminSession, requireStoreScope } from "@/lib/admin-auth";
-import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
+import { jsonOk, jsonError } from "@/lib/api-utils";
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secret-encryption";
 import {
   applyOAuthTokenCache,
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest) {
   const scope = requireStoreScope(auth, req);
   if (scope instanceof Response) return scope;
 
+  const forbidden = await requireStoreSettings(req,auth,scope.storeId);
+  if(forbidden)return forbidden;
   const body = (await req.json()) as {
     shopDomain?: string;
     authMethod?: ShopifyAuthMethod;
@@ -44,7 +47,7 @@ export async function POST(req: NextRequest) {
   };
 
   const settings = await dataStore.getSettings(scope.storeId);
-  const integration = settings.shopifyIntegration;
+  let integration = settings.shopifyIntegration;
   const authMethod: ShopifyAuthMethod =
     body.authMethod ??
     integration?.authMethod ??
@@ -57,7 +60,15 @@ export async function POST(req: NextRequest) {
     return jsonError(domainCheck.error, 400);
   }
   const domain = domainCheck.domain;
+  if(body.authMethod!==undefined && !['client_credentials','legacy_admin_token'].includes(body.authMethod))return jsonError('Choose an authentication method.',400);
+  if(integration?.shopDomain && domain!==integration.shopDomain){
+    if(integration.enabled)return jsonError("Disable and save the existing connection before changing shops.",409);
+    integration=undefined;
+  }
+  if(authMethod==="client_credentials" && body.clientId?.trim() && integration?.clientId && body.clientId.trim()!==integration.clientId && !body.clientSecret?.trim())return jsonError("Enter the matching client secret for this client ID.",400);
 
+  const other=(await dataStore.listStores()).find(s=>s.id!==scope.storeId&&s.shopifyIntegration?.enabled&&s.shopifyIntegration.shopDomain===domain);
+  if(other)return jsonError("That Shopify domain is already connected to another shop.",409);
   try {
     let accessToken: string;
     let oauthScope: string | undefined;
@@ -95,6 +106,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await testShopifyConnection(domain, accessToken, oauthScope);
+    if(result.domain.toLowerCase()!==domain)return jsonError("Shopify returned a different store. Check the domain.",409);
     const now = new Date().toISOString();
 
     if (!result.canWriteProducts) {
@@ -202,10 +214,13 @@ export async function POST(req: NextRequest) {
         shopifyIntegration = {
           ...shopifyIntegration,
           soldDetectionWebhookLastError: webhookError,
+          inventoryLevelsWebhookRegisteredAt: undefined,
         };
         webhookRegistration = { ok: false, error: webhookError };
       }
     } else {
+      shopifyIntegration.inventoryLevelsWebhookRegisteredAt=undefined;
+      shopifyIntegration.soldDetectionWebhookLastError="Use a public callback URL before testing inventory updates.";
       webhookRegistration = {
         ok: false,
         error: "Webhook auto-registration requires a public APP_URL (not localhost).",
@@ -244,10 +259,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.saveCredentials !== false) {
-      await dataStore.saveSettings({
-        ...settings,
-        shopifyIntegration,
-      });
+      await dataStore.saveShopifyConnection(scope.storeId,shopifyIntegration);
     }
 
     return jsonOk({
@@ -268,6 +280,7 @@ export async function POST(req: NextRequest) {
       shopify: toPublicShopifyIntegration(shopifyIntegration),
     });
   } catch (err) {
+    if(err instanceof ShopifyDomainConflict)return jsonError('That Shopify domain is already connected to another shop.',409);
     const message =
       err instanceof ShopifyOAuthError
         ? err.message
@@ -276,17 +289,13 @@ export async function POST(req: NextRequest) {
           : "Connection failed";
     try {
       const settings = await dataStore.getSettings(scope.storeId);
-      if (settings.shopifyIntegration) {
-        await dataStore.saveSettings({
-          ...settings,
-          shopifyIntegration: {
+      if (settings.shopifyIntegration?.shopDomain===domain && body.saveCredentials!==false) {
+        await dataStore.saveShopifyConnection(scope.storeId,{
             ...settings.shopifyIntegration,
-            authMethod,
-            shopDomain: domainCheck.ok ? domainCheck.domain : settings.shopifyIntegration.shopDomain,
+
             lastTestedAt: new Date().toISOString(),
             lastTestResult: "failed",
             lastTestError: message,
-          },
         });
       }
     } catch {

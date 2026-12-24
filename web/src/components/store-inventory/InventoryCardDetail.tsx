@@ -530,7 +530,8 @@ export function InventoryCardDetail({
   const [backUnavailable, setBackUnavailable] = useState(false);
   const [scanningMore, setScanningMore] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [notifySent, setNotifySent] = useState(false);
+  const [notifyResult,setNotifyResult]=useState<{name:string;message:string}>();
+  const notifySent=notifyResult?.name===(detail?.name||card.name);
   const [notifyBusy, setNotifyBusy] = useState(false);
 
   const onNextLabel = useCallback(
@@ -859,15 +860,17 @@ export function InventoryCardDetail({
                           return;
                         }
                         if (!res.ok) throw new Error("notify failed");
-                        setNotifySent(true);
+                        const {skipped,paused,cardCount}=await res.json();
+                        setNotifyResult({name,message:skipped?"Alerts for this card are off":paused?"Saved · Emails paused":cardCount?"On your watchlist":"Already on your watchlist"});
                       })
-                      .catch(() => setError("Sign in to get an email when this is back."))
+                      .catch(() => setError("Could not save this alert. Please try again."))
                       .finally(() => setNotifyBusy(false));
                   }}
                   className="w-full rounded-lg border border-neutral-600 px-3 py-2 text-sm text-neutral-100 hover:border-neutral-400 disabled:opacity-50"
                 >
-                  {notifySent ? "We'll email you" : notifyBusy ? "Saving…" : "Email me when it's in"}
+                  {notifySent ? notifyResult?.message : notifyBusy ? "Saving…" : "Email me when it's in"}
                 </button>
+                {notifySent&&<a className="block text-center text-sm underline" href={"/s/"+encodeURIComponent(slug)+"/collection?watchlist=1"}>Manage watchlist</a>}
               </div>
             ) : null}
           </div>

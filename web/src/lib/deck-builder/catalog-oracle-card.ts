@@ -10,12 +10,14 @@ import { deriveTagDerivedProfileV0 } from "./functional-profile";
 export function deriveCommanderEligibility(
   catalog: Pick<
     CatalogCard,
-    "commanderFormatLegal" | "colorIdentity" | "typeLine" | "oracleText" | "name" | "legalities"
+    "commanderFormatLegal" | "colorIdentity" | "typeLine" | "oracleText" | "name" | "legalities" | "power" | "toughness"
   >,
 ): CommanderEligibility {
   const classification = deriveCommanderClassification({
     name: catalog.name,
     typeLine: catalog.typeLine,
+    power: catalog.power,
+    toughness: catalog.toughness,
     oracleText: catalog.oracleText,
     colorIdentity: catalog.colorIdentity ?? [],
     legalities: catalog.legalities ?? {
@@ -28,6 +30,8 @@ export function deriveCommanderEligibility(
 export function deriveOracleCommanderFields(input: {
   name: string;
   typeLine: string;
+  power?: string;
+  toughness?: string;
   oracleText?: string;
   colorIdentity: string[];
   legalities?: Record<string, string | undefined>;
@@ -65,6 +69,8 @@ export function buildCatalogOracleCard(input: {
   const commanderFields = deriveOracleCommanderFields({
     name: input.catalog.name,
     typeLine: input.catalog.typeLine,
+    power: input.catalog.power ?? input.existing?.power,
+    toughness: input.catalog.toughness ?? input.existing?.toughness,
     oracleText: input.catalog.oracleText ?? input.existing?.oracleText,
     colorIdentity: input.catalog.colorIdentity ?? [],
     legalities: input.catalog.legalities,
@@ -79,6 +85,8 @@ export function buildCatalogOracleCard(input: {
     manaCost: input.catalog.manaCost ?? input.existing?.manaCost,
     cmc: input.catalog.cmc,
     typeLine: input.catalog.typeLine,
+    power: input.catalog.power ?? input.existing?.power,
+    toughness: input.catalog.toughness ?? input.existing?.toughness,
     colorIdentity: input.catalog.colorIdentity ?? [],
     colors: input.catalog.colors ?? input.existing?.colors,
     keywords,

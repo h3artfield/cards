@@ -46,6 +46,8 @@ export type CustomerDeckListEntryV1 = {
   libraryCount: number | null;
   /** Workshop Structure, populated on demand. Null if incomplete or unresolved. */
   structureScore?: number | null;
+  fit?: import("./deck-fit").DeckFit | null;
+  fitPreferenceKey?: string;
   /** Competitive Strength + ten-axis profile when the full list is scoreable. */
   cosSnapshot: DeckListCosSnapshotV1 | null;
   /** Upcoming events this deck is registered for at this store. */

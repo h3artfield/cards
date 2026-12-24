@@ -103,11 +103,11 @@ export function runCheapAcceptanceV11(args: {
     supplyGate,
   });
   const constructorInputAcceptance = acceptanceTestConstructorInputV11({ bundle, retrieval });
-  const ingestionRegression = ingested.retrievalContract.cardRequirements.length === 10;
+  const ingestionRegression = constructorInputAcceptance.checks.realNamedRequirementIds;
 
   return {
     pass: ingestionRegression && constructorInputAcceptance.pass && supplyGate.pass,
-    ingestionFailures: ingestionRegression ? [] : ["ingestion requirement count != 10"],
+    ingestionFailures: ingestionRegression ? [] : ["missing or duplicate named requirements"],
     constructorInputAcceptance,
     supplyGate,
     bundle,

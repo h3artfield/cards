@@ -12,6 +12,14 @@ export function sha256String(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+// Firestore can reorder object keys. Preserve array order, including quantities,
+ // while binding a saved review to the same settings and commander request.
+export function reviewContextHash(value:unknown) {
+  return sha256String(JSON.stringify(value,(_,v)=>v && typeof v==="object"&&!Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v));
+}
+export const REVIEW_VERSION="oracle-roles/2 · pod-close/2 · budget-usd/1";
+
 export function buildProofChainV111(args: {
   buildInput: unknown;
   architectRaw: unknown | null;
@@ -28,6 +36,8 @@ export function buildProofChainV111(args: {
   const headProfessorInputDeckHash = args.headProfessorInputDeck ? sha256Json(args.headProfessorInputDeck) : null;
   return {
     buildInputHash: sha256Json(args.buildInput),
+    reviewContextHash: reviewContextHash(args.buildInput),
+    reviewVersion: REVIEW_VERSION,
     architectRawHash: args.architectRaw ? sha256Json(args.architectRaw) : null,
     retrievalContractHash: args.retrievalContract ? sha256Json(args.retrievalContract) : null,
     candidateUniverseHash: args.candidateDictionary ? sha256Json(args.candidateDictionary) : null,

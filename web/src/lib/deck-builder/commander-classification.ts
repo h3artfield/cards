@@ -1,7 +1,7 @@
 import type { CardLegalities } from "./golden-catalog/schemas";
 import { parseTypeLine } from "./golden-catalog/parse-type-line";
 
-export const COMMANDER_ELIGIBILITY_VERSION = "commander-eligibility-v2" as const;
+export const COMMANDER_ELIGIBILITY_VERSION = "commander-eligibility-v3" as const;
 
 export type CommanderFormatStatus =
   | "legal"
@@ -49,6 +49,8 @@ export interface CommanderClassification {
 export interface CommanderClassificationInput {
   name: string;
   typeLine: string;
+  power?: string;
+  toughness?: string;
   oracleText?: string;
   colorIdentity: string[];
   legalities?: CardLegalities | Record<string, string | undefined>;
@@ -140,8 +142,9 @@ function finish(partial: ClassificationDraft): CommanderClassification {
 export function deriveCommanderClassification(
   input: CommanderClassificationInput,
 ): CommanderClassification {
-  const typeLine = input.typeLine ?? "";
-  const oracleText = input.oracleText ?? "";
+  // Only front-face characteristics count in the command zone.
+  const typeLine = (input.typeLine ?? "").split("//")[0]!.trim();
+  const oracleText = (input.oracleText ?? "").split("//")[0]!.trim();
   const colorIdentity = input.colorIdentity ?? [];
   const commanderFormatStatus = mapCommanderFormatStatus(input.legalities);
   const { supertypes, types, subtypes } = parseTypeLine(typeLine);
@@ -155,12 +158,15 @@ export function deriveCommanderClassification(
   const chooseBackground = hasChooseBackground(oracleText);
   const isBackground = lowerType.includes("background") || subtypes.includes("Background");
   const isLegendary = supertypes.includes("Legendary");
-  const isCreature = types.includes("Creature");
-  const isVehicle = types.includes("Vehicle");
-  const isSpacecraft = types.includes("Spacecraft");
+  const isCreature = types.includes("Creature") ||
+    /as long as [^\n]+ isn['’]t on the battlefield, it['’]s [^\n.]*\bcreature in addition to its other types/i.test(oracleText);
+  const isVehicle = subtypes.includes("Vehicle");
+  const isSpacecraft = subtypes.includes("Spacecraft");
+  // CR 903.3. An ordinary animated artifact or a station ability alone is insufficient.
+  const isShip = (isVehicle || isSpacecraft) && !!input.power?.trim() && !!input.toughness?.trim();
   const isPlaneswalker = types.includes("Planeswalker");
 
-  if (isBackground) {
+  if (isBackground && !isCreature) {
     return finish({
       structurallyEligible: true,
       eligibilityBasis: "background_configuration",
@@ -177,7 +183,7 @@ export function deriveCommanderClassification(
     });
   }
 
-  if (doctorsCompanion) {
+  if (doctorsCompanion && !(isLegendary && isCreature)) {
     return finish({
       structurallyEligible: true,
       eligibilityBasis: "partner_configuration",
@@ -194,13 +200,13 @@ export function deriveCommanderClassification(
     });
   }
 
-  if (isLegendary && isCreature) {
+  if (isLegendary && (isCreature || isShip)) {
     const basis: CommanderEligibilityBasisV2 = isVehicle
       ? "legendary_vehicle"
       : isSpacecraft
         ? "legendary_spacecraft"
         : "legendary_creature";
-    const pairingMechanic: PairingMechanic = partnerWith
+    const pairingMechanic: PairingMechanic = doctorsCompanion ? "doctors_companion" : partnerWith
       ? "partner_with"
       : partner
         ? "partner"
@@ -217,7 +223,9 @@ export function deriveCommanderClassification(
       pairingMechanic,
       pairingRules: partner ? ["May partner with a compatible commander"] : undefined,
       commanderColorIdentity: colorIdentity,
-      reason: formatLegal
+      reason: isShip
+        ? `Legendary ${isVehicle ? "Vehicle" : "Spacecraft"} with printed power and toughness${formatLegal ? "" : " — check format legality"}`
+        : formatLegal
         ? partner
           ? "Legendary creature with Partner — legal as a sole commander"
           : "Legendary creature — legal as a sole commander"
@@ -276,22 +284,6 @@ export function deriveCommanderClassification(
       commanderColorIdentity: colorIdentity,
       reason: formatLegal
         ? "Legendary permanent without commander permission text — legal in a Commander deck but cannot occupy the command zone"
-        : "Not legal in the Commander format",
-    });
-  }
-
-  if (isLegendary && isVehicle && !isCreature) {
-    return finish({
-      structurallyEligible: false,
-      eligibilityBasis: "not_eligible",
-      commanderFormatStatus,
-      canBeSoleCommander: false,
-      canBePartOfCommandZone: false,
-      requiresCompatiblePair: false,
-      pairingMechanic: null,
-      commanderColorIdentity: colorIdentity,
-      reason: formatLegal
-        ? "Legendary Vehicle without commander permission text — legal in a Commander deck but cannot occupy the command zone"
         : "Not legal in the Commander format",
     });
   }

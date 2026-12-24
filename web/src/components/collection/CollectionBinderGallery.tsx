@@ -1,4 +1,5 @@
 "use client";
+import { usePlayerWorkspace } from "@/hooks/usePlayerWorkspace";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
@@ -192,7 +193,13 @@ export function CollectionBinderGallery({
   const [buildCard, setBuildCard] = useState<CollectionCard | null>(null);
   const [tab, setFilter] = useState<CollectionBinderFilter>("all");
   const filter = !deckId && tab === "missing" ? "all" : tab;
-  const [sort, setSort] = useState<CollectionBinderSort>(professorResults?"professor":"newest");
+  const {values:settings,put}=usePlayerWorkspace(slug);
+  const [temporarySort,changeSort]=useState<CollectionBinderSort>("professor");
+  const sort=professorResults?temporarySort:settings.binder??"newest";
+  function setSort(next:CollectionBinderSort){
+    if(professorResults)changeSort(next);
+    else if(next!=="professor")put("binder",next);
+  }
   const [browse, setBrowse] = useState<CollectionBrowseFilters>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -203,6 +210,11 @@ export function CollectionBinderGallery({
   const [printingFor, setPrintingFor] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notified, setNotified] = useState<Set<string>>(new Set());
+  useEffect(()=>{
+    const clear=()=>setNotified(new Set());
+    window.addEventListener("collection-watchlist-changed",clear);
+    return ()=>window.removeEventListener("collection-watchlist-changed",clear);
+  },[]);
   const [gapSelected, setGapSelected] = useState<Set<string>>(new Set());
   /** Names just sent to the collection, so those tiles light up before the save returns. */
   const [claimedNames, setClaimedNames] = useState<Set<string>>(new Set());
@@ -465,9 +477,11 @@ export function CollectionBinderGallery({
       <aside className="lg:sticky lg:top-4">
         <button
           type="button"
-          className="mb-2 text-sm font-semibold text-neutral-200 underline lg:hidden"
+          className="binder-refine mb-2 text-sm font-semibold lg:hidden"
+          aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((open) => !open)}
         >
+          <svg aria-hidden width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M2 5h4m4 0h8M2 15h9m4 0h3"/><circle cx="8" cy="5" r="2"/><circle cx="13" cy="15" r="2"/></svg>
           {filtersOpen ? "Hide filters" : "Filters"}
         </button>
         <div className={filtersOpen ? "block" : "hidden lg:block"}>
@@ -749,6 +763,7 @@ export function CollectionBinderGallery({
                   }`}
                 >
                   <div className="binder-card-tools">
+                    <label>
                     <input
                       type="checkbox"
                       checked={selected.has(card.id)}
@@ -756,6 +771,7 @@ export function CollectionBinderGallery({
                       className="mt-1 h-4 w-4 shrink-0"
                       aria-label={`Select ${card.displayName}`}
                     />
+                    </label>
                     <BinderCardLabel info={collectionTypeInfo(card)} />
                     <CardMenu
                       open={menuFor === card.id}
@@ -844,6 +860,11 @@ export function CollectionBinderGallery({
                     <p className="mt-2 text-sm leading-snug text-white">
                       {professorResults?.has(card.id)&&<span className="mr-1.5 font-semibold tabular-nums text-orange-400">#{professorResults.get(card.id)!+1}</span>}{card.displayName}
                     </p>
+                    {game==="magic" && (sort==="artist" || (!!card.artist && (!!browse.artist || !!professorResults || !!query.trim()))) && (
+                      <p className="mt-1 text-xs leading-snug text-[var(--text)]">
+                        {card.artist ? "Art by " + card.artist : "Artist unavailable"}
+                      </p>
+                    )}
                     {cardSubtitle(card) ? (
                       <p className="mt-1 text-xs leading-snug text-neutral-500">
                         {cardSubtitle(card)}
@@ -872,6 +893,7 @@ export function CollectionBinderGallery({
                   }`}
                 >
                   <div className="binder-card-tools">
+                    <label>
                     <input
                       type="checkbox"
                       checked={gapSelected.has(row.cardKey)}
@@ -886,6 +908,7 @@ export function CollectionBinderGallery({
                       className="mt-1 h-4 w-4 shrink-0"
                       aria-label={`Select ${row.name}`}
                     />
+                    </label>
                     <BinderCardLabel info={row} />
                     <CardMenu
                       onDark
@@ -915,12 +938,14 @@ export function CollectionBinderGallery({
                         <MenuItem
                           disabled={notified.has(normalizeCardName(row.name))}
                           onClick={() => {
-                            void apiFetch(`/api/store/${encodeURIComponent(slug)}/inventory/stock-notify`, {
+                            void apiFetch<{skipped:number;paused:boolean}>(`/api/store/${encodeURIComponent(slug)}/inventory/stock-notify`, {
                               method: "POST",
                               body: JSON.stringify({ cardNames: [row.name] }),
                             })
-                              .then(() => {
-                                setNotified((current) => new Set(current).add(normalizeCardName(row.name)));
+                              .then(({skipped,paused}) => {
+                                window.dispatchEvent(new Event("collection-watchlist-changed"));
+                                setActionError(skipped?"Alerts for this card are off. Choose Watch again in Watchlist.":paused?"Added to watchlist. Restock emails are paused.":null);
+                                if(!skipped)setNotified((current) => new Set(current).add(normalizeCardName(row.name)));
                                 setMenuFor(null);
                               })
                               .catch((err) => {
@@ -928,7 +953,7 @@ export function CollectionBinderGallery({
                               });
                           }}
                         >
-                          {notified.has(normalizeCardName(row.name)) ? "We'll email you" : "Get notified"}
+                          {notified.has(normalizeCardName(row.name)) ? "On watchlist" : "Get notified"}
                         </MenuItem>
                       )}
                     </CardMenu>
@@ -1389,9 +1414,12 @@ function BinderActionRow({
   onEditDeck: (targetId: string, ops: object[]) => void;
   onActionError: (message: string) => void;
 }) {
+  const [expandTools,expand]=useState(false);
+  const pickedCount=selected.size+gapSelected.size;
+  if(!pickedCount && expandTools)expand(false);
   const hidden = selected.size - visibleIds.filter(id=>selected.has(id)).length;
   return (
-    <div className="binder-bulk mt-4 flex flex-wrap items-center gap-2 rounded-md border border-neutral-800 bg-[var(--ink-900)]/80 px-2 py-2 backdrop-blur-md">
+    <div data-expanded={expandTools} data-active={pickedCount>0} className="binder-bulk mt-4 flex flex-wrap items-center gap-2 rounded-md border border-neutral-800 bg-[var(--ink-900)]/80 px-2 py-2 backdrop-blur-md">
       <label className="flex items-center gap-2 text-xs text-neutral-300">
         <input
           type="checkbox"
@@ -1404,6 +1432,9 @@ function BinderActionRow({
         />
         Select all shown
       </label>
+      {pickedCount>0&&<button type="button" className="binder-picked" aria-expanded={expandTools} onClick={()=>expand(!expandTools)}>
+        {pickedCount} selected <span aria-hidden>{expandTools?"⌃":"⌄"}</span>
+      </button>}
       {gaps.some(row=>gapSelected.has(row.cardKey)) ? (
         <button
           type="button"
@@ -1425,6 +1456,7 @@ function BinderActionRow({
           type="button"
           className={binderActionButton}
           disabled={busy || !selectedHasCommander}
+          data-action="build"
           onClick={onBuildSelected}
         >
           Build a deck
@@ -1443,6 +1475,7 @@ function BinderActionRow({
           type="button"
           className={binderActionButton}
           disabled={busy || selected.size === 0}
+          data-action="remove"
           onClick={onRemoveSelected}
         >
           Remove selected
@@ -1508,6 +1541,7 @@ function BinderActionRow({
           <option value="newest">Newest</option>
           <option value="name">Name</option>
           {game === "magic" && <option value="type">Card type</option>}
+          {game === "magic" && <option value="artist">Artist A–Z</option>}
           <option value="set">Set</option>
           <option value="quantity">Quantity</option>
           {game === "magic" ? <option value="color">Color</option> : null}
@@ -1515,8 +1549,8 @@ function BinderActionRow({
           {game === "magic" ? <option value="rarity">Rarity</option> : null}
         </select>
       </label>
-      <span className="text-[11px] text-neutral-500">
-        {ownedShownCount} shown · {selected.size + gaps.filter(row=>gapSelected.has(row.cardKey)).length} selected{hidden>0&&<b className="text-amber-200"> ({hidden} outside this view)</b>}
+      <span data-gaps={gaps.length>0} className="binder-selection-count text-[11px] text-neutral-500" role="status">
+        {ownedShownCount} shown{selected.size+gapSelected.size>0 && <> · {selected.size + gaps.filter(row=>gapSelected.has(row.cardKey)).length} selected</>}{hidden>0&&<b className="text-amber-200"> ({hidden} outside this view)</b>}
         {gaps.length ? ` · ${gaps.reduce((sum,row)=>sum+(row.copies??1),0)} cards needed` : ""}
       </span>
       {sellMode ? null : selected.size > 0 && !selectedHasCommander && game === "magic" ? (
@@ -1563,6 +1597,7 @@ function advancedFilterCount(browse: CollectionBrowseFilters): number {
   if (browse.manaCost?.trim()) n += 1;
   if (browse.cmc && browse.cmc !== "all") n += 1;
   if (browse.setName?.trim()) n += 1;
+  if (browse.artist?.trim()) n += 1;
   return n;
 }
 
@@ -1774,6 +1809,15 @@ function CollectionFilters({
           </button>
           {showAdvanced ? (
           <div className="space-y-4 rounded-lg border border-neutral-800 bg-neutral-950/40 p-3">
+          <label className="block text-xs text-neutral-400">
+            Artist
+            <input
+              value={browse.artist ?? ""}
+              onChange={(event) => onBrowse({ artist: event.target.value })}
+              placeholder="Illustrator name"
+              className={`${authInput} mt-1`}
+            />
+          </label>
           <label className="block text-xs text-neutral-400">
             Set
             <input

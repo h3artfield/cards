@@ -1,7 +1,10 @@
 import { normalizeCardName } from "../collection/owned-index";
 import { associations } from "../semantic-visualization/associations-server";
 import { blueprint } from "./blueprint";
+import {editDistance,normalizeCardNameQuery} from "../inventory/fuzzy-card-name";
+import {themesFor,fitLens} from "./deck-fit";
 import { workshopPiece } from "./workshop-piece";
+import {repairDeckIdentities,isDigitalOnly} from "./repair-identities-server";
 import { catalogCandidates } from "./bridge-server";
 import { popular, peerEvidence } from "./affinity-server";
 import {
@@ -213,6 +216,7 @@ export async function workshopEvidence(
   generating = false,
   owned?: { cards: { name: string; oracleId: string | null }[]; goal: string },
 ): Promise<Evidence> {
+  deck=repairDeckIdentities(deck).deck;
   const colors = new Set(deckColorIdentityV1(deck));
   const active = [
     ...deckCommandersV1(deck).map((c) => ({
@@ -242,11 +246,18 @@ export async function workshopEvidence(
       }
     return workshopPiece(c, name, key, quantity, isCommander, land, roles);
   }
-  const lookup = (c: { name: string; oracleId: string | null }) =>
-    (c.oracleId ? catalog.byOracleId.get(c.oracleId) : null) ??
-    lookupGoldenByName(catalog, c.name) ??
-    uniqueFace(catalog, c.name);
-  const cards = active.map((c) => piece(lookup(c), c.name, c.cardKey, c.copies, c.lead, c.isLand));
+  const lookup = (c: { name: string; oracleId: string | null }) => {
+    if(c.oracleId&&catalog.byOracleId.has(c.oracleId))return catalog.byOracleId.get(c.oracleId);
+    const found=lookupGoldenByName(catalog,c.name)??uniqueFace(catalog,c.name);
+    if(!found||!["art_series","token","double_faced_token","emblem","front_card"].includes(found.layout??""))return found;
+    const matches=[...catalog.byOracleId.values()].filter(row=>row.canonicalName===c.name&&
+      isPlayableInCommanderFormat(row)&&paperMetaForOracle(catalog,row.oracleId).paperEligible);
+    return matches.length===1?matches[0]:null;
+  };
+  const cards = active.filter(c=>!isDigitalOnly(lookup(c)?.oracleId)).map((c) => {
+    const ref=lookup(c);
+    return piece(ref,c.name,c.cardKey,c.copies,c.lead,c.isLand);
+  });
   const peers = peerEvidence(cards);
   for (const c of cards) c.peer = peers.get(c.oracleId);
   const used = new Set([
@@ -271,7 +282,7 @@ export async function workshopEvidence(
       return;
     }
     if (
-      !isPlayableInCommanderFormat(c) ||
+      isDigitalOnly(c.oracleId) || !isPlayableInCommanderFormat(c) ||
       !paperMetaForOracle(catalog, c.oracleId).paperEligible ||
       ["token", "emblem", "art_series"].includes(c.layout ?? "")
     )
@@ -291,6 +302,29 @@ export async function workshopEvidence(
     const card = lookup(row);
     if (row.copies === 1) add(card, undefined, row.cardKey);
     else if (card) used.add(card.oracleId);
+  }
+  if(!query&&!owned){
+    const unresolved=cards.filter(c=>c.unknown&&!c.isCommander&&c.quantity===1&&c.name.length>=6&&c.name.length<=120).slice(0,5);
+    for(const missing of unresolved){
+      const key=normalizeCardNameQuery(missing.name);
+      const max=key.length>12?2:1;
+      const choices:GoldenCatalogOracleCard[]=[];
+      for(const c of catalog.byOracleId.values()){
+        if(Math.abs(c.canonicalName.length-missing.name.length)>max+2||
+          c.colorIdentity.some(color=>!colors.has(color))||used.has(c.oracleId))continue;
+        const candidate=normalizeCardNameQuery(c.canonicalName);
+        if(Math.abs(candidate.length-key.length)>max||candidate[0]!==key[0]||
+          editDistance(candidate,key)>max||!isPlayableInCommanderFormat(c)||!paperMetaForOracle(catalog,c.oracleId).paperEligible)continue;
+        choices.push(c);
+        if(choices.length>1)break;
+      }
+      if(choices.length===1){
+        const c=choices[0],cardKey=deckCardKeyV1({name:c.canonicalName,oracleId:c.oracleId});
+        if(!deck.cards.some(row=>row.cardKey===cardKey))missing.correction={
+          name:c.canonicalName,oracleId:c.oracleId,key:cardKey,land:/\bLand\b/.test(c.typeLine.split("//")[0])
+        };
+      }
+    }
   }
   if (query) {
     const q = query.toLowerCase();
@@ -318,6 +352,35 @@ export async function workshopEvidence(
     collect(feeders, generating ? 48 : 16, generating ? 16 : 5);
     collect(payoffs, generating ? 48 : 16, generating ? 16 : 5);
     collect(support, generating ? 40 : 15, generating ? 8 : 3);
+    // Include same-plan candidates even if they are absent from popular lists
+    // and the nearest-neighbour index. add() enforces paper, identity and legality.
+    if(!owned){
+      const brief=deck.fitBrief??deck.fitSuggestion??themesFor(cards).initial;
+      const lens=fitLens(cards,brief);
+      if(lens.active){
+        const visualIds=(lens.strict||brief.art||brief.sets)?
+          (await import("./visual-library")).printingCandidates(brief):undefined;
+        const picks:{c:GoldenCatalogOracleCard;rank:number}[]=[];
+        for(const c of catalog.byOracleId.values()){
+          if(used.has(c.oracleId)||pool.has(c.oracleId)||!c.typeLine||c.colorIdentity.some(k=>!colors.has(k))||
+            /\b(?:Land|Token|Emblem)\b/.test(c.typeLine.split("//")[0])||
+            (brief.mode==="type"&&!/Creature/.test(c.typeLine)))continue;
+          const probe:Piece={name:c.canonicalName,oracleId:c.oracleId,typeLine:c.typeLine,oracleText:c.oracleText??"",
+            quantity:1,isCommander:false,land:false,mv:c.manaValue??null,key:c.oracleId,roles:[]};
+          const direct=lens.grade(probe)===1;
+          if(!direct&&!visualIds?.has(c.oracleId))continue;
+          const rank=Number(direct)*16+Number(visualIds?.has(c.oracleId))*8+
+            Math.min(60,peers.get(c.oracleId)?.score??0)+jobsOf(probe).length*8+
+            Math.min(15,Math.log1p(popular(c.oracleId)||0)*2)-(probe.mv??6);
+          picks.push({c,rank});
+        }
+        const start=pool.size;
+        for(const {c} of picks.sort((a,b)=>b.rank-a.rank||a.c.canonicalName.localeCompare(b.c.canonicalName))){
+          add(c);
+          if(pool.size-start>=18)break;
+        }
+      }
+    }
     const initial = pool.size;
     for (const [id] of [...peers].sort((a, b) => b[1].score - a[1].score)) {
       add(catalog.byOracleId.get(id));

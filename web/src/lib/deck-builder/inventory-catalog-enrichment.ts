@@ -215,6 +215,8 @@ export function enrichmentFromCatalog(
   const classification = deriveCommanderClassification({
     name: catalog.name,
     typeLine: catalog.typeLine,
+    power: catalog.power,
+    toughness: catalog.toughness,
     oracleText: catalog.oracleText,
     colorIdentity: catalog.colorIdentity ?? [],
     legalities: catalog.legalities ?? {

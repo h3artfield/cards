@@ -8,6 +8,7 @@ export type SolDirectedPendingBuildPayloadV111 = {
   bracket: number;
   playstyle: string;
   deckTheme?: string;
+  fitPriority?: "theme"|"performance";
   winPreference?: string;
   commanderStyle: string;
   deckPreferences?: string;

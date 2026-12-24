@@ -5,14 +5,15 @@ import type { ShopifyIntegration } from "./types";
 
 export function getShopifyWebhookSecret(
   integration?: ShopifyIntegration,
+  storeId?: string,
 ): string | null {
   const env = process.env.SHOPIFY_WEBHOOK_SECRET?.trim();
-  if (env) return env;
+  if (env && storeId==="the-game-lodge") return env;
 
   const clientSecret = getShopifyClientSecret(integration);
   if (clientSecret) return clientSecret;
 
-  if (integration?.accessTokenEncrypted) {
+  if (storeId==="the-game-lodge" && integration?.accessTokenEncrypted) {
     try {
       return decryptSecret(integration.accessTokenEncrypted);
     } catch {

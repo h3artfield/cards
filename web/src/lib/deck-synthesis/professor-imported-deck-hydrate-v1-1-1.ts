@@ -4,7 +4,7 @@ import {observed} from "../semantic-visualization/observed";
  * Resolve an imported Commander list against the deck-resolution catalog.
  */
 import type { DeckResolutionCatalog } from "../../../scripts/lib/load-deck-resolution-catalog";
-import { combinedGoldenOracleText } from "../../../scripts/lib/load-golden-catalog-index";
+import { auditProfessorBrewCommanderEligibility } from "./commander-paper-eligibility";
 import { commanderLegalInIdentity } from "@/lib/semantic-visualization/filters-v1";
 import { resolveCatalogCardByName } from "../commander-strategy/resolve-catalog-card-by-name";
 import {
@@ -36,12 +36,6 @@ function lookupCatalogCard(name: string, catalog: DeckResolutionCatalog) {
   return lookup.status === "resolved" ? lookup.card : null;
 }
 
-function isLikelyCommanderCard(typeLine: string, oracleText: string): boolean {
-  const types = typeLine.toLowerCase();
-  if (types.includes("legendary") && types.includes("creature")) return true;
-  return /can be your commander/i.test(oracleText);
-}
-
 export function canonicalFactsFromOracleIdV111(
   oracleId: string,
   catalog: DeckResolutionCatalog,
@@ -61,6 +55,8 @@ export function canonicalFactsFromOracleIdV111(
     oracleId: truth.oracleId,
     name: truth.name,
     manaValue: truth.manaValue,
+    manaCost: card.cardFaces?.[0]?.manaCost ?? card.manaCost,
+    producedMana:card.producedMana,
     ...(power&&/^\d+$/.test(power)?{printedPower:Number(power)}:{}),
     typeLine,
     colorIdentity: truth.colorIdentity,
@@ -127,8 +123,7 @@ function inferCommanderName(args: {
   for (const card of args.mainboard) {
     const resolved = lookupCatalogCard(card.name, args.catalog);
     if (!resolved) continue;
-    const oracleText = combinedGoldenOracleText(resolved);
-    if (isLikelyCommanderCard(resolved.typeLine ?? "", oracleText)) return resolved.canonicalName;
+    if (auditProfessorBrewCommanderEligibility(args.catalog, resolved).ok) return resolved.canonicalName;
   }
   return null;
 }

@@ -74,6 +74,7 @@ export const COLLECTIONS = {
   challengerApprovedDecks: "challengerApprovedDecks",
   customerEditableDecks: "customerEditableDecks",
   stockNotifyRequests: "stockNotifyRequests",
+  stockNotifyPreferences: "stockNotifyPreferences",
   strategyTaxonomy: "strategyTaxonomy",
   commanderMatchupObservations: "commanderMatchupObservations",
   strategyMatchupObservations: "strategyMatchupObservations",

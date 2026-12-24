@@ -24,7 +24,7 @@ async function test(){
   }
   const id="00000000-0000-0000-0000-000000000001";
   const different=id.slice(0,-1)+"2";
-  const card={id,name:"Evening at the Market",flavor_name:"Another Evening",set:"tst",set_name:"Test Set",collector_number:"27",type_line:"Sorcery",illustration_id:"picture"};
+  const card={id,games:["paper"],name:"Evening at the Market",flavor_name:"Another Evening",set:"tst",set_name:"Test Set",collector_number:"27",type_line:"Sorcery",illustration_id:"picture"};
   let calls=0;
   const original=global.fetch;
   try{

@@ -1,13 +1,15 @@
+import { compareArtists, UNKNOWN_ARTIST, searchCredit } from "@/lib/deck-builder/artist-credit";
 import { deckCommandersV1, deckCardKeyV1 } from "@/lib/professor-deck-editor/types-v1";
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
 import type { DeckEditorDeck } from "./types";
 
 const COLOR_ORDER = ["W", "U", "B", "R", "G"];
-export type LibrarySort = "mana" | "name" | "type" | "color";
+export type LibrarySort = "mana" | "name" | "type" | "color" | "artist";
 export type GroupExtras = {
   tagsOf?: (card: Piece) => string[];
   extraTypes?: (card: Piece) => string[];
   tagOrder?: string[];
+  artists?: ReadonlyMap<string,string>;
 };
 
 /** Commanders first, then the mainboard. Bench and cut stay off this paste. */
@@ -66,6 +68,8 @@ export function livePieces(deck: DeckEditorDeck, evidence: Piece[] = []): Piece[
           key: c.cardKey,
           typeLine,
           manaCost: c.display?.manaCost ?? known?.manaCost,
+          printedColors: known?.printedColors ?? c.display?.printedColors,
+          produces: known?.produces?.length ? known.produces : c.display?.producedMana ?? known?.produces,
           colorIdentity: c.display?.colorIdentity ?? known?.colorIdentity,
           mv: c.display?.manaValue ?? known?.mv ?? null,
           land: typeLine ? /\bland\b/i.test(typeLine.split("//")[0]) : c.isLand,
@@ -87,7 +91,7 @@ const order = [
   "Other",
   "Lands",
 ];
-export type Group = "Type" | "Mana value" | "Role" | "All cards" | "Type and Tag" | "Subtype";
+export type Group = "Type" | "Mana value" | "Role" | "Artist" | "All cards" | "Type and Tag" | "Subtype";
 export const copies = (cards: Piece[]) => cards.reduce((sum, c) => sum + c.quantity, 0);
 const TYPE_WORDS = [
   ["Creature", "Creatures"],
@@ -150,9 +154,14 @@ export function groupLibrary(
     const tags = extras?.tagsOf?.(c) ?? [];
     if (
       q &&
+      !searchCredit(extras?.artists?.get(c.name), q) &&
       ![c.name, c.typeLine, c.oracleText, c.manaCost, ...jobs, ...tags].some((t) => t?.toLowerCase().includes(q))
     )
       continue;
+    if (group==="Artist") {
+      place(extras?.artists?.get(c.name) || UNKNOWN_ARTIST, c);
+      continue;
+    }
     const extra = extras?.extraTypes?.(c) ?? [];
     const labels =
       group === "All cards"
@@ -175,6 +184,10 @@ export function groupLibrary(
   }
   for (const rows of buckets.values())
     rows.sort((a, b) => {
+      if (orderBy === "artist") {
+        return compareArtists(extras?.artists?.get(a.name),extras?.artists?.get(b.name)) ||
+          a.name.localeCompare(b.name);
+      }
       if (orderBy === "name") return a.name.localeCompare(b.name);
       if (orderBy === "type") return a.typeLine.localeCompare(b.typeLine) || a.name.localeCompare(b.name);
       if (orderBy === "color") return colorKey(a).localeCompare(colorKey(b)) || a.name.localeCompare(b.name);
@@ -182,6 +195,7 @@ export function groupLibrary(
     });
   const tagRank = new Map((extras?.tagOrder ?? []).map((label, i) => [label, i]));
   return [...buckets].sort(([a], [b]) => {
+    if (group === "Artist") return compareArtists(a,b);
     if (group === "Type" || group === "Type and Tag") {
       const ai = order.indexOf(a),
         bi = order.indexOf(b);

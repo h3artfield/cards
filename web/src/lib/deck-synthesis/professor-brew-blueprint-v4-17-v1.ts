@@ -142,6 +142,10 @@ export type BlueprintConsistencyAuditV417 = {
 export type CommanderBlueprintV417 = {
   oracleId: string;
   name: string;
+  typeLine?: string;
+  manaCost?: string;
+  printedPower?: string;
+  printedToughness?: string;
   colorIdentity: string[];
   manaValue: number | null;
   oracleText: string;

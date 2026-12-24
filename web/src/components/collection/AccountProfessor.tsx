@@ -216,8 +216,10 @@ function AccountSession({
         sharedHistoryCount: messages.length - 1,
         messages,
       });
-      const steps = estimateDisplay(response.mode === "model" && Array.isArray(response.tools) ? singleAccountSearch(response.tools) : [],prompt);
-      if (response.mode !== "model" || typeof response.reply !== "string" || !response.reply.trim()) {
+      const direct = response.mode === "local" && Array.isArray(response.tools) && response.tools.length===1 &&
+        response.tools[0]?.type==="artwork" && !!response.tools[0].catalogSearch;
+      const steps = estimateDisplay((response.mode === "model"||direct) && Array.isArray(response.tools) ? singleAccountSearch(response.tools) : [],prompt);
+      if ((!direct && response.mode !== "model") || typeof response.reply !== "string" || !response.reply.trim()) {
         show(response.reply || "I couldn’t verify that answer. Please retry.");
         return;
       }
@@ -292,6 +294,7 @@ function AccountSession({
               continue;
             }
             const matches = binderSearch(cards, patch, prices);
+            const showCredits = patch.artist || patch.sortByArtist || /\b(artists?|illustrat(?:ed|ors?)|drew|painted|art by)\b/i.test(prompt);
             onFilter?.(matches.map((c) => c.id));
             resultsMemory.capture(binderResultSet(matches));
             result.push(
@@ -299,7 +302,9 @@ function AccountSession({
                 " matching binder entries. " +
                 matches
                   .slice(0, 6)
-                  .map((c, i) => "#" + (i + 1) + " " + c.displayName)
+                  .map((c, i) => "#" + (i + 1) + " " + c.displayName + (showCredits
+                    ? " · " + [c.setName, c.cardNumber && "#"+c.cardNumber, c.artist || "Artist unavailable"].filter(Boolean).join(" · ")
+                    : ""))
                   .join(" · "),
             );
           } else {
@@ -534,7 +539,7 @@ function AccountSession({
         show("Your cart, stock, price or missing quantities changed. Ask again for a fresh quote.");
         return;
       }
-      cart.addMany(fresh.items);
+      if(!await cart.addMany(fresh.items))throw Error("Cart not saved");
       quote(undefined);
       open(true);
       show(

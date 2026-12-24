@@ -1,3 +1,4 @@
+import {countedKinds,countingMatch,variants} from "./creature-language";
 import {tokenFacts,tokenEntryReason} from "./token-facts";
 export type DeckMapCard = { isCommander?: boolean; mv?: number | null; name: string; oracleText: string; typeLine: string };
 export type DeckLink = { from: string; to: string; reason: string; strength: number };
@@ -202,7 +203,7 @@ const rules: [RegExp, RegExp, string, number][] = [
     0.96,
   ],
   [
-    /\b(?:search|put)\b[^.\n]*\bland[^.\n]*\bonto the battlefield\b|\bplay (?:an additional|two additional) lands?\b/,
+    /\bsearch your library for [^.\n]*\b(?:lands?|forest|island|swamp|mountain|plains)\b[^.\n]*\bonto the battlefield\b|\b(?:you may |^|: )put (?:an? |up to [\w]+ )?(?:basic )?lands? cards? from your (?:hand|graveyard) onto the battlefield\b|\breturn (?:all|target|up to [\w]+) land cards? from your graveyard to the battlefield\b|\bplay (?:an additional|two additional) lands?\b/,
     /whenever (?:a |another |one or more )lands?(?: you control)? enters?(?: the battlefield)?(?: under your control)?,/,
     "Extra lands entering can trigger landfall",
     0.96,
@@ -301,6 +302,8 @@ export function deckLinks(cards: DeckMapCard[]): DeckLink[] {
       if (!source.test(node.source)) return;
       for (const j of targets) {
         if (i === j) continue;
+        if(reason==="Creature tokens can pay the sacrifice cost"&&/create [^.\n]*\b0\/\d+ [^.\n]*creature tokens?/.test(node.source)&&
+          /mills? [^.\n]*power/.test(nodes[j].text))continue;
         if (reason === "Creature tokens trigger creature entry" && /create [^.]*\b0\/\d+ [^.]*creature token/.test(node.source) && /deals damage equal to (?:that creature.s|its) power/.test(nodes[j].text)) continue;
         if (reason === "Creates tokens for a token payoff") {
           const wants =
@@ -322,6 +325,26 @@ export function deckLinks(cards: DeckMapCard[]): DeckLink[] {
         }
       }
     });
+  }
+  for(const [i,n] of nodes.entries()){
+    if(!/if a land entering causes a triggered ability|if a land entering the battlefield causes a triggered ability/.test(n.text))continue;
+    for(const [j,t] of nodes.entries())if(i!==j&&/whenever (?:a|another) land you control enters/.test(t.text))
+      pairs.set(i*nodes.length+j,{from:n.name,to:t.name,reason:"Each land entering causes the landfall ability to trigger an additional time.",strength:.98});
+  }
+  // Mill a land or nonland into the graveyard. These triggers depend on
+  // what was actually milled and who was targeted, not just mill volume.
+  for(const [i,node] of nodes.entries()){
+    if(!/\bmills? (?:x|one|a|two|three|four|five|\d+) cards?\b/.test(node.text))continue;
+    for(const [j,payoff] of nodes.entries()){
+      if(i===j)continue;
+      if(/whenever (?:one or more )?nonland cards? (?:are|is) milled/.test(payoff.text))
+        pairs.set(i*nodes.length+j,{from:node.name,to:payoff.name,strength:.88,
+          reason:"Mill at least one nonland to trigger the payoff"+(payoff.text.includes("only once each turn")?". It can trigger only once each turn.":".")});
+      if(/(?:each player|target player|target players|you) (?:each )?mills? /.test(node.text)&&
+        /lands? cards? (?:are|is) put into your graveyard from anywhere/.test(payoff.text))
+        pairs.set(i*nodes.length+j,{from:node.name,to:payoff.name,strength:.83,
+          reason:"Mill yourself and hit a land to trigger this payoff. Milling only an opponent won't do it."});
+    }
   }
   const triggers=nodes.flatMap((node,index)=>/whenever [^,.\n]*enters?/.test(node.text)?[index]:[]);
   for(const [i,node] of nodes.entries()){
@@ -374,6 +397,39 @@ export function deckLinks(cards: DeckMapCard[]): DeckLink[] {
       )
         reason = [animationLinkReason(n.text), previous?.reason].filter(Boolean).join(" ");
       if (reason) pairs.set(i * nodes.length + j, { from: n.name, to: target.name, reason, strength: 0.92 });
+    }
+  }
+  // Resolve coordinated type clauses against actual creature subtypes.
+  // A cast payoff sees the original spell, not a token put into play.
+
+  for(const [j,target] of nodes.entries()){
+    const casts=[...target.text.matchAll(/\bwhenever you cast (?:an? |another )?([a-z-]+(?:(?:, |,? or )(?:an? )?[a-z-]+)*) (?:creature )?spell\b/g)];
+    const lords=[...target.text.matchAll(/\b(?:other |all )?([a-z-]+(?:(?:, |,? (?:and|or) )[a-z-]+)*) you control (?:get|have|gain)\b/g)];
+    const kinds=countedKinds(target.text);
+    if(!casts.length&&!lords.length&&!kinds.length)continue;
+    for(const [i,node] of nodes.entries()){
+      if(i===j)continue;
+      const kindMatch=countingMatch(node.typeLine,node.text,kinds);
+      if(kindMatch){
+        pairs.set(i*nodes.length+j,{from:node.name,to:target.name,strength:.98,
+          reason:(kindMatch==="Changeling"?"Changeling supplies the counted types":"A "+kindMatch+" is one of the counted types")+
+            ". This permanent counts once"+(target.text.includes("twice the number of")&&target.text.includes("mill x cards")?", adding two cards milled per targeted player while it remains in play.":".")});
+        continue;
+      }
+      if(!node.subtypes.length)continue;
+      for(const kind of node.subtypes){
+        const k=kind.toLowerCase();
+        const plural=variants(k)[1];
+        const cast=casts.find(m=>m[1].split(/[^a-z-]+/).includes(k));
+        const lord=lords.find(m=>m[1].split(/[^a-z-]+/).includes(plural));
+        if(!cast&&!lord)continue;
+        const id=i*nodes.length+j;
+        if((pairs.get(id)?.strength??0)<.9)
+          pairs.set(id,{from:node.name,to:target.name,strength:.9,
+            reason:cast?"Cast the "+kind+" spell while the payoff is in play. Putting it directly onto the battlefield skips the cast trigger.":
+              "This "+kind+" benefits from the bonus to "+plural+" you control."});
+        break;
+      }
     }
   }
   // Link a creature to explicit tribal rewards, never to a generic name match.

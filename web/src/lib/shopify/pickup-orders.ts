@@ -5,7 +5,7 @@ import {
   shopifyGraphql,
   type ShopifyGraphqlError,
 } from "./client";
-import { createPickupDraftOrder, getDraftOrderState, replaceDraftOrderLines } from "./draft-orders";
+import { createPickupDraftOrder, deleteDraftOrder, getDraftOrderState, replaceDraftOrderLines } from "./draft-orders";
 
 type Conn = { shopDomain: string; accessToken: string };
 
@@ -68,8 +68,19 @@ async function completeDraftAsPendingOrder(
     }`,
     { id: draft.id },
   );
-  throwOnUserErrors(data.draftOrderComplete as unknown as Record<string, unknown>);
   const order = data.draftOrderComplete.draftOrder?.order;
+  // An explicit rejection leaves our new draft holding stock for a week.
+  // Never discard it on a timeout or ambiguous response.
+  if (!order?.id && data.draftOrderComplete.userErrors?.length) {
+    try {
+      await deleteDraftOrder(conn, draft.id);
+    } catch {
+      throw new ShopifyApiError(
+        "Pickup was declined, but the draft may still hold stock. Ask staff to check " + draft.name + " before trying again.",
+      );
+    }
+  }
+  throwOnUserErrors(data.draftOrderComplete as unknown as Record<string, unknown>);
   if (!order?.id) return null;
   return {
     id: order.id,

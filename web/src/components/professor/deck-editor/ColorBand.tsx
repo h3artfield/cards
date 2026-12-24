@@ -1,3 +1,5 @@
+import { deckSmoke, smokePercentages } from "@/lib/professor-deck-editor/deck-smoke";
+import type { Piece } from "@/lib/professor-deck-editor/workshop";
 import type { CSSProperties } from "react";
 import { deckColorIdentityV1, type EditableDeckV1 } from "@/lib/professor-deck-editor/types-v1";
 
@@ -40,16 +42,21 @@ export const pigment: Record<string, [string, string, string, string, string]> =
   ],
   C: ["Colorless", "#ccccda", "#5a6676", "#101827", "M12 1 21 12 12 23 3 12ZM12 6l5 6-5 6-5-6Z"],
 };
-export function ColorBand({ deck }: { deck: Pick<EditableDeckV1, "commander" | "partner"> }) {
+type Tuning = {expanded?:boolean; toggle?:()=>void};
+export function ColorBand({ deck, cards,expanded,toggle }: Tuning & { deck: Pick<EditableDeckV1, "commander" | "partner">; cards?:Piece[] }) {
   if (
     !Array.isArray(deck.commander.colorIdentity) ||
     (deck.partner && !Array.isArray(deck.partner.colorIdentity))
   )
     return null;
-  return <ColorIdentityBand identity={deckColorIdentityV1(deck)} />;
+  const identity=deckColorIdentityV1(deck);
+  const mix=cards?.some(c=>!c.isCommander)?deckSmoke(cards,identity):[];
+  const percentages=smokePercentages(mix);
+  const breakdown=mix.map(({color},i)=>pigment[color][0]+" "+percentages[i]+"%").join(" · ");
+  return <ColorIdentityBand identity={identity} breakdown={breakdown} expanded={expanded} toggle={toggle} />;
 }
 
-export function ColorIdentityBand({ identity, compact = false }: { identity?: readonly string[]; compact?: boolean }) {
+export function ColorIdentityBand({ identity, compact = false, breakdown, expanded,toggle }: Tuning & { identity?: readonly string[]; compact?: boolean; breakdown?:string }) {
   if (!Array.isArray(identity)) return null;
   const colors = new Set(identity.map((code) => code.toUpperCase()));
   const lanes = ["W", "U", "B", "R", "G"].filter((code) => colors.has(code));
@@ -57,18 +64,11 @@ export function ColorIdentityBand({ identity, compact = false }: { identity?: re
     if (colors.size && !colors.has("C")) return null;
     lanes.push("C");
   }
-  const description = "Deck color identity: " + lanes.map((c) => pigment[c][0]).join(", ");
-  return (
-    <div
-      className={compact ? "shelf-color-band" : "vd-color-band"}
-      title={description}
-      role="img"
-      aria-label={description}
-    >
-      {lanes.map((code) => {
+  const description = "Deck color identity: " + lanes.map((c) => pigment[c][0]).join(", ") + (breakdown?"\nLibrary color mix: "+breakdown:"");
+  const ribbon=lanes.map((code) => {
         const [name, bright, deep, ink, shape] = pigment[code];
         return (
-          <span key={code} style={{ "--bright": bright, "--deep": deep, color: ink } as CSSProperties}>
+          <span key={code} data-mana={code} style={{ "--bright": bright, "--deep": deep, color: ink } as CSSProperties}>
             <svg
               viewBox="0 0 24 24"
               width="16"
@@ -84,7 +84,10 @@ export function ColorIdentityBand({ identity, compact = false }: { identity?: re
             {!compact && name}
           </span>
         );
-      })}
-    </div>
-  );
+      });
+  if(toggle)return <button type="button" className="vd-color-band" title={description} aria-expanded={expanded}
+    aria-label={"Mana tuning. "+description} onClick={toggle}>
+    {ribbon}<b>Mana tuning {expanded?"▴":"▾"}</b>
+  </button>;
+  return <div className={compact?"shelf-color-band":"vd-color-band"} title={description} role="img" aria-label={description}>{ribbon}</div>;
 }

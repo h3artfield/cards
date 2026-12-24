@@ -233,18 +233,20 @@ export function StoreInventoryApp({
   const queryBaseKey = queryBase ? JSON.stringify(queryBase) : "";
   const cart = useCart(slug);
   const pile = usePile(slug);
-  const migratedPile = useRef(false);
+  const migratedPile = useRef<string>("");
   useEffect(() => {
-    if (migratedPile.current) return;
-    migratedPile.current = true;
-    const present = new Set(cart.lines.map((line) => line.inventoryItemId));
-    for (const card of pile.cards) {
-      if (present.has(card.inventoryItemId)) continue;
-      const line = gatheringCardToCartLine(card as GatheringCard);
-      if (line) cart.add(line);
-    }
-    if (pile.cards.length > 0) pile.clear();
-  }, [cart, pile]);
+    const scope=JSON.stringify([slug,customer?.id]);
+    if (!cart.ready || !pile.cards.length || migratedPile.current===scope) return;
+    migratedPile.current=scope;
+    const present=new Set(cart.lines.map(line=>line.inventoryItemId));
+    const additions=pile.cards.flatMap(card=>{
+      if(present.has(card.inventoryItemId))return [];
+      const line=gatheringCardToCartLine(card as GatheringCard);
+      return line?[{...line,quantity:1}]:[];
+    });
+    // Never discard the old pile on a failed or conflicting cart save.
+    void cart.addMany(additions).then(saved=>{if(saved)pile.clear()});
+  }, [cart, pile, slug, customer?.id]);
 
   const shownPicks = useMemo(
     () => sortInventoryCards(clerkPicks, filters.sortBy),

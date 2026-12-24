@@ -26,7 +26,7 @@ export async function quoteManualAddShelfPriceV1(input: {
   if (!/^\d{1,12}$/.test(id) || !justTcgConfiguredV1()) return null;
 
   const { cards } = await justTcgBatchV1([{ tcgplayerId: id }]);
-  const card = cards.find((c) => String(c.tcgplayerId ?? "") === id) ?? cards[0];
+  const card = cards.find((c) => String(c.tcgplayerId ?? "") === id);
   if (!card) return null;
 
   const variant = nearestJustTcgVariantV1(card, input.conditionText);

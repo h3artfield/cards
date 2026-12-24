@@ -9,6 +9,7 @@ import {
   ManualAddError,
   manualConditionText,
   resolveManualPrinting,
+  inventoryPrintingName,
   type ManualFinish,
   type ManualStockChannel,
 } from "./manual-add";
@@ -90,10 +91,10 @@ async function shelveOneCard(args: {
 
   let price = shelfPriceFromMarketV1(amounts.market) ?? 0;
   let marketPrice = amounts.market > 0 ? amounts.market : undefined;
-  if (resolved.tcgplayerProductId && !namedTreatment) {
+  if (resolved.tcgplayerProductId && (!namedTreatment || resolved.rainbow)) {
     const quote = await quoteManualAddShelfPriceV1({
       tcgplayerProductId: resolved.tcgplayerProductId,
-      conditionText: manualConditionText(condition, resolved.finish, card.variantTreatment),
+      conditionText: manualConditionText(condition, resolved.finish, resolved.rainbow ? undefined : card.variantTreatment),
     });
     if (quote) {
       price = quote.shelfPrice;
@@ -155,13 +156,13 @@ async function shelveOneCard(args: {
 
   const built = buildManualInventoryItem({
     storeId: args.storeId,
-    displayName: cardDisplayName(card),
+    displayName: inventoryPrintingName(cardDisplayName(card), resolved.rainbow),
     setName: card.setName,
     cardNumber: card.cardNumber,
     category: card.category,
     condition,
     finish: resolved.finish,
-    treatment: card.variantTreatment,
+    treatment: resolved.rainbow ? undefined : card.variantTreatment,
     channel,
     tcgplayerProductId: resolved.tcgplayerProductId,
     rarity: resolved.rarity,

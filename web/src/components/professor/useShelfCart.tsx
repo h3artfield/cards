@@ -118,7 +118,10 @@ export function useShelfCart(
         show({ key, message: "No missing copies are available at this shop right now." });
         return;
       }
-      if (basket.count) cart.addMany(basket.items);
+      if(basket.count && !await cart.addMany(basket.items)){
+        show({key,message:"Review your updated cart and try again."});
+        return;
+      }
       const message = [
         basket.count
           ? "Added " +

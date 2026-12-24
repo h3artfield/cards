@@ -116,6 +116,7 @@ export function DeckShelfControls({
           <option value="manual">Custom order</option>
           <option value="bracket">Bracket</option>
           <option value="structure">Structure score</option>
+          <option value="fit">Fit Check</option>
           <option value="owned">% owned</option>
         </select>
         <button

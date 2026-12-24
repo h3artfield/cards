@@ -28,6 +28,9 @@ function ArtTile({card:c,position}:{card:ArtHit;position:number}) {
     </a>
     {display!==c.name&&<div className="pa-meta">Also known as {c.name}</div>}
     <div className="pa-meta">{[edition,finish,c.condition].filter(Boolean).join(" · ")}</div>
+    {c.artist&&<div className="pa-meta">{c.artist}</div>}
+    {c.price==null&&(c.market||c.foilMarket)&&<div className="pa-meta">{c.market?"$"+c.market:"$"+c.foilMarket+" foil"} · Market</div>}
+    {c.oracle&&<details className="pa-oracle"><summary>Card text</summary>{c.kind} {c.cost}<p>{c.oracle}</p></details>}
     {c.price!=null&&<div className="pa-price">${c.price.toFixed(2)} · {c.available} available</div>}
     {c.owned!=null&&<div className="pa-price">{c.owned} owned</div>}
     {c.deck&&<div>{c.deck==="selected"?"Selected printing":"Available artwork · not confirmed on your copy"}</div>}
@@ -43,13 +46,13 @@ export function ArtworkResults({slug,tool,deckId,binder=false,onResults}:{
   const [attempt,retry]=useState(0);
   const [tab,select]=useState<Tab>("shop");
   const [limit,more]=useState(8);
-  const {name:tag,from,maxSubtotal}=tool;
+  const {name:tag,from,maxSubtotal,catalogSearch:search}=tool;
   useEffect(()=>{
     const controller=new AbortController();
     void (async()=>{
       const res=await fetch("/api/store/"+encodeURIComponent(slug)+"/professor/artwork",{
         method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,
-        body:JSON.stringify({tag,deckId,maxPrice:maxSubtotal}),
+        body:JSON.stringify({tag,deckId:search?.scope==="catalog"?undefined:deckId,maxPrice:maxSubtotal,search}),
       });
       const data=await res.json();
       if(!res.ok||!Array.isArray(data.catalog))throw Error(data.error||"Artwork search unavailable.");
@@ -59,35 +62,35 @@ export function ArtworkResults({slug,tool,deckId,binder=false,onResults}:{
       select(focus);show(data);
     })().catch(e=>{if(!controller.signal.aborted)error(e instanceof Error?e.message:"Artwork search unavailable.")});
     return ()=>controller.abort();
-  },[slug,tag,from,binder,deckId,maxSubtotal,attempt]);
+  },[slug,tag,from,binder,deckId,maxSubtotal,attempt,search]);
   useEffect(()=>{
     const rows=result?.[tab];
-    onResults?.(rows?.length?{source:tab,tag:result?.tag,rows,shown:Math.min(limit,rows.length),snapshot:result?.snapshot}:undefined);
-  },[result,tab,limit,onResults]);
-  const url=result?.url??"https://scryfall.com/search?q="+encodeURIComponent("art:"+tag+" game:paper");
+    onResults?.(rows?.length&&!search?.marketOnly?{source:tab,tag:result?.tag,searchQuery:search?.query,rows,shown:Math.min(limit,rows.length),snapshot:result?.snapshot}:undefined);
+  },[result,tab,limit,onResults,search]);
+  const url=result?.url??"https://scryfall.com/search?q="+encodeURIComponent(search?.query??("art:"+tag+" game:paper"));
   if(!result)return <div className="pa-gallery" role="status">{problem?
     <>{problem} <button type="button" onClick={()=>{error("");retry(n=>n+1)}}>Retry</button> <a href={url} target="_blank" rel="noreferrer">Browse Scryfall ↗</a></>:
-    "Looking for “"+tag+"” in the artwork and matching printings…"}</div>;
+    search?"Checking Scryfall…":"Looking for “"+tag+"” in the artwork and matching printings…"}</div>;
   const hits=result[tab];
   const unknown=tab==="shop"||tab==="binder"?result.unresolved[tab]:0;
-  const tabs:Tab[]=["shop","binder",...(result.deck?["deck" as const]:[]),"catalog"];
-  return <section className="pa-gallery" aria-label="Artwork matches">
-    <div className="pa-heading"><strong>Art · {tag?.replaceAll("-"," ")}</strong>
-      <a href={url} target="_blank" rel="noreferrer">Scryfall · {result.total}{result.partial?"+":""} printings ↗</a></div>
-    <div className="pa-tabs">{tabs.filter(k=>!(result.snapshot&&k==="binder"&&result.binder===null)).map(k=><button type="button" key={k} aria-pressed={k===tab}
-      onClick={()=>{select(k);more(8)}}>{labels[k]}{k!=="catalog"&&result[k]?" · "+result[k]!.length:""}</button>)}</div>
+  const tabs:Tab[]=search?.scope==="catalog"?["catalog"]:["shop","binder",...(result.deck?["deck" as const]:[]),"catalog"];
+  return <section className="pa-gallery" aria-label={search?"Scryfall matches":"Artwork matches"}>
+    <div className="pa-heading"><strong style={{overflowWrap:"anywhere",textTransform:"none"}}>{search?(search.marketOnly?"Catalog":"Paper")+" · "+search.query:"Art · "+tag?.replaceAll("-"," ")}</strong>
+      <a href={url} target="_blank" rel="noreferrer">Scryfall · {result.total}{search?" "+(search.unique==="art"?"illustration":search.unique==="prints"?"printing":"card")+(result.total===1?"":"s"):result.partial?"+ printings":result.total===1?" printing":" printings"} ↗</a></div>
+    {tabs.length>1&&<div className="pa-tabs">{tabs.filter(k=>!(result.snapshot&&k==="binder"&&result.binder===null)).map(k=><button type="button" key={k} aria-pressed={k===tab}
+      onClick={()=>{select(k);more(8)}}>{search&&k==="catalog"?"Catalog":labels[k]}{k!=="catalog"&&result[k]?" · "+result[k]!.length:""}</button>)}</div>}
     <div className="pa-caption" role="status">
       {tab==="shop"&&result.snapshot&&"Store snapshot · prices and availability may have changed. "}
       {tab==="shop"&&maxSubtotal!=null&&"Up to $"+maxSubtotal.toFixed(2)+" per copy. "}
-      {result.partial&&"Partial results. "}
+      {result.partial&&(tab==="catalog"?"Showing a selection. Open Scryfall for the full list. ":"Partial results. More printings may match. ")}
       {hits==null?"I couldn’t check this source. ":!hits.length?"No exact matches found here. ":""}
       {unknown>0&&unknown+" entries lacked printing details. "}
       {tab==="catalog"?"Examples from the catalog, regardless of stock. ":""}
-      Community tags can include background details.
+      {(!search||/\b(?:art|atag|arttag):/i.test(search.query))&&"Community tags can include background details."}
     </div>
-    {!!hits?.length&&<div className="pa-hint">Ask about a number or build around {hits.length===1?"this card":"these results"}.</div>}
+    {!!hits?.length&&!search?.marketOnly&&<div className="pa-hint">Ask about a number or build around {hits.length===1?"this card":"these results"}.</div>}
     {hits&&hits.length>0&&<div className="pa-grid">{hits.slice(0,limit).map((c,i)=>
       <ArtTile card={c} position={i+1} key={tab+":"+c.id+":"+i}/>)}</div>}
-    {hits&&hits.length>limit&&<button type="button" onClick={()=>more(n=>n+8)}>More printings · {hits.length-limit} left</button>}
+    {hits&&hits.length>limit&&<button type="button" onClick={()=>more(n=>n+8)}>Show more · {hits.length-limit} left</button>}
   </section>;
 }

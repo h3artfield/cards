@@ -70,7 +70,11 @@ async function buildInventoryOverlay(
   storeSlug: string,
 ): Promise<Record<string, SemanticMapInventoryOverlay>> {
   const inventory = await getCachedStoreInventory(storeId);
-  return inventoryOverlayForStore(inventory, storeId, storeSlug);
+  const overlay = inventoryOverlayForStore(inventory, storeId, storeSlug);
+  for (const id of Object.keys(overlay)) {
+    if (!getSemanticMapPoint(id)) delete overlay[id];
+  }
+  return overlay;
 }
 
 export async function getInventoryOverlayMap(

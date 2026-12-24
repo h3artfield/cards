@@ -1,3 +1,6 @@
+import {priceManaChanges,tuneBuildMana} from "./professor-build-mana";
+import {repairBudget} from "./professor-budget-repair";
+import { priceBuild } from "./professor-budget-server";
 import {dominates} from "./professor-decision";
 import {evidenceForList} from "./professor-sol-directed-head-professor-v1-1-1";
 /**
@@ -15,15 +18,10 @@ import { runSolDirectedRetrievalV11 } from "./professor-sol-directed-retrieval-v
 import {
   isProfessorSolDirectedBracketAttainmentEnabled,
   isProfessorSolDirectedBracketCeilingEnabled,
-  isProfessorSolDirectedBracketPowerRankingEnabled,
   isProfessorSolDirectedNeighborExpansionEnabled,
 } from "./professor-sol-directed-gui-flag-v1-1-1";
 import { loadSemanticMapNeighbors } from "@/lib/semantic-visualization/artifact-loader";
-import {
-  gameChangerOracleIdSet,
-  loadCommanderGameChangerSnapshot,
-} from "@/lib/commander-strategy/model-c/game-changer-snapshot-v1";
-import { loadPlayRateIndex } from "@/lib/deck-swap/v1/play-rate-server";
+
 import type { CommanderBracket } from "@/lib/bracket-policy/bracket-policy-v1";
 import {
   evaluateConstructorSupplyGateMandatoryV11,
@@ -39,10 +37,7 @@ import {
 } from "./professor-sol-directed-pre-head-professor-gate-v1-1-1";
 import { applyBracketAttainmentV111 } from "./professor-sol-directed-bracket-attainment-apply-v1-1-1";
 import { applyBracketCeilingV111 } from "./professor-sol-directed-bracket-ceiling-apply-v1-1-1";
-import {
-  describeUnresolvedStaleReviewV1,
-  restateVerdictForFinalDeckV1,
-} from "./professor-sol-directed-verdict-restatement-v1";
+import { reconcileRoles, pruneDraft, removedNames } from "./professor-review-integrity";
 import { createDeckValidatorV111 } from "./professor-sol-directed-validated-deck-v1-1-1";
 import {
   formatHeadProfessorQualityFailureDetailV111,
@@ -143,6 +138,8 @@ export type RunSolDirectedCommanderBuildArgs = {
   bracket: number;
   playstyle: string;
   deckTheme?: string;
+  fitPriority?: SolDirectedBuildUserInputsV111["fitPriority"];
+  fitRequest?: SolDirectedBuildUserInputsV111["fitRequest"];
   winPreference?: string;
   commanderStyle: string;
   deckPreferences?: string;
@@ -174,11 +171,7 @@ function asCommanderBracketV111(bracket: number): CommanderBracket | null {
     : null;
 }
 
-function loadPlayRateMapV111(): ReadonlyMap<string, number> {
-  return new Map(
-    Object.entries(loadPlayRateIndex().cards).map(([oracleId, stat]) => [oracleId, stat.rate]),
-  );
-}
+
 
 function userFacingFailure(code: string, detail?: string): string {
   const base = SOL_DIRECTED_BUILD_FAILURE_MESSAGES[code] ?? detail ?? "Professor couldn't finish this deck build.";
@@ -510,6 +503,8 @@ export async function runSolDirectedCommanderBuild(
     bracket: args.bracket,
     playstyle: args.playstyle,
     deckTheme: args.deckTheme ?? "",
+    fitPriority: args.fitPriority,
+    fitRequest: args.fitRequest,
     winPreference: args.winPreference ?? "",
     commanderStyle: args.commanderStyle,
     deckPreferences: args.deckPreferences,
@@ -618,6 +613,7 @@ export async function runSolDirectedCommanderBuild(
     await setStatus("ARCHITECTING");
     const architectFeed = createSolDirectedAgentFeed({ buildId: job.buildId, status: "ARCHITECTING" });
     const architectArgs = {
+      fitPriority:userInputs.fitPriority,
       commander,
       bracket: args.bracket,
       playstyle: userInputs.playstyle,
@@ -677,24 +673,23 @@ export async function runSolDirectedCommanderBuild(
     retrievalContract = ingestion.ingested.retrievalContract;
 
     await setStatus("RETRIEVING_CANDIDATES");
+    const {planFit,buildFitMatcher,buildPower}=await import("./build-fit-server");
+    const policy=planFit(architectRawPlan,userInputs,commander.oracleText);
+    const matchFit=buildFitMatcher(policy,userInputs.deckPreferences);
     const neighborExpansionEnabled = isProfessorSolDirectedNeighborExpansionEnabled();
     const requestedBracket = asCommanderBracketV111(args.bracket);
-    const bracketPowerRankingEnabled =
-      isProfessorSolDirectedBracketPowerRankingEnabled() && requestedBracket != null;
+
     const retrieval = runSolDirectedRetrievalV11({
       contract: retrievalContract,
+      matchFit,
       catalog: args.catalog,
       commander,
       deckPreferences: userInputs.deckPreferences,
       userSemanticPreferences: userInputs.userSemanticPreferences,
       semanticNeighborExpansionEnabled: neighborExpansionEnabled,
       semanticNeighbors: neighborExpansionEnabled ? await loadSemanticMapNeighbors() : null,
-      bracketPowerRankingEnabled,
       requestedBracket,
-      gameChangerOracleIds: bracketPowerRankingEnabled
-        ? gameChangerOracleIdSet(loadCommanderGameChangerSnapshot())
-        : null,
-      playRateByOracleId: bracketPowerRankingEnabled ? loadPlayRateMapV111() : null,
+      ...buildPower(requestedBracket),
     });
 
     const supplyGate = evaluateConstructorSupplyGateMandatoryV11({
@@ -711,6 +706,15 @@ export async function runSolDirectedCommanderBuild(
       message: `Candidate pool ready — ${retrieval.uniqueNonlandCount} nonlands across ${retrieval.requirementPools.length} architect slots.`,
     });
 
+    if(matchFit){
+      const matches=retrieval.uniqueNonlandOracleIds.filter(id=>retrieval.candidateDictionary[id]?.fitPick);
+      const prints=matches.filter(id=>retrieval.candidateDictionary[id]?.fitPick?.print);
+      if(matches.length)await appendSolDirectedBuildActivityV111({
+        buildId:job.buildId,status:"RETRIEVING_CANDIDATES",
+        message:matches.length+" candidates match the theme by type or printing. "+prints.length+" have a printing to review."
+      });
+    }
+    const assessBudget = await priceBuild(args,retrieval,commander);
     const bundle = buildConstructorInputBundleV11({
       architectRawPlan,
       retrievalContract,
@@ -907,6 +911,7 @@ export async function runSolDirectedCommanderBuild(
       });
     }
     const critic = await runSolDirectedCriticV111({
+      catalog:args.catalog,
       deck: constructedDeck,
       architectRawPlan,
       retrievalContract,
@@ -1008,6 +1013,141 @@ export async function runSolDirectedCommanderBuild(
       return fail("MODEL_FAILURE", "Model call budget exhausted before Head Professor.");
     }
 
+    // One validator over the build's context, so the terminal gate and anything
+    // that mutates ahead of it cannot disagree about which cards are allowed.
+    // It holds the candidate dictionary by reference, which is what lets the
+    // bracket attainment pass register an addition and have it accepted.
+    const deckValidator = createDeckValidatorV111({
+      catalog: args.catalog,
+      contract: retrievalContract,
+      candidateDictionary: retrieval.candidateDictionary,
+      landPool: retrieval.landPool,
+      identityLedger: constructorIdentityLedger,
+      prohibitedOracleIds: retrieval.prohibitedOracleIds,
+    });
+
+
+    // Every grading attempt, including repairs, starts with bracket-adjusted cards.
+    const priorNames = new Set(constructor.deck.nonlands.map(c=>c.name));
+    async function prepareForReview() {
+      for (const c of deckForReview.nonlands) priorNames.add(c.name);
+      for (const c of deckForReview.lands) priorNames.add(c.name);
+      const cheaper=await repairBudget(deckForReview,retrieval,assessBudget,
+        {bracket:args.bracket,text:userInputs.deckPreferences??""},d=>deckValidator.validate(d).validation.pass);
+      if(cheaper.changes.length){
+        deckForReview=cheaper.deck;
+        await appendSolDirectedBuildActivityV111({buildId:job.buildId,status:"CRITIC_REFINING",
+          message:"Budget adjustments before grading. "+cheaper.changes.join(", ")});
+      }
+    if (isProfessorSolDirectedBracketAttainmentEnabled() && requestedBracket != null && requestedBracket >= 4 && !userInputs.budgetConstraints?.length) {
+      const attainment = await applyBracketAttainmentV111({
+        deck: deckForReview,
+        catalog: args.catalog,
+        candidateDictionary: retrieval.candidateDictionary,
+        requestedBracket,
+        prohibitedOracleIds: retrieval.prohibitedOracleIds,
+      });
+      if (attainment.changes.length > 0) {
+
+        deckForReview = attainment.deck;
+        // Registered in place so every later consumer — validation, the proof
+        // chain, the saved artifacts — sees the same allowed-card set. The
+        // validator rejects any nonland missing from this dictionary.
+        for (const [oracleId, facts] of Object.entries(attainment.candidateDictionary)) {
+          retrieval.candidateDictionary[oracleId] = facts;
+        }
+        await appendSolDirectedBuildActivityV111({
+          buildId: job.buildId,
+          status: "CRITIC_REFINING",
+          message: `Bracket ${requestedBracket} reached: ${attainment.changes.slice(0, 3).join("; ")}${attainment.changes.length > 3 ? "…" : ""}`,
+        });
+      } else if (attainment.outcome && !attainment.outcome.attained) {
+        // A silent no-op is how the first live run hid a real placement bug.
+        const why =
+          attainment.skipped.join("; ") ||
+          attainment.outcome.notes.join("; ") ||
+          "no eligible swap was available";
+        console.warn(
+          `[bracket-attainment] measured ${attainment.outcome.measuredBefore.assignedBracket} against a request of ${requestedBracket} and changed nothing: ${why}`,
+        );
+      }
+    }
+
+    // The opposite correction, and mutually exclusive with the one above: a deck
+    // is either under the requested bracket or over it, never both. Attainment
+    // runs first so that if it overshoots, this pass sees the overshoot and
+    // trims it, rather than the two passes disagreeing about the final deck.
+    if (isProfessorSolDirectedBracketCeilingEnabled() && requestedBracket != null) {
+      const ceiling = await applyBracketCeilingV111({
+        deck: deckForReview,
+        catalog: args.catalog,
+        candidateDictionary: retrieval.candidateDictionary,
+        requestedBracket,
+      });
+      if (!ceiling.outcome?.contained || ceiling.skipped.length > 0) {
+        const evidence = ceiling.outcome?.measuredAfter ?? ceiling.outcome?.measuredBefore;
+        const reason = evidence?.determiningSignals.flatMap(signal=>signal.evidence.map(c=>c.name)).slice(0,5).join(", ");
+        await appendSolDirectedBuildActivityV111({
+          buildId: job.buildId,
+          status: "CRITIC_REFINING",
+          message: `Review this draft before playing. Requested bracket ${requestedBracket} could not be confirmed.${reason ? " Check "+reason+"." : ""}`,
+        });
+      }
+      if (ceiling.changes.length > 0) {
+
+        // No dictionary registration: every replacement came from the dictionary.
+        deckForReview = ceiling.deck;
+        await appendSolDirectedBuildActivityV111({
+          buildId: job.buildId,
+          status: "CRITIC_REFINING",
+          message: `Adjusted for bracket ${requestedBracket}: ${ceiling.changes.slice(0, 3).join("; ")}${ceiling.changes.length > 3 ? "…" : ""}`,
+        });
+        // Swapping and still being over is the failure mode that shipped a
+        // bracket-4 Florian against a request of 3: the old code only warned on
+        // a no-op, so an applied-but-useless swap said nothing at all.
+        if (ceiling.outcome && !ceiling.outcome.contained) {
+          console.warn(
+            `[bracket-ceiling] applied ${ceiling.changes.length} swap(s) but still measures ${
+              ceiling.outcome.measuredAfter?.assignedBracket ?? "unknown"
+            } against a request of ${requestedBracket}: ${
+              ceiling.outcome.notes.join("; ") || "no reason reported"
+            }`,
+          );
+        }
+      } else if (ceiling.outcome && !ceiling.outcome.contained) {
+        const why =
+          ceiling.skipped.join("; ") ||
+          ceiling.outcome.notes.join("; ") ||
+          "no eligible swap was available";
+        console.warn(
+          `[bracket-ceiling] measured ${ceiling.outcome.measuredBefore.assignedBracket} against a request of ${requestedBracket} and changed nothing: ${why}`,
+        );
+      }
+    }
+
+
+      // Resolve the actual post-critic spells and lands after every budget
+      // and bracket correction. Nothing changes after the final grading.
+      if(!userInputs.inventoryConstraints?.length){
+        const architecture=retrievalContract?.landPlan?.architecture;
+        const minBasics=Array.isArray(architecture)?architecture.reduce((n,row)=>
+          /\bbasics?\b/i.test(String(row?.role??"").replaceAll("_"," "))?n+Math.max(0,Number(row.count)||0):n,0):0;
+        const tune=tuneBuildMana({deck:deckForReview,catalog:args.catalog,landPool:retrieval.landPool,
+          prohibitedOracleIds:retrieval.prohibitedOracleIds,previous:criticVerdict.appliedSwaps,
+          preferences:[userInputs.deckPreferences,userInputs.deckTheme,userInputs.playstyle].join(" "),
+          budget:await priceManaChanges(deckForReview,assessBudget),minBasics,
+          accepts:deck=>deckValidator.validate(deck).validation.pass});
+        if(tune.swaps.length){
+          deckForReview=tune.deck;
+          criticVerdict={...criticVerdict,appliedSwaps:[...criticVerdict.appliedSwaps,...tune.swaps]};
+          await appendSolDirectedBuildActivityV111({buildId:job.buildId,status:"CRITIC_REFINING",
+            message:"Rebalanced land sources before grading. "+tune.changes.join(", ")});
+        }
+      }
+      deckForReview = pruneDraft(reconcileRoles(deckForReview,retrieval.candidateDictionary), removedNames([...priorNames],deckForReview));
+      validation = deckValidator.validate(deckForReview).validation;
+    }
+    await prepareForReview();
     await setStatus("HEAD_PROFESSOR_REVIEW");
     const deckPreferencesConstrained = isDeckPreferencesSetConstrained(userInputs.deckPreferences ?? "");
     let headProfessor = await runSolDirectedHeadProfessorWholeDeckV111({
@@ -1202,6 +1342,7 @@ export async function runSolDirectedCommanderBuild(
       if (modelCalls.length >= MAX_MODEL_CALLS) break;
 
       const repairCritic = await runSolDirectedCriticV111({
+        catalog:args.catalog,
         deck: deckForReview,
         architectRawPlan,
         retrievalContract,
@@ -1294,6 +1435,7 @@ export async function runSolDirectedCommanderBuild(
       if (modelCalls.length >= MAX_MODEL_CALLS) break;
 
       await setStatus("HEAD_PROFESSOR_REVIEW");
+      await prepareForReview();
       headProfessor = await runSolDirectedHeadProfessorWholeDeckV111({
         deck: deckForReview,
         architectRawPlan,
@@ -1330,7 +1472,8 @@ export async function runSolDirectedCommanderBuild(
           prohibitedOracleIds: retrieval.prohibitedOracleIds,
           professorVerdict: headProfessor.verdict,
         });
-        if (lastChanceLand.repairs.length > 0) {
+        // Don't ship an ungraded mana base when the final review cannot run.
+        if (lastChanceLand.repairs.length > 0 && modelCalls.length < MAX_MODEL_CALLS) {
           deckForReview = lastChanceLand.deck;
           validation = lastChanceLand.validation;
           await appendSolDirectedBuildActivityV111({
@@ -1338,27 +1481,26 @@ export async function runSolDirectedCommanderBuild(
             status: "HEAD_PROFESSOR_REVIEW",
             message: `Final land repair: ${lastChanceLand.repairs.slice(0, 3).join("; ")}${lastChanceLand.repairs.length > 3 ? "…" : ""}`,
           });
-          if (modelCalls.length < MAX_MODEL_CALLS) {
-            await setStatus("HEAD_PROFESSOR_REVIEW");
-            headProfessor = await runSolDirectedHeadProfessorWholeDeckV111({
-              deck: deckForReview,
-              architectRawPlan,
-              retrievalContract,
-              validation,
-              commander,
-              bracket: args.bracket,
-              playstyle: userInputs.playstyle,
-              deckTheme: userInputs.deckTheme || undefined,
-              winPreference: userInputs.winPreference || undefined,
-              commanderStyle: userInputs.commanderStyle,
-              deckPreferences: userInputs.deckPreferences,
-              catalog: args.catalog,
-              onFeed: createSolDirectedAgentFeed({ buildId: job.buildId, status: "HEAD_PROFESSOR_REVIEW" }),
-            });
-            modelCalls.push(headProfessor.record);
-            considerBestGraded();
-            await restoreBestGradedIfBetter();
-          }
+          await setStatus("HEAD_PROFESSOR_REVIEW");
+          await prepareForReview();
+          headProfessor = await runSolDirectedHeadProfessorWholeDeckV111({
+            deck: deckForReview,
+            architectRawPlan,
+            retrievalContract,
+            validation,
+            commander,
+            bracket: args.bracket,
+            playstyle: userInputs.playstyle,
+            deckTheme: userInputs.deckTheme || undefined,
+            winPreference: userInputs.winPreference || undefined,
+            commanderStyle: userInputs.commanderStyle,
+            deckPreferences: userInputs.deckPreferences,
+            catalog: args.catalog,
+            onFeed: createSolDirectedAgentFeed({ buildId: job.buildId, status: "HEAD_PROFESSOR_REVIEW" }),
+          });
+          modelCalls.push(headProfessor.record);
+          considerBestGraded();
+          await restoreBestGradedIfBetter();
         }
       }
 
@@ -1408,152 +1550,16 @@ export async function runSolDirectedCommanderBuild(
       }
     }
 
-    // One validator over the build's context, so the terminal gate and anything
-    // that mutates ahead of it cannot disagree about which cards are allowed.
-    // It holds the candidate dictionary by reference, which is what lets the
-    // bracket attainment pass register an addition and have it accepted.
-    const deckValidator = createDeckValidatorV111({
-      catalog: args.catalog,
-      contract: retrievalContract,
-      candidateDictionary: retrieval.candidateDictionary,
-      landPool: retrieval.landPool,
-      identityLedger: constructorIdentityLedger,
-      prohibitedOracleIds: retrieval.prohibitedOracleIds,
-    });
-
-    // Because the two passes below run after the review, whatever they swap can
-    // leave the review describing cards the shipped deck no longer holds.
-    const finalBracketSwaps: string[] = [];
-
-    // Last mutation before the terminal gate, deliberately. An earlier placement
-    // measured a deck that later repair passes went on to change, so the pass
-    // silently did nothing while the shipped deck stayed a bracket short. Here
-    // it measures what actually ships, and nothing can undo it.
-    if (isProfessorSolDirectedBracketAttainmentEnabled() && requestedBracket != null) {
-      const attainment = await applyBracketAttainmentV111({
-        deck: deckForReview,
-        catalog: args.catalog,
-        candidateDictionary: retrieval.candidateDictionary,
-        requestedBracket,
-        prohibitedOracleIds: retrieval.prohibitedOracleIds,
-      });
-      if (attainment.changes.length > 0) {
-        finalBracketSwaps.push(...attainment.changes);
-        deckForReview = attainment.deck;
-        // Registered in place so every later consumer — validation, the proof
-        // chain, the saved artifacts — sees the same allowed-card set. The
-        // validator rejects any nonland missing from this dictionary.
-        for (const [oracleId, facts] of Object.entries(attainment.candidateDictionary)) {
-          retrieval.candidateDictionary[oracleId] = facts;
-        }
-        await appendSolDirectedBuildActivityV111({
-          buildId: job.buildId,
-          status: "CRITIC_REFINING",
-          message: `Bracket ${requestedBracket} reached: ${attainment.changes.slice(0, 3).join("; ")}${attainment.changes.length > 3 ? "…" : ""}`,
-        });
-      } else if (attainment.outcome && !attainment.outcome.attained) {
-        // A silent no-op is how the first live run hid a real placement bug.
-        const why =
-          attainment.skipped.join("; ") ||
-          attainment.outcome.notes.join("; ") ||
-          "no eligible swap was available";
-        console.warn(
-          `[bracket-attainment] measured ${attainment.outcome.measuredBefore.assignedBracket} against a request of ${requestedBracket} and changed nothing: ${why}`,
-        );
-      }
-    }
-
-    // The opposite correction, and mutually exclusive with the one above: a deck
-    // is either under the requested bracket or over it, never both. Attainment
-    // runs first so that if it overshoots, this pass sees the overshoot and
-    // trims it, rather than the two passes disagreeing about the final deck.
-    if (isProfessorSolDirectedBracketCeilingEnabled() && requestedBracket != null) {
-      const ceiling = await applyBracketCeilingV111({
-        deck: deckForReview,
-        catalog: args.catalog,
-        candidateDictionary: retrieval.candidateDictionary,
-        requestedBracket,
-      });
-      if (!ceiling.outcome?.contained || ceiling.skipped.length > 0) {
-        const evidence = ceiling.outcome?.measuredAfter ?? ceiling.outcome?.measuredBefore;
-        const reason = evidence?.determiningSignals.flatMap(signal=>signal.evidence.map(c=>c.name)).slice(0,5).join(", ");
-        await appendSolDirectedBuildActivityV111({
-          buildId: job.buildId,
-          status: "CRITIC_REFINING",
-          message: `Review this draft before playing. Requested bracket ${requestedBracket} could not be confirmed.${reason ? " Check "+reason+"." : ""}`,
-        });
-      }
-      if (ceiling.changes.length > 0) {
-        finalBracketSwaps.push(...ceiling.changes);
-        // No dictionary registration: every replacement came from the dictionary.
-        deckForReview = ceiling.deck;
-        await appendSolDirectedBuildActivityV111({
-          buildId: job.buildId,
-          status: "CRITIC_REFINING",
-          message: `Adjusted for bracket ${requestedBracket}: ${ceiling.changes.slice(0, 3).join("; ")}${ceiling.changes.length > 3 ? "…" : ""}`,
-        });
-        // Swapping and still being over is the failure mode that shipped a
-        // bracket-4 Florian against a request of 3: the old code only warned on
-        // a no-op, so an applied-but-useless swap said nothing at all.
-        if (ceiling.outcome && !ceiling.outcome.contained) {
-          console.warn(
-            `[bracket-ceiling] applied ${ceiling.changes.length} swap(s) but still measures ${
-              ceiling.outcome.measuredAfter?.assignedBracket ?? "unknown"
-            } against a request of ${requestedBracket}: ${
-              ceiling.outcome.notes.join("; ") || "no reason reported"
-            }`,
-          );
-        }
-      } else if (ceiling.outcome && !ceiling.outcome.contained) {
-        const why =
-          ceiling.skipped.join("; ") ||
-          ceiling.outcome.notes.join("; ") ||
-          "no eligible swap was available";
-        console.warn(
-          `[bracket-ceiling] measured ${ceiling.outcome.measuredBefore.assignedBracket} against a request of ${requestedBracket} and changed nothing: ${why}`,
-        );
-      }
-    }
-
-    // The review was written before the swaps above, so it can now be wrong
-    // about the deck. Restate only what went stale; a build whose swaps touched
-    // nothing the review mentioned makes no model call here.
-    // Wrapped because this is cosmetic relative to the deck: a graded, valid 99
-    // must still ship if the restatement misbehaves. An early version threw here
-    // and discarded an otherwise finished B+ build.
-    if (finalBracketSwaps.length > 0) {
-      try {
-        const restatement = await restateVerdictForFinalDeckV1({
-          verdict: headProfessor.verdict,
-          finalDeck: deckForReview,
-          swaps: finalBracketSwaps,
-          catalog: args.catalog,
-          onFeed: createSolDirectedAgentFeed({ buildId: job.buildId, status: "HEAD_PROFESSOR_REVIEW" }),
-        });
-        if (restatement) {
-          headProfessor = { ...headProfessor, verdict: restatement.verdict, grounding: restatement.grounding };
-          await appendSolDirectedBuildActivityV111({
-            buildId: job.buildId,
-            status: "HEAD_PROFESSOR_REVIEW",
-            message: `Review restated for the final decklist: ${restatement.staleCards.join(", ")} had been replaced after grading.`,
-          });
-        } else {
-          const stale = headProfessor.grounding?.descriptiveViolations ?? [];
-          if (stale.length > 0) {
-            await appendSolDirectedBuildActivityV111({
-              buildId: job.buildId,
-              status: "HEAD_PROFESSOR_REVIEW",
-              message: describeUnresolvedStaleReviewV1([...new Set(stale.map((v) => v.cited))]),
-            });
-          }
-        }
-      } catch (err) {
-        console.warn(`[verdict-restatement] skipped after ${finalBracketSwaps.length} swap(s):`, err);
-      }
-    }
-
     const shippable = deckValidator.validate(deckForReview);
-    headProfessor.verdict = {...headProfessor.verdict, evidence:evidenceForList({deck:shippable.deck,catalog:args.catalog})};
+    const budget=await assessBudget(shippable.deck);
+    const budgetNames = budget.unknown.filter(n=> budget.limits.Total?.max!=null ||
+      (shippable.deck.lands.some(c=>c.name===n)?budget.limits.Lands:budget.limits.Nonlands)?.max!=null);
+    if(budget.excess.length || budgetNames.length) {
+      const reason=budget.excess.length ? budget.excess.map(k=>k+" $"+(budget.amounts[k]/100).toFixed(2)+" exceeds $"+(budget.limits[k]!.max!/100).toFixed(2)).join(", ") :
+        "No price for "+budgetNames.slice(0,5).join(", ");
+      return fail("VALIDATION_FAILED", "Budget check failed. "+reason+". Adjust the limits or try another build.");
+    }
+    headProfessor.verdict = {...headProfessor.verdict, budget, evidence:evidenceForList({deck:shippable.deck,catalog:args.catalog})};
     validation = shippable.validation;
     if (!validation.pass) {
       const nonlandCount = shippable.deck.nonlands.length;
@@ -1592,10 +1598,11 @@ export async function runSolDirectedCommanderBuild(
       constructorRaw: constructor.record.rawResponse,
       canonicalizedDeck: shippable.deck,
       validation,
-      headProfessorInputDeck: shippable.deck,
+      headProfessorInputDeck: headProfessor.reviewedDeck,
       headProfessorResponse: headProfessor.verdict,
     });
 
+    if(!proofChain.headProfessorDeckMatch) return fail("VALIDATION_FAILED", "The list changed after grading. Review again before publishing.");
     const nonlandCount = shippable.deck.nonlands.length;
     const landCount = shippable.deck.lands.reduce((s, l) => s + l.copies, 0);
 

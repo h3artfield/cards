@@ -48,7 +48,7 @@ const TOKEN_NAME =
 const DOUBLE_SIDED_TOKEN = /\s\/\/\s|\bdouble[- ]sided token\b/i;
 const COMPOSITE_NAME = /\s-\s|\bpaired with\b|\bsurge foil\)\s*$/i;
 const SECRET_LAIR_CROSSOVER =
-  /recyclops|slash clone|eco-friendly|rainbow foil\)/i;
+  /recyclops|slash clone|eco-friendly/i;
 
 function normalizedBlob(item: InventoryItem): string {
   return `${item.productName ?? ""} ${item.displayName ?? ""}`.toLowerCase();

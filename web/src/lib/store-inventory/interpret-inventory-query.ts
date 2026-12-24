@@ -172,7 +172,15 @@ function restoreCatalogFilters(query:string, patch:InterpretedPatch, pool:Search
   if(subtypes.size){patch.typeLine=[...subtypes][0];patch.typeLinePartial=false}
 }
 
-export function validatedAccountSearch(query: string, filters: unknown, ceilingCents?: number | null, pool?: SearchCatalog) {
+export function validatedAccountSearch(query: string, filters: unknown, ceilingCents?: number | null, pool?: SearchCatalog, binder=false) {
+  // Strip illustrator terms first. An artist's surname can itself be a card
+  // title, colour, rarity or creature type, and must never become a second filter.
+  const artistToken = binder ? query.match(/\bartist:\s*(?:"([^"]{1,160})"|“([^”]{1,160})”|([^\s"]{1,80}))/i) : null;
+  const artist = artistToken?.slice(1).find(Boolean)?.trim();
+  const artistSort = binder && /\bsort:artist\b/i.test(query);
+  if (artistToken) query = query.replace(artistToken[0]," ");
+  if (artistSort) query = query.replace(/\bsort:artist\b/ig," ");
+  query = query.trim();
   const read = patchFromModelReply(filters);
   const patch = read?.patch ?? fallbackInterpretation(query).patch;
   if (read) {
@@ -191,11 +199,19 @@ export function validatedAccountSearch(query: string, filters: unknown, ceilingC
     }
   }
   if(pool?.length)restoreCatalogFilters(query,patch,pool);
+  if(artist) {
+    patch.artist=artist;
+    if(patch.q?.trim().toLowerCase()===artist.toLowerCase())patch.q="";
+  }
+  if(artistSort)patch.sortByArtist=true;
   if (ceilingCents != null) patch.listPriceMax = Math.min(patch.listPriceMax ?? Infinity, ceilingCents / 100);
   return patch;
 }
 
 export type InterpretedPatch = ClerkBrowseFilterPatch & {
+  /** Binder-specific printing metadata, kept out of generic store search. */
+  artist?: string;
+  sortByArtist?: boolean;
   sortBy?: (typeof SORTS)[number];
   rarityAny?: string[];
   finish?: "foil" | "nonfoil";

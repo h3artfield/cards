@@ -1,0 +1,16 @@
+.pw .pc-discussion{border-block:1px solid #8292a653;padding:14px 0;margin:12px 0;min-width:0}
+.pw .pc-picks{display:flex;gap:6px;flex-wrap:wrap}
+.pw .pc-picks button{font:600 13px/1.4 system-ui;text-align:left;display:flex;align-items:center;gap:7px;max-width:100%;overflow-wrap:anywhere;color:#e7f1fa;background:#182938;border:1px solid #46596a;border-radius:9px;padding:8px 11px;cursor:pointer}
+.pw .pc-picks button span{font-variant-numeric:tabular-nums;opacity:.8}
+.pw .pc-picks button[aria-pressed=true]{background:#ffc280;border-color:#ffd39e;color:#291600}
+.pw .pc-picks button:is(:hover,:focus-visible){border-color:#ffc280;box-shadow:0 2px 10px #10131c33}
+.pw .pc-reading{background:#101f2d;color:#f2f7fb;border-radius:14px;padding:14px;box-shadow:inset 0 1px 0 #ffffff15,0 4px 12px #0002;display:grid;grid-template-columns:clamp(112px,22%,175px) minmax(0,1fr);gap:18px;margin:16px 0;align-items:center}
+[data-storefront=light] .pw .pc-reading{background:#fffaf2;color:#2d2118}
+.pw .pc-reading :is(h4,strong,span,.pc-oracle){color:inherit}
+.pw .pc-reading img{display:block;width:100%;border-radius:5%;box-shadow:0 6px 14px #0004;aspect-ratio:488/680;object-fit:contain}
+.pw .pc-reading h4{font-size:1.24rem;line-height:1.15;margin:5px 0;overflow-wrap:anywhere}
+.pw .pc-reading strong,.pw .pc-reading span{font-size:.9rem;line-height:1.45}
+.pw .pc-oracle{font-size:1rem;line-height:1.55;white-space:pre-line;margin-top:8px;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){.pw .pc-reading img{animation:pc-appear .22s ease-out}.pw .pc-picks button{transition:border-color .15s,box-shadow .15s}}
+@keyframes pc-appear{from{opacity:.5;transform:translateY(4px)}}
+@media(max-width:580px){.pw .pc-reading{display:block}.pw .pc-reading a{float:left;width:32%;margin:0 12px 8px 0}.pw .pc-reading:after{display:block;content:"";clear:both}.pw .pc-picks button{min-height:40px}}

@@ -1,4 +1,5 @@
 "use client";
+import {useCustomer} from "@/context/CustomerContext";
 
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
@@ -103,6 +104,8 @@ function sleep(ms: number) {
 const pendingStartInflight = new Set<string>();
 
 export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
+  const {customer,loading:authLoading}=useCustomer();
+  const handoff=JSON.stringify([slug,customer?.id]);
   const router = useRouter();
   const searchParams = useSearchParams();
   const buildIdParam = searchParams.get("buildId");
@@ -125,49 +128,53 @@ export function ProfessorSolDirectedBuildApp({ slug }: { slug: string }) {
   }, [apiBase, buildId]);
 
   useEffect(() => {
-    if (!startPending || buildIdParam) return;
-    const inflightKey = `${slug}:start`;
-    if (pendingStartInflight.has(inflightKey)) return;
-    pendingStartInflight.add(inflightKey);
+    if (!startPending || buildIdParam || authLoading) return;
+    let cancelled=false;
+    const frame=requestAnimationFrame(()=>{
+      const inflightKey = `${handoff}:start`;
+      if (pendingStartInflight.has(inflightKey)) return;
+      pendingStartInflight.add(inflightKey);
 
-    const pending = readSolDirectedPendingBuild(slug);
-    if (!pending) {
-      pendingStartInflight.delete(inflightKey);
-      setError("No build in progress — start a new deck from the setup page.");
-      setLoading(false);
-      return;
-    }
-
-    setPendingCommanderName(pending.commanderName);
-    setLoading(false);
-
-    void (async () => {
-      try {
-        const res = await fetch(apiBase, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ start: pending }),
-        });
-        const data = (await res.json()) as BuildView & { error?: string };
-        if (!res.ok) throw new Error(data.error ?? "Failed to start build");
-        clearSolDirectedPendingBuild(slug);
-        setBuildId(data.job.buildId);
-        setView(data);
-        router.replace(`/s/${slug}/inventory/professor/build?buildId=${data.job.buildId}`);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Unknown error");
-      } finally {
+      const pending = readSolDirectedPendingBuild(handoff);
+      if (!pending) {
         pendingStartInflight.delete(inflightKey);
+        setError("No build in progress — start a new deck from the setup page.");
+        setLoading(false);
+        return;
       }
-    })();
-  }, [apiBase, buildIdParam, router, slug, startPending]);
+
+      setPendingCommanderName(pending.commanderName);
+      setLoading(false);
+
+      void (async () => {
+        try {
+          const res = await fetch(apiBase, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ start: pending }),
+          });
+          const data = (await res.json()) as BuildView & { error?: string };
+          if (!res.ok) throw new Error(data.error ?? "Failed to start build");
+          clearSolDirectedPendingBuild(handoff);
+          if(cancelled)return;
+          setBuildId(data.job.buildId);
+          setView(data);
+          router.replace(`/s/${slug}/inventory/professor/build?buildId=${data.job.buildId}`);
+        } catch (e) {
+          if(!cancelled)setError(e instanceof Error ? e.message : "Unknown error");
+        } finally {
+          pendingStartInflight.delete(inflightKey);
+        }
+      })();
+    });
+    return ()=>{cancelled=true;cancelAnimationFrame(frame)};
+  }, [apiBase, buildIdParam, router, slug, startPending, authLoading, handoff]);
 
   useEffect(() => {
     if (!buildId) return;
 
     let cancelled = false;
-    setLoading(true);
     void (async () => {
       try {
         let current = await poll();

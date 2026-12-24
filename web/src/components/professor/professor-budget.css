@@ -1,0 +1,9 @@
+.brew-spend{min-width:0;display:grid;gap:.85rem;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:16px;padding:1rem;background:color-mix(in srgb,currentColor 3%,transparent);box-shadow:0 6px 16px #1009000c,inset 0 1px 1px #fff1;font-size:.92rem}
+.brew-spend legend{padding:0 .4rem;font-weight:700}
+.brew-spend p{font-size:.85rem;line-height:1.5;margin:0;color:inherit}
+.budget-part,.budget-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.budget-part strong{grid-column:1/-1}.budget-part label{display:grid;gap:.3rem;min-width:0;font-size:.82rem}
+.budget-part input{min-width:0;width:100%;accent-color:#ed863e}.budget-part input[type=number],.budget-tabs button{border:1px solid color-mix(in srgb,currentColor 28%,transparent);padding:.6rem;border-radius:9px;color:inherit;background:transparent;font-size:1rem}
+.budget-tabs button{font-size:.9rem;cursor:pointer}.budget-tabs button[aria-pressed=true]{background:#f89a48;color:#221404;border-color:#d47530;font-weight:650}
+.budget-option input{accent-color:#ed863e;vertical-align:middle}
+.budget-receipt{display:flex;justify-content:space-between;gap:.45rem}

@@ -43,7 +43,7 @@ export type NewStockEvidence = {
   rows: StockRow[];
 };
 
-const LANGUAGE_SUFFIX = /-(it|ja|de|fr|es|pt|ko|ru|zhs|zht|en|ph)$/i;
+const LANGUAGE_SUFFIX = /-(it|ja|zh|de|fr|es|pt|ko|ru|zhs|zht|en|ph)$/i;
 const NAMED_TREATMENTS = ["surge", "etched", "galaxy", "textured", "confetti", "ripple", "raised", "halo", "step", "rainbow"];
 const PLAIN_ENDINGS = new Set(["nm", "lp", "mp", "hp", "dmg", "sealed"]);
 const WEAR_GRADES: Array<[RegExp, string]> = [

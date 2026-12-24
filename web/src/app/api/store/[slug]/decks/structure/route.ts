@@ -7,7 +7,8 @@ import { getSolDirectedBuildJobV111 } from "@/lib/deck-synthesis/professor-sol-d
 import { rosterFromEditableDeck } from "@/lib/professor-deck-editor/deck-list-v1";
 import { createEditableDeckFromBuildV1, editableDeckIdV1 } from "@/lib/professor-deck-editor/from-build-v1";
 import { getEditableDeckV1 } from "@/lib/professor-deck-editor/store-v1";
-import { structureScore } from "@/lib/professor-deck-editor/structure-server";
+import { parseBrief } from "@/lib/professor-deck-editor/deck-fit";
+import { deckScores } from "@/lib/professor-deck-editor/structure-server";
 import { mainboardLibraryCountV1 } from "@/lib/professor-deck-editor/types-v1";
 import { authorizeDeckEditorV1 } from "../../professor/deck-editor/authorize";
 
@@ -76,8 +77,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       response.headers.set("Cache-Control", "private, no-store");
       return response;
     }
+    const preference=req.headers.get("X-Deck-Fit");
+    let brief=null;
+    if(preference){
+      try{brief=parseBrief(decodeURIComponent(preference))}catch{ /* Invalid header */ }
+      if(!brief)return jsonError("Choose a valid deck theme.",400);
+    }
+    const result=await deckScores(deck,brief);
     const response = jsonOk({
-      score: await structureScore(deck),
+      score:result?.score??null,
+      fit:result?.fit??null,
       ...(unopened
         ? { roster: rosterFromEditableDeck(deck), colorIdentity, libraryCount: mainboardLibraryCountV1(deck) }
         : {}),

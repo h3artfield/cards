@@ -1,3 +1,4 @@
+import { bracketReplacement } from "./professor-review-integrity";
 /**
  * Applies the bracket ceiling plan to a real sol-directed deck.
  *
@@ -202,15 +203,7 @@ export async function applyBracketCeilingV111(args: {
     }
 
     const outgoing = nonlands[index]!;
-    nonlands[index] = {
-      ...outgoing,
-      oracleId: facts.oracleId,
-      name: facts.name,
-      typeLine: facts.typeLine,
-      // Inherited so the architect's per-requirement counts still add up.
-      primaryArchitectRequirement: outgoing.primaryArchitectRequirement,
-      whyInThisDeck: `Swapped in to keep the deck at bracket ${args.requestedBracket}, replacing ${outgoing.name}.`,
-    };
+    nonlands[index] = bracketReplacement(outgoing, facts);
     changes.push(`${outgoing.name} → ${facts.name}`);
   }
 

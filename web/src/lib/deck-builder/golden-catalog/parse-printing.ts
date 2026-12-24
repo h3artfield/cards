@@ -85,6 +85,8 @@ export function parsePrintingFromBulk(
     colorIdentity: (raw.color_identity as string[]) ?? [],
     colors: legacy?.colors,
     typeLine: String(raw.type_line ?? ""),
+    power: legacy?.power,
+    toughness: legacy?.toughness,
     oracleText: legacy?.oracleText,
     manaCost: raw.mana_cost as string | undefined,
     cmc: Number(raw.cmc ?? 0),

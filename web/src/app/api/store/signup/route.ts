@@ -1,11 +1,13 @@
 import { NextRequest } from "next/server";
-import { jsonOk, jsonError, handleRouteError } from "@/lib/api-utils";
+import { jsonOk, jsonError } from "@/lib/api-utils";
 import {
   attachSessionCookie,
+  SignupConflict,
+  SignupInputError,
+  SignupPending,
   createStoreOwnerSession,
   createStoreSignupCheckout,
 } from "@/lib/stripe/store-signup";
-import { dataStore } from "@/lib/storage/data-store";
 import { ensureSeedData } from "@/lib/storage/ensure-seed";
 
 export async function POST(req: NextRequest) {
@@ -14,6 +16,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     const result = await createStoreSignupCheckout({
+      campaign:body.campaign,
       storeName: String(body.storeName ?? ""),
       ownerName: String(body.ownerName ?? ""),
       email: String(body.email ?? ""),
@@ -24,21 +27,13 @@ export async function POST(req: NextRequest) {
       storeSlug: body.storeSlug != null ? String(body.storeSlug) : undefined,
     });
 
-    const adminUser = await dataStore.getAdminUserByEmail(
-      String(body.email ?? "")
-        .trim()
-        .toLowerCase(),
-    );
-    if (!adminUser) {
-      return jsonError("Account was created but login could not be established", 500);
-    }
-
-    const token = createStoreOwnerSession(result.storeId, adminUser.id, adminUser.email);
-    const response = jsonOk(result);
+    const token = createStoreOwnerSession(result.storeId, result.ownerId, result.email);
+    const response = jsonOk({ checkoutUrl: result.checkoutUrl, storeId: result.storeId });
     return attachSessionCookie(response, token);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Signup failed";
-    if (message.includes("already")) return jsonError(message, 409);
-    return handleRouteError(err);
+    if (err instanceof SignupConflict) return jsonError(err.message, 409);
+    if (err instanceof SignupInputError) return jsonError(err.message, 400);
+    if (err instanceof SignupPending) return jsonError(err.message, 503);
+    return jsonError("Signup could not be confirmed. If you already started, try logging in before retrying.", 503);
   }
 }

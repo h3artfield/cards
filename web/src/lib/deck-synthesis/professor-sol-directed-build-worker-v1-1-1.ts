@@ -36,6 +36,8 @@ export function runArgsFromJobV111(job: SolDirectedBuildJobRecordV111, catalog: 
     bracket: job.bracket,
     playstyle: job.playstyle,
     deckTheme: job.deckTheme,
+    fitPriority: job.userInputs.fitPriority,
+    fitRequest: job.userInputs.fitRequest,
     winPreference: job.winPreference,
     commanderStyle: job.commanderStyle,
     deckPreferences: job.userInputs.deckPreferences,
@@ -84,12 +86,19 @@ export function kickSolDirectedBuildWorkerV111(
 }
 
 export function publicSolDirectedJobViewV111(view: SolDirectedBuildJobViewV111) {
+  const deck=view.result?.constructedDeck;
+  const publicDeck=deck&&view.result?.reviewPending ? {...deck,
+    primaryWinPaths:[],secondaryWinPaths:[],expectedPlayPattern:"",structuralNecessities:[],replaceableFlex:[],
+    nonlands:deck.nonlands.map(c=>({...c,primaryRole:c.typeLine,secondaryRoles:[],packageMembership:[],whyInThisDeck:""}))
+  }:deck ? {...deck,primaryWinPaths:view.result?.headProfessor?.evidence?.sequences.map(line=>line.title)??[],
+    secondaryWinPaths:[],expectedPlayPattern:view.result?.headProfessor?.earlyMidLateGameAssessment??""}:deck;
   return {
     solDirected: true as const,
-    job: view.job,
+    job: view.result?.reviewPending ? {...view.job,finalGrade:null,finalClassification:null} : view.job,
     result: view.result
       ? {
           buildId: view.result.buildId,
+          reviewPending:view.result.reviewPending,
           status: view.result.status,
           commander: {
             name: view.result.commander?.name ?? view.job.commanderName,
@@ -97,9 +106,9 @@ export function publicSolDirectedJobViewV111(view: SolDirectedBuildJobViewV111) 
             colorIdentity: [...(view.result.commander?.colorIdentity ?? [])],
           },
           userInputs: view.result.userInputs,
-          architectPlan: view.result.architectPlan,
+          architectPlan: view.result.reviewPending ? null : view.result.architectPlan,
           retrievalSummary: view.result.retrievalSummary,
-          constructedDeck: view.result.constructedDeck,
+          constructedDeck: publicDeck,
           validation: view.result.validation
             ? {
                 pass: view.result.validation.pass,
@@ -108,15 +117,15 @@ export function publicSolDirectedJobViewV111(view: SolDirectedBuildJobViewV111) 
                 legacyHeuristicAudit: view.result.validation.legacyHeuristicAudit,
               }
             : null,
-          critic: view.result.critic,
-          headProfessor: view.result.headProfessor,
+          critic: view.result.reviewPending ? null : view.result.critic,
+          headProfessor: view.result.reviewPending?null:view.result.headProfessor,
           telemetry: view.result.telemetry,
           failureCode: view.result.failureCode,
           failureMessage: view.result.failureMessage,
           professorRepairApplied: view.result.professorRepairApplied,
           deckScore: view.result.deckScore ?? null,
           deckEnrichment: view.result.deckEnrichment ?? null,
-          suggestedSwaps: view.result.suggestedSwaps ?? null,
+          suggestedSwaps: view.result.reviewPending?null:view.result.suggestedSwaps ?? null,
         }
       : undefined,
   };

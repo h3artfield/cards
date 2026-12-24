@@ -6,6 +6,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import readline from "node:readline";
 import type { SemanticMapClusterSummary, SemanticMapManifest, SemanticMapPoint } from "./types";
 import { join } from "node:path";
+import { paperCatalog } from "../deck-builder/paper-catalog";
 import { SEMANTIC_VISUALIZATION_DIR, semanticMapArtifactPath } from "./artifact-paths";
 
 type NeighborRow = {
@@ -38,7 +39,7 @@ export function loadSemanticMapManifest(): SemanticMapManifest {
   cachedManifest.populationCount=loadSemanticMapPoints().length;
   if(atlasAvailable()){
     cachedManifest.embeddingVersion="oracle-tfidf-actions-v2";
-    cachedManifest.disclaimer="3D proximity estimates local similarity. Compare uses cosine distance across all 6,069 features. Gameplay links require separate rules evidence.";
+    cachedManifest.disclaimer="3D proximity estimates local similarity among paper cards. Compare uses cosine distance across the full feature set. Gameplay links require separate rules evidence.";
     cachedManifest.label="Professor · Card atlas";
     cachedManifest.generatedAt=statSync(join(SEMANTIC_VISUALIZATION_DIR,"professor-v2-geometry.gz")).mtime.toISOString();
     cachedManifest.projectionVersion="umap-3d-refined-v2";
@@ -51,20 +52,20 @@ export function loadSemanticMapManifest(): SemanticMapManifest {
 export function loadSemanticMapPoints(): SemanticMapPoint[] {
   if (cachedPoints) return cachedPoints;
   const buf = gunzipSync(readFileSync(semanticMapArtifactPath("points")));
-  cachedPoints = JSON.parse(buf.toString("utf8")) as SemanticMapPoint[];
+  const { paper, commanders } = paperCatalog();
+  cachedPoints = (JSON.parse(buf.toString("utf8")) as SemanticMapPoint[]).filter(p=>paper.has(p.oracleId));
   cachedPointsById = new Map(cachedPoints.map((p) => [p.oracleId, p]));
   for (const [id,roles] of overlayLabels) {
     const p=cachedPointsById.get(id);
     if (p && !p.structuralInvalid) p.derivedRoles=[...new Set([...p.derivedRoles,...roles])];
   }
   for(const {point} of extraRows){
-    if(cachedPointsById.has(point.oracleId))continue;
+    if(!paper.has(point.oracleId)||cachedPointsById.has(point.oracleId))continue;
     projectedIds.add(point.oracleId);
     cachedPoints.push(point);
     cachedPointsById.set(point.oracleId,point);
   }
-  const eligible=new Set(overlay.commanders);
-  for(const p of cachedPoints)p.commanderEligible=eligible.has(p.oracleId);
+  for(const p of cachedPoints)p.commanderEligible=commanders.get(p.oracleId)?.commanderClassification.canBeSoleCommander === true;
   placeCards(cachedPoints);
   cachedNameIndex = new Map();
   for (const p of cachedPoints) {
@@ -110,6 +111,16 @@ export async function loadSemanticMapNeighbors(): Promise<
 }
 
 async function readNeighbors(): Promise<NeighborIndex> {
+  const points = new Set(loadSemanticMapPoints().map(p=>p.oracleId));
+  const index = await readRawNeighbors();
+  for (const [id,neighbors] of index) {
+    if (!points.has(id)) index.delete(id);
+    else index.set(id,neighbors.filter(n=>points.has(n.oracleId)));
+  }
+  return index;
+}
+
+async function readRawNeighbors(): Promise<NeighborIndex> {
   if(atlasAvailable())return atlasNeighbors();
   const index: NeighborIndex = new Map();
   for(const {point,neighbors} of extraRows)index.set(point.oracleId,neighbors);
@@ -128,7 +139,8 @@ async function readNeighbors(): Promise<NeighborIndex> {
 
 export function loadSemanticMapClusters(): SemanticMapClusterSummary[] {
   if (cachedClusters) return cachedClusters;
-  if(atlasAvailable()){
+  // Recount both projections after paper filtering, including representatives.
+  {
     const groups=new Map<number,SemanticMapPoint[]>();
     for(const p of loadSemanticMapPoints()){
       const g=groups.get(p.clusterId)??[];g.push(p);groups.set(p.clusterId,g);
@@ -147,13 +159,6 @@ export function loadSemanticMapClusters(): SemanticMapClusterSummary[] {
     }));
     return cachedClusters;
   }
-  const path = semanticMapArtifactPath("clusters");
-  if (!existsSync(path)) {
-    cachedClusters = [];
-    return cachedClusters;
-  }
-  cachedClusters = JSON.parse(readFileSync(path, "utf8")) as SemanticMapClusterSummary[];
-  return cachedClusters;
 }
 
 export function clearSemanticMapArtifactCache(): void {

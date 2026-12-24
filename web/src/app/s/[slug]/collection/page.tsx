@@ -1,5 +1,6 @@
 "use client";
 
+import {StockWatchlist, WatchButton} from "@/components/collection/StockWatchlist";
 import { StorefrontThemeSwitch } from "@/components/StorefrontThemeToggle";
 import "@/components/collection/collection-appearance.css";
 import Link from "next/link";
@@ -34,7 +35,7 @@ import {
   pickDeckCommander,
   type CollectionBinderMode,
 } from "@/lib/collection/collection-binder";
-import { writeSellDraft } from "@/lib/collection/sell-order-draft";
+import {useSaleDraft} from "@/hooks/useSaleDraft";
 import { buildOwnedCardIndex, normalizeCardName } from "@/lib/collection/owned-index";
 import {
   prefillProfessorAroundCard,
@@ -44,8 +45,6 @@ import type { CustomerDeckListEntryV1 } from "@/lib/professor-deck-editor/deck-l
 import {
   COLLECTION_GAME_LABELS,
   parseCollectionGame,
-  readCollectionGame,
-  writeCollectionGame,
   type CollectionGame,
 } from "@/lib/collection/collection-game";
 import {
@@ -60,6 +59,12 @@ import type { CollectionCard } from "@/lib/types";
 export default function CollectionPage() {
   const { slug } = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
+  const watching=searchParams.get("watchlist")==="1";
+  function showWatchlist(open:boolean){
+    const params=new URLSearchParams(searchParams.toString());
+    if(open)params.set("watchlist","1");else params.delete("watchlist");
+    router.replace("/s/"+encodeURIComponent(slug)+"/collection"+(params.size?"?"+params:""),{scroll:false});
+  }
   const sellQuery = searchParams.get("sell");
   const startAtReview = sellQuery === "review";
   const startSell = sellQuery === "start" || startAtReview;
@@ -98,10 +103,7 @@ export default function CollectionPage() {
     setCards(data.cards);
   }, [slug]);
 
-  useEffect(() => {
-    const stored = readCollectionGame(slug);
-    if (stored !== "magic") writeCollectionGame(slug, "magic");
-  }, [slug]);
+  const sale=useSaleDraft(slug,cards);
 
   useEffect(() => {
     if (customerLoading || !customer) return;
@@ -175,7 +177,7 @@ export default function CollectionPage() {
   );
   useEffect(()=>{
     if(!slug||game!=="magic"||loading||searchParams.get("find")!=="professor")return;
-    const key="professor-search:"+slug;
+    const key="professor-search:"+JSON.stringify([slug,customer?.id]);
     try{
       const patch=sessionStorage.getItem(key);
       if(patch){
@@ -185,7 +187,7 @@ export default function CollectionPage() {
         sessionStorage.removeItem(key);
       }
     }catch{/* A stored search is optional. */}
-  },[slug,game,loading,searchParams,inGame,binderPrices,filterByProfessor]);
+  },[slug,customer?.id,game,loading,searchParams,inGame,binderPrices,filterByProfessor]);
   const owned = useMemo(
     () => inGame.filter(isVerifiedBinderCard),
     [inGame],
@@ -266,7 +268,7 @@ export default function CollectionPage() {
         ? args.includeName
         : undefined;
     if (args.professor) {
-      prefillProfessorAroundCard(slug, args.commanderName, include);
+      prefillProfessorAroundCard(JSON.stringify([slug,customer?.id]), args.commanderName, include);
       router.push(professorSetupPath(slug));
       return;
     }
@@ -295,7 +297,6 @@ export default function CollectionPage() {
   function changeGame(next: CollectionGame) {
     const parsed = parseCollectionGame(next);
     setGame(parsed);
-    writeCollectionGame(slug, parsed);
     setSelected(new Set());
     setMode(null);
   }
@@ -337,7 +338,7 @@ export default function CollectionPage() {
       const extras = seed
         .filter((card) => card.id !== commander.id)
         .map((card) => card.displayName);
-      prefillProfessorAroundCard(slug, commander.displayName, extras.length ? extras.join(", ") : undefined);
+      prefillProfessorAroundCard(JSON.stringify([slug,customer?.id]), commander.displayName, extras.length ? extras.join(", ") : undefined);
       router.push(professorSetupPath(slug));
       return;
     }
@@ -456,7 +457,7 @@ export default function CollectionPage() {
           Your binder is tied to your account at this store.
         </p>
         <Link
-          href={`/sign-in?store=${encodeURIComponent(slug)}&return=1`}
+          href={`/sign-in?store=${encodeURIComponent(slug)}&return=1`+(watching?"&redirect="+encodeURIComponent("/s/"+slug+"/collection?watchlist=1"):"")}
           className={`mt-6 block ${authButton} no-underline`}
         >
           Sign in
@@ -508,8 +509,12 @@ export default function CollectionPage() {
             Decks
           </button>
         </div>
-        <StorefrontThemeSwitch labelled />
+        <div className="collection-actions">
+          <WatchButton active={watching} toggle={()=>showWatchlist(!watching)}/>
+          <StorefrontThemeSwitch labelled />
+        </div>
       </header>
+      {watching&&<StockWatchlist key={customer.id+slug} slug={slug} close={()=>showWatchlist(false)}/>}
       <CollectionBinderValue
         slug={slug}
         game={game}
@@ -636,7 +641,7 @@ export default function CollectionPage() {
             setBuildAsk(inGame.filter((card) => selected.has(card.id)))
           }
           onSellSelected={() => {
-            writeSellDraft(slug, [...selected]);
+            sale.replace([...selected]);
             setSelected(new Set());
             setReviewToken((current) => current + 1);
             setMode("sell");

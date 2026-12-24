@@ -20,8 +20,8 @@ const empty=():Envelope=>({revision:0,memory:{messages:[]}});
 const pendingSaves=new Map<string,Promise<void>>();
 const memoryEvent="professor-memory-changed";
 
-export function useResultMemory(slug:string){
-  const url="/api/store/"+encodeURIComponent(slug)+"/professor/memory";
+export function useResultMemory(slug:string,deckId?:string){
+  const url="/api/store/"+encodeURIComponent(slug)+"/professor/memory"+(deckId?"?deck="+encodeURIComponent(deckId):"");
   const state=useRef<Envelope>(empty());
   const generation=useRef(0);
   const clearing=useRef(false);
@@ -145,6 +145,14 @@ export function useResultMemory(slug:string){
   const rememberTurn=useCallback((question:string,reply:string,commander?:string)=>{
     if(question.trim()&&reply?.trim())update(withTurn(state.current.memory,question,reply,commander));
   },[update]);
+  const rememberDeck=useCallback((question:string,reply:string,tools:Tool[]=[])=>{
+    if(!deckId||!question.trim()||!reply.trim())return;
+    const memory=state.current.memory;
+    const next=withTurn(memory,question,reply,undefined,"deck");
+    const swaps=tools.filter(t=>t.type==="swap"&&t.cards.length===2).map(t=>({remove:t.cards[0],add:t.cards[1]}));
+    const clear=/^(?:please )?(?:forget|discard|cancel|clear|drop) (?:all |the |that |my |these )?(?:suggested |proposed )?(?:swaps?|changes?|edits?)[.!? ]*$/i.test(question.trim());
+    update({...next,changes:clear?undefined:swaps.length?nextSuggestions(memory.changes,swaps):memory.changes});
+  },[deckId,update]);
   function begin(){
     show(undefined);recall(undefined);
     const {memory:m,scope}=state.current;
@@ -185,9 +193,9 @@ export function useResultMemory(slug:string){
     <ol>{previous.rows.slice(0,previous.shown).map((p,i)=><li key={i}>{previous.remembered?.includes(i+1)?"★ ":""}{p.printedTitle||p.name} · {p.set?.toUpperCase()} #{p.number}</li>)}</ol>
   </details>;
   const panel=ready&&(m.messages.length||results||notes.length||m.saved||status)?<details className="pa-memory">
-    <summary>Professor memory{results?" · "+(results.tag??results.source)+" · "+results.shown+" shown":""}{status?" · "+status:""}</summary>
+    <summary>{deckId?"Deck memory":"Professor memory"}{results?" · "+(results.tag??results.source)+" · "+results.shown+" shown":""}{status?" · "+status:""}</summary>
     <div>
-      <small>{view.scope?"Shared across this shop, your binder and decks for 30 days after your last update.":"This conversation stays on this page."} Past previews never place an order.</small>
+      <small>{view.scope?(deckId?"Only this deck · last 10 conversations and pinned notes for 30 days after your last update.":"Shared across this shop, your binder and decks for 30 days after your last update."):"This conversation stays on this page."} Past previews never place an order.</small>
       {m.shoppingDraft&&<div><strong>Last shopping preview</strong>
         <p>{m.shoppingDraft.scope==="all decks"?"All decks · "+m.shoppingDraft.copies+" copies":m.shoppingDraft.purpose}
         {m.shoppingDraft.ceilingCents!=null&&" · $"+(m.shoppingDraft.ceilingCents/100).toFixed(2)+" maximum"}</p>
@@ -203,7 +211,7 @@ export function useResultMemory(slug:string){
         {line.role==="user"&&line.content.length<=300&&!notes.includes(line.content)&&<button type="button" onClick={()=>update({...m,notes:readNotes([...notes,line.content])})}>Pin</button>}</p>)}
       {confirm?<><button type="button" onClick={()=>{askClear(false);update({messages:[]},true)}}>Confirm clear</button>
         <button type="button" onClick={()=>askClear(false)}>Cancel</button></>:
-        <button type="button" onClick={()=>askClear(true)}>Clear memory</button>}
+        <button type="button" onClick={()=>askClear(true)}>{deckId?"Clear deck memory":"Clear memory"}</button>}
     </div>
   </details>:null;
   function changeSharing(separate:boolean){
@@ -211,7 +219,7 @@ export function useResultMemory(slug:string){
     if(latest.shoppingDraft?.scope!=="all decks")return;
     update({...latest,shoppingDraft:{...latest.shoppingDraft,copies:separate?"separate":"shared"}});
   }
-  return {eventOrder:m.eventOrder,rememberEvents,changeSharing,capture,begin,action,reminder,history:m.messages,scope:view.scope,ready,rememberTurn,panel,resetKey,invalidate};
+  return {rememberDeck,eventOrder:m.eventOrder,rememberEvents,changeSharing,capture,begin,action,reminder,history:m.messages,scope:view.scope,ready,rememberTurn,panel,resetKey,invalidate};
 }
 
 async function post(slug: string, path: string, body: unknown) {
@@ -331,7 +339,7 @@ function ResultCart({ slug, picks, action }: { slug: string; picks: ResultItem[]
       const fresh = exactCart(picks, offers, lines, tool);
       if (ready.stamp !== JSON.stringify(lines) || JSON.stringify(fresh) !== JSON.stringify(ready.quote))
         throw Error("Your cart or the listing changed. Ask again to refresh the quote.");
-      cart.addMany(fresh.items);
+      if(!await cart.addMany(fresh.items))throw Error("Review your updated cart and try again.");
       finish(true);
     } catch (e) {
       fail(message(e));

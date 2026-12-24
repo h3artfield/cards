@@ -8,9 +8,12 @@ export interface CatalogCard {
   set: string;
   setName?: string;
   collectorNumber: string;
+  artist?: string;
   manaCost?: string;
   cmc: number;
   typeLine: string;
+  power?: string;
+  toughness?: string;
   oracleText?: string;
   keywords?: string[];
   colors?: string[];
@@ -69,6 +72,8 @@ export interface CatalogOracleCard {
   manaCost?: string;
   cmc: number;
   typeLine: string;
+  power?: string;
+  toughness?: string;
   colorIdentity: string[];
   colors?: string[];
   keywords: string[];

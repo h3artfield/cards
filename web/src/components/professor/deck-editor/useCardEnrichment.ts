@@ -1,5 +1,6 @@
 "use client";
 
+import { rememberCredits } from "./usePrintingArtists";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProfessorDeckInventoryEntryV43 } from "@/lib/deck-synthesis/professor-brew-inventory-match-v4-3-v1";
 import type { ProfessorBrewDisplayedPrintingV1 } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
@@ -88,6 +89,7 @@ export function useCardEnrichment(
         all.filter((name) => !requestedImages.current.has(name)),
         requestedImages.current,
         (data) => {
+          if (data.faces) rememberCredits(data.faces);
           if (data.imageUrls) setImageUrls((prev) => ({ ...prev, ...data.imageUrls }));
           if (data.faces) setFaces((prev) => ({ ...prev, ...data.faces }));
         },

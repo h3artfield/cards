@@ -41,6 +41,8 @@ export type SolDirectedBuildUserInputsV111 = {
   bracket: number;
   playstyle: string;
   deckTheme: string;
+  fitPriority?: "theme"|"performance";
+  fitRequest?: import("../professor-deck-editor/fit-brief").Brief;
   winPreference: string;
   commanderStyle: string;
   deckPreferences?: string;
@@ -62,6 +64,8 @@ export function normalizeSolDirectedBuildUserInputsV111(
     bracket: inputs.bracket,
     playstyle: inputs.playstyle,
     deckTheme: inputs.deckTheme?.trim() ?? "",
+    ...(inputs.fitPriority==="theme"||inputs.fitPriority==="performance"?{fitPriority:inputs.fitPriority}:{}),
+    ...(inputs.fitRequest?{fitRequest:inputs.fitRequest}:{}),
     winPreference: inputs.winPreference?.trim() ?? "",
     commanderStyle: inputs.commanderStyle,
     deckPreferences: inputs.deckPreferences?.trim() ?? "",
@@ -85,6 +89,8 @@ export function normalizeSolDirectedBuildUserInputsV111(
 
 export type SolDirectedBuildProofChainV111 = {
   buildInputHash: string;
+  reviewContextHash?: string;
+  reviewVersion?: string;
   architectRawHash: string | null;
   retrievalContractHash: string | null;
   candidateUniverseHash: string | null;
@@ -150,6 +156,7 @@ export type SolDirectedBuildJobRecordV111 = {
 };
 
 export type SolDirectedBuildResultV111 = {
+  reviewPending?:boolean;
   buildId: string;
   status: SolDirectedBuildStatusV111;
   commander: CommanderBlueprintV417;

@@ -1,3 +1,4 @@
+import { bracketReplacement } from "./professor-review-integrity";
 /**
  * Applies the bracket attainment plan to a real sol-directed deck.
  *
@@ -132,16 +133,7 @@ export async function applyBracketAttainmentV111(args: {
     }
 
     const outgoing = nonlands[index]!;
-    nonlands[index] = {
-      ...outgoing,
-      oracleId: facts.oracleId,
-      name: facts.name,
-      typeLine: facts.typeLine,
-      // The requirement is inherited so the architect's per-requirement counts
-      // still add up after the swap.
-      primaryArchitectRequirement: outgoing.primaryArchitectRequirement,
-      whyInThisDeck: swap.reason,
-    };
+    nonlands[index] = bracketReplacement(outgoing, facts);
     dictionary[facts.oracleId] = facts;
     changes.push(`${swap.cut.name} → ${facts.name}`);
   }

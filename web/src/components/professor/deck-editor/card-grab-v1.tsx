@@ -146,7 +146,10 @@ function markerBucketsV1(card: DeckEditorCard, markers: readonly DeckMarkerV1[])
 }
 
 /** Where the card sat when it was picked up, in viewport coordinates. */
-type AnchorV1 = { left: number; right: number; top: number; height: number };
+type AnchorV1 = {
+  left: number; right: number; top: number; height: number;
+  viewTop: number; viewHeight: number;
+};
 
 /** Clear of the card, but close enough to read as attached to it. */
 const DOCK_GAP_PX = 10;
@@ -180,13 +183,18 @@ function placeDockV1(anchor: AnchorV1, dock: { width: number; height: number }) 
   // bound wins over the upper one when the column is taller than the window,
   // which puts the top of it on screen rather than the middle.
   const centred = anchor.top + anchor.height / 2 - dock.height / 2;
-  const lowest = Math.max(DOCK_EDGE_PX, window.innerHeight - dock.height - DOCK_EDGE_PX);
-  const top = Math.min(Math.max(centred, DOCK_EDGE_PX), lowest);
+  const highest = anchor.viewTop + DOCK_EDGE_PX;
+  const lowest = Math.max(highest, anchor.viewTop + anchor.viewHeight - dock.height - DOCK_EDGE_PX);
+  const top = Math.min(Math.max(centred, highest), lowest);
 
   return { left, top };
 }
 
+type Reorder = (pile: string, source: string, target: string) => void;
+
 type PressV1 = {
+  reorder?: Reorder;
+  pointerId: number;
   card: DeckEditorCard;
   originX: number;
   originY: number;
@@ -204,6 +212,7 @@ type PressV1 = {
 };
 
 type HeldV1 = {
+  reorder?: Reorder;
   card: DeckEditorCard;
   x: number;
   y: number;
@@ -223,7 +232,7 @@ type NamingV1 = { card: DeckEditorCard; anchor: AnchorV1 };
 
 type CardGrabApiV1 = {
   /** Put on a card's root element to make it liftable. */
-  beginPress: (card: DeckEditorCard, event: React.PointerEvent<HTMLElement>) => void;
+  beginPress: (card: DeckEditorCard, event: React.PointerEvent<HTMLElement>, reorder?: Reorder) => void;
   /** The card currently in hand, so its place in the list can show as empty. */
   heldKey: string | null;
 };
@@ -330,6 +339,7 @@ export function CardGrabProviderV1({
       current.timer = null;
       const next = {
         card: current.card,
+        reorder: current.reorder,
         x,
         y,
         anchor: current.anchor,
@@ -346,7 +356,48 @@ export function CardGrabProviderV1({
       document.body.classList.add("professor-mtg-grabbing");
     };
 
+    let slot: HTMLElement | null = null;
+    const aim = (held: HeldV1, event: PointerEvent) => {
+      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      const bucket = hit?.closest<HTMLElement>("[data-grab-bucket]")?.dataset.grabBucket ?? null;
+      const target = held.reorder && held.sourcePile && bucket === "group:" + held.sourcePile
+        ? hit?.closest<HTMLElement>("[data-arrange-key]") ?? null : null;
+      if (target !== slot) {
+        if (slot) delete slot.dataset.dropSlot;
+        slot = target;
+        if (slot && slot.dataset.arrangeKey !== held.card.cardKey) slot.dataset.dropSlot = "";
+      }
+      if (bucket !== hoverRef.current) {
+        hoverRef.current = bucket;
+        setHover(bucket);
+      }
+    };
+    // Scroll long piles while the pointer rests against a viewport edge.
+    let scrollFrame = 0;
+    const edgeScroll = (event: PointerEvent) => {
+      cancelAnimationFrame(scrollFrame);
+      const held = heldRef.current;
+      if (!held?.reorder || held.anchor.viewHeight !== innerHeight) return;
+      const y = event.clientY;
+      const step = y < 38 ? -1 : y > innerHeight - 38 ? 1 : 0;
+      if (!step) return;
+      let last = performance.now();
+      const scroll = (now: number) => {
+        const current = heldRef.current;
+        if (!current) return;
+        const before = window.scrollY;
+        window.scrollBy({ top: step * Math.max(1, Math.min(14, (now - last) * .42)), behavior: "instant" });
+        if (before === window.scrollY) return;
+        last = now;
+        aim(current, event);
+        scrollFrame = requestAnimationFrame(scroll);
+      };
+      scrollFrame = requestAnimationFrame(scroll);
+    };
     const release = () => {
+      cancelAnimationFrame(scrollFrame);
+      if (slot) delete slot.dataset.dropSlot;
+      slot = null;
       heldRef.current = null;
       hoverRef.current = null;
       setHeld(null);
@@ -368,7 +419,11 @@ export function CardGrabProviderV1({
      * than being registered `once`.
      */
     const swallowNextClick = () => {
-      const stop = () => window.removeEventListener("click", swallow, true);
+      const stop = () => {
+        window.removeEventListener("click", swallow, true);
+        window.removeEventListener("pointerdown", stop, true);
+      };
+      window.addEventListener("pointerdown", stop, true);
       function swallow(event: MouseEvent) {
         if ((event.target as HTMLElement | null)?.closest("[data-grab-prompt]")) return;
         event.stopPropagation();
@@ -380,6 +435,7 @@ export function CardGrabProviderV1({
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== press.current?.pointerId) return;
       pointer.current = { x: event.clientX, y: event.clientY };
 
       if (heldRef.current) {
@@ -391,15 +447,8 @@ export function CardGrabProviderV1({
         // follows the pointer, so with listeners the bucket would fire leave
         // the moment the card covered it. The ghost is pointer-events:none,
         // which keeps it out of this lookup.
-        const element = document.elementFromPoint(event.clientX, event.clientY);
-        const bucket =
-          (element as HTMLElement | null)
-            ?.closest("[data-grab-bucket]")
-            ?.getAttribute("data-grab-bucket") ?? null;
-        if (bucket !== hoverRef.current) {
-          hoverRef.current = bucket as BucketIdV1 | null;
-          setHover(bucket as BucketIdV1 | null);
-        }
+        aim(next, event);
+        edgeScroll(event);
         event.preventDefault();
         return;
       }
@@ -410,10 +459,15 @@ export function CardGrabProviderV1({
         Math.hypot(event.clientX - current.originX, event.clientY - current.originY) >= SLOP_PX;
       if (!far) return;
       if (current.holdOnly) clearPress();
-      else lift.current(event.clientX, event.clientY);
+      else {
+        lift.current(event.clientX, event.clientY);
+        if (heldRef.current) aim(heldRef.current, event);
+        edgeScroll(event);
+      }
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (event: PointerEvent) => {
+      if (event.pointerId !== press.current?.pointerId) return;
       const holding = heldRef.current;
       if (!holding) {
         // A press that never became a grab: let the click through, which is
@@ -421,6 +475,8 @@ export function CardGrabProviderV1({
         clearPress();
         return;
       }
+      if (holding.reorder) aim(holding, event);
+      const target = slot?.dataset.arrangeKey;
       const bucket = hoverRef.current;
       release();
       // Any lift ate the pointer stream. Swallow the leftover click so a grab
@@ -428,6 +484,11 @@ export function CardGrabProviderV1({
       // reached a bucket.
       swallowNextClick();
       if (!bucket) return;
+      if (holding.reorder && holding.sourcePile && bucket === "group:" + holding.sourcePile) {
+        if (target && target !== holding.card.cardKey)
+          holding.reorder(holding.sourcePile, holding.card.cardKey, target);
+        return;
+      }
       if (bucket === "cart") actions.current.onCart(holding.card);
       else if (bucket === "unfile") {
         if (holding.sourcePile) actions.current.onUnfileGroup?.(holding.card, holding.sourcePile);
@@ -443,6 +504,9 @@ export function CardGrabProviderV1({
         setNamingAt(null);
       } else if (isMarkerBucketV1(bucket)) {
         const markerId = bucket.slice(MARKER_BUCKET_PREFIX.length);
+        // The tag row is an additive target. Only the explicitly checked tray option removes a tag.
+        if (holding.reorder && holding.card.markerIds?.includes(markerId) &&
+          !document.elementFromPoint(event.clientX, event.clientY)?.closest(".professor-mtg-grab-dock")) return;
         actions.current.onToggleMarker(
           holding.card,
           markerId,
@@ -463,17 +527,23 @@ export function CardGrabProviderV1({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (!heldRef.current && !press.current) return;
+      if (heldRef.current) swallowNextClick();
       release();
     };
 
     window.addEventListener("pointermove", onPointerMove, { passive: false });
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", release);
+    window.addEventListener("blur", release);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", release);
+      window.removeEventListener("blur", release);
+      clearPress();
+      cancelAnimationFrame(scrollFrame);
+      if (slot) delete slot.dataset.dropSlot;
       window.removeEventListener("keydown", onKeyDown);
       document.body.classList.remove("professor-mtg-grabbing");
     };
@@ -481,11 +551,11 @@ export function CardGrabProviderV1({
 
   // Touches only refs, so it never needs rebuilding.
   const beginPress = useCallback(
-    (card: DeckEditorCard, event: React.PointerEvent<HTMLElement>) => {
+    (card: DeckEditorCard, event: React.PointerEvent<HTMLElement>, reorder?: Reorder) => {
       // Secondary buttons open context menus; the tile's own controls — the
       // actions menu, the copies stepper — mark themselves as no-go so a
       // press on a button does not also lift the card underneath it.
-      if (event.button !== 0) return;
+      if (event.button !== 0 || !event.isPrimary || press.current) return;
       if ((event.target as HTMLElement | null)?.closest("[data-grab-ignore]")) return;
 
       // Measured here rather than when the hold fires: the synthetic event's
@@ -499,12 +569,18 @@ export function CardGrabProviderV1({
           ?.slice(6) ?? null;
 
       pointer.current = { x: event.clientX, y: event.clientY };
-      const holdOnly = event.pointerType === "touch";
+      const frame = event.currentTarget.closest<HTMLElement>("[data-view-height]")?.dataset;
+      const holdOnly = event.pointerType === "touch" && !reorder;
       press.current = {
+        pointerId: event.pointerId,
+        reorder,
         card,
         originX: event.clientX,
         originY: event.clientY,
-        anchor: { left: box.left, right: box.right, top: box.top, height: box.height },
+        anchor: {
+          left: box.left, right: box.right, top: box.top, height: box.height,
+          viewTop: Number(frame?.viewTop) || 0, viewHeight: Number(frame?.viewHeight) || innerHeight,
+        },
         sourcePile,
         holdOnly,
         timer: window.setTimeout(
@@ -528,6 +604,19 @@ export function CardGrabProviderV1({
   const measureDock = useCallback((node: HTMLDivElement | null) => {
     const anchor = heldRef.current?.anchor;
     if (!node || !anchor) return;
+    if (heldRef.current?.reorder) {
+      const height=node.getBoundingClientRect().height;
+      const available=anchor.top-anchor.viewTop-height-10;
+      const gap=Math.min(window.innerWidth<650?36:130,Math.max(18,available),anchor.viewHeight*.14);
+      const above=anchor.top-gap-height;
+      const below=anchor.top+anchor.height+gap;
+      const min=anchor.viewTop+10;
+      const max=Math.max(min,anchor.viewTop+anchor.viewHeight-height-10);
+      // Anchor once to the source row. A moving target is impossible to drop on.
+      const top=above>=min || (below>max && anchor.top>anchor.viewTop+anchor.viewHeight/2) ? above : below;
+      setDockAt({left:0,top:Math.max(min,Math.min(top,max))});
+      return;
+    }
     const box = node.getBoundingClientRect();
     const next = placeDockV1(anchor, { width: box.width, height: box.height });
     setDockAt((current) =>
@@ -591,6 +680,9 @@ export function CardGrabProviderV1({
     ? (dockAt ?? { left: held.anchor.right + DOCK_GAP_PX, top: held.anchor.top })
     : null;
 
+  const arrangeDock = held?.reorder && held.anchor;
+  const dockAbove = arrangeDock &&
+    arrangeDock.top + arrangeDock.height / 2 > arrangeDock.viewTop + arrangeDock.viewHeight / 2;
   const ghostUrl = held
     ? (imageUrls[held.card.name] ?? imageUrls[held.card.name.toLowerCase()] ?? null)
     : null;
@@ -616,6 +708,7 @@ export function CardGrabProviderV1({
                   in one `transform` would make the ghost lag the pointer by the
                   transition's duration. */}
               <div
+                data-arranging={held.reorder ? "" : undefined}
                 className={`professor-mtg-grab-ghost${
                   hover ? " professor-mtg-grab-ghost--aiming" : ""
                 }`}
@@ -634,7 +727,9 @@ export function CardGrabProviderV1({
               <div
                 ref={measureDock}
                 className="professor-mtg-grab-dock"
-                style={{ left: dockPosition.left, top: dockPosition.top }}
+                data-arranging={arrangeDock ? (dockAbove ? "top" : "bottom") : undefined}
+                style={arrangeDock ? {top:dockPosition.top,maxHeight:Math.max(90,arrangeDock.viewHeight-24),overflowY:"auto"}
+                  : { left: dockPosition.left, top: dockPosition.top }}
                 role="status"
                 aria-live="polite"
               >
@@ -642,7 +737,9 @@ export function CardGrabProviderV1({
                   {held.card.name}
                   {held.card.copies > 1 ? ` ×${held.card.copies}` : ""}
                 </span>
-                {held.extraPile && held.sourcePile ? (
+                {held.reorder ? (
+                  <span className="professor-mtg-grab-dock-note">Drop on a card to reorder or drag to an action</span>
+                ) : held.extraPile && held.sourcePile ? (
                   <span className="professor-mtg-grab-dock-note">
                     Also shown under {held.sourcePile}. This is still one card.
                   </span>

@@ -1,6 +1,6 @@
 /**
- * Shopping cart for store singles. Held in the browser because Shopify owns
- * checkout and the money; the server revalidates every line before handoff.
+ * Signed-in carts use player storage. Only guest carts use the browser helpers.
+ * The server revalidates every line before checkout.
  */
 export type CartLine = {
   inventoryItemId: string;

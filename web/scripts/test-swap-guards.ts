@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import {protectCuts} from "../src/lib/professor-deck-editor/swap-guards";
+import {printingCandidates,visualReview} from "../src/lib/professor-deck-editor/visual-library";
+import {fitLens,prospectiveFit,selectedSets,withVision,type Brief} from "../src/lib/professor-deck-editor/deck-fit";
+import type {Piece} from "../src/lib/professor-deck-editor/workshop";
+
+function card(oracleText:string,mv=2):Piece{
+  return {name:"Test",oracleId:"test",typeLine:"Creature",oracleText,mv,quantity:1,key:"test",roles:[],isCommander:false,land:false};
+}
+const leader={...card("Whenever a land enters under your control, each player mills two cards."),isCommander:true};
+const orb=card("Whenever a permanent becomes untapped, that permanent's controller mills a card.");
+const oneShot=card("Each opponent mills eight cards.");
+const early=card("Deathtouch");
+const guard=protectCuts([leader,orb,oneShot,early],3);
+assert.equal(guard(orb,oneShot),true);
+assert.equal(guard(oneShot,card("Flying")),true);
+assert.equal(guard(early,card("Deathtouch",7)),true);
+assert.equal(guard(early,card("Whenever you cast an instant or sorcery spell, draw a card.")),true);
+assert.equal(guard(early,card("Vigilance")),false);
+const elf=card("{T}: Untap target Forest.",1);
+assert.equal(protectCuts([elf],3)(elf,card("Proliferate.")),true);
+const cobra=card("{G}: This creature gains deathtouch until end of turn.");
+const warmaster=card("{5}{G}{G}: Elves you control get +2/+2 and gain deathtouch until end of turn.");
+assert.equal(protectCuts([{...early,isCommander:true},cobra],4)(cobra,warmaster),true);
+assert.equal(protectCuts([early],4)(early,card("Flying",3)),true);
+const print={name:"Timeless Witness",oracleId:"a52a06aa-56fc-4845-bbcd-a54f16369b34"};
+const brief:Brief={mode:"edition",terms:"",sets:"MH2"};
+assert.ok(printingCandidates(brief).has(print.oracleId));
+const sources=[{name:"Homer, the Hermit",leader:true}];
+const initial=visualReview(sources,brief);
+const vision=visualReview([...sources,{...print,candidate:true}],brief);
+assert.equal(vision.requested,1);
+assert.deepEqual(vision.read,initial.read);
+assert.equal(vision.illustrations,initial.illustrations);
+assert.ok(vision.hits.some(p=>p.oracleId===print.oracleId&&p.edition));
+const prints=selectedSets({cards:[],commander:null} as unknown as Parameters<typeof selectedSets>[0],withVision(undefined,vision,brief));
+const lens=fitLens([leader],brief,prints);
+const candidate={...early,...print};
+assert.equal(prospectiveFit(candidate,lens,prints),.5);
+assert.equal(lens.grade(candidate),0);
+assert.equal(prospectiveFit({...candidate,bench:true},lens,prints),0);
+assert.equal(visualReview([...sources,print],{mode:"performance",terms:""}).echoes.length,0);
+console.log("PASS commander enablers, tempo, payoff requirements, printing retrieval and prospective versus chosen artwork.");

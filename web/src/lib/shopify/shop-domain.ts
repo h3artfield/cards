@@ -26,7 +26,7 @@ export function validateShopDomain(input: string): ShopDomainValidationResult {
     return {
       ok: false,
       error:
-        "Enter a valid Shopify shop domain ending in .myshopify.com (e.g. the-game-lodge.myshopify.com).",
+        "Enter a valid Shopify shop domain ending in .myshopify.com (e.g. your-shop.myshopify.com).",
     };
   }
 

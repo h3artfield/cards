@@ -33,7 +33,9 @@ export async function themeCatalog() {
       mv: c.manaValue ?? c.cmc,
       ci: c.colorIdentity,
       produces: c.producedMana,
-      cost: c.manaCost,
+      cost: c.cardFaces?.[0]?.manaCost || c.manaCost,
+      ...(c.layout==="modal_dfc"&&/\bLand\b/.test(c.cardFaces?.[1]?.typeLine??"")?
+        {landType:c.cardFaces?.[1]?.typeLine,landText:c.cardFaces?.[1]?.oracleText}:{}),
       power: c.cardFaces?.[0]?.power ?? c.power,
       toughness: c.cardFaces?.[0]?.toughness ?? c.toughness,
       pop: popular(c.oracleId),

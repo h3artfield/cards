@@ -2,6 +2,7 @@
  * Deterministic 99-card slot repair after Constructor / Critic output.
  */
 import { commanderLegalInIdentity } from "@/lib/semantic-visualization/filters-v1";
+import { requestedFetchCount } from "./professor-engine-evidence";
 import { basicLandColorIdentity, isBasicLandName } from "./professor-commander-legality-v4-9-v1";
 import { normalizeCardNameForMatch } from "./professor-canonical-card-identity-v4-15-1-v1";
 import type {
@@ -179,7 +180,20 @@ export function repairSolDirectedConstructedDeckCountsV111(args: {
   }
 
   if (landCount > requiredLands) {
-    const removed = removeLandCopies(deck, landCount - requiredLands);
+    // A Constructor overrun can be extra searches appended to the requested
+    // package. Trim those before deleting the basics that make searches work.
+    const target = requestedFetchCount(args.contract.landPlan??{},requiredLands);
+    const fetchNames = new Set(args.landPool.entries.filter(e=>e.category==="fetch").map(e=>e.name));
+    const searches=deck.lands.filter(l=>fetchNames.has(l.name));
+    let excess=target>0?Math.min(landCount-requiredLands,Math.max(0,searches.length-target)):0;
+    const trimmed=excess;
+    for(const land of searches.reverse()){
+      if(excess<=0)break;
+      land.copies-=1;
+      excess-=1;
+    }
+    deck.lands=deck.lands.filter(l=>l.copies>0);
+    const removed = trimmed + removeLandCopies(deck, landCount - requiredLands - trimmed);
     if (removed > 0) {
       repairs.push(`removed ${removed} land copy/copies → ${requiredLands} lands`);
       landCount = landCopies(deck);

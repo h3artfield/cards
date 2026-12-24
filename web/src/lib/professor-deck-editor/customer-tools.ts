@@ -304,10 +304,11 @@ export function binderSearch(
   const rows = filterBinderCards(cards, {
     game: "magic",
     query: p.q,
-    sort: p.sortBy === "name" ? "name" : p.sortBy === "cmc_asc" || p.sortBy === "cmc_desc" ? "cmc" : "newest",
+    sort: p.sortByArtist ? "artist" : p.sortBy === "name" ? "name" : p.sortBy === "cmc_asc" || p.sortBy === "cmc_desc" ? "cmc" : "newest",
     filter: p.cardType === "commander" ? "commanders" : "all",
     browse: {
       colors: p.selectedColors,
+      artist: p.artist,
       colorMode: p.colorMode,
       typesAny: p.cardTypes,
       cmc: p.manaValuePreset,
@@ -351,6 +352,7 @@ export function binderSearch(
       p.baseSemantic,
     );
   });
+  if (p.sortByArtist) return rows;
   if (p.sortBy === "cmc_desc") rows.sort((a, b) => (b.cmc ?? -1) - (a.cmc ?? -1));
   if (p.sortBy === "price_asc" || p.sortBy === "price_desc") {
     const order = p.sortBy === "price_asc" ? 1 : -1;

@@ -97,6 +97,10 @@ inject("storage/data-store", {
     getStore: async (id) => shop(id),
   },
 });
+inject("professor-deck-editor/store-v1", {
+  getEditableDeckV1:async id=>["deck-a","deck-b"].includes(id)?
+    {deckId:id,commander:{name:"Same commander"},customerId:"alice",storeId:"one",storeSlug:"one"}:null
+});
 inject("auth/admin-session", {});
 inject("deck-builder/deck-builder-service", { resolveStoreBySlug: async (slug) => shop(slug) });
 const { NextRequest } = require("next/server");
@@ -134,7 +138,7 @@ async function request(method, body, expected = 200, options = {}) {
   if (userToken) headers.set("cookie", "customer_session=" + userToken);
   if (authorization) headers.set("authorization", "Bearer " + authorization);
   if (method !== "GET" && !options.omitOrigin && !headers.has("origin")) headers.set("origin", origin);
-  const req = new NextRequest(url + "/api/store/" + slug + "/professor/memory", {
+  const req = new NextRequest(url + "/api/store/" + slug + "/professor/memory"+(options.deck?"?deck="+encodeURIComponent(options.deck):""), {
     headers,
     method,
     body: raw ?? JSON.stringify(body),
@@ -168,6 +172,17 @@ async function verify() {
   const one = await get();
   assert.deepEqual(one, { scope: conversationScope("one", "alice"), revision: 0, memory: null });
   assert(!one.scope.includes("alice"));
+  const deckA={deck:"deck-a"},deckB={deck:"deck-b"};
+  const listOne=await get(deckA),listTwo=await get(deckB);
+  assert.notEqual(listOne.scope,listTwo.scope);
+  assert.notEqual(listOne.scope,one.scope);
+  const savedDeck=await request("PUT",save(listOne),200,deckA);
+  assert.deepEqual(await get(deckB),listTwo);
+  assert.deepEqual(await get(),one);
+  await request("PUT",save(listOne),409,deckB);
+  await request("GET",undefined,404,{id:"bob",deck:"deck-a"});
+  await request("GET",undefined,404,{deck:"missing"});
+  await request("GET",undefined,400,{deck:"../bad"});
   const local = "http://127.0.0.1:18309";
   assert.deepEqual(
     await get({
@@ -243,6 +258,11 @@ async function verify() {
   const secondToken = token("alice");
   assert.notEqual(firstToken, secondToken);
   assert.deepEqual(await get({ token: secondToken }), first);
+  assert.deepEqual(await get({...deckA,token:secondToken}),savedDeck);
+  await request("DELETE",cursor(savedDeck),200,deckA);
+  assert.equal((await get(deckA)).memory,null);
+  await request("PUT",save(savedDeck),409,deckA);
+  assert.deepEqual(await get(),first);
   assert.deepEqual(await get({ id: null, authorization: secondToken }), first);
   const a = await get({ id: "legacy", slug: "one" });
   const b = await get({ id: "legacy", slug: "two" });

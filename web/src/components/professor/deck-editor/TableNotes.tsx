@@ -42,46 +42,22 @@ const lessons = [
 ] as const;
 export function TableNotes({
   cards,
-  scope,
+  workspace,
   tune,
   recap,
 }: {
   cards: Piece[];
-  scope: string;
+  workspace: import("@/hooks/usePlayerWorkspace").Workspace;
   tune: (g: Goal) => void;
   recap: (s: string) => void;
 }) {
-  const [games, show] = useState<Game[]>([]),
-    [loaded, ready] = useState(false),
-    [issue, warning] = useState("");
+  const games=workspace.values.games??[];
+  const loaded=workspace.ready;
   const [players, seats] = useState(4),
     [turn, end] = useState(8),
     [won, win] = useState(false),
     [choice, pick] = useState(0);
   const version = listKey(cards);
-  const store = "professor:notes:v1:" + scope;
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(store) ?? "[]");
-      if (Array.isArray(saved))
-        show(
-          saved
-            .filter(
-              (g) =>
-                g &&
-                typeof g.version === "string" &&
-                typeof g.won === "boolean" &&
-                Number.isInteger(g.turn) &&
-                Number.isInteger(g.players) &&
-                lessons.some((l) => l[0] === g.lesson),
-            )
-            .slice(0, 150),
-        );
-    } catch {
-      warning("Storage unavailable. Notes stay in this tab.");
-    }
-    ready(true);
-  }, [store]);
   const cohort = games.filter((g) => g.players === players);
   const previous = cohort.find((g) => g.version !== version)?.version;
   const current = cohort.filter((g) => g.version === version);
@@ -100,13 +76,7 @@ export function TableNotes({
     recap(current.length ? brief : "");
   }, [brief, recap, current.length]);
   function save(rows: Game[]) {
-    const next = rows.slice(0, 150);
-    show(next);
-    try {
-      localStorage.setItem(store, JSON.stringify(next));
-    } catch {
-      warning("Storage unavailable. Notes stay in this tab.");
-    }
+    workspace.put("games",rows.slice(0,150));
   }
   function record(label: string, list: Game[]) {
     return (
@@ -195,7 +165,7 @@ export function TableNotes({
         </>
       )}
       <p className="pw-fine">
-        {issue || "Last 150 games in this browser. The Professor can use this summary in chat."}
+        {workspace.error || "Last 150 games saved with this deck. The Professor can use this summary in chat."}
       </p>
     </details>
   );

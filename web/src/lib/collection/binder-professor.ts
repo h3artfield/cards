@@ -1,3 +1,4 @@
+import { compareArtists, searchCredit } from "../deck-builder/artist-credit";
 import { isCollectionCommander } from "./collection-binder";
 import type { CollectionCard } from "../types";
 import type { CustomerDeckListEntryV1 } from "../professor-deck-editor/deck-list-v1";
@@ -135,6 +136,9 @@ export function answerBinder(
   }
   if (refers && !source && !named.length && !/\b(?:collection|binder|duplicates)\b/.test(q))
     return clarify("Which cards? Try showing duplicates or selecting binder rows first.");
+  const sortByArtist = /\b(?:sort|group|order)(?: the| my| these| those| cards| binder| them)* by (?:artist|illustrator)\b/.test(q);
+  const illustrator = sortByArtist ? undefined : prompt.match(/\b(?:art by|illustrated by|painted by|drawn by|artist:)\s*["“]?([^"”?!]{1,120})/i)?.[1].trim();
+  const showCredits = !!illustrator || /\b(?:artists?|illustrators?|painted|drew|illustrated)\b/.test(q);
   const top = /\b(?:expensive|highest|priciest|most valuable|top)\b/.test(q);
   const duplicates = /\b(?:duplicates|extras|spares|duplicate|extra copies)\b/.test(q);
   const value = top || /\b(worth|value|price|prices|cost|pricing)\b/.test(q);
@@ -145,6 +149,7 @@ export function answerBinder(
   const totals = new Map<string, number>();
   for (const c of owned) totals.set(identity(c), (totals.get(identity(c)) ?? 0) + qty(c));
   let matches = (source ? scope : named.length ? named : owned).filter((c) => {
+    if (illustrator && !searchCredit(c.artist, illustrator)) return false;
     if (duplicates && (totals.get(identity(c)) ?? 0) < 2) return false;
     if (!kind || (named.length && !source)) return true;
     if (kind.startsWith("foil")) return c.finish === "foil" || c.finish === "etched";
@@ -153,6 +158,7 @@ export function answerBinder(
       .split(" ")
       .includes(kind.replace(/sorceries/, "sorcery").replace(/s$/, ""));
   });
+  if (sortByArtist) matches.sort((a,b) => compareArtists(a.artist,b.artist) || a.displayName.localeCompare(b.displayName));
   if (top)
     matches = matches
       .filter((c) => worth(c) > 0)
@@ -160,6 +166,7 @@ export function answerBinder(
       .slice(0, Number(q.match(/\btop (\d+)/)?.[1] ?? 5));
   if (
     !top &&
+    !showCredits &&
     !source &&
     !kind &&
     !duplicates &&
@@ -183,7 +190,7 @@ export function answerBinder(
           ? usd(total(priced)) + " estimated for " + count(priced) + " priced copies."
           : "No prices available for those cards yet."
         : "",
-      matches.slice(0, 5).map(row).join(" • "),
+      matches.slice(0, 5).map(c=>row(c)+(showCredits?" · "+[c.setName,c.cardNumber&&"#"+c.cardNumber,c.artist||"Artist unavailable"].filter(Boolean).join(" · "):"")).join(" • "),
     ]
       .filter(Boolean)
       .join(" "),

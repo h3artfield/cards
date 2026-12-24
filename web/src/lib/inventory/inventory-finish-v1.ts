@@ -88,6 +88,7 @@ function finishFromText(text: string): InventoryFinishKind | null {
 export function inferInventoryFinish(item: InventoryFinishSource): InventoryFinishKind {
   const condition = conditionText(item);
   const fromCondition = finishFromText(condition);
+  if (fromCondition === "foil" && /\(Rainbow Foil\)/i.test(finishHaystack(item))) return "rainbow_foil";
   if (fromCondition) return fromCondition;
   // TCGplayer Condition is "Near Mint Foil" / "LP Rainbow Foil" — "foil" here
   // is the finish, never a card name.

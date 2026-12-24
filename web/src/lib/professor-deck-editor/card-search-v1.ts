@@ -17,6 +17,7 @@
  */
 import { normalizeOracleName } from "../deck-builder/golden-catalog/normalize-name";
 import { isPlayableInCommanderFormat } from "../deck-builder/commander-format-legality-snapshot-v1";
+import { paperCatalog } from "../deck-builder/paper-catalog";
 import { paperMetaForOracle } from "../../../scripts/lib/load-deck-resolution-catalog";
 import type { DeckResolutionCatalog } from "../../../scripts/lib/load-deck-resolution-catalog";
 import type { GoldenCatalogOracleCard } from "../deck-builder/golden-catalog/schemas";
@@ -169,8 +170,13 @@ export function searchDeckEditorCardsV1(args: {
   boardsByOracleId?: ReadonlyMap<string, DeckBoardV1>;
   limit?: number;
 }): CardSearchResultV1 {
-  const query = normalizeOracleName(args.query.trim());
-  if (query.length < MIN_QUERY_LENGTH_V1) {
+  const leaders = /\bis:commander\b/i.test(args.query) ? paperCatalog().commanders : undefined;
+  const legal = /\blegal:commander\b/i.test(args.query);
+  const types:string[] = [];
+  const query = normalizeOracleName(args.query.trim()
+    .replace(/\b(?:is:commander|game:paper|legal:commander)\b/gi, "")
+    .replace(/\b(?:t|type):(\w+)\b/gi, (_,t:string)=>{types.push(t.toLowerCase());return ""}));
+  if (!leaders && !legal && !types.length && query.length < MIN_QUERY_LENGTH_V1) {
     return { query, hits: [], totalMatches: 0 };
   }
 
@@ -180,6 +186,12 @@ export function searchDeckEditorCardsV1(args: {
 
   const scored: Array<{ rank: number; entry: SearchIndexEntryV1 }> = [];
   for (const entry of entries) {
+    if (leaders && !leaders.has(entry.oracleId)) continue;
+    if (legal && !isPlayableInCommanderFormat(entry.card)) continue;
+    if (types.length) {
+      const words=(entry.card.typeLine ?? "").split("//")[0]!.toLowerCase().split(/\s+/);
+      if (types.some(t=>!words.includes(t))) continue;
+    }
     const rank = matchRank(entry.key, query);
     if (rank !== null) scored.push({ rank, entry });
   }

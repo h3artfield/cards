@@ -1,12 +1,15 @@
 /**
  * Server-only Professor brew card image resolution.
  *
- * Our own printing catalog (`catalogCards`, one doc per Scryfall printing)
- * already carries each printing's CDN image, so that is read first. Scryfall's
- * API is the fallback for names the catalog does not have: it allows about ten
- * requests a second, and a deck is a hundred names, which is how a grid ended
- * up with a third of its images refused.
+ * Use local English paper defaults first. Older catalogCards rows do not
+ * include language, so filtering those rows by language missed entire decks.
+ * New cards can still use the catalog or Scryfall until the next bulk refresh.
  */
+import { excludedCard, excludedPrint } from "../professor-deck-editor/repair-identities-server";
+import { isDigitalScryfallPrinting } from "../deck-builder/scryfall-printing-search";
+import { artistCredit } from "../deck-builder/artist-credit";
+import { printingArtist } from "../deck-builder/printing-artists-server";
+import { defaultPrinting } from "../deck-builder/default-printings-server";
 import { COLLECTIONS } from "../firebase/collections";
 import { getAdminFirestore } from "../firebase/admin";
 import { scryfallFetch } from "../processing/scryfall-client";
@@ -25,7 +28,9 @@ export const PROFESSOR_BREW_CARD_IMAGES_SERVER_V4_3_V1_VERSION =
 const catalogFaceCache = new Map<string, ProfessorBrewDisplayedPrintingV1 | null>();
 
 const CATALOG_FACE_FIELDS = [
+  "digital", "games",
   "imageNormal",
+  "artist",
   "set",
   "setCode",
   "collectorNumber",
@@ -37,7 +42,8 @@ function faceFromCatalogDoc(
   doc: FirebaseFirestore.QueryDocumentSnapshot,
 ): ProfessorBrewDisplayedPrintingV1 | null {
   const imageNormal = (doc.get("imageNormal") as string | undefined) || "";
-  if (!imageNormal) return null;
+  if (!imageNormal||excludedPrint({scryfallId:doc.id})||
+      isDigitalScryfallPrinting({digital:doc.get("digital"),games:doc.get("games")}))return null;
   const setCode =
     (doc.get("set") as string | undefined) || (doc.get("setCode") as string | undefined) || "";
   const collectorRaw = doc.get("collectorNumber");
@@ -45,6 +51,7 @@ function faceFromCatalogDoc(
   return {
     imageNormal,
     scryfallId: doc.id,
+    artist: (doc.get("artist") as string|undefined) || printingArtist(doc.id),
     setCode: setCode || undefined,
     collectorNumber: collectorNumber || undefined,
     language: (doc.get("language") as string | undefined) || "en",
@@ -53,6 +60,8 @@ function faceFromCatalogDoc(
 }
 
 async function catalogFace(name: string): Promise<ProfessorBrewDisplayedPrintingV1 | null> {
+  const local = defaultPrinting(name);
+  if (local) return local;
   if (catalogFaceCache.has(name)) return catalogFaceCache.get(name) ?? null;
   const db = getAdminFirestore();
   if (!db) return null;
@@ -82,11 +91,10 @@ async function catalogFace(name: string): Promise<ProfessorBrewDisplayedPrinting
           await col
             .where("name", ">=", prefix)
             .where("name", "<", `${prefix}\uf8ff`)
-            .where("language", "==", "en")
             .select(...CATALOG_FACE_FIELDS)
-            .limit(3)
+            .limit(8)
             .get()
-        ).docs,
+        ).docs.filter((doc) => doc.get("language") === "en"),
       );
     }
     catalogFaceCache.set(name, face);
@@ -97,6 +105,7 @@ async function catalogFace(name: string): Promise<ProfessorBrewDisplayedPrinting
 }
 
 function faceFromScryfallRaw(raw: Record<string, unknown>): ProfessorBrewDisplayedPrintingV1 | null {
+  if (isDigitalScryfallPrinting(raw)) return null;
   const imageNormal = pickScryfallCardImageUrl(
     raw as Parameters<typeof pickScryfallCardImageUrl>[0],
   );
@@ -106,6 +115,7 @@ function faceFromScryfallRaw(raw: Record<string, unknown>): ProfessorBrewDisplay
   const collectorNumber = collectorRaw == null ? "" : String(collectorRaw);
   return {
     imageNormal,
+    artist: artistCredit(raw),
     scryfallId: typeof raw.id === "string" ? raw.id : undefined,
     setCode: setCode || undefined,
     collectorNumber: collectorNumber || undefined,
@@ -151,6 +161,7 @@ async function scryfallFace(trimmed: string,signal?:AbortSignal): Promise<Profes
 
 export async function resolveProfessorBrewCardImageUrl(cardName: string): Promise<string> {
   const trimmed = cardName.trim();
+  if (excludedCard({name:trimmed}))return "";
   if (!trimmed) return scryfallNamedImageUrl("Plains");
   return (await catalogFace(trimmed))?.imageNormal ?? (await scryfallFace(trimmed)).imageNormal;
 }
@@ -159,7 +170,7 @@ export async function resolveProfessorBrewCardImageUrl(cardName: string): Promis
 export async function resolveProfessorBrewCardFaces(
   cardNames: string[],signal?:AbortSignal,
 ): Promise<Record<string, ProfessorBrewDisplayedPrintingV1>> {
-  const unique = [...new Set(cardNames.map((n) => n.trim()).filter(Boolean))];
+  const unique = [...new Set(cardNames.map((n) => n.trim()).filter(name=>name&&!excludedCard({name})))];
   const fromCatalog = await Promise.all(
     unique.map(async (name) => [name, await catalogFace(name)] as const),
   );

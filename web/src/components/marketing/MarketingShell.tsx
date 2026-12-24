@@ -1,9 +1,7 @@
 import Link from "next/link";
 
 const navLinks = [
-  { href: "/pricing", label: "Pricing" },
-  { href: "/signup", label: "Sign up" },
-  { href: "/login", label: "Store login" },
+  { href: "/pricing", label: "Store pricing" },
   { href: "/stores", label: "Find a store" },
 ];
 
@@ -17,7 +15,7 @@ export function MarketingNav() {
           </span>
           <span className="hidden sm:inline">Card Scanner 9000</span>
         </Link>
-        <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
+        <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 lg:flex">
           {navLinks.map((link) => (
             <Link key={link.href} href={link.href} className="hover:text-violet-700">
               {link.label}
@@ -27,15 +25,15 @@ export function MarketingNav() {
         <div className="flex items-center gap-2">
           <Link
             href="/login"
-            className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:inline"
+            className="rounded-lg px-2 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100"
           >
             Store login
           </Link>
           <Link
-            href="/signup"
-            className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-violet-700"
+            href="/players"
+            className="rounded-xl bg-slate-900 px-3 py-3 text-sm font-semibold text-white shadow-sm hover:bg-slate-700"
           >
-            Start for $100/mo
+            Player login
           </Link>
         </div>
       </div>
@@ -64,6 +62,7 @@ export function MarketingFooter() {
           <Link href="/login" className="hover:text-violet-700">
             Store login
           </Link>
+          <Link href="/players" className="hover:text-violet-700">Player login</Link>
           <a href="mailto:support@cardscanner9000.com" className="hover:text-violet-700">
             Request demo
           </a>

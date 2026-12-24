@@ -392,6 +392,8 @@ export interface CollectionCard {
   /** Magic printing + oracle ids — required for deck building. */
   scryfallId?: string;
   oracleId?: string;
+  /** Illustration credit for this specific printing. */
+  artist?: string;
   /** Magic type line — persisted so the binder can highlight commanders. */
   typeLine?: string;
   /** Read-time hint from catalog / type line. Not required in storage. */

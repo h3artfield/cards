@@ -338,7 +338,7 @@ export function useDeckBridge(slug: string, editor: DeckEditorState, pieces: Pie
           "/s/" + encodeURIComponent(slug) + "/decks/" + encodeURIComponent(result.deckId),
         );
       } else if (draft.type === "cart") {
-        cart.addMany(basket.items);
+        if(!await cart.addMany(basket.items))throw Error("The cart couldn’t be saved. Check your cart and try again.");
         tools?.openCart();
         note("Added " + basket.count + (basket.count === 1 ? " copy" : " copies") + " to the cart.");
       } else if (move) {

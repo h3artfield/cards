@@ -103,9 +103,12 @@ export function parseOracleCardFromBulk(
   const tagDerivedProfileV0 = deriveTagDerivedProfileV0({ oracleTags, keywords });
   const now = new Date().toISOString();
   const bulkStamp = input?.bulkUpdatedAt ?? now;
+  const cardFaces = extractCardFaces(raw);
   const commanderFields = deriveOracleCommanderFields({
     name,
     typeLine,
+    power: cardFaces?.[0]?.power,
+    toughness: cardFaces?.[0]?.toughness,
     oracleText: extractOracleText(raw),
     colorIdentity: (raw.color_identity as string[]) ?? [],
     legalities,
@@ -117,7 +120,7 @@ export function parseOracleCardFromBulk(
     canonicalName: name,
     normalizedName: normalizeOracleName(name),
     layout: raw.layout as string | undefined,
-    cardFaces: extractCardFaces(raw),
+    cardFaces,
     manaCost: raw.mana_cost as string | undefined,
     manaValue: Number(raw.cmc ?? 0),
     cmc: Number(raw.cmc ?? 0),

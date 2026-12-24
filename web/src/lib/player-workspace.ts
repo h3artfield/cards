@@ -1,0 +1,38 @@
+import type { CartLine } from "./store-inventory/cart";
+import type { PileCard } from "./store-inventory/pile";
+import type { CollectionBinderSort } from "./collection/collection-binder";
+import type { ShelfView } from "./professor-deck-editor/deck-shelf-view";
+import type { Rules, SessionPlan } from "./professor-deck-editor/coach-goals";
+import type { Lane } from "./professor-deck-editor/experiments";
+import type { Goal } from "./professor-deck-editor/workshop";
+
+type Commander={name:string;slug:string};
+export type PlayerFields = {
+  theme:"light"|"dark";
+  around:{commander:Commander|null;seeds:Pick<import("./professor-deck-editor/card-search-v1").CardSearchHitV1,"oracleId"|"name"|"colorIdentity">[];target:number}|null;
+  start:{commander:Commander|null;deckName:string;decklist:string;question:string;mode:"manual"|"professor"|"import"|"cards"}|null;
+  setup:{commander:Commander|null;bracket:1|2|3|4|5;playstyleId:string;customTheme:string;
+    fitPriority:"theme"|"performance"|"";professorChoosesThemes:boolean;selectedThemeIds:string[];
+    commanderStyleId:string;winPreferenceId:string;deckPreferencesText:string;
+    budget:import("./deck-synthesis/professor-budget").BudgetDraft;preferSemanticIds:string[];avoidSemanticIds:string[];
+    setupMode:"build"|"optimize";importText:string;builder:"professor"|"table"}|null;
+  order: string[];
+  folders: {folders:{id:string;name:string}[];membership:Record<string,string>};
+  shelf: Pick<ShelfView,"sort"|"ascending">;
+  binder: CollectionBinderSort;
+  display: string;
+  copies: string;
+  group: string;
+  sort: string;
+  sale: string[];
+  cart: CartLine[];
+  pile: PileCard[];
+  plan: (Rules & {comparison?:Omit<SessionPlan,"rules">}) | null;
+  style: {goal:Goal;lane:Lane;budget:string;locked:string[]} | null;
+  pins: {ids:string[];until:number};
+  games: {version:string;won:boolean;turn:number;players:number;lesson:string;at:string}[];
+  watch: {version:string;at:string;notices:string[];floor:number;prices:Record<string,number>};
+};
+export type Field = keyof PlayerFields;
+export type PlayerSnapshot = { values: Partial<PlayerFields>; versions: Partial<Record<Field,number>> };
+export const emptyWorkspace = ():PlayerSnapshot => ({values:{},versions:{}});

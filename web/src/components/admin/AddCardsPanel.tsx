@@ -8,8 +8,13 @@ import type { CardLabelV1 } from "@/lib/inventory/card-label";
 import {
   MANUAL_FINISHES,
   MANUAL_FINISH_LABELS,
+  MANUAL_LANGUAGES,
+  MANUAL_LANGUAGE_LABELS,
   manualBuyOfferTotals,
+  manualListingChoices,
+  manualListingLabel,
   type ManualFinish,
+  type ManualLanguage,
   type ManualStockChannel,
 } from "@/lib/inventory/manual-add";
 import { resolveMagicPrinting, staffCandidateView } from "@/lib/collectible-variant/resolve";
@@ -35,6 +40,7 @@ type PrintingHit = {
   promoTypes?: string[];
   prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null };
   tcgplayerId?: string;
+  tcgplayerRainbowId?: string;
   releasedAt?: string;
 };
 
@@ -47,6 +53,7 @@ type StagedAdd = {
   printing: PrintingHit;
   condition: ConditionEstimate;
   finish: ManualFinish;
+  language?: ManualLanguage;
   channel: ManualStockChannel;
   quantity: number;
   /** Shelf price, what the copy will be listed for. */
@@ -108,6 +115,7 @@ const CONDITIONS: { value: ConditionEstimate; label: string }[] = [
 ];
 
 function specialtyViews(hit: PrintingHit) {
+  if (hit.tcgplayerRainbowId) return [];
   const resolution = resolveMagicPrinting({
     name: hit.name,
     setCode: hit.setCode,
@@ -189,6 +197,7 @@ export function AddCardsPanel({
 
   const [condition, setCondition] = useState<ConditionEstimate>("NM");
   const [finish, setFinish] = useState<ManualFinish>("nonfoil");
+  const [language, setLanguage] = useState<ManualLanguage>("en");
   const [specialtyPicked, setSpecialtyPicked] = useState("");
   const [specialtyTreatment, setSpecialtyTreatment] = useState("");
   const [buyRates, setBuyRates] = useState<{ cashRate: number; creditRate: number } | null>(null);
@@ -408,7 +417,7 @@ export function AddCardsPanel({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not load the printings");
       const found = (data.printings ?? []) as PrintingHit[];
-      setHits(found);
+      setHits(found.flatMap(hit => manualListingChoices(hit)));
       if (!found.length && data.failed) setError("The card database didn't answer. Pick the card again.");
       else if (!found.length) setError(`No printings found for ${name}.`);
       else if (data.truncated) setError(`Showing the newest ${found.length.toLocaleString()} of ${Number(data.total).toLocaleString()} printings.`);
@@ -443,6 +452,8 @@ export function AddCardsPanel({
     }
     let active = true;
     setPricing(true);
+    setPrice("");
+    setMarketQuote(null);
     setPriceNote(null);
     void adminFetch("/api/admin/inventory/manual-add/price", {
       method: "POST",
@@ -450,6 +461,7 @@ export function AddCardsPanel({
         scryfallId: selected.scryfallId,
         condition,
         finish,
+        language,
       }),
     })
       .then(async (res) => {
@@ -490,7 +502,7 @@ export function AddCardsPanel({
     return () => {
       active = false;
     };
-  }, [selected, condition, finish]);
+  }, [selected, condition, finish, language]);
 
   function stageCurrent() {
     if (!selected) return;
@@ -516,12 +528,14 @@ export function AddCardsPanel({
         printing: selected,
         condition,
         finish,
+        language,
         channel,
         quantity: qty,
         price: price.trim(),
         market,
         unitCost: unitCost.trim(),
-        treatment: specialtyTreatment && specialtyTreatment !== "None" ? specialtyTreatment : undefined,
+        treatment: selected.tcgplayerRainbowId && finish === "foil" ? "Rainbow Foil" :
+          specialtyTreatment && specialtyTreatment !== "None" ? specialtyTreatment : undefined,
       },
       ...prev,
     ]);
@@ -539,7 +553,9 @@ export function AddCardsPanel({
         category: "magic",
         condition: row.condition,
         finish: row.finish,
+        language: row.language ?? "en",
         treatment: row.treatment,
+        expectedProductId: row.printing.tcgplayerRainbowId ? (row.finish === "foil" ? row.printing.tcgplayerRainbowId : row.printing.tcgplayerId) : undefined,
         channel: row.channel,
         quantity: row.quantity,
         ...(typed > 0 ? { price: typed } : {}),
@@ -570,7 +586,7 @@ export function AddCardsPanel({
         done.push({
           key: `add-${(addCount.current += 1)}`,
           id: data.item?.id ?? row.printing.scryfallId,
-          label: `${printingLabel(row.printing)}${row.finish === "nonfoil" ? "" : ` (${MANUAL_FINISH_LABELS[row.finish]})`}`,
+          label: `${printingLabel(row.printing)}${row.finish === "nonfoil" ? "" : ` (${manualListingLabel(row.printing, row.finish)})`}${row.language && row.language !== "en" ? ` · ${MANUAL_LANGUAGE_LABELS[row.language]}` : ""}`,
           quantity: row.quantity,
           warning: [data.catalogWarning, data.shopifyWarning].filter(Boolean).join(" "),
           notice: data.notice,
@@ -611,6 +627,26 @@ export function AddCardsPanel({
 
   function handleCameraScan(payload: LiveScanMatchPayload) {
     if (!payload.card) return;
+    if (payload.card.setCode?.toLowerCase() === "sld" || /secret lair/i.test(payload.card.setName ?? "")) {
+      const scan = payload.card;
+      setScannerOpen(false);
+      setSelected(null);
+      setPickedName(scan.name);
+      setHits([]);
+      setError(null);
+      setSearching(true);
+      void adminFetch("/api/admin/inventory/scryfall-search?q=" + encodeURIComponent(scan.catalogId))
+        .then(async res => {
+          const hit = ((await res.json()).results as PrintingHit[] | undefined)?.find(row => row.scryfallId === scan.catalogId);
+          if (!hit) throw new Error("Printing unavailable");
+          const options = manualListingChoices(hit);
+          if (options.length === 1) choose(hit);
+          else setHits(options);
+        })
+        .catch(() => setError("Could not confirm this Secret Lair printing. Search by name to try again."))
+        .finally(() => setSearching(false));
+      return;
+    }
     choose({
       scryfallId: payload.card.catalogId,
       name: payload.card.name,
@@ -804,7 +840,7 @@ export function AddCardsPanel({
       {hits.length && !selected ? (
         <ul className="mt-2 max-h-96 space-y-1 overflow-y-auto" aria-label="Printings">
           {hits.map((hit) => (
-            <li key={hit.scryfallId}>
+            <li key={`${hit.scryfallId}-${hit.finishes?.join("-")}`}>
               <button
                 type="button"
                 onClick={() => {
@@ -828,7 +864,8 @@ export function AddCardsPanel({
                     {hit.collectorNumber}
                     {hit.rarity ? ` · ${hit.rarity}` : ""}
                     {hit.releasedAt ? ` · ${hit.releasedAt.slice(0, 4)}` : ""}
-                    {hit.finishes?.length ? ` · ${hit.finishes.map((f) => MANUAL_FINISH_LABELS[f].toLowerCase()).join(", ")}` : ""}
+                    {hit.finishes?.length && !hit.tcgplayerRainbowId ? ` · ${hit.finishes.map((f) => MANUAL_FINISH_LABELS[f].toLowerCase()).join(", ")}` : ""}
+                    {hit.tcgplayerRainbowId ? <strong className="ml-2 rounded border px-2 py-0.5">{manualListingLabel(hit, finishChoices(hit)[0])}</strong> : null}
                   </span>
                 </span>
               </button>
@@ -856,6 +893,7 @@ export function AddCardsPanel({
                 <p className="text-xs text-slate-600">
                   {selected.setName ?? selected.setCode.toUpperCase()} #
                   {selected.collectorNumber}
+                  {selected.tcgplayerRainbowId ? " · TCGplayer #" + (finish === "foil" ? selected.tcgplayerRainbowId : selected.tcgplayerId) : ""}
                 </p>
               </div>
             </div>
@@ -891,12 +929,13 @@ export function AddCardsPanel({
               Finish
               <select
                 value={finish}
+                disabled={!!selected.tcgplayerRainbowId}
                 onChange={(e) => setFinish(e.target.value as ManualFinish)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"
               >
                 {finishes.map((f) => (
                   <option key={f} value={f}>
-                    {MANUAL_FINISH_LABELS[f]}
+                    {manualListingLabel(selected, f)}
                   </option>
                 ))}
               </select>
@@ -925,6 +964,21 @@ export function AddCardsPanel({
                 </div>
               </div>
             ) : null}
+
+            <label className="text-xs font-medium text-slate-700">
+              Language
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as ManualLanguage)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm"
+              >
+                {MANUAL_LANGUAGES.map((code) => (
+                  <option key={code} value={code}>
+                    {MANUAL_LANGUAGE_LABELS[code]}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <label className="text-xs font-medium text-slate-700">
               Where
@@ -1064,7 +1118,8 @@ export function AddCardsPanel({
                   )}
                   <p className="min-w-0 flex-1 text-sm font-medium text-slate-900">
                     {printingLabel(row.printing)}
-                    {row.finish === "nonfoil" ? "" : ` (${MANUAL_FINISH_LABELS[row.finish]})`}
+                    {row.finish === "nonfoil" ? "" : ` (${manualListingLabel(row.printing, row.finish)})`}
+                    {row.language && row.language !== "en" ? ` · ${MANUAL_LANGUAGE_LABELS[row.language]}` : ""}
                   </p>
                   <button
                     type="button"
@@ -1075,7 +1130,7 @@ export function AddCardsPanel({
                     Remove
                   </button>
                 </div>
-                <div className="mt-2 grid gap-2 sm:grid-cols-5">
+                <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
                   <label className="text-[11px] font-medium text-slate-600">
                     Qty
                     <input
@@ -1150,12 +1205,35 @@ export function AddCardsPanel({
                           ),
                         )
                       }
-                      disabled={committing}
+                      disabled={committing || !!row.printing.tcgplayerRainbowId}
                       className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-60"
                     >
                       {finishChoices(row.printing).map((f) => (
                         <option key={f} value={f}>
-                          {MANUAL_FINISH_LABELS[f]}
+                          {manualListingLabel(row.printing, f)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Language
+                    <select
+                      value={row.language ?? "en"}
+                      onChange={(event) =>
+                        setStaged((prev) =>
+                          prev.map((item) =>
+                            item.key === row.key
+                              ? { ...item, language: event.target.value as ManualLanguage, error: undefined }
+                              : item,
+                          ),
+                        )
+                      }
+                      disabled={committing}
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-60"
+                    >
+                      {MANUAL_LANGUAGES.map((code) => (
+                        <option key={code} value={code}>
+                          {MANUAL_LANGUAGE_LABELS[code]}
                         </option>
                       ))}
                     </select>

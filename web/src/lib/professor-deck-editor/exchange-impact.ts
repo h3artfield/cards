@@ -19,7 +19,8 @@ export function exchangeImpact(deck:EditableDeckV1,pool:ThemeCard[],tools:Tool[]
     return {name,mv:card?.mv,isCommander:commanders.includes(name),oracleText:card?.text??"",typeLine:card?.types??""};
   };
   const before=names.map(resolve);
-  const after=[...before.filter(c=>!cuts.has(c.name)),...additions.map(resolve)];
+  const stacked=new Set(deck.cards.filter(c=>c.board==="mainboard"&&c.copies>1).map(c=>c.name));
+  const after=[...before.filter(c=>!cuts.has(c.name)||stacked.has(c.name)),...additions.filter(n=>!names.includes(n)).map(resolve)];
   function describe(cards:DeckMapCard[],focus:string[]){
     const links=deckLinks(cards);
     const features=cards.map(card=>{
@@ -35,6 +36,11 @@ export function exchangeImpact(deck:EditableDeckV1,pool:ThemeCard[],tools:Tool[]
       return {name,mv:node?.card.mv,type:node?.card.typeLine,uniqueDetectedEffects:unique.slice(0,4),possibleLinks:connected};
     });
   }
-  return {out:describe(before,[...cuts]),incoming:describe(after,additions),
-    instructions:"These are proposed edits. Explain the most important cost as well as the benefit. Check possibleLinks against Oracle before mentioning them; a unique detected effect is not proof there are no other ways to get that effect. Do not replace the proposed names or claim any edit was saved."};
+  const copies=new Map(deck.cards.filter(c=>c.board==="mainboard").map(c=>[c.name,c.copies]));
+  const counts=[...new Set([...copies.keys(),...additions])].map(name=>{
+    const before=copies.get(name)??0;
+    return {name,before,after:before-Number(cuts.has(name))+Number(additions.includes(name))};
+  }).filter(r=>r.before>1||r.after>1);
+  return {counts,out:describe(before,[...cuts]),incoming:describe(after,additions),
+    instructions:"counts gives exact copy totals after applying this batch once to the saved deck. Do not repeat these counts, the app displays them. These are proposed edits. Explain the most important cost as well as the benefit. Check possibleLinks against Oracle before mentioning them; a unique detected effect is not proof there are no other ways to get that effect. Do not replace the proposed names or claim any edit was saved."};
 }

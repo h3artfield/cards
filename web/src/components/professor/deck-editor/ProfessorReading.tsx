@@ -1,4 +1,5 @@
 "use client";
+import {BudgetReceipt} from "../ProfessorBudget";
 import { useEffect, useState } from "react";
 import { isProfessorEndorsedV1 } from "@/lib/professor-deck-editor/legality-v1";
 import type { EditableDeckV1 } from "@/lib/professor-deck-editor/types-v1";
@@ -9,24 +10,12 @@ function text(value: unknown): string {
   if (Array.isArray(value)) return value.map(text).filter(Boolean).join("\n");
   return typeof value === "string" ? value.trim() : "";
 }
-export function ProfessorReading({
-  deck,
-  slug,
-  read,
-  ask,
-  disabled,
-}: {
-  deck: EditableDeckV1;
-  slug: string;
-  read: string;
-  ask: (prompt: string) => void;
-  disabled: boolean;
-}) {
+export function useSavedReview(deck:EditableDeckV1,slug:string,active:boolean) {
   const review = deck.professorReview?.status === "complete" ? deck.professorReview : null;
   const id = review?.buildId || deck.buildId;
   const [source, save] = useState<{ id: string; result?: Result }>();
   useEffect(() => {
-    if (!id) return;
+    if (!id || !active || source?.id===id) return;
     const abort = new AbortController();
     fetch(
       "/api/store/" +
@@ -44,48 +33,50 @@ export function ProfessorReading({
         if (!abort.signal.aborted) save({ id });
       });
     return () => abort.abort();
-  }, [slug, id]);
+  }, [slug, id, active,source?.id]);
   const current = source?.id === id ? source?.result : undefined;
   const verdict = current?.headProfessor;
   const list = current?.constructedDeck;
-  const plan = current?.architectPlan?.gamePlan as
-    { earlyGame?: string[]; midGame?: string[]; lateGame?: string[] } | undefined;
-  const lands=list?.lands?.reduce((n,c)=>n+(c.copies??1),0);
-  const total=lands==null?undefined:lands+(list?.nonlands?.length??0)+(deck.partner?2:1);
-  const repaired=current?.professorRepairApplied&&total!=null;
+  const original = review ? "Saved review · revision " + review.atRevision : "Original build";
+  const changed = review
+    ? review.atRevision !== deck.revision
+    : deck.buildId ? !isProfessorEndorsedV1(deck) : deck.editedByUser;
+  const differentLeader=list&&(list.commander.oracleId!==deck.commander.oracleId||!!deck.partner);
+  const sameRows=(rows:[string,number][])=>JSON.stringify(rows.sort(([a],[b])=>a.localeCompare(b)));
+  const differentCards=list&&sameRows(deck.cards.filter(c=>c.board==="mainboard").map(c=>[c.isLand?c.name:c.oracleId||c.name,c.copies]))!==
+    sameRows([...list.nonlands.map(c=>[c.oracleId||c.name,1] as [string,number]),...list.lands.map(c=>[c.name,c.copies] as [string,number])]);
+  const outdated=changed||differentLeader||differentCards||!!current?.reviewPending;
+
+  return {id,source,current,original,outdated,list,verdict:outdated?null:verdict};
+}
+export function ProfessorReading({
+  deck,
+  assessment,
+  read,
+  ask,
+  disabled,
+}: {
+  deck: EditableDeckV1;
+  assessment: ReturnType<typeof useSavedReview>;
+  read: string;
+  ask: (prompt: string) => void;
+  disabled: boolean;
+}) {
+  const {id,source,current,original,outdated,list,verdict}=assessment;
   const rows = [
-    ["The plan", current?.architectPlan?.strategicThesis],
-    ["Opening turns", plan?.earlyGame],
-    ["Building momentum", plan?.midGame],
-    ["Closing the game", plan?.lateGame],
-    ["Play pattern", list?.expectedPlayPattern],
-    ["Primary finish", list?.primaryWinPaths],
-    ["Backup lines", list?.secondaryWinPaths],
     ["Win conditions", verdict?.winConditionAssessment],
     ["Strategy", verdict?.strategyCoherence],
-    ["Mana", repaired?"The finished build contains "+lands+" lands and "+(list?.nonlands?.length??0)+" nonland spells. The opening-hand guide below uses the current list.":verdict?.manaAssessment],
+    ["Mana",verdict?.manaAssessment],
     ["Pacing", verdict?.earlyMidLateGameAssessment],
     ["Interaction", verdict?.interactionAssessment],
     ["Recovery", verdict?.resilienceAssessment],
     ["Bracket fit", verdict?.bracketFit],
-    ["Critic’s notes", current?.critic?.summary],
     ["Options to consider", verdict?.optionalChanges],
-    ["Required changes at review", current?.professorRepairApplied ? undefined : verdict?.requiredChanges],
+    ["Required changes at review", verdict?.requiredChanges],
   ]
     .map(([title, value]) => [String(title), text(value)])
     .filter(([, value]) => value);
-  const original = review ? "Saved review · revision " + review.atRevision : "Original build";
-  const changed = review
-    ? deck.buildId
-      ? !isProfessorEndorsedV1(deck)
-      : review.atRevision !== deck.revision
-    : deck.editedByUser;
-  const reasons = (
-    list?.nonlands ??
-    deck.cards
-      .filter((c) => c.board === "mainboard")
-      .map((c) => ({ name: c.name, whyInThisDeck: c.professor?.whyInThisDeck }))
-  ).filter((c) => c.whyInThisDeck);
+  const reasons = outdated ? [] : (list?.nonlands??[]).filter(c=>c.whyInThisDeck);
   return (
     <article className="prof-reading">
       <small>The Professor’s field notes · revision {deck.revision}</small>
@@ -117,17 +108,15 @@ export function ProfessorReading({
       {id && source?.id === id && !current && (
         <p>I couldn’t retrieve the saved assessment. You can still review the current cards.</p>
       )}
-      {current && (
+      {outdated && <p role="status">This review does not match the current list. Run a fresh review for these cards.</p>}
+      {current && !outdated && (
         <>
           <h4>
             {original}
             {verdict?.grade ? " · " + verdict.grade : ""}
           </h4>
-          {repaired&&<p><strong>After revisions · {total} cards · {lands} lands</strong><br/>The Professor graded the draft before the final changes. These counts include the command zone.</p>}
-          {changed && <p>The list has changed since these notes were written.</p>}
           <p>{verdict?.reasoningSummary}</p>
-          {repaired && verdict?.manaAssessment&&<details><summary>Earlier mana assessment · before revisions</summary>
-            <p>{verdict.manaAssessment}</p></details>}
+          {verdict?.budget&&<BudgetReceipt data={verdict.budget}/>}
           <div className="prof-notes">
             {rows.map(([title, value]) => (
               <div key={title}>

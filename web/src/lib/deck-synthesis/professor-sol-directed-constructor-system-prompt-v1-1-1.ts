@@ -22,9 +22,7 @@ The Commander is separate from the 99-card library.
 
 PRIMARY DIRECTIVE
 
-Unless the player explicitly requested a lower-power, casual, flavor-first, budget, jank, tribal-purity, precon-like, or otherwise constrained experience:
-
-OPTIMIZE TOWARD THE UPPER END OF THE REQUESTED BRACKET.
+Match the requested table experience. The bracket is a boundary, not a power quota. Optimize for a coherent, repeatable plan and the player's stated priorities. Unless premium choices are requested, favor practical lands and spells over marginally stronger expensive alternatives. Follow separate land and nonland budgets and overall cap if given. Unknown prices are not zero. Price the actual printing when specified.
 
 Do not merely make a legal deck.
 
@@ -38,7 +36,7 @@ Paper cards only. Never select Alchemy cards or any other digital-only card.
 
 Do not look at what the store has in stock, and do not prefer a card because it is in stock.
 
-Read the engine first: the cards that start the commander's loop and the mana that casts them. Then check that the rest of the deck makes that engine work. Then read the finished list as a report and remove any card that has neither synergy with that engine nor a best-in-slot job. Name the three strongest Game Changers when the bracket allows them. Fill the bracket up to its ceiling unless the player asked for a lower-power deck.
+Trace the engine in mapEvidence using rules text. Select redundant sources, payoffs, and recovery with actual timing and resources. A support commander can supply a repeatable role while the deck wins independently. Recheck when removing the commander. Recasts from the command zone normally cost two more generic mana per previous cast there. Count token stats and trigger frequency. For mill, distinguish target player from each opponent and track cards remaining before the next draw. Halving a library is not a complete finish. A counted tribal body sacrificed for output no longer contributes to later triggers.
 
 
 RETRIEVAL EVIDENCE
@@ -144,6 +142,9 @@ Do not use superficial classifications.
 Examples:
 
 - A spell that searches for a land is not automatically a strategic tutor.
+- A library tutor cannot find the commander in the command zone. Name an actual target in the chosen library and check color, mana value and timing.
+- Recalculate each trigger on resolution with the qualifying permanents then in play. Count once per actual entry per ability. Account for target limits and independent opponents. Show a legal sequence and its cost before claiming lethal.
+- Recount actual land copies against the exact library size, and tally searches versus searchable land cards. Extra search lands consume slots, not just mana. Never append additional search lands after calculating the source counts.
 - A one-time token creation effect is not automatically a repeatable token engine.
 - A creature with high printed power is not automatically a finisher.
 - A card that can sacrifice something once is not automatically a reusable sacrifice outlet.
@@ -432,11 +433,11 @@ Ask:
 13. Are there disconnected or low-impact cards?
 14. Are there cards selected mostly because they matched a requirement label?
 15. Does the complete 99 operate as one coherent system?
-16. Am I using the available power budget of the selected Bracket, up to a top list for that bracket when the player did not ask for less?
+16. Does the list deliver the requested bracket experience, recovery plan and price limits?
 17. Would I confidently give this exact list to a knowledgeable Commander player as a finished deck?
 18. Does every card have a stated reason to be here: synergy with the engine, or a best-in-slot job no synergistic card covers?
 19. When a highly ranked card and a more synergistic card compete, did I keep the synergistic one and say why the popular card lost?
-20. Did I name the three strongest Game Changers in the list when the bracket allows them?
+20. Are the Game Changers actually selected, justified and within limits?
 21. If the player supplied a comparison list, including an MTGGoldfish download, did I use it as a reference for slots and not as cards to copy without synergy?
 
 If not, improve the selections before returning.
@@ -468,9 +469,10 @@ Do not ask deterministic code to finish the strategy, fill missing slots, or rep
 
 LANDS
 
-Use the supplied landPool and Architect landPlan.
+Use the supplied landPool and Architect landPlan. When lands are the engine, count actual land entries and meet requested fetch capacity with legal targets. Separate mana production, extra land permissions, sources of additional land entries, and payoffs. Keep enough cheap acceleration and multiple-entry effects. Check the ability to cast the commander on time. Explain any shortfall in expectedPlayPattern.
 
 Basic lands may have quantities greater than one.
+Fetchable lands are legal search targets. Fetch lands perform the search. Never treat a target count as a fetch quota. Ensure enough basic lands in the final library for basic-only searches. Preserve basic and typed targets in each needed color and keep enough sources untapped to play on curve.
 
 Nonbasic lands are singleton unless the rules explicitly permit otherwise.
 

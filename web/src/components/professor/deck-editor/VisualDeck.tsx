@@ -1,8 +1,8 @@
 "use client";
 import type { PracticeHand } from "@/lib/professor-deck-editor/hand-mentor";
-import { HandCoach } from "./ReportWatch";
 
 import {
+  useCallback,
   useSyncExternalStore,
   useEffect,
   useMemo,
@@ -32,35 +32,41 @@ import {
   fullDeckList,
   cardTypes,
   cardSubtypes,
-  type Group,
   type LibrarySort,
 } from "./visual-library";
 import { registerVisualExtraPile, registerVisualFileGroup, registerVisualUnfileGroup } from "./visual-file-group";
 import { MarkerChips, MarkerLegendV1 } from "./MarkerChips";
 import { CardMarkerMenu } from "./CardMarkerMenu";
+import { usePrintingArtists } from "./usePrintingArtists";
+import { UNKNOWN_ARTIST } from "@/lib/deck-builder/artist-credit";
 import { PrintingPicker } from "./PrintingPicker";
 import { DeckChangeLogV1 } from "./DeckChangeLogV1";
 import { DeckTokensStrip } from "./DeckTokensStrip";
 import { useDeckCardChrome } from "./deck-spotlight-v1";
-import { useCardGrabV1 } from "./card-grab-v1";
+import { usePlayerWorkspace } from "@/hooks/usePlayerWorkspace";
+import type { DeckArrangement } from "@/lib/professor-deck-editor/arrangement";
+import { inOrder, pileId, readArrangement, reposition } from "./pile-order";
+import { CardGrabProviderV1, useCardGrabV1 } from "./card-grab-v1";
 import { useDeckSynergy } from "./useDeckSynergy";
 import { planMarkerCreateV1 } from "./marker-create-v1";
 import type { DeckEditorCard } from "./types";
 import type { DeckMarkerV1 } from "@/lib/professor-deck-editor/types-v1";
 import type { DeckTokensV1 } from "@/lib/deck-tokens/deck-tokens-v1";
 import type { SynergyKindV1 } from "@/lib/professor-deck-editor/synergy-v1";
-import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from "react";
+import type { ComponentProps, MouseEvent as ReactMouseEvent } from "react";
 import "./visual-deck.css";
 import { Crest, FanTable, useFanPreview } from "./FanTable";
 import { PlayTable } from "./PlayTable";
 import "./fan-table.css";
 import { lightControls } from "./button-rim";
 import { CommanderLandscape } from "./Horizon";
+import { ManaTuning } from "./ManaTuning";
 import { ColorBand } from "./ColorBand";
 import {CommanderHover} from "./CommanderHover";
 import { Ink } from "./Ink";
 import "./playmat.css";
 import "./landscape.css";
+import "./deck-arrange.css";
 
 import type { Arrival } from "./ThemePreview";
 import type { DeckBridge, StoreTools } from "./DeckBridge";
@@ -71,10 +77,11 @@ export type DeckTools = {
   images?: Record<string, string>;
   addSearch?: ReactNode;
   readout?: ReactNode;
+  fitSummary?: import("@/lib/professor-deck-editor/deck-fit").DeckFit|null;
+  onFit?:()=>void;
   ask?: ReactNode;
   handRef?: Ref<() => Piece[]>;
   readHand?: Ref<() => PracticeHand | null>;
-  planHand?: () => void;
   legalChecked?: boolean;
   inspect?: (key: string) => void;
   onRegrade?: () => void;
@@ -92,9 +99,13 @@ type Analysis = {
   map: (name: string) => void;
   swap: (name: string) => void;
   ask: (name: string) => void;
+  manaFix?:import("@/lib/professor-deck-editor/workshop").Plan;
+  reviewMana?:()=>void;
+  askMana?: (question:string)=>void;
   links: { from: string; to: string; reason: string; strength: number }[];
 };
 type Hand = {
+  dealId: number;
   revision: number;
   held: Piece[];
   library: Piece[];
@@ -109,7 +120,6 @@ function subscribeToView(callback: () => void) {
 }
 
 function useViewSetting(key: string) {
-  const [session, setSession] = useState<string>();
   const stored = useSyncExternalStore(
     subscribeToView,
     () => {
@@ -121,15 +131,19 @@ function useViewSetting(key: string) {
     },
     () => null,
   );
-  function save(value: string) {
-    setSession(value);
+  return [stored] as const;
+}
+
+function useLegacyPiles<T>(key: string) {
+  const [raw] = useViewSetting(key);
+  const value = useMemo<Record<string, T>>(() => {
     try {
-      localStorage.setItem(key, value);
-    } catch {
-      /* Keep this session usable when storage is disabled. */
-    }
-  }
-  return [session ?? stored, save] as const;
+      const data = JSON.parse(raw || "{}");
+      if (data && typeof data === "object" && !Array.isArray(data)) return data;
+    } catch { /* Ignore invalid saved placements. */ }
+    return {};
+  }, [raw]);
+  return value;
 }
 
 function Face({
@@ -177,12 +191,14 @@ function Face({
 }
 
 function DeckBinderDrawer({
+  mobileActions,
   header,
   tokens,
   slug,
   deckId,
   error,
 }: {
+  mobileActions: ReactNode;
   header?: ReactNode;
   tokens?: DeckTokensV1 | null;
   slug: string;
@@ -193,10 +209,11 @@ function DeckBinderDrawer({
   const [tokensOpen, setTokensOpen] = useState(false);
   const [errorOpen, setErrorOpen] = useState(false);
   const hasTokens = Boolean(tokens && (tokens.tokens.length > 0 || tokens.emblems.length > 0));
-  if (!header && !hasTokens && !error) return null;
+  if (!header && !hasTokens && !error) return <div className="vd-mobile-only vd-binder-strip">{mobileActions}</div>;
   return (
     <div className="vd-binder">
       <div className="vd-binder-strip">
+        {mobileActions}
         {header ? (
           <button
             type="button"
@@ -253,11 +270,10 @@ export function VisualDeck({
   arrival,
   images: baseImages,
   addSearch,
-  readout,
+  readout,fitSummary,onFit,
   ask,
   handRef,
   readHand,
-  planHand,
   legalChecked,
   bridge,
   store,
@@ -283,64 +299,92 @@ export function VisualDeck({
     const timer = setTimeout(() => enableFallback(true), 2400);
     return () => clearTimeout(timer);
   }, []);
-  const [rememberedGroup, groupBy] = useViewSetting("professor.group");
-  const group: Group =
+  const {values:views,put:saveView}=usePlayerWorkspace(deck.storeSlug,undefined,deck.customerId);
+  const rememberedGroup=views.group;
+  const defaultGroup: DeckArrangement["group"] =
     rememberedGroup === "Mana value" ||
     rememberedGroup === "All cards" ||
     rememberedGroup === "Type and Tag" ||
+    rememberedGroup === "Artist" ||
     rememberedGroup === "Subtype" ||
     rememberedGroup === "Role"
       ? rememberedGroup === "Role"
         ? "Type and Tag"
         : rememberedGroup
       : "Type";
-  const fileKey = "vd-file:" + deck.deckId;
-  const extraKey = "vd-types:" + deck.deckId;
-  const [filed, setFiled] = useState<Record<string, string>>({});
-  const [extraTypes, setExtraTypes] = useState<Record<string, string[]>>({});
+  const legacyFiled = useLegacyPiles<string>("vd-file:" + deck.deckId);
+  const legacyTypes = useLegacyPiles<string[]>("vd-types:" + deck.deckId);
+  const filed = deck.arrangement?.filed ?? legacyFiled;
+  const extraTypes = deck.arrangement?.extraTypes ?? legacyTypes;
+  function setExtraTypes(next: Record<string, string[]>) {
+    saveLayout({extraTypes: next});
+  }
   const [tagDraft, setTagDraft] = useState("");
   const [tagOpen, setTagOpen] = useState(false);
   const [tagPick, setTagPick] = useState<"copy" | "move" | null>(null);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(fileKey) || "{}") as Record<string, string>;
-      setFiled(saved && typeof saved === "object" ? saved : {});
-    } catch {
-      setFiled({});
-    }
-    try {
-      const saved = JSON.parse(localStorage.getItem(extraKey) || "{}") as Record<string, string[]>;
-      setExtraTypes(saved && typeof saved === "object" ? saved : {});
-    } catch {
-      setExtraTypes({});
-    }
-  }, [fileKey, extraKey]);
   function fileUnder(cardKey: string, category: string) {
     const next = { ...filed, [cardKey]: category };
-    setFiled(next);
-    try {
-      localStorage.setItem(fileKey, JSON.stringify(next));
-    } catch {
-      /* The deck still shows its default category. */
-    }
+    saveLayout({filed: next});
   }
-  const [order, saveOrder] = useViewSetting("professor.sort");
-  const sort: LibrarySort =
-    order === "name" || order === "1" ? "name" : order === "type" || order === "color" ? order : "mana";
+  const order=views.sort;
+  const legacyKey = "vd-order:" + JSON.stringify([deck.storeSlug, deck.customerId, deck.deckId]);
+  const [legacyRaw] = useViewSetting(legacyKey);
+  const legacy = useMemo(() => readArrangement(legacyRaw), [legacyRaw]);
+  const arrangement = deck.arrangement ?? legacy;
+  const group = deck.arrangement?.group ?? defaultGroup;
+  const sort: LibrarySort = deck.arrangement?.base ?? (legacy?.active ? legacy.base :
+    order === "name" || order === "1" ? "name" : order === "type" || order === "color" || order === "artist" ? order : "mana");
+  const layoutForSave = useMemo<DeckArrangement>(() => ({
+    version: (deck.arrangement?.version ?? 0) + 1, active: arrangement?.active ?? false,
+    base: sort, group, piles: arrangement?.piles ?? {}, extraTypes, filed,
+  }), [deck.arrangement, arrangement, sort, group, extraTypes, filed]);
+  function saveLayout(change: Partial<Omit<DeckArrangement, "version">>) {
+    return editor.applyOps([{op: "setArrangement", layout: {...layoutForSave, ...change}}]);
+  }
+  function groupBy(next: DeckArrangement["group"]) {
+    if (next === group) return;
+    if (arrangement) saveLayout({group: next});
+    else saveView("group",next);
+  }
+  // Import the old account-scoped preference once, only for a deck without a server layout.
+  const attemptedImport = useRef<string | null>(null);
+  const apply = editor.applyOps;
+  useEffect(() => {
+    if ((!legacy && !Object.keys(legacyFiled).length && !Object.keys(legacyTypes).length) ||
+        deck.arrangement || attemptedImport.current === legacyKey) return;
+    attemptedImport.current = legacyKey;
+    apply([{op: "setArrangement", layout: layoutForSave}]);
+  }, [legacy, legacyKey, legacyFiled, legacyTypes, deck.arrangement, layoutForSave, apply]);
   const alpha = sort === "name";
   const [query, filter] = useState("");
-  const [mode, present] = useViewSetting("professor.display");
-  const [copyView, spread] = useViewSetting("professor.copies");
+  const mode=views.display,copyView=views.copies;
   const layout = mode === "Grid" || mode === "Stacks" || mode === "List" ? mode : "Fans";
   const [facets, setFacets] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const logRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(logOpen)logRef.current?.focus()},[logOpen]);
   const [copied, setCopied] = useState("");
   const [listDraft, setListDraft] = useState("");
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [confirmRevert, setConfirmRevert] = useState(false);
   const [printingOpen, setPrintingOpen] = useState(false);
   const expand = copyView === "expanded";
+  const [showMana,setShowMana]=useState(false);
+  const [editing, setEditing] = useState(false);
+  const [moved, setMoved] = useState<Set<string>>(new Set());
+  const placement = useCallback((card: DeckEditorCard) =>
+    JSON.stringify([card.board, card.markerIds ?? [], extraTypes[card.cardKey] ?? []]), [extraTypes]);
+  const [initial, setInitial] = useState(new Map<string, string>());
+  const toggleEditing = useCallback(() => {
+    setMoved(new Set());
+    setInitial(editing ? new Map() : new Map(deck.cards.map(card => [card.cardKey, placement(card)])));
+    setEditing(!editing);
+  }, [deck.cards, editing, placement]);
+  function changed(card?: DeckEditorCard) {
+    return editing && !!card && (moved.has(card.cardKey) ||
+      (initial.has(card.cardKey) && initial.get(card.cardKey) !== placement(card)));
+  }
   const [moreTools, toggleTools] = useState(false);
   const pickedPartner = useRef<string | undefined>(undefined);
   const [traced, trace] = useState("");
@@ -353,16 +397,16 @@ export function VisualDeck({
         !(e.target instanceof HTMLElement) ||
         e.target.closest("input,textarea,select,[contenteditable],dialog") ||
         document.querySelector("dialog[open]") ||
-        !findRef.current?.getClientRects().length
+        !surface.current?.getClientRects().length
       )
         return;
       e.preventDefault();
-      findRef.current.focus();
-      findRef.current.select();
+      if (!editing && !findRef.current?.getClientRects().length) toggleEditing();
+      requestAnimationFrame(()=>{findRef.current?.focus();findRef.current?.select()});
     }
     document.addEventListener("keydown", focusFind);
     return () => document.removeEventListener("keydown", focusFind);
-  }, []);
+  }, [editing, surface, toggleEditing]);
   useEffect(() => {
     const workshop = surface.current?.closest(".pw");
     if (workshop) return lightControls(workshop);
@@ -371,6 +415,7 @@ export function VisualDeck({
   const [key, choose] = useState(""),
     dialog = useRef<HTMLDialogElement>(null);
   const [sample, deal] = useState<Hand | null>(null);
+  const dealNumber=useRef(0);
   const hand = useMemo(() => {
     if (!sample || sample.revision !== deck.revision) return null;
     const current = new Map(cards.map((c) => [c.key, c]));
@@ -394,22 +439,39 @@ export function VisualDeck({
     () => new Map((deck.markers ?? []).map((marker) => [marker.id, marker.label])),
     [deck.markers],
   );
-  const tagsOf = (card: Piece) => {
+  const tagsOf = useCallback((card: Piece) => {
     const row = rowsByKey.get(card.key);
     return (row?.markerIds ?? []).map((id) => markerLabels.get(id)).filter((label): label is string => Boolean(label));
-  };
-  const extras = {
+  }, [rowsByKey, markerLabels]);
+  const credits = usePrintingArtists(deck, images);
+  const extras = useMemo(() => ({
+    artists: credits.artists,
     tagsOf,
     extraTypes: (card: Piece) => extraTypes[card.key] ?? [],
     tagOrder: (deck.markers ?? []).map((marker) => marker.label),
-  };
-  const groups = useMemo(
+  }), [credits.artists, tagsOf, extraTypes, deck.markers]);
+  const sortedGroups = useMemo(
     () => groupLibrary(visible, group, alpha, query, jobsOf, (card) => filed[card.key], sort, extras),
-    [visible, group, alpha, query, filed, sort, extraTypes, rowsByKey, markerLabels, deck.markers],
+    [visible, group, alpha, query, filed, sort, extras],
   );
+  const groups = useMemo(() => arrangement?.active
+    ? sortedGroups.map(([label, rows]): [string, Piece[]] =>
+        [label, inOrder(rows, arrangement.piles[pileId(group, label)])])
+    : sortedGroups, [sortedGroups, group, arrangement]);
+  function reorder(label: string, source: string, target: string) {
+    const id = pileId(group, label);
+    const shown = groups.find(([name]) => name === label)?.[1] ?? [];
+    const full = !query && !facets.length ? shown :
+      inOrder(groupLibrary(cards, group, alpha, "", jobsOf, card => filed[card.key], sort, extras)
+        .find(([name]) => name === label)?.[1] ?? [], arrangement?.active ? arrangement.piles[id] : undefined);
+    const keys = reposition(full.map(c => c.key), shown.map(c => c.key), source, target);
+    if (!keys) return;
+    if (!saveLayout({ active: true, piles: { ...arrangement?.piles, [id]: keys } })) return;
+    setMoved(previous => new Set(previous).add(source));
+  }
   const types = useMemo(
     () => groupLibrary(cards, "Type", false, "", jobsOf, undefined, undefined, extras),
-    [cards, extraTypes],
+    [cards, extras],
   );
   function jumpTo(label: string) {
     groupBy("Type");
@@ -467,13 +529,15 @@ export function VisualDeck({
     const frameLeft = slice ? 0 : (viewport?.offsetLeft ?? 0);
     const frameHeight = slice ? slice.height : (viewport?.height ?? window.innerHeight);
     const width = Math.min(940, Math.max(280, frameWidth - 24));
-    const maxHeight = Math.max(240, frameHeight - 24);
+    // A card's rules text, stock and links can change after the image loads.
+    // Keep the navigation anchored to the viewport, independent of that content.
+    const height = Math.min(984, Math.max(240, frameHeight - 24));
     panel.style.position = "fixed";
     panel.style.margin = "0";
     panel.style.width = width + "px";
     panel.style.maxWidth = width + "px";
-    panel.style.maxHeight = maxHeight + "px";
-    const height = Math.min(panel.getBoundingClientRect().height || maxHeight, maxHeight);
+    panel.style.height = height + "px";
+    panel.style.maxHeight = height + "px";
     panel.style.left = frameLeft + Math.max(12, (frameWidth - width) / 2) + "px";
     panel.style.top = frameTop + Math.max(12, (frameHeight - height) / 2) + "px";
   }
@@ -482,15 +546,33 @@ export function VisualDeck({
     choose(c.key);
     if (!dialog.current?.open) dialog.current?.showModal();
     centerCard();
-    requestAnimationFrame(centerCard);
-    if (dialog.current) dialog.current.scrollTop = 0;
+    if (dialog.current) {
+      dialog.current.scrollTop = 0;
+      dialog.current.querySelector(".vd-detail")?.scrollTo(0, 0);
+    }
     setPrintingOpen(false);
     synergy.enable();
+  }
+  function inspectPartner(event: ReactMouseEvent<HTMLButtonElement>) {
+    const partner = cards.find(card => card.key === event.currentTarget.value);
+    if (partner && active) open(partner, active.name);
   }
   function close() {
     dialog.current?.close();
     choose("");
   }
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const resize = () => { if (dialog.current?.open) centerCard(); };
+    window.addEventListener("resize", resize);
+    viewport?.addEventListener("resize", resize);
+    viewport?.addEventListener("scroll", resize);
+    return () => {
+      window.removeEventListener("resize", resize);
+      viewport?.removeEventListener("resize", resize);
+      viewport?.removeEventListener("scroll", resize);
+    };
+  }, []);
   useEffect(() => {
     if (!isEmbeddedSinglesFrame()) return;
     const onMessage = (event: MessageEvent) => {
@@ -499,12 +581,16 @@ export function VisualDeck({
       if (!message || message.source !== TGL_SINGLES_SOURCE || message.type !== "viewport") return;
       if (!Number.isFinite(message.top) || !Number.isFinite(message.height) || message.height < 120) return;
       embedSlice.current = { top: message.top, height: message.height };
+      if (surface.current) {
+        surface.current.dataset.viewTop = String(message.top);
+        surface.current.dataset.viewHeight = String(message.height);
+      }
       if (dialog.current?.open) centerCard();
     };
     window.addEventListener("message", onMessage);
     postToSinglesParent({ source: TGL_SINGLES_SOURCE, type: "ready" });
     return () => window.removeEventListener("message", onMessage);
-  }, []);
+  }, [surface]);
   function move(cardKey: string, to: "mainboard" | "considering" | "cut") {
     const current = deck.cards.find((c) => c.cardKey === cardKey);
     if (
@@ -551,12 +637,13 @@ export function VisualDeck({
       },
     );
   }
-  function createAndAssign(card: DeckEditorCard, label: string, scope: "deck" | "global") {
+  function createAndAssign(card: DeckEditorCard, label: string, scope: "deck" | "global", matchAcrossScopes = false) {
     const plan = planMarkerCreateV1({
       label,
       scope,
       cardKey: card.cardKey,
-      cardMarkerIds: card.markerIds,
+      cardMarkerIds: card.markerIds ?? [],
+      matchAcrossScopes,
       markers: deck.markers ?? [],
     });
     if (!plan.ops.length) return;
@@ -601,11 +688,6 @@ export function VisualDeck({
     const next = { ...extraTypes, [card.cardKey]: nextLabels };
     if (!nextLabels.length) delete next[card.cardKey];
     setExtraTypes(next);
-    try {
-      localStorage.setItem(extraKey, JSON.stringify(next));
-    } catch {
-      /* The card still shows under its printed types. */
-    }
     return true;
   }
   function fileOntoGroup(card: DeckEditorCard, label: string) {
@@ -621,21 +703,11 @@ export function VisualDeck({
         const next = { ...extraTypes };
         delete next[card.cardKey];
         setExtraTypes(next);
-        try {
-          localStorage.setItem(extraKey, JSON.stringify(next));
-        } catch {
-          /* The card still shows under its printed types. */
-        }
       }
       return;
     }
     const next = { ...extraTypes, [card.cardKey]: [...new Set([...(extraTypes[card.cardKey] ?? []), label])] };
     setExtraTypes(next);
-    try {
-      localStorage.setItem(extraKey, JSON.stringify(next));
-    } catch {
-      /* The card still shows under its printed types. */
-    }
   }
   function copyToTag(card: DeckEditorCard, markerId: string) {
     if (!(card.markerIds ?? []).includes(markerId)) toggleMarker(card, markerId, true);
@@ -721,8 +793,10 @@ export function VisualDeck({
   }, [confirmRevert]);
   function shuffle(mulligans = 0) {
     const bag = shuffleLibrary(cards);
+    dealNumber.current++;
     const held = bag.splice(0, 7);
     deal({
+      dealId:dealNumber.current,
       revision: deck.revision,
       held,
       library: bag,
@@ -733,28 +807,29 @@ export function VisualDeck({
     return held;
   }
   useImperativeHandle(handRef, () => () => shuffle());
-  useImperativeHandle(readHand, () => () => hand, [hand]);
+
   const [failedPrint, failPrint] = useState<string>();
   const modal = cards.filter((c) => c.flexLand && !c.land && !c.isCommander);
-  const owe = Math.max(0, (hand?.mulligans ?? 0) - 1);
+
   function tile(c: Piece, i = 0, single = false, fan = false, stop = true, pile?: string) {
     const rowCard = rowsByKey.get(c.key);
     return (
       <VisualTile
         key={c.key + ":" + i + ":" + (pile ?? "")}
         card={c}
-              alsoHere={Boolean(pile && rowCard && isExtraPile(rowCard, pile))}
+        alsoHere={Boolean(pile && rowCard && isExtraPile(rowCard, pile))}
         index={i}
         single={single}
         fan={fan}
         stop={stop}
-        row={rowsByKey.get(c.key)}
+        row={rowCard}
         markers={deck.markers ?? []}
         handBuilt={handBuilt}
         pinned={!!analysis?.pins.includes(c.name)}
         picking={!!bridge?.picking}
         selected={!!bridge?.chosen?.includes(c.key)}
-        held={grab?.heldKey === c.key}
+        moved={changed(rowCard)}
+        reorder={editing && pile ? reorder : undefined}
         image={images?.[c.name]}
         incoming={incoming[c.name]}
         incomingImage={incoming[c.name] ? images?.[incoming[c.name]] : undefined}
@@ -763,9 +838,6 @@ export function VisualDeck({
         onPrintError={failPrint}
         onPointerPartner={(partner) => {
           pickedPartner.current = partner;
-        }}
-        onGrab={(rowCard, event) => {
-          if (!bridge?.picking) grab?.beginPress(rowCard, event);
         }}
         onOpen={(partner, detail) => {
           open(c, partner ?? (detail ? pickedPartner.current : undefined));
@@ -782,9 +854,9 @@ export function VisualDeck({
       />
     );
   }
-  return (
+  const view = (
     <OracleReader>
-    <section ref={surface} className="vd" data-layout={layout} aria-label="Live deck">
+    <section ref={surface} className="vd" data-editing={editing} data-layout={layout} aria-label="Live deck">
       <div aria-hidden className="vd-sky" />
       <svg className="vd-lightpath" aria-hidden="true">
         <path />
@@ -800,12 +872,13 @@ export function VisualDeck({
           name={deck.commander.name}
           printing={images?.[deck.commander.name] === failedPrint ? undefined : images?.[deck.commander.name]}
         />
-        <ColorBand deck={deck} />
+        <ColorBand deck={deck} cards={cards} expanded={showMana} toggle={()=>setShowMana(v=>!v)} />
         <CommanderHover leaders={leaders} images={images} inspect={c=>bridge?.picking ? bridge.toggle(c) : open(c)}>
           {leaders.map((c) => tile(c))}
         </CommanderHover>
         <div className="vd-intro">
-          <small>{leaders.length === 1 ? "Commander" : "Commanders"}</small>
+          <span className="sr-only">{leaders.length === 1 ? "Commander" : "Commanders"}</span>
+          <div className="vd-mobile-only vd-deck-title">{deck.deckName || "Untitled deck"}</div>
           <h3>{leaders.map((c) => c.name).join(" & ")}</h3>
           <label className="vd-rename">
             <span>Deck name</span>
@@ -847,11 +920,17 @@ export function VisualDeck({
             >
               <Ink name="Fans" /> {hand ? "Close hand" : "Draw seven"}
             </button>
+            <button type="button" className="vd-edit-wide" aria-expanded={editing}
+              onClick={toggleEditing}>{editing?"Done":query||facets.length?"Edit · filtered":"Edit deck"}</button>
+            {fitSummary&&<button type="button" className="vd-fit" onClick={onFit} disabled={!onFit}
+              title={fitSummary.label==="Play to win"?"Theme scoring is off":fitSummary.score==null?"Choose a theme in the report":fitSummary.label+" · "+fitSummary.direct+" of "+fitSummary.total+" direct matches"}>
+              Fit Check <strong>{fitSummary.label==="Play to win"?"Off":fitSummary.score==null?(fitSummary.confirmed?"—":""):"· "+fitSummary.score+"/100"}</strong>{onFit&&<span aria-hidden> ↗</span>}
+            </button>}
 
             <button type="button" onClick={() => void copyList()}>
               {copied || "Copy list"}
             </button>
-            <button
+            {(editor.canUndo || editor.canRedo) && <><button
               className="vd-history"
               type="button"
               disabled={!editor.canUndo || editor.saving}
@@ -866,7 +945,7 @@ export function VisualDeck({
               onClick={editor.redo}
             >
               Redo
-            </button>
+            </button></>}
             <button type="button" aria-pressed={logOpen} onClick={() => setLogOpen(!logOpen)}>
               Change log
             </button>
@@ -913,6 +992,12 @@ export function VisualDeck({
         </div>
       </div>
       <DeckBinderDrawer
+        mobileActions={<>
+          <button type="button" className="vd-mobile-only vd-quick-draw" disabled={library<7}
+            onClick={()=>{setEditing(false); if (hand) deal(null); else shuffle();}}>{hand?"Close hand":"Draw seven"}</button>
+          <button type="button" className="vd-mobile-only" aria-expanded={editing}
+            onClick={toggleEditing}>{editing?"Done":query||facets.length?"Edit · filtered":"Edit deck"}</button>
+        </>}
         header={bridge?.header}
         tokens={payload.tokens}
         slug={deck.storeSlug}
@@ -937,6 +1022,7 @@ export function VisualDeck({
           ) : undefined
         }
       />
+      {showMana&&<ManaTuning cards={cards} close={()=>setShowMana(false)} inspect={c=>open(c)} ask={analysis?.askMana} repair={analysis?.manaFix} review={analysis?.reviewMana}/>}
       {(deck.baselineCards ?? []).length > 0 && deck.buildId && !legality.professorEndorsed && (
         <div className="vd-status vd-grade-note">
           <span>The cards in this deck changed, so the Professor’s grade describes the original list.</span>
@@ -1003,71 +1089,15 @@ export function VisualDeck({
       )}
       {hand && (
         <PlayTable
-          key={hand.mulligans + ":" + (hand.kept ? "kept" : "open") + ":" + hand.held.map((card) => card.key).join("|")}
-          held={hand.held}
-          library={hand.library}
+          key={hand.dealId}
+          opening={hand}
+          readHand={readHand}
           commanders={leaders}
           images={images}
           onClose={() => deal(null)}
-          tools={
-            <>
-              <span>
-                {hand.held.filter((c) => c.land).length} lands
-                {hand.held.some((c) => c.flexLand && !c.land) &&
-                  " + " + hand.held.filter((c) => c.flexLand && !c.land).length + " modal"}
-              </span>
-              {!hand.kept && (
-                <button
-                  className="vd-gold"
-                  type="button"
-                  disabled={hand.bottom.length !== owe}
-                  onClick={() =>
-                    deal({
-                      ...hand,
-                      kept: true,
-                      library: [...hand.library, ...hand.bottom.map((i) => hand.held[i])],
-                      held: hand.held.filter((_, i) => !hand.bottom.includes(i)),
-                      bottom: [],
-                    })
-                  }
-                >
-                  Keep {7 - owe}
-                </button>
-              )}
-              {!hand.kept && owe < 7 && (
-                <button type="button" onClick={() => shuffle(hand.mulligans + 1)}>
-                  {hand.mulligans ? "Mulligan to " + (6 - owe) : "Free mulligan"}
-                </button>
-              )}
-              {planHand && <button type="button" onClick={planHand}>Plan this hand</button>}
-              <button type="button" onClick={() => shuffle()}>New hand</button>
-            </>
-          }
+          redeal={shuffle}
+          selectBottom={bottom=>deal({...hand,bottom})}
         />
-      )}
-      {hand && <HandCoach first={hand.mulligans===0} held={hand.held} owed={owe} bottom={hand.bottom} kept={hand.kept} library={hand.library}/>}
-      {hand && !hand.kept && owe > 0 && (
-        <div className="vd-tools">
-          <span>Select {owe} to put on the bottom, last selected goes deepest.</span>
-          {hand.held.map((card, i) => (
-            <button
-              type="button"
-              key={card.key + i}
-              className="vd-bottom"
-              aria-pressed={hand.bottom.includes(i)}
-              disabled={!hand.bottom.includes(i) && hand.bottom.length === owe}
-              onClick={() =>
-                deal({
-                  ...hand,
-                  bottom: hand.bottom.includes(i) ? hand.bottom.filter((j) => j !== i) : [...hand.bottom, i],
-                })
-              }
-            >
-              {hand.bottom.includes(i) ? "Bottom ✓ " : "Bottom "}
-              {card.name}
-            </button>
-          ))}
-        </div>
       )}
 
       <div className="vd-controls vd-tools" data-expanded={moreTools}>
@@ -1094,9 +1124,7 @@ export function VisualDeck({
         >
           <Ink name="Tune" /> {moreTools ? "Hide options" : layout + " · " + group}
         </button>
-        <button type="button" aria-pressed={logOpen} onClick={() => setLogOpen(!logOpen)}>
-          Change log
-        </button>
+
         {markerFacets.length > 0 && (
           <button
             type="button"
@@ -1115,7 +1143,7 @@ export function VisualDeck({
               type="button"
               aria-pressed={layout === mode}
               onClick={() => {
-                present(mode);
+                saveView("display",mode);
               }}
             >
               <Ink name={mode} /> {mode}
@@ -1125,11 +1153,11 @@ export function VisualDeck({
         <select
           aria-label="Group library by"
           value={group}
-          onChange={(e) => groupBy(e.target.value as Group)}
+          onChange={(e) => groupBy(e.target.value as DeckArrangement["group"])}
         >
-          {(["Type", "Type and Tag", "Mana value", "Subtype", "All cards"] as const).map((g) => (
+          {(["Type", "Type and Tag", "Mana value", "Subtype", "Artist", "All cards"] as const).map((g) => (
             <option key={g} value={g}>
-              {g === "All cards"
+              {g === "Artist" ? "By artist" : g === "All cards"
                 ? g
                 : g === "Type and Tag"
                   ? "By Type and Tag"
@@ -1143,20 +1171,26 @@ export function VisualDeck({
         </select>
         <select
           aria-label="Sort library by"
-          value={sort}
-          onChange={(e) => saveOrder(e.target.value)}
+          value={arrangement?.active ? "custom" : sort}
+          onChange={(e) => {
+            const custom = e.target.value === "custom";
+            if (arrangement) saveLayout({active: custom, base: custom ? sort : e.target.value as LibrarySort});
+            else saveView("sort",e.target.value);
+          }}
         >
+          {arrangement && (arrangement.active || Object.keys(arrangement.piles).length > 0) && <option value="custom">Custom order</option>}
           <option value="mana">Mana ↑</option>
           <option value="name">Name A–Z</option>
           <option value="type">Type</option>
           <option value="color">Color</option>
+          <option value="artist">Artist A–Z</option>
         </select>
         <label>
           <input
             type="checkbox"
             checked={expand}
             onChange={(e) => {
-              spread(e.target.checked ? "expanded" : "collapsed");
+              saveView("copies",e.target.checked ? "expanded" : "collapsed");
             }}
           />{" "}
           Show copies
@@ -1164,7 +1198,7 @@ export function VisualDeck({
         <input
           type="search"
           aria-label="Search library"
-          placeholder="Find in deck…"
+          placeholder="Find card or artist…"
           ref={findRef}
           aria-keyshortcuts="/"
           value={query}
@@ -1176,8 +1210,12 @@ export function VisualDeck({
           </button>
         )}
       </div>
+      {(sort==="artist" || group==="Artist") && (
+        credits.loading ? <p role="status">Finding artists for these printings…</p> :
+        credits.failed ? <p role="status">Some artist credits couldn’t load. <button type="button" onClick={credits.retry}>Retry</button></p> : null
+      )}
       {logOpen && (
-        <div className="vd-log">
+        <div className="vd-log" tabIndex={-1} ref={logRef} aria-label="Change log" role="region">
           <DeckChangeLogV1
             entries={deck.changeLog ?? []}
             disabled={editor.saving}
@@ -1214,9 +1252,16 @@ export function VisualDeck({
       </div>
       {ask}
       <div className="vd-tags">
+        {editing && <span className="vd-arrange-hint">Drag to reorder or tag · Gold edges show changes</span>}
         <button type="button" className="vd-gold" onClick={() => setTagOpen(!tagOpen)}>
           Add tag
         </button>
+      {(group === "Type" || group === "Type and Tag" || group === "Subtype") && (
+        <details className="vd-tag-help">
+          <summary>How tags work</summary>
+          <p>Drag onto another card in the same pile to reorder it. Your order saves with this deck. Shift + ← or → moves the focused card. Drop on a tag or another pile to show it in both places. Your deck count stays the same. Drop it back on its printed type to clear the extra placement.</p>
+        </details>
+      )}
         {tagOpen && (
           <form
             onSubmit={(event) => {
@@ -1254,11 +1299,7 @@ export function VisualDeck({
           );
         })}
       </div>
-      {(group === "Type" || group === "Type and Tag" || group === "Subtype") && (
-        <p>
-          Type is the printed card type, such as Creature or Instant. Category used to mean the Professor’s job for a card, like ramp or removal. The library now groups by type, and tags are the labels you add. A card that belongs in more than one pile appears in each of them, and it is still one card. Drag a card onto a tag or another pile to show it there too. Drop it back on a printed pile to stop showing the extra copy.
-        </p>
-      )}
+
       {!groups.length && (
         <p>
           {query ? "No matches in the library. Clear the search to see all cards." : "Your library is empty."}
@@ -1278,12 +1319,15 @@ export function VisualDeck({
                   const row = rowsByKey.get(c.key);
                   return (
                     <li key={c.key}>
-                      <button type="button" onClick={() => open(c)}>
+                      <GrabButton row={row} reorder={editing && !bridge?.picking ? reorder : undefined}
+                        data-moved={changed(row) || undefined} type="button" onClick={() => open(c)}>
                         <b>{c.quantity}</b>
-                        <span>{c.name}</span>
+                        <span>{c.name}
+                          {sort==="artist" && group!=="Artist" && <small className="block">{credits.artists.get(c.name) || UNKNOWN_ARTIST}</small>}
+                        </span>
                         {row && <MarkerChips card={row} markers={deck.markers ?? []} showOrigin={!handBuilt} />}
                         <small>{c.land ? "Land" : c.mv == null ? "" : "MV " + c.mv}</small>
-                      </button>
+                      </GrabButton>
                     </li>
                   );
                 })}
@@ -1382,6 +1426,9 @@ export function VisualDeck({
               </small>
               <h3>{active.name}</h3>
               <strong>{active.typeLine}</strong>
+              {credits.artists.has(active.name) && (
+                <small className="block">Art by {credits.artists.get(active.name)}</small>
+              )}
               {row && (
                 <div className="vd-cardmarks">
                   <MarkerChips card={row} markers={deck.markers ?? []} full showOrigin={!handBuilt} />
@@ -1446,13 +1493,13 @@ export function VisualDeck({
                           {synergyLinks
                             .filter((link) => link.kind === kind)
                             .map((link) => {
-                              const partner = cards.find((c) => c.key === link.cardKey);
                               return (
                                 <button
                                   type="button"
                                   key={kind + link.cardKey}
                                   title={link.detail}
-                                  onClick={() => partner && open(partner, active.name)}
+                                  value={link.cardKey}
+                                  onClick={inspectPartner}
                                 >
                                   {link.name}
                                 </button>
@@ -1534,11 +1581,6 @@ export function VisualDeck({
                           const next = { ...extraTypes };
                           delete next[key];
                           setExtraTypes(next);
-                          try {
-                            localStorage.setItem(extraKey, JSON.stringify(next));
-                          } catch {
-                            /* The card still shows under its printed types. */
-                          }
                         }}
                       >
                         Show only printed piles
@@ -1628,6 +1670,48 @@ export function VisualDeck({
     </section>
     </OracleReader>
   );
+  // Standalone workshops do not have the editor panel's cart and commander actions.
+  if (grab) return view;
+  return (
+    <CardGrabProviderV1 imageUrls={images ?? {}} markers={deck.markers ?? []}
+      cartEligible={() => false} onCart={() => {}}
+      onMove={(card, board) => move(card.cardKey, board)}
+      onToggleMarker={toggleMarker} onCreateTag={(card, label) => createAndAssign(card, label, "deck", true)}
+      onFileGroup={fileOntoGroup} onUnfileGroup={unfileFromPile} isExtraPile={isExtraPile}>
+      {view}
+    </CardGrabProviderV1>
+  );
+}
+
+type Reorder = (pile: string, source: string, target: string) => void;
+function GrabButton({ row, reorder, ...props }: ComponentProps<"button"> & {
+  row?: DeckEditorCard;
+  reorder?: Reorder;
+}) {
+  const grab = useCardGrabV1();
+  return <button {...props}
+    data-arrange-key={reorder && row?.cardKey}
+    data-held={(row && grab?.heldKey === row.cardKey) || undefined}
+    onDragStart={event => event.preventDefault()}
+    onContextMenu={event => { if (reorder && grab?.heldKey) event.preventDefault(); }}
+    onPointerDown={event => {
+      props.onPointerDown?.(event);
+      if (row && !event.ctrlKey && !event.metaKey) grab?.beginPress(row, event, reorder);
+    }}
+    onKeyDown={event => {
+      if (!row || !reorder || !event.shiftKey || !["ArrowLeft","ArrowRight"].includes(event.key)) return;
+      const pile = event.currentTarget.closest<HTMLElement>("[data-grab-bucket^='group:']");
+      if (!pile) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const buttons = () => Array.from(pile.querySelectorAll<HTMLButtonElement>("[data-arrange-key]"));
+      const keys = [...new Set(buttons().map(button => button.dataset.arrangeKey!))];
+      const target = keys[keys.indexOf(row.cardKey) + (event.key === "ArrowLeft" ? -1 : 1)];
+      if (!target) return;
+      reorder(pile.dataset.grabBucket!.slice(6), row.cardKey, target);
+      requestAnimationFrame(() => buttons().find(button => button.dataset.arrangeKey === row.cardKey)?.focus());
+    }}
+  />;
 }
 
 function VisualTile({
@@ -1642,7 +1726,7 @@ function VisualTile({
   pinned,
   picking,
   selected,
-  held,
+  moved,
   image,
   incoming,
   incomingImage,
@@ -1650,7 +1734,7 @@ function VisualTile({
   commander,
   onPrintError,
   onPointerPartner,
-  onGrab,
+  reorder,
   onOpen,
   onPick,
 }: {
@@ -1666,7 +1750,7 @@ function VisualTile({
   pinned: boolean;
   picking: boolean;
   selected: boolean;
-  held: boolean;
+  moved: boolean;
   image?: string;
   incoming?: string;
   incomingImage?: string;
@@ -1674,24 +1758,23 @@ function VisualTile({
   commander: boolean;
   onPrintError: (url: string) => void;
   onPointerPartner: (partner?: string) => void;
-  onGrab: (row: DeckEditorCard, event: ReactPointerEvent<HTMLButtonElement>) => void;
+  reorder?: Reorder;
   onOpen: (partner?: string, detail?: number) => void;
   onPick: (event: ReactMouseEvent<HTMLButtonElement>) => boolean;
 }) {
   const chrome = useDeckCardChrome(card.key);
   const count = single ? 1 : card.quantity;
   return (
-    <button
+    <GrabButton row={picking ? undefined : row} reorder={picking ? undefined : reorder}
       className={"vd-tile " + chrome.outlineClass + " " + chrome.spotClass}
       aria-pressed={picking ? selected : undefined}
       data-selected={selected || undefined}
-      data-held={held || undefined}
+      data-moved={moved || undefined}
       data-deck-fly={chrome.fly ? card.name : undefined}
       tabIndex={stop ? 0 : -1}
       type="button"
       onPointerDown={(event) => {
         onPointerPartner(event.currentTarget.dataset.partner);
-        if (row) onGrab(row, event);
       }}
       onClick={(event) => {
         if (onPick(event)) return;
@@ -1732,6 +1815,6 @@ function VisualTile({
         </span>
       )}
       <span className="vd-cost">{card.land ? "Land" : card.mv == null ? "" : "MV " + card.mv}</span>
-    </button>
+    </GrabButton>
   );
 }

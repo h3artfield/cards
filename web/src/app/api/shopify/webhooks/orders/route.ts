@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
 
     const settings = await dataStore.getSettings(storeId);
     const integration = settings.shopifyIntegration;
-    const secret = getShopifyWebhookSecret(integration);
+    const secret = getShopifyWebhookSecret(integration,storeId);
     if (!secret) {
       return jsonError("Shopify webhook secret not configured", 503);
     }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+
 import { OpeningHistory } from "./TrainingTable";
 import { adviseHand } from "@/lib/professor-deck-editor/experiments";
 import type { Piece } from "@/lib/professor-deck-editor/workshop";
@@ -66,15 +66,8 @@ export function HandCoach({
   );
 }
 
-type Snapshot = {
-  version: string;
-  at: string;
-  notices: string[];
-  floor: number;
-  prices: Record<string, number>;
-};
 export function ReportWatch({
-  scope,
+  workspace,
   cards,
   feed,
   notices,
@@ -84,7 +77,7 @@ export function ReportWatch({
   updates,
   experiment,
 }: {
-  scope: string;
+  workspace: import("@/hooks/usePlayerWorkspace").Workspace;
   cards: Piece[];
   feed: { latest: string | null };
   notices: Bulletin[];
@@ -94,21 +87,7 @@ export function ReportWatch({
   updates: () => void;
   experiment: () => void;
 }) {
-  const key = "professor:watch:v2:" + scope;
-  const [old, remember] = useState<Snapshot>();
-  const [error, fail] = useState(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      try {
-        const s = JSON.parse(localStorage.getItem(key) || "null");
-        remember(undefined);
-        if (s && typeof s.at === "string" && Array.isArray(s.notices) && s.prices && s.version) remember(s);
-      } catch {
-        fail(true);
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [key]);
+  const old=workspace.values.watch;
   const version = listKey(cards);
   const current = notices.map((n) => [n.sourceUrl, n.cardName, n.type, n.effectiveAt, n.fact].join("|"));
   const news = notices.filter((n, i) => !old?.notices.includes(current[i]));
@@ -132,13 +111,7 @@ export function ReportWatch({
   }
   function save() {
     const snap = { at: new Date().toISOString(), version, notices: current, floor, prices };
-    try {
-      localStorage.setItem(key, JSON.stringify(snap));
-      remember(snap);
-      fail(false);
-    } catch {
-      fail(true);
-    }
+    workspace.put("watch",snap);
   }
   return (
     <section className="ex-watch">
@@ -184,15 +157,15 @@ export function ReportWatch({
         <button type="button" onClick={experiment}>
           Test alternatives
         </button>
-        <button type="button" disabled={!ready} onClick={save}>
+        <button type="button" disabled={!ready||!workspace.ready} onClick={save}>
           {old ? "Mark reviewed" : "Save baseline"}
         </button>
       </div>
       <p>
-        Baselines stay on this device. Compares available listings for this list at review time. Unavailable
+        This comparison is saved with your deck. Compares available listings for this list at review time. Unavailable
         listings and unverified prices are omitted.
       </p>
-      {error && <p role="alert">This browser could not save or load the report.</p>}
+      {workspace.error && <p role="alert">{workspace.error}</p>}
     </section>
   );
 }

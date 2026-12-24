@@ -3,6 +3,8 @@ import { planAccountCards } from "./customer-tools";
 import { normalizeCardName } from "../collection/owned-index";
 import { changeOps, diagnose, jobsOf, type Evidence, type Plan, type Piece, type Target } from "./workshop";
 
+import { previewExchange } from "./workshop";
+import { isBasicLandNameV1 } from "./types-v1";
 export type WorkshopAction = Tool & {
   edits?: Tool[];
   quantities?: Record<string, number>;
@@ -142,6 +144,7 @@ export async function planWorkshopEdits(
 ) {
   const active = new Set(data.cards.map((c) => c.name));
   const used = new Set<string>();
+  const incoming = new Set<string>();
   const next = new Set(data.cards.map((c) => c.key));
   const additions = edits.filter((t) => t.type === "add").length;
   const total = data.cards.reduce((n, c) => n + c.quantity, 0);
@@ -150,37 +153,41 @@ export async function planWorkshopEdits(
     if ((t.type !== "swap" && t.type !== "add") || t.cards.length !== (t.type === "swap" ? 2 : 1))
       throw Error("Each exchange needs an exact pair.");
     const name = t.cards.at(-1)!;
-    if (!name || active.has(name)) throw Error(name + " is already in this list or requested twice.");
-    active.add(name);
+    const basic=isBasicLandNameV1(name)&&data.cards.find(c=>c.name===name&&!c.unknown);
+    if (!name || incoming.has(name) || active.has(name)&&!basic || basic&&used.has(basic.key))
+      throw Error(name + " is already in this list or requested twice.");
+    incoming.add(name);
     let out: Piece | null = null;
     if (t.type === "swap") {
       out = data.cards.find((c) => c.name === t.cards[0]) ?? null;
-      if (!out || out.isCommander || out.quantity !== 1 || locked.includes(out.name) || used.has(out.key))
+      if (!out || out.isCommander || (out.quantity !== 1 && !isBasicLandNameV1(out.name)) || locked.includes(out.name) || used.has(out.key) || incoming.has(out.name))
         throw Error(
           "Choose a different cut for " + name + ". Each cut must be a distinct, unprotected single copy.",
         );
       used.add(out.key);
     }
-    return { name, out };
+    return { name, out, basic:basic||undefined };
   });
-  const matches = await Promise.all(intent.map(({ name }) => lookup(name)));
-  const swaps: Plan[] = intent.map(({ name, out }, i) => {
+  const matches = await Promise.all(intent.map(({ name,basic }) => basic?
+    {revision:data.revision,pool:[{...basic,quantity:1}]}:lookup(name)));
+  const swaps: Plan[] = intent.map(({ name, out,basic }, i) => {
     const { revision, pool } = matches[i];
     if (revision !== data.revision) throw Error("The deck changed. Ask again for the current list.");
     const add = pool.find((c) => c.name.toLowerCase() === name.toLowerCase());
-    if (!add || add.quantity !== 1 || add.isCommander || next.has(add.key))
+    if (!add || add.quantity !== 1 || add.isCommander || !basic && next.has(add.key))
       throw Error("No eligible match for " + name + ". Check spelling, colors, legality and earlier cuts.");
     next.add(add.key);
     const roles = jobsOf(add).join(", ") || add.typeLine;
     return {
       out,
       add,
+      existingCopies:basic?.quantity,
       weight: 0,
       reason: "In · " + roles + (out ? "\nOut · " + (jobsOf(out).join(", ") || out.typeLine) : ""),
     };
   });
   await check(swaps.map((p) => p.add));
-  const updated = [...data.cards.filter((c) => !used.has(c.key)), ...swaps.map((s) => s.add)];
+  const updated = swaps.reduce(previewExchange,data.cards);
   // Per-card lists of potential pairs exclude the other new cards. Do not
   // report complete combo coverage without checking the final list.
   const report = diagnose(updated, target, null);

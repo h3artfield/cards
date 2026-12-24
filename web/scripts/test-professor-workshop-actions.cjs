@@ -1,0 +1,80 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const assert=require("node:assert/strict");
+require("./audit-saved-fit.cjs");
+const from=name=>require("../src/lib/professor-deck-editor/"+name);
+const {checkTools}=from("assistant-tools");
+const {leaderExchange}=from("leader-exchange");
+const {applyDeckEditOpsV1}=from("ops-v1");
+const {discussionCards,resolveDisplayed}=from("discussion-cards");
+const {planWorkshopEdits}=from("workshop-actions");
+const {swapProblem}=from("coach-lookup");
+const {changeOps,previewExchange}=from("workshop");
+const {isBasicLandNameV1}=from("types-v1");
+const card=(name,ci,q=1)=>({name,ci:[...ci],colorIdentity:[...ci],id:name,oracleId:name,cardKey:"o:"+name,key:"o:"+name,
+  isLand:isBasicLandNameV1(name),isBasicLand:isBasicLandNameV1(name),copies:q,quantity:q,board:"mainboard",markerIds:[],
+  cost:"",text:"",types:"",typeLine:"",land:isBasicLandNameV1(name),oracleText:"",roles:[],mv:0});
+const A={...card("Current","UG"),isCommander:true};
+const B={...card("Next","UG"),canLead:true};
+const C={...card("Narrow","G"),canLead:true};
+const island=card("Island","U",12),forest=card("Forest","G",86),white=card("Off-color","W");
+const pool=[A,B,C,island,forest,white,card("Spare","UG")];
+const deck={deckId:"test",revision:5,commander:A,cards:[island,forest,B],changeLog:[],markers:[]};
+const verify=(tool,locks=[])=>checkTools([tool],deck,pool,locks,null,false)[0];
+const apply=(deck,ops)=>{
+ const result=applyDeckEditOpsV1({deck,ops,now:"2026-12-01T00:00:00Z"});
+ assert.deepEqual(result.rejected,[]);assert.equal(result.applied,ops.length);
+ return result.deck;
+};
+const list=d=>d.cards.filter(c=>c.board==="mainboard").map(c=>[c.name,c.copies]).sort();
+const total=d=>d.cards.filter(c=>c.board==="mainboard").reduce((n,c)=>n+c.copies,1);
+const cycle=(change,source=deck)=>{
+ const updated=apply(source,change.ops);
+ const undone=apply(updated,change.undo);
+ assert.equal(total(updated),100);
+ assert.deepEqual(list(undone),list(source));
+ assert.equal(undone.commander.name,source.commander.name);
+ return updated;
+};
+(async()=>{
+ assert.equal(verify({type:"undo",cards:[]}).type,"undo");
+ assert.throws(()=>verify({type:"redo",cards:["Forest"]}));
+ const {keywordRules,protectionBoundary}=from("verify-advice");
+ const protection=[{text:"Permanents you control gain hexproof and indestructible until end of turn."}];
+ const fixed=protectionBoundary("Protect it now; neither prevents exile, sacrifice, or bounce.\nKeep mana available.",protection);
+ assert.doesNotMatch(fixed,/neither prevents/);
+ assert.match(fixed,/targeted exile/);
+ assert.match(fixed,/Keep mana available/);
+ assert.equal(protectionBoundary("Neither stops untargeted exile.",protection),"Neither stops untargeted exile.");
+ assert.match(keywordRules("hexproof and indestructible"),/targeted exile/);
+ assert.match(keywordRules("removal after this triggers"),/existing triggered/);
+ const plan=verify({type:"plan",cards:[],name:"Protection",to:"2"});
+ assert.equal(plan.goal,"Protection");assert.equal(plan.target,2);
+ assert.throws(()=>verify({type:"plan",cards:[],name:"Whatever",to:"6"}));
+ assert.equal(verify({type:"theme",from:"artist",name:"Rebecca Guay",cards:[]}).brief.terms,"Rebecca Guay");
+ assert.equal(verify({type:"grade",page:"Bracket"}).page,"Table fit");
+ assert.throws(()=>verify({type:"grade",page:"Admin"}));
+ const ref=verify({type:"reference",cards:["Next","Current"]});
+ assert.deepEqual(discussionCards(pool,[ref],"",[]).map(c=>c.name),ref.cards);
+ assert.equal(resolveDisplayed(pool,ref.cards)[1].name,"Current");
+ assert.equal(resolveDisplayed(pool,["Next","Not real"]),undefined);
+ assert.throws(()=>verify({type:"swap",cards:["Island","Off-color"]}),/white/);
+ assert.throws(()=>verify({type:"swap",cards:["Island","Spare"]},["Island"]));
+ assert.throws(()=>verify({type:"leader",cards:["Narrow"]}),/color identity/);
+ const promotion=verify({type:"leader",cards:["Next"]});
+ const promoted=cycle(leaderExchange(deck,promotion,[]));
+ assert.equal(promoted.commander.name,"Next");
+ assert.equal(leaderExchange(deck,promotion,["Next"]),undefined);
+ const other={...deck,cards:[island,forest,card("Spare","UG")]};
+ const newcomer=checkTools([{type:"leader",cards:["Next"]}],other,pool,[],null,false)[0];
+ const replaced=cycle(leaderExchange(other,newcomer,[]),other);
+ assert.equal(replaced.cards.find(c=>c.name==="Current").board,"considering");
+ assert.equal(swapProblem(deck,{messages:[],proposals:[]},{out:"Island",in:"Forest"}),null);
+ const single={out:island,add:{...forest,quantity:1},existingCopies:86};
+ assert.equal(previewExchange(deck.cards,single).find(c=>c.name==="Island").quantity,11);
+ const updated=cycle(changeOps(single));
+ assert.equal(updated.cards.find(c=>c.name==="Forest").copies,87);
+ const bundle=await planWorkshopEdits([{type:"swap",cards:["Island","Forest"]},{type:"swap",cards:["Next","Spare"]}],
+ {cards:[A,...deck.cards],revision:5,pairs:[]},3,[],async name=>({pool:pool.filter(c=>c.name===name),revision:5}),async()=>{});
+ cycle(bundle);assert.equal(bundle.report.lands,98);
+ console.log("PASS plan, theme, grades, ordered references, color legality, pins, promotion, replacement, one-copy basic swap, bundled edits and undo.");
+})().catch(e=>{console.error(e);process.exitCode=1});

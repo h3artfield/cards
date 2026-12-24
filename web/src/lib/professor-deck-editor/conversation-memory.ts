@@ -71,6 +71,23 @@ function readEventOrder(raw:unknown):EventOrder|undefined{
 export type ConversationMemory = {eventOrder?:EventOrder;shoppingDraft?:ShoppingDraft;changes?:SuggestedChange[];messages:ConversationTurn[]; results?:ResultMemory; saved?:ResultMemory; notes?:string[]};
 // Keep five recent turns verbatim. Carry the preceding five as brief,
  // role-separated context so an interruption does not erase the original task.
+// Never mix two lists with the same commander. The account history still
+// carries shopping, binder and store context. This deck's turns come from
+// its own authenticated history, including after a rename or commander swap.
+export function deckDialogue(account:ConversationTurn[],deck:ConversationTurn[]){
+  const outside:ConversationTurn[]=[];
+  let lastWasDeck=false;
+  for(let i=0;i+1<account.length;i+=2){
+    const user=account[i],answer=account[i+1];
+    lastWasDeck=user.content.startsWith("[Deck · ");
+    if(!lastWasDeck)outside.push(user,answer);
+  }
+  const shared=outside.slice(-Math.max(4,20-deck.length));
+  const separate=deck.slice(-(20-shared.length));
+  const history=lastWasDeck?[...shared,...separate]:[...separate,...shared];
+  return {earlier:earlierDialogue(history),history:history.slice(-10)};
+}
+
 export function earlierDialogue(messages:ConversationTurn[]){
   return messages.slice(-20,-10).map(({role,content})=>({role,content:content.slice(0,role==="user"?340:220)}));
 }
@@ -113,11 +130,11 @@ function restoreResults(raw:unknown):ResultMemory|undefined{
     if(!item)return;
     rows.push(item);
   }
-  const m={source:raw.source,tag:raw.tag,shown:raw.shown,remembered:raw.remembered,last:raw.last,rows} as ResultMemory;
+  const m={source:raw.source,tag:raw.tag,searchQuery:raw.searchQuery,shown:raw.shown,remembered:raw.remembered,last:raw.last,rows} as ResultMemory;
   if(!Number.isSafeInteger(m.shown))return;
   const safe=readResultContext(resultContext(m));
   if(!safe||(raw.tag!=null&&!safe.subject)||(raw.last!=null&&!safe.last)||(raw.remembered!=null&&!safe.remembered))return;
-  return {source:safe.source,shown:safe.shown,rows,...(safe.subject?{tag:safe.subject}:{}),
+  return {source:safe.source,shown:safe.shown,rows,...(safe.subject?{tag:safe.subject}:{}),...(safe.searchQuery?{searchQuery:safe.searchQuery}:{}),
     ...(raw.snapshot===true?{snapshot:true}:{}),...(safe.remembered?{remembered:safe.remembered}:{}),
     ...(safe.last?{last:JSON.parse(JSON.stringify(safe.last))}:{})};
 }
@@ -146,7 +163,7 @@ export function readConversationMemory(raw:unknown):ConversationMemory|undefined
   return memory;
 }
 
-export function withTurn(memory:ConversationMemory,question:string,reply:string,commander?:string):ConversationMemory{
+export function withTurn(memory:ConversationMemory,question:string,reply:string,commander?:string,scope:"deck"|"shared"="shared"):ConversationMemory{
   const prefix=commander?"[Deck · "+commander.slice(0,140)+"] ":"";
   const messages:ConversationTurn[]=[...memory.messages.slice(-18),
     {role:"user",content:(prefix+question.trim()).slice(0,2000)},
@@ -161,18 +178,19 @@ export function withTurn(memory:ConversationMemory,question:string,reply:string,
   const savedCap=(s:string)=>/\b(?:order|purchase|shopping|cart|spending|buying|per-order)\b/i.test(s)&&
     /\b(?:limit|cap|budget|spend|maximum)\b/i.test(s)&&/(?:\$\s*\d|\d+\s*(?:dollars|bucks))/i.test(s);
   const forgetCap=/^(?:please )?(?:forget|clear|remove|unpin) (?:the |my )?(?:saved |usual |normal |regular )?(?:per-order|order|purchase|shopping|cart|spending|buying) (?:cap|budget|limit)[.! ]*$/i.test(question.trim());
-  if(forgetCap||(preference&&/^(?:i\b|my\b|we\b|our\b)/i.test(preference)&&savedCap(preference)))
+  if(forgetCap||(preference&&!(commander&&/\b(?:this|the current) (?:list|deck|build|commander)\b/i.test(question))&&/^(?:i\b|my\b|we\b|our\b)/i.test(preference)&&savedCap(preference)))
     notes=notes.filter(n=>!savedCap(n));
-  if(preference&&/^(?:i\b|i['’]|my\b|we\b|our\b|for my\b)/i.test(preference))
+  const deckOnly=/\b(?:this|the current) (?:list|deck|build|commander)\b/i.test(question);
+  if(preference&&(scope!=="deck"||deckOnly)&&!(deckOnly&&commander)&&(/^(?:i\b|i['’]|my\b|we\b|our\b|for my\b)/i.test(preference)||(!commander&&deckOnly)))
     notes.push(preference);
-  else if(/\b(?:remember|bookmark|favo[u]?rite|save (?:it|the|that|those|these|my))\b/i.test(question) &&
+  else if(!(commander&&deckOnly)&&/\b(?:remember|bookmark|favo[u]?rite|save (?:it|the|that|those|these|my))\b/i.test(question) &&
       !/\b(?:don['’]t|do not|never|forget|remove|unpin)\s+(?:remember|save|bookmark|favo[u]?rite)\b/i.test(question)){
     // Keep an explicitly chosen card name even after a later search replaces
     // the numbered results. This is a note, never a new cart or hold request.
     const results=memory.results;
     if(results?.remembered?.length){
       const rows=results.remembered.map(i=>results.rows[i-1]);
-      saved={source:results.source,tag:results.tag,rows,shown:rows.length,snapshot:results.snapshot};
+      saved={source:results.source,tag:results.tag,searchQuery:results.searchQuery,rows,shown:rows.length,snapshot:results.snapshot};
     }
     for(const position of results?.remembered??[]){
       const card=results?.rows[position-1];

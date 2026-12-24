@@ -60,6 +60,11 @@ Do NOT return a 100-card decklist.`;
 export function buildSolBlueprintUserPromptV417(input: SolBlueprintPromptInputV417): string {
   const lines = [
     `Commander: ${input.commander.name}`,
+    input.commander.typeLine ? `Type: ${input.commander.typeLine}` : "",
+    input.commander.manaCost ? `Mana cost: ${input.commander.manaCost}` : "",
+    input.commander.printedPower && input.commander.printedToughness
+      ? `Printed power/toughness: ${input.commander.printedPower}/${input.commander.printedToughness}. Check activation conditions before assuming it is a creature.`
+      : "",
     `Color identity: ${input.commander.colorIdentity.join("") || "C"}`,
     `Oracle: ${input.commander.oracleText}`,
     `Requested bracket: B${input.requestedBracket}`,
@@ -102,6 +107,9 @@ export function mergeSolOutputIntoBlueprintV417(args: {
     functionalBudgets: args.solOutput.functionalBudgets,
     openRequirements: args.openRequirements,
     selectedCards: [],
+    packageDensityStates: [],
+    functionalDensityStates: [],
+    flexEntryTelemetry: null,
     physicalSlotBudget: {
       expectedNonlands: 64,
       selectedNonlands: 0,

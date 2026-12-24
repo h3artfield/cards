@@ -63,6 +63,14 @@ function finishAndQr() {
   assert.equal(manualConditionText("NM"), "Near Mint");
   assert.equal(manualConditionText("LP", "foil"), "Lightly Played Foil");
   assert.equal(manualConditionText("NM", "etched"), "Near Mint Etched Foil");
+  assert.equal(manualConditionText("NM", "foil", undefined, "ja"), "Near Mint Foil - Japanese");
+  assert.equal(manualConditionText("LP", "nonfoil", undefined, "it"), "Lightly Played - Italian");
+  const japanese = packRow({ language: "ja", tcgplayerProductId: "630955" });
+  assert.equal(japanese.tcgplayerCondition, "Near Mint - Japanese");
+  assert.equal(japanese.cardLinkKey, "630955-nm-ja");
+  const japaneseFoil = packRow({ language: "ja", finish: "foil", tcgplayerProductId: "575286" });
+  assert.equal(japaneseFoil.cardLinkKey, "575286-nm-ja-f");
+  assert.equal(packRow({ language: "en", tcgplayerProductId: "630955" }).cardLinkKey, "630955-nm");
   const plain = packRow();
   const foil = packRow({ finish: "foil" });
   const etched = packRow({ finish: "etched" });

@@ -41,6 +41,10 @@ export function resolveCommanderBlueprintFromCatalogV417(args: {
   return {
     oracleId: card.oracleId,
     name: card.canonicalName,
+    typeLine: card.typeLine,
+    manaCost: card.cardFaces?.[0]?.manaCost ?? card.manaCost,
+    printedPower: card.cardFaces?.[0]?.power ?? card.power,
+    printedToughness: card.cardFaces?.[0]?.toughness ?? card.toughness,
     colorIdentity: card.colorIdentity ?? card.colors ?? [],
     manaValue: card.manaValue ?? card.cmc ?? null,
     oracleText,

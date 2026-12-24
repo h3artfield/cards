@@ -20,13 +20,7 @@ import type { CollectionImportCandidate } from "@/lib/collection/collection-impo
 import type { CollectionFinish } from "@/lib/collection/collection-finish";
 import { collectionPrintingImage } from "@/lib/collection/collection-printing-image";
 import { scryfallNamedImageUrl } from "@/lib/deck-synthesis/professor-brew-scryfall-images-v1";
-import {
-  addSellDraft,
-  clearSellDraft,
-  readSellDraft,
-  removeSellDraft,
-  writeSellDraft,
-} from "@/lib/collection/sell-order-draft";
+import {useSaleDraft} from "@/hooks/useSaleDraft";
 import {
   chicagoTodayIso,
   dropOffHorizonIso,
@@ -81,7 +75,7 @@ export function SellOrderFlow({
   onError: (message: string | null) => void;
 }) {
   const [step, setStep] = useState<Step>(startAtReview ? "review" : "choose");
-  const [ids, setIds] = useState<string[]>([]);
+  const {ids,ready,replace,add,remove:removeDraft,settled}=useSaleDraft(slug,cards);
   const [dropOffDate, setDropOffDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState<SellQuote | null>(null);
@@ -89,11 +83,11 @@ export function SellOrderFlow({
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoteAttempt, setQuoteAttempt] = useState(0);
 
-  useEffect(() => {
-    const stored = readSellDraft(slug);
-    setIds(stored);
-    if (reviewToken > 0 || (startAtReview && stored.length > 0)) setStep("review");
-  }, [slug, startAtReview, reviewToken]);
+  const [reviewed,setReviewed]=useState(0);
+  if(ready && reviewToken>reviewed){
+    setReviewed(reviewToken);
+    setStep("review");
+  }
 
   const draft = useMemo(() => {
     const byId = new Map(cards.map((card) => [card.id, card]));
@@ -117,13 +111,15 @@ export function SellOrderFlow({
         )
         .join("|");
 
+  const [quotedKey,setQuotedKey]=useState("");
+  if(quotedKey!==offerKey){
+    setQuotedKey(offerKey);
+    setQuote(null);
+    setQuoteLoading(!!offerKey);
+    setQuoteError(null);
+  }
   useEffect(() => {
-    if (!offerKey) {
-      setQuote(null);
-      setQuoteLoading(false);
-      setQuoteError(null);
-      return;
-    }
+    if (!offerKey) return;
     const cardIds = offerKey.split("|").map((row) => row.split(":")[0]).filter(Boolean);
     let active = true;
     const controller = new AbortController();
@@ -156,12 +152,12 @@ export function SellOrderFlow({
   }, [offerKey, quoteAttempt, slug]);
 
   function remember(next: string[]) {
-    setIds(writeSellDraft(slug, next));
+    replace(next);
   }
 
   function added(card: CollectionCard) {
     onCards([card]);
-    setIds(addSellDraft(slug, [card.id]));
+    add([card.id]);
     onError(null);
   }
 
@@ -176,7 +172,7 @@ export function SellOrderFlow({
         { method: "PATCH", body: JSON.stringify(patch) },
       );
       if (data.removed) {
-        setIds(removeSellDraft(slug, card.id));
+        removeDraft(card.id);
         onCards([]);
         return;
       }
@@ -193,7 +189,7 @@ export function SellOrderFlow({
         `/api/store/${encodeURIComponent(slug)}/collection/${encodeURIComponent(card.id)}`,
         { method: "DELETE" },
       );
-      setIds(removeSellDraft(slug, card.id));
+      removeDraft(card.id);
       onCards([]);
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not remove that card");
@@ -214,7 +210,8 @@ export function SellOrderFlow({
         method: "POST",
         body: JSON.stringify({ cardIds: draft.map((card) => card.id), date: dropOffDate }),
       });
-      clearSellDraft(slug);
+      replace([]);
+      await settled();
       window.location.assign(`/order/${result.order.id}`);
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not send that order");
@@ -226,7 +223,7 @@ export function SellOrderFlow({
     return (
       <div className="mt-8 space-y-3">
         <p className={authSubtext}>
-          How do you want to add the cards you're selling?
+          How do you want to add the cards you’re selling?
         </p>
         <Link
           href={`/s/${slug}/collection/scan?sell=1`}
@@ -262,7 +259,7 @@ export function SellOrderFlow({
           onCards={(incoming) => {
             onCards(incoming);
             if (incoming.length) {
-              setIds(addSellDraft(slug, incoming.map((card) => card.id)));
+              add(incoming.map((card) => card.id));
               setStep("review");
             }
           }}
@@ -270,7 +267,7 @@ export function SellOrderFlow({
           onError={onError}
         />
         <p className={authSubtext}>
-          A line we can't match stays on the review. Pick the printing, or remove it.
+          A line we can’t match stays on the review. Pick the printing, or remove it.
         </p>
       </div>
     );
@@ -526,7 +523,7 @@ function SellReviewRow({
             }}
             className={`${authInput} mt-1`}
           >
-            <option value="">We'll review</option>
+            <option value="">We’ll review</option>
             {CONDITIONS.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.label}
@@ -569,14 +566,16 @@ function SellPrintingSearch({
 
   useEffect(() => {
     const q = query.trim();
+    const request = ++requestRef.current;
     if (q.length < 2) {
-      setHits([]);
-      setTotal(0);
-      setSearching(false);
-      return;
+      const timer=window.setTimeout(()=>{
+        setHits([]);
+        setTotal(0);
+        setSearching(false);
+      },0);
+      return ()=>window.clearTimeout(timer);
     }
     if (debounceRef.current) window.clearTimeout(debounceRef.current);
-    const request = ++requestRef.current;
     debounceRef.current = window.setTimeout(() => {
       setSearching(true);
       void apiFetch<{ results?: CollectionImportCandidate[]; total?: number; failed?: boolean }>(

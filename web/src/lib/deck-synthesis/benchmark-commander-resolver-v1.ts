@@ -120,7 +120,6 @@ function resolveStrict(
 ): BenchmarkCommanderResolutionAudit {
   const normalizedInput = normalizeOracleName(benchmarkInputName);
   const correctedInput = BENCHMARK_COMMANDER_NAME_CORRECTIONS_V1[benchmarkInputName] ?? benchmarkInputName;
-  const indexes = buildCatalogResolverIndexes(catalog);
   const aliasesAttempted: string[] = [];
 
   const aliasRow = catalog.officialAliasByNormalizedName.get(normalizeOracleName(benchmarkInputName));
@@ -150,6 +149,9 @@ function resolveStrict(
     };
   }
 
+  // The picker already supplies canonical names. Build the multi-face
+  // and alias indexes only for the minority of non-exact lookups.
+  const indexes = buildCatalogResolverIndexes(catalog);
   if (isAmbiguousExactLookup(catalog, correctedInput)) {
     const dfcResolution =
       resolveCatalogSeed(catalog, indexes, { name: correctedInput }) ??

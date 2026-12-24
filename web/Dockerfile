@@ -98,6 +98,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/data/milestones/mechanical-space/
 COPY --from=builder --chown=nextjs:nodejs /app/data/milestones/mechanical-space/spellbook-win-architecture-space-v1/normalized-combo-dictionary.jsonl ./data/milestones/mechanical-space/spellbook-win-architecture-space-v1/normalized-combo-dictionary.jsonl
 COPY --from=builder --chown=nextjs:nodejs /app/data/milestones/mechanical-space/spellbook-win-architecture-space-v1/combo-bracket-tags-v1.json ./data/milestones/mechanical-space/spellbook-win-architecture-space-v1/combo-bracket-tags-v1.json
 COPY --from=builder --chown=nextjs:nodejs /app/data/milestones/catalog-shadow/catalog-semantic-visualization-v1-points.json.gz ./data/milestones/catalog-shadow/catalog-semantic-visualization-v1-points.json.gz
+COPY --from=builder --chown=nextjs:nodejs /app/data/milestones/catalog-shadow/professor-v2-paper.gz ./data/milestones/catalog-shadow/professor-v2-paper.gz
+COPY --from=builder --chown=nextjs:nodejs /app/data/milestones/catalog-shadow/catalog-paper-eligibility-identities-v1.jsonl ./data/milestones/catalog-shadow/catalog-paper-eligibility-identities-v1.jsonl
+COPY --from=builder --chown=nextjs:nodejs /app/data/milestones/catalog-shadow/catalog-deck-resolution-supplement-v1.json ./data/milestones/catalog-shadow/catalog-deck-resolution-supplement-v1.json
 # semanticMapArtifactsAvailable() gates on the manifest as well as the points,
 # and a missing manifest makes every semantic lookup return nothing without
 # reporting an error. Copied explicitly so that stays true regardless of what

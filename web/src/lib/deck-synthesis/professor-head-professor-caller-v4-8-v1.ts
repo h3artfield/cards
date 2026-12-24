@@ -427,6 +427,7 @@ function buildHeadProfessorRequestBody(args: {
   reasoningEffort: ReasoningEffort;
   system: string;
   userContent: string;
+  publicCardArt?:string;
   useJsonSchema?: boolean;
   jsonSchema?: Record<string, unknown>;
   schemaName?: string;
@@ -437,7 +438,9 @@ function buildHeadProfessorRequestBody(args: {
     model: args.modelIdentifier,
     input: [
       { role: "developer", content: args.system },
-      { role: "user", content: args.userContent },
+      { role: "user", content: args.publicCardArt?.startsWith("data:image/jpeg;base64,")
+        ? [{type:"input_text",text:args.userContent},{type:"input_image",image_url:args.publicCardArt,detail:"low"}]
+        : args.userContent },
     ],
     max_output_tokens: resolveHeadProfessorMaxOutputTokens(args.modelPin),
     text: args.useJsonSchema === false
@@ -592,6 +595,7 @@ async function pollBackgroundHeadProfessorResponse(args: {
 export async function callHeadProfessorJsonV48<T>(args: {
   system: string;
   userContent: string;
+  publicCardArt?:string;
   jsonSchema?: Record<string, unknown>;
   schemaName?: string;
   /** When false, skip strict json_schema (OpenAI often rejects the v4.15 full-review schema). */
@@ -673,6 +677,7 @@ export async function callHeadProfessorJsonV48<T>(args: {
       reasoningEffort,
       system: args.system,
       userContent: args.userContent,
+      publicCardArt: args.publicCardArt,
       useJsonSchema: wantsJsonSchema,
       jsonSchema: args.jsonSchema,
       schemaName: args.schemaName,

@@ -184,7 +184,9 @@ async function run() {
   modules.set("@/lib/deck-builder/deck-builder-service", { resolveStoreBySlug: db.getStoreBySlug });
   // Build status and resume must never run a new theme search.
   const unexpectedBuild = () => { throw Error("Unexpected theme work for a saved job"); };
+  modules.set("@/lib/professor-deck-editor/repair-identities-server", { excludedCard: unexpectedBuild });
   modules.set("@/lib/professor-deck-editor/theme-catalog-server", { themeCatalog: unexpectedBuild });
+  modules.set("@/lib/deck-synthesis/commander-paper-eligibility", { auditProfessorBrewCommanderEligibility: unexpectedBuild });
   modules.set("@/lib/professor-deck-editor/retheme", { checkCommanderRequest: unexpectedBuild, readTheme: unexpectedBuild });
   const prefix = "@/lib/deck-synthesis/professor-";
   for (const suffix of [

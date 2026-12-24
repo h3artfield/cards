@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+import { createHash } from "node:crypto";
+import { conversationScope } from "@/lib/professor-deck-editor/conversation-store";
 import { jsonOk, handleRouteError } from "@/lib/api-utils";
 import { listCustomerSavedDecks } from "@/lib/customer-saved-decks/customer-saved-deck-store";
 import {
@@ -73,10 +75,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       email: customer?.email,
     });
 
-    return jsonOk({
-      decks: attachDeckEventAssignmentsV1(merged, assignmentsByDeckId),
+    // Same account-scoped device key used by the editor, without fetching chat history.
+    const scope=conversationScope(auth.storeId!,auth.customerId!);
+    const response=jsonOk({
+      decks: attachDeckEventAssignmentsV1(merged, assignmentsByDeckId).map(deck=>({
+        ...deck,
+        fitPreferenceKey:"professor:deck-fit:1:"+createHash("sha256").update(JSON.stringify([slug,scope,deck.deckId])).digest("hex"),
+      })),
       partialFailure: partial.length ? `Could not load ${partial.join(" or ")}.` : null,
     });
+    response.headers.set("Cache-Control","private, no-store");
+    return response;
   } catch (err) {
     return handleRouteError(err);
   }

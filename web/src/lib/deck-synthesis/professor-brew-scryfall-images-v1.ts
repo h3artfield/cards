@@ -8,6 +8,7 @@ export const PROFESSOR_BREW_SCRYFALL_IMAGES_V1_VERSION = "professor-brew-scryfal
 /** The English paper printing the deck shows when the player has not chosen one. */
 export type ProfessorBrewDisplayedPrintingV1 = {
   imageNormal: string;
+  artist?: string;
   scryfallId?: string;
   setCode?: string;
   collectorNumber?: string;

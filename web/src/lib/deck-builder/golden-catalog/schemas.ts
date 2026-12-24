@@ -146,6 +146,8 @@ export interface CatalogPrinting {
   colorIdentity: string[];
   colors?: string[];
   typeLine: string;
+  power?: string;
+  toughness?: string;
   oracleText?: string;
   manaCost?: string;
   cmc: number;
@@ -354,6 +356,8 @@ export function toCatalogOracleCard(
     manaCost: golden.manaCost,
     cmc: golden.cmc ?? golden.manaValue,
     typeLine: golden.typeLine,
+    power: golden.cardFaces?.[0]?.power ?? golden.power,
+    toughness: golden.cardFaces?.[0]?.toughness ?? golden.toughness,
     colorIdentity: golden.colorIdentity,
     colors: golden.colors,
     keywords: golden.keywords,
@@ -380,6 +384,8 @@ export function toCatalogCard(printing: CatalogPrinting): CatalogCard {
     manaCost: printing.manaCost,
     cmc: printing.cmc,
     typeLine: printing.typeLine,
+    power: printing.power,
+    toughness: printing.toughness,
     oracleText: printing.oracleText,
     keywords: printing.keywords,
     colors: printing.colors,

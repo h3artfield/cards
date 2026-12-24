@@ -7,6 +7,8 @@
  * copy and once as the baseline, so the Professor's deck remains recoverable
  * however far the edits go.
  */
+import {countedKinds,families} from "../semantic-visualization/creature-language";
+import {parseBrief} from "./fit-brief";
 import {
   deckCardKeyV1,
   isBasicLandNameV1,
@@ -148,9 +150,16 @@ export function createEditableDeckFromBuildV1(args: {
     resolveLandOracleId: args.resolveLandOracleId,
   });
 
+  const suggestion=parseBrief(JSON.stringify(result.architectPlan?.fitCheck??null));
+  if(suggestion&&["type","plan"].includes(suggestion.mode)&&!job.deckTheme?.trim()&&!job.userInputs?.fitRequest){
+    const kinds=countedKinds(result.commander?.oracleText??"");
+    const family=families.filter(f=>kinds.length>=2&&kinds.every(k=>f.types.includes(k))).sort((a,b)=>a.types.length-b.types.length)[0];
+    if(family)Object.assign(suggestion,{mode:"type",terms:family.title,art:family.art});
+  }
   return {
     ok: true,
     deck: {
+      ...(suggestion?.title?(job.deckTheme?.trim()||job.userInputs?.fitPriority==="performance"||job.userInputs?.fitRequest?{fitBrief:suggestion}:{fitSuggestion:suggestion}):{}),
       version: PROFESSOR_DECK_EDITOR_TYPES_V1_VERSION,
       ...(job.reportVersion === 2 ? { reportVersion: 2 as const } : {}),
       deckId: editableDeckIdV1({ customerId, buildId: job.buildId }),

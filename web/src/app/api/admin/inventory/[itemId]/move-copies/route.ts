@@ -8,6 +8,7 @@ import {
   ManualAddError,
   manualConditionText,
   resolveManualPrinting,
+  inventoryPrintingName,
   type ManualFinish,
 } from "@/lib/inventory/manual-add";
 import { inventoryChangeAuthor } from "@/lib/inventory/change-author";
@@ -78,7 +79,7 @@ export async function POST(
       marketPrice,
       movedBy: await inventoryChangeAuthor(req, scope.storeId, auth),
       printing: {
-        name: printing.name,
+        name: inventoryPrintingName(printing.name, resolved.rainbow),
         setName: printing.setName ?? printing.setCode.toUpperCase(),
         cardNumber: printing.collectorNumber,
         finish: resolved.finish,

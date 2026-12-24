@@ -10,6 +10,8 @@
  * Everything here is pure. No catalog, no network, no clock beyond the caller's
  * timestamp, so the whole edit surface is testable without infrastructure.
  */
+import { forDeck, parseArrangement, type DeckArrangement } from "./arrangement";
+import {readArtReview} from "./fit-brief";
 import { describeDeckChangeV1 } from "./change-log-v1";
 import { deckCardKeyV1, deckMarkerIdV1, isBasicLandNameV1 } from "./types-v1";
 import type {
@@ -42,7 +44,9 @@ export type DeckEditOpV1 =
   | { op: "assignMarker"; cardKey: string; markerId: string }
   | { op: "unassignMarker"; cardKey: string; markerId: string }
   | { op: "setPrimaryMarker"; cardKey: string; markerId: string | null }
+  | { op: "setArrangement"; layout: DeckArrangement }
   | { op: "renameDeck"; deckName: string }
+  | { op: "setFitBrief"; brief: import("./fit-brief").Brief | null }
   | { op: "setPrinting"; cardKey: string; printing: DeckCardPrintingV1 | null }
   | {
       /**
@@ -76,6 +80,18 @@ const MAX_COPIES_V1 = 99;
 const MAX_MARKER_LABEL_V1 = 40;
 const MAX_DECK_NAME_V1 = 120;
 
+// A suggested theme and its description of the illustration belong to
+// the previous leaders. A player's chosen criteria survive a reprint.
+function withoutLeaderArt(deck: EditableDeckV1): EditableDeckV1 {
+  const next = { ...deck };
+  delete next.fitSuggestion;
+  if (deck.fitBrief?.style) {
+    next.fitBrief = { ...deck.fitBrief };
+    delete next.fitBrief.style;
+  }
+  return next;
+}
+
 function sanitizePrinting(raw: DeckCardPrintingV1): DeckCardPrintingV1 | null {
   const scryfallId = raw.scryfallId?.trim() ?? "";
   const imageNormal = raw.imageNormal?.trim() ?? "";
@@ -90,7 +106,9 @@ function sanitizePrinting(raw: DeckCardPrintingV1): DeckCardPrintingV1 | null {
     setCode: setCode.slice(0, 12),
     collectorNumber: collectorNumber.slice(0, 12),
     language: language.slice(0, 8),
-    setName: raw.setName?.trim().slice(0, 80) || undefined,
+    ...(typeof raw.artist==="string" && raw.artist.trim()?{artist:raw.artist.trim().slice(0,200)}:{}),
+    ...(raw.setName?.trim()?{setName:raw.setName.trim().slice(0,80)}:{}),
+    ...(readArtReview(raw.fitArt)?{fitArt:raw.fitArt}:{}),
   };
 }
 
@@ -272,7 +290,18 @@ function applyOne(
       return { deck: replaceCard(deck, op.cardKey, (c) => ({ ...c, primaryMarkerId: op.markerId })) };
     }
 
+    case "setFitBrief":
+      return {deck:{...deck,fitBrief:op.brief}};
     case "setPrinting": {
+      for(const zone of ["commander","partner"] as const){
+        const leader=deck[zone];
+        if(!leader||deckCardKeyV1(leader)!==op.cardKey)continue;
+        const printing=op.printing==null?null:sanitizePrinting(op.printing);
+        if(op.printing&&!printing)return {deck,reason:"That printing is missing an image"};
+        if((leader.printing?.scryfallId??null)===(printing?.scryfallId??null)&&JSON.stringify(leader.printing?.fitArt)===JSON.stringify(printing?.fitArt))return {deck,reason:"Already using that printing"};
+        const changedArt = leader.printing?.scryfallId !== printing?.scryfallId;
+        return {deck:{...(changedArt ? withoutLeaderArt(deck) : deck),[zone]:{...leader,printing}}};
+      }
       const card = findCard(deck, op.cardKey);
       if (!card) return { deck, reason: "That card is not in this deck" };
       if (op.printing == null) {
@@ -283,13 +312,21 @@ function applyOne(
       if (!printing) return { deck, reason: "That printing is missing an image" };
       if (
         card.printing?.scryfallId === printing.scryfallId &&
-        card.printing.imageNormal === printing.imageNormal
+        card.printing.imageNormal === printing.imageNormal &&
+        JSON.stringify(card.printing.fitArt)===JSON.stringify(printing.fitArt)
       ) {
         return { deck, reason: `${card.name} is already showing that printing` };
       }
       return { deck: replaceCard(deck, op.cardKey, (c) => ({ ...c, printing })) };
     }
 
+    case "setArrangement": {
+      const layout = parseArrangement(op.layout);
+      if (!layout) return {deck, reason: "That card layout is invalid or too large."};
+      if (layout.version !== (deck.arrangement?.version ?? 0) + 1)
+        return {deck, reason: "The layout changed on another device. Reload before rearranging cards."};
+      return {deck: {...deck, arrangement: forDeck(layout, deck.cards)}};
+    }
     case "renameDeck": {
       const deckName = op.deckName.trim();
       if (!deckName) return { deck, reason: "A deck name is required" };
@@ -320,6 +357,8 @@ function applyOne(
       }
 
       const newKey = deckCardKeyV1({ oracleId: nextCommander.oracleId, name: nextCommander.name });
+      const promoted=deck.cards.find(card=>card.cardKey===newKey);
+      if(promoted?.printing)nextCommander.printing=promoted.printing;
       const withoutPromoted = deck.cards.filter((card) => card.cardKey !== newKey);
 
       const oldKey = deckCardKeyV1({
@@ -332,6 +371,7 @@ function applyOne(
         : {
             cardKey: oldKey,
             oracleId: deck.commander.oracleId || null,
+            ...(deck.commander.printing?{printing:deck.commander.printing}:{}),
             name: deck.commander.name,
             copies: 1,
             board: "mainboard",
@@ -345,7 +385,7 @@ function applyOne(
 
       return {
         deck: {
-          ...deck,
+          ...withoutLeaderArt(deck),
           commander: nextCommander,
           cards: demoted ? [...withoutPromoted, demoted] : withoutPromoted,
         },
@@ -409,7 +449,7 @@ export function applyDeckEditOpsV1(args: {
       return;
     }
     appliedOps.push(op);
-    if (args.recordChangeLog !== false) {
+    if (args.recordChangeLog !== false && op.op !== "setArrangement") {
       const described = describeDeckChangeV1(deck, op);
       changeLog.push({
         id: `${args.deck.revision + 1}-${index}-${op.op}`,
@@ -427,6 +467,10 @@ export function applyDeckEditOpsV1(args: {
     return { deck: args.deck, applied: 0, rejected, changed: false };
   }
 
+  // Moving a card on the playmat does not invalidate a grade, a review or a verified bracket.
+  if (appliedOps.every(op => op.op === "setArrangement"))
+    return { deck, applied, rejected, changed: true };
+
   // A revert restores the Professor's list, so the deck stops counting as
   // edited and the "grade no longer describes this deck" notice goes away.
   const onlyReverted = appliedOps.every((op) => op.op === "revertToBaseline");
@@ -439,7 +483,9 @@ export function applyDeckEditOpsV1(args: {
       op.op === "assignMarker" ||
       op.op === "unassignMarker" ||
       op.op === "setPrimaryMarker" ||
+      op.op === "setArrangement" ||
       op.op === "renameDeck" ||
+      op.op === "setFitBrief" ||
       op.op === "setPrinting",
   );
 

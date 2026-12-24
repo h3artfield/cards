@@ -3,18 +3,17 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { COLLECTIONS } from "@/lib/firebase/collections";
+import { paperCatalog, commanderPaperMeta } from "../deck-builder/paper-catalog";
 import type { GoldenCatalogOracleCard } from "@/lib/deck-builder/golden-catalog/schemas";
 import { normalizeOracleName } from "@/lib/deck-builder/golden-catalog/normalize-name";
 import { goldenOracleCardIsSoleCommanderPoolCandidate } from "@/lib/deck-builder/commander-pool-eligibility";
 import type {
   DeckResolutionCatalog,
-  DeckResolutionSupplement,
-  OfficialNameAliasRow,
   PaperIdentityMeta,
 } from "../../../scripts/lib/load-deck-resolution-catalog";
+import type { DeckResolutionSupplement, OfficialNameAliasRow } from "../../../scripts/lib/deck-resolution-supplement-v1";
 import { paperMetaForOracle } from "../../../scripts/lib/load-deck-resolution-catalog";
-import { auditProfessorBrewCommanderEligibility } from "./professor-brew-commander-resolver-v4-4-v1";
+import { auditProfessorBrewCommanderEligibility } from "./commander-paper-eligibility";
 import { buildPaperEligibleSoleCommanderNameSet } from "./professor-commander-search-v4-v1";
 
 export const PROFESSOR_COMMANDER_SEARCH_CATALOG_V1_VERSION = "professor-commander-search-catalog-v1";
@@ -31,7 +30,6 @@ function resolveMilestoneDataPath(filename: string): string {
   return candidates[0]!;
 }
 
-const PAPER_IDENTITIES_PATH = resolveMilestoneDataPath("catalog-paper-eligibility-identities-v1.jsonl");
 const SUPPLEMENT_PATH = resolveMilestoneDataPath("catalog-deck-resolution-supplement-v1.json");
 
 export type CommanderSearchCatalogV1 = Pick<
@@ -47,85 +45,27 @@ export type CommanderSearchCatalogV1 = Pick<
 let catalogPromise: Promise<CommanderSearchCatalogV1> | null = null;
 let catalogReady: CommanderSearchCatalogV1 | null = null;
 
-async function loadPaperIdentityMap(): Promise<Map<string, PaperIdentityMeta>> {
-  const map = new Map<string, PaperIdentityMeta>();
-  if (!existsSync(PAPER_IDENTITIES_PATH)) return map;
-
-  const { createReadStream } = await import("node:fs");
-  const readline = await import("node:readline");
-  const stream = createReadStream(PAPER_IDENTITIES_PATH);
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
-  for await (const line of rl) {
-    if (!line.trim()) continue;
-    const row = JSON.parse(line) as {
-      oracleId: string;
-      paperEligible?: boolean;
-      paperPopulationFrame?: string;
-      hasPaperPrinting?: boolean;
-      populationCategory?: string;
-    };
-    if (!row.oracleId) continue;
-    map.set(row.oracleId, {
-      paperEligible: row.paperEligible ?? false,
-      paperPopulationFrame: (row.paperPopulationFrame ?? "UNKNOWN") as PaperIdentityMeta["paperPopulationFrame"],
-      hasPaperPrinting: row.hasPaperPrinting ?? false,
-      populationCategory: row.populationCategory,
-    });
-  }
-  return map;
-}
-
 function loadResolutionSupplement(): DeckResolutionSupplement | null {
   if (!existsSync(SUPPLEMENT_PATH)) return null;
   return JSON.parse(readFileSync(SUPPLEMENT_PATH, "utf8")) as DeckResolutionSupplement;
 }
 
-async function loadCommanderOracleCards(): Promise<{
-  byOracleId: Map<string, GoldenCatalogOracleCard>;
-  byNormalizedName: Map<string, GoldenCatalogOracleCard[]>;
-  catalogVersion: string;
-}> {
-  const { ensureFirebaseAdmin, requireFirestore, isAdminConfigured } = await import("@/lib/firebase/admin");
-  if (!ensureFirebaseAdmin().initialized || !isAdminConfigured()) {
-    throw new Error("Firestore required. Run npm run firestore:health.");
-  }
-
-  const { withFirestoreScriptTimeout } = await import("../../../scripts/lib/firestore-fail-fast");
-  const db = await requireFirestore();
-
+export async function loadCommanderSearchCatalogV1(): Promise<CommanderSearchCatalogV1> {
+  // The complete, versioned paper search replaces a Firestore scan that could
+  // exclude entire sets when the paper ledger lagged the Oracle import.
+  const {commanders,version} = paperCatalog();
   const byOracleId = new Map<string, GoldenCatalogOracleCard>();
   const byNormalizedName = new Map<string, GoldenCatalogOracleCard[]>();
-  let catalogVersion = "unknown";
-
-  const indexCard = (card: GoldenCatalogOracleCard) => {
-    if (!card.oracleId || !goldenOracleCardIsSoleCommanderPoolCandidate(card)) return;
-    byOracleId.set(card.oracleId, card);
-    const norm = normalizeOracleName(card.canonicalName);
-    const bucket = byNormalizedName.get(norm) ?? [];
-    bucket.push(card);
-    byNormalizedName.set(norm, bucket);
-    if (card.sourceVersion) catalogVersion = card.sourceVersion;
-  };
-
-  const snap = await withFirestoreScriptTimeout(
-    "catalogOracleCards commander pool scan",
-    () => db.collection(COLLECTIONS.catalogOracleCards).get(),
-    120_000,
-  );
-  for (const doc of snap.docs) {
-    indexCard(doc.data() as GoldenCatalogOracleCard);
+  const paperByOracleId = new Map<string, PaperIdentityMeta>();
+  for (const [id,card] of commanders) {
+    if (!goldenOracleCardIsSoleCommanderPoolCandidate(card)) continue;
+    byOracleId.set(id,card);
+    paperByOracleId.set(id,commanderPaperMeta());
+    const key = normalizeOracleName(card.canonicalName);
+    byNormalizedName.set(key,[...(byNormalizedName.get(key) ?? []),card]);
   }
-
-  return { byOracleId, byNormalizedName, catalogVersion };
-}
-
-export async function loadCommanderSearchCatalogV1(): Promise<CommanderSearchCatalogV1> {
-  const [commanderIndex, paperByOracleId, supplement] = await Promise.all([
-    loadCommanderOracleCards(),
-    loadPaperIdentityMap(),
-    Promise.resolve(loadResolutionSupplement()),
-  ]);
-
+  const commanderIndex = {byOracleId,byNormalizedName,catalogVersion:version};
+  const supplement=loadResolutionSupplement();
   const officialAliasByNormalizedName = new Map<string, OfficialNameAliasRow>();
   for (const row of supplement?.officialNameAliases ?? []) {
     officialAliasByNormalizedName.set(row.normalizedAlias, row);
@@ -199,12 +139,7 @@ export function auditCommanderSearchCard(
 ): { ok: true } | { ok: false; message: string } {
   const card = catalog.byOracleId.get(oracleId);
   if (!card) return { ok: false, message: "Not found in commander catalog." };
-  const partial = {
-    ...catalog,
-    byOracleTextHash: new Map(),
-    cardCount: catalog.byOracleId.size,
-  } as DeckResolutionCatalog;
-  return auditProfessorBrewCommanderEligibility(partial, card);
+  return auditProfessorBrewCommanderEligibility(catalog, card);
 }
 
 export { paperMetaForOracle };
